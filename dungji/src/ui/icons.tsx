@@ -19,6 +19,8 @@ import {
   PartyPopper,
   Pointer,
   Shirt,
+  ZoomIn,
+  ZoomOut,
   Archive,
   ArrowDownLeft,
   ArrowDownRight,
@@ -119,6 +121,8 @@ const ICONS: Record<string, LucideIcon> = {
   weather: CloudSun,
   collection: BookHeart,
   party: PartyPopper,
+  zoomIn: ZoomIn,
+  zoomOut: ZoomOut,
 };
 
 export function Icon({ name, className = "size-5", title, strong }: { name: string; className?: string; title?: string; strong?: boolean }) {

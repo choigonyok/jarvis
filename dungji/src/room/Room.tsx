@@ -387,9 +387,9 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
   const cleanliness = home.cleanliness;
   const flies = home.dirt.length >= 10;
 
-  const actorNode = (id: string) => {
+  const actorNode = (id: string, mode: "full" | "draw" | "hit" = "full") => {
     const who = people[id];
-    return stage ? <ActorNode key={`actor-${id}`} stage={stage} id={id} label={who?.label ?? "사람"} tag={who?.tag} onTap={onActor} /> : null;
+    return stage ? <ActorNode key={`actor-${mode}-${id}`} stage={stage} id={id} label={who?.label ?? "사람"} tag={who?.tag} onTap={onActor} mode={mode} /> : null;
   };
 
   const itemNode = (e: FloorEntry, ghost = false): ReactNode => {
@@ -412,7 +412,7 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
       art = split.parts.map((part, k) => (
         <Fragment key={k}>
           <g transform={`translate(${tx} ${ty})`}>{part}</g>
-          {k < split.order.length && actorNode(sitters[split.order[k]].id)}
+          {k < split.order.length && actorNode(sitters[split.order[k]].id, "draw")}
         </Fragment>
       ));
       art = (
@@ -700,6 +700,8 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
 
       {/* 가구와 사람 */}
       {drawn.map((e) => itemNode(e))}
+      {/* 앉거나 누운 사람을 누르는 곳: 물건 단추 바깥에 둬야 눌리고 화면 읽기에도 따로 나온다 */}
+      {[...seated.values()].flat().map((s) => actorNode(s.id, "hit"))}
       {sorted.map((e) => needs(e))}
 
       {/* 다른 가구에 가려진 물건, 위에 선 것들에 덮인 러그: 위에 작은 표시(누르면 그 물건) */}

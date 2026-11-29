@@ -288,6 +288,42 @@ await owner.post(`/diary/${today}/comments`, { body: "보이는 프레임" });
 t = await told();
 check("둥지 칸으로 돌아오면 다시 둥지 안에만", t.length === 0, t);
 host.close();
+
+// ── 콕 찌르기: 둥지에 머무는 중이라도 모으지 않고 곧(10초) 보낸다 ──
+await console2.close(); // 상대(손님)의 둥지 창을 닫는다: 보고 있으면 jarvis 로 보내지 않는 것이 맞다
+await sleep(500);
+const pokeLive = await live(owner);
+pokeLive.seen(true);
+await sleep(300);
+await owner.post("/poke");
+t = await told(4000);
+check("보고 있는 동안의 다른 일처럼 바로 모아 두지 않고", t.length === 0, t);
+t = await told(9000);
+check("콕 찌르기는 10초 뒤 상대에게", t.length === 1 && t[0].to === "guest" && t[0].title === "하늘이 콕 찔렀어요", t);
+pokeLive.close();
+
+// ── 기념일: 아침 9시 cron 이 오늘·내일 기념일을 둘 다에게 ──
+const dayOf = (ms) => new Date(ms + 9 * 3_600_000).toISOString().slice(0, 10);
+// wrangler dev 의 로컬 탐색기 API 로 cron 을 한 번 부른다(wrangler.jsonc 의 triggers 와 같은 식)
+const cron = () =>
+  fetch(`${BASE}/cdn-cgi/local/explorer/api/local/scheduled?worker=dungji`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ cron: "0 0 * * *" }) });
+await owner.patch("/home", { since: dayOf(Date.now() - 99 * 86_400_000) });
+await cron();
+t = await told(4000);
+const anniv = t.filter((n) => n.title.includes("100일"));
+check("오늘이 100일이면 둘에게 한 통씩", anniv.length === 2 && new Set(anniv.map((n) => n.to)).size === 2 && anniv.every((n) => n.title === "오늘은 둘의 100일이에요"), t);
+check("같은 날 같은 사람의 키는 하나(게이트웨이가 한 번만 알린다)", anniv.length === 2 && anniv.every((n) => n.key.endsWith(`:${today}:day:${n.to}`)), anniv.map((n) => n.key));
+await owner.patch("/home", { since: dayOf(Date.now() - 98 * 86_400_000) });
+await cron();
+t = await told(4000);
+const eve = t.filter((n) => n.title.includes("100일"));
+check("내일이 100일이면 전날 알림", eve.length === 2 && eve.every((n) => n.title === "내일은 둘의 100일이에요"), t);
+await owner.patch("/home", { since: dayOf(Date.now() - 40 * 86_400_000) });
+await cron();
+t = await told(3000);
+// (처음 만난 날을 고친 것은 상대에게 '처음 만난 날을 적었어요'로 따로 간다)
+check("기념일이 아니면 기념일 알림은 없다", !t.some((n) => /일이에요$|주년이에요$/.test(n.title)), t);
+
 check("화면 오류 없음", errors.length === 0, errors);
 
 console.log(`\n${passed} 통과, ${failed} 실패`);

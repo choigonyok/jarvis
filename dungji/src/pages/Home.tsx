@@ -96,6 +96,9 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
   const barRef = useRef<HTMLDivElement>(null);
   const [framing, setFraming] = useState(0);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  /** 넓은 방을 폰에서 크게 보기(옆으로 넘겨 본다) */
+  const [zoom, setZoom] = useState(false);
+  const zoomRef = useRef<HTMLDivElement>(null);
   const life = useLife(home, me);
 
   // 꾸미기를 시작하면 방과 그 아래 옮기기 줄이 한 화면에 들어오게 옮긴다(이미 보이면 그대로).
@@ -504,6 +507,24 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
           <Nameplate home={home} onlineIds={onlineIds} meId={me.id} tools={tools} />
           <div ref={roomRef} className="sky relative mt-4 overflow-hidden rounded-2xl px-2 pt-5 pb-3" style={{ background: SKY[phase] }}>
             {phase === "night" && <Stars />}
+            {home.size >= 9 && (
+              <button
+                type="button"
+                className="focus-ring absolute top-2 right-2 z-10 grid size-11 place-items-center rounded-full bg-[rgba(255,255,255,.92)] text-[#2E3438] shadow-[0_1px_3px_rgba(0,0,0,.18)] sm:hidden"
+                aria-pressed={zoom}
+                aria-label={zoom ? "방 작게 보기" : "방 크게 보기"}
+                onClick={() => {
+                  const next = !zoom;
+                  setZoom(next);
+                  // 크게 보면 방 가운데부터
+                  if (next) requestAnimationFrame(() => zoomRef.current && (zoomRef.current.scrollLeft = (zoomRef.current.scrollWidth - zoomRef.current.clientWidth) / 2));
+                }}
+              >
+                <Icon name={zoom ? "zoomOut" : "zoomIn"} className="size-[18px]" />
+              </button>
+            )}
+            <div ref={zoomRef} className={zoom && home.size >= 9 ? "room-zoom -mx-2 px-2" : undefined}>
+            <div style={zoom && home.size >= 9 ? { width: "170%" } : undefined}>
             <Room
               home={home}
               phase={phase}
@@ -536,6 +557,8 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
                 if (tr) toast.show(`${tr.home}의 ${tr.name}님이 두고 간 꽃이에요`);
               }}
             />
+            </div>
+            </div>
             {menu &&
               (() => {
                 const m = actorMenu(menu.id);
