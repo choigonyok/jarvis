@@ -33,7 +33,7 @@ export function turnPoint(turn: Turn, w: number, d: number, x: number, y: number
 }
 
 /** 모형의 방향을 돌린 방향으로 */
-function turnDir(turn: Turn, dx: number, dy: number): [number, number] {
+export function turnDir(turn: Turn, dx: number, dy: number): [number, number] {
   switch (turn) {
     case 1:
       return [dy, -dx];
@@ -294,6 +294,30 @@ export function depthOrder(list: Bounds[]): number[] {
     for (const t of next[pick]) waits[t]--;
   }
   return out;
+}
+
+/**
+ * 물건 위에 앉거나 누운 사람(occ: 모형 상자)을 그림 사이에 끼울 수 있게 도형들을 나눈다. 돌려주는 조각은 사람 수 + 1 개이고,
+ * order 는 조각 사이에 끼울 사람의 차례다. cover 가 참인 도형(이불)은 모든 사람 뒤에 다시 그린다.
+ */
+export function paintSplit(art: Art, turn: Turn, occ: { b: Bounds; cover?: (b: Bounds) => boolean }[]): { parts: ReactNode[][]; order: number[] } {
+  const v = new View(turn, art.w, art.d);
+  const n = art.prims.length;
+  const covered = new Set<number>();
+  art.prims.forEach((p, i) => {
+    if (occ.some((o) => o.cover?.(p.b))) covered.add(i);
+  });
+  const seq = depthOrder([...art.prims.map((p) => v.bounds(p.b)), ...occ.map((o) => v.bounds(o.b))]);
+  const parts: ReactNode[][] = [[]];
+  const order: number[] = [];
+  for (const i of seq) {
+    if (i >= n) {
+      order.push(i - n);
+      parts.push([]);
+    } else if (!covered.has(i)) parts[parts.length - 1].push(<Fragment key={i}>{art.prims[i].draw(v)}</Fragment>);
+  }
+  for (const i of seq) if (i < n && covered.has(i)) parts[parts.length - 1].push(<Fragment key={`c${i}`}>{art.prims[i].draw(v)}</Fragment>);
+  return { parts, order };
 }
 
 /** 도형들을 그 방향으로 돌려 가리는 순서대로 그린다. */

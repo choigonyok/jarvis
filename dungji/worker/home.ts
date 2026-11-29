@@ -1,7 +1,10 @@
 // 둥지 하나의 상태: 시간을 흘려 먼지·화분·어항을 지금 값으로 맞추고, 화면에 보낼 모양을 만든다.
 
 import { fishDef, itemDef, plantDef, tankDef } from "../shared/catalog";
-import type { FishItem, HomeView, ItemView, Member, Visitor } from "../shared/api";
+import type { FishItem, HomeView, ItemView, Member, Privacy, Trace, Visitor } from "../shared/api";
+import { beauty } from "../shared/beauty";
+import { anniversaryOn, nextAnniversary, togetherDays } from "../shared/growth";
+import { placeDef, type Weather } from "../shared/places";
 import {
   cleanliness,
   DIRT_MAX,
@@ -37,6 +40,12 @@ export interface CoupleRow {
   visits_total: number;
   active_at: number;
   created_at: number;
+  size: number;
+  paired_at: number | null;
+  privacy: Privacy;
+  place: string | null;
+  /** 마지막으로 받아 온 날씨(JSON, shared/places.ts 의 Weather) */
+  weather: string | null;
 }
 
 export interface ItemRow {
@@ -52,6 +61,8 @@ export interface ItemRow {
   state: string | null;
   stored_at: number | null;
   created_at: number;
+  /** 받은 물건: 팔아도 깃털이 없다 */
+  gift: number;
 }
 
 export interface FishRow {
@@ -120,7 +131,7 @@ export async function tick(db: D1Database, couple: CoupleRow, now: number): Prom
 
   const slot = dirtSlot(now);
   if (slot > couple.dirt_slot) {
-    const spawned = spawnDirt(couple.id, couple.dirt_slot, now, state.dirt, placed(state.items));
+    const spawned = spawnDirt(couple.id, couple.dirt_slot, now, state.dirt, placed(state.items), couple.size);
     stmts.push(
       db.prepare("UPDATE couples SET dirt_slot = ? WHERE id = ? AND dirt_slot < ?").bind(slot, couple.id, slot),
     );
@@ -218,6 +229,24 @@ export interface ViewExtras {
   members: Member[];
   visits: { today: number; recent: Visitor[] };
   helpLeft?: number;
+  traces: Trace[];
+  hearts: { today: number; mine: boolean };
+  /** 사진을 넣은 액자와 그 판 */
+  photos: { item_id: string; at: number }[];
+  /** 주인에게만: 열지 않은 선물 */
+  gifts?: number;
+}
+
+/** 저장해 둔 날씨: 동네가 바뀌었으면 버린다. */
+export function weatherOf(couple: CoupleRow): (Weather & { place: string }) | null {
+  const place = placeDef(couple.place);
+  if (!place || !couple.weather) return null;
+  try {
+    const w = JSON.parse(couple.weather) as Weather & { key?: string };
+    return w.key === place.key ? { sky: w.sky, temp: w.temp, at: w.at, place: place.name } : null;
+  } catch {
+    return null;
+  }
 }
 
 export function homeView(couple: CoupleRow, state: HomeState, now: number, extra: ViewExtras): HomeView {
@@ -225,12 +254,26 @@ export function homeView(couple: CoupleRow, state: HomeState, now: number, extra
     .filter((i) => extra.owner || i.place === "room")
     .sort((a, b) => (a.stored_at ?? 0) - (b.stored_at ?? 0))
     .map((i) => itemView(i, state.fish, now));
+  const today = new Date(now + 9 * 3_600_000).toISOString().slice(0, 10);
+  const anniv = anniversaryOn(couple.since, today);
+  const next = nextAnniversary(couple.since, today);
+  const roomViews = items.filter((i) => i.place === "room");
+  const w = weatherOf(couple);
   const view: HomeView = {
     id: couple.id,
     slug: couple.slug,
     name: couple.name,
     intro: couple.intro,
     since: couple.since,
+    size: couple.size,
+    together: togetherDays(couple.paired_at, now),
+    anniversary: anniv?.label ?? null,
+    nextAnniversary: next ? { label: next.label, day: next.day, inDays: next.inDays } : null,
+    beauty: beauty(roomViews, couple.size, state.dirt.length).score,
+    weather: w ? { sky: w.sky, temp: w.temp, place: w.place } : null,
+    traces: extra.traces,
+    hearts: extra.hearts,
+    photos: Object.fromEntries(extra.photos.filter((p) => roomViews.some((i) => i.id === p.item_id) || extra.owner).map((p) => [p.item_id, extra.owner ? p.at : null])),
     wallpaper: couple.wallpaper,
     floor: couple.floor,
     members: extra.members,
@@ -246,6 +289,9 @@ export function homeView(couple: CoupleRow, state: HomeState, now: number, extra
     view.themes = JSON.parse(couple.themes) as string[];
     view.invite = extra.members.length < 2 ? couple.invite_code : null;
     view.listed = Boolean(couple.listed);
+    view.privacy = couple.privacy;
+    view.place = couple.place;
+    view.gifts = extra.gifts ?? 0;
   } else {
     view.helpLeft = extra.helpLeft ?? 0;
   }

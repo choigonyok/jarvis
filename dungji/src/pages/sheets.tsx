@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { FISH, ITEMS, itemDef, plantDef, THEMES, type ItemDef, type ItemGroup } from "../../shared/catalog";
-import type { HomeResponse, HomeView, LedgerRow, Me } from "../../shared/api";
+import type { HomeResponse, HomeView, LedgerRow, Me, Privacy } from "../../shared/api";
+import { PLACES } from "../../shared/places";
 import { expandPrice, sellPrice, STORAGE_MAX } from "../../shared/rules";
-import { ApiError, get, patch, post } from "../lib/api";
+import { ApiError, del, get, patch, post } from "../lib/api";
 import { josa } from "../lib/josa";
 import { stamp } from "../lib/time";
 import { useToast } from "../lib/toast";
@@ -28,6 +29,7 @@ const SHOP_TABS: [ShopTab, string][] = [
 
 /** 그 칸에 나오는 물건: 바닥 물건은 상점 칸(group, 없으면 가구), 러그·화분·어항·벽 장식은 종류로 */
 function onShelf(d: ItemDef, tab: ShopTab) {
+  if (d.limited) return false;
   if (tab === "rug") return d.kind === "floor" && Boolean(d.under);
   if (tab === "plant" || tab === "tank" || tab === "wall") return d.kind === tab;
   return d.kind === "floor" && !d.under && (d.group ?? "furniture") === tab;
@@ -186,6 +188,12 @@ export function StorageSheet({ home, actions, onClose }: { home: HomeView; actio
                 >
                   방에 두기
                 </button>
+                {def.kind !== "tank" && (
+                  <button type="button" onClick={() => actions.openSheet({ kind: "sendGift", id: item.id })} className="btn btn-pill mt-1.5 h-11 w-full text-ui">
+                    <Icon name="gift" className="size-4" />
+                    선물하기
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={async () => {
@@ -419,6 +427,9 @@ export function SettingsSheet({
   const [intro, setIntro] = useState(home.intro);
   const [since, setSince] = useState(home.since ?? "");
   const [listed, setListed] = useState(home.listed ?? true);
+  const [privacy, setPrivacy] = useState<Privacy>(home.privacy ?? "all");
+  const [place, setPlace] = useState(home.place ?? "");
+  const [blocks, setBlocks] = useState<{ slug: string; name: string }[] | null>(null);
   const [myName, setMyName] = useState(me.name);
   const [saving, setSaving] = useState(false);
   const link = home.invite ? `${location.origin}/signup?invite=${home.invite}` : "";
@@ -426,7 +437,7 @@ export function SettingsSheet({
   async function save() {
     setSaving(true);
     try {
-      const r = await patch<HomeResponse>("/home", { name, intro, since: since || null, listed });
+      const r = await patch<HomeResponse>("/home", { name, intro, since: since || null, listed, privacy, place: place || null });
       onHome(r.home);
       if (myName.trim() !== me.name) {
         const m = await patch<{ me: Me }>("/me", { name: myName });
@@ -506,10 +517,84 @@ export function SettingsSheet({
           </span>
           <input type="checkbox" className="size-6 accent-[var(--foreground)]" checked={listed} onChange={(e) => setListed(e.target.checked)} />
         </label>
+        <fieldset>
+          <legend className="mb-1.5 block text-ui font-semibold">누가 놀러 올 수 있나요</legend>
+          <div className="grid grid-cols-3 gap-1 rounded-xl bg-well p-1" role="radiogroup">
+            {(
+              [
+                ["all", "누구나"],
+                ["neighbors", "이웃만"],
+                ["none", "우리만"],
+              ] as const
+            ).map(([k, label]) => (
+              <button key={k} type="button" role="radio" aria-checked={privacy === k} onClick={() => setPrivacy(k)} className={`btn h-10 min-h-0 text-ui ${privacy === k ? "btn-raised" : "text-dim"}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1.5 text-aside text-dim">
+            {privacy === "all" ? "주소를 알거나 이웃 목록에서 찾은 누구나 놀러 와요." : privacy === "neighbors" ? "우리가 먼저 놀러 간 둥지의 사람만 들어와요. 이웃 목록과 순위에는 나오지 않아요." : "아무도 놀러 올 수 없어요. 방명록도 닫혀요."}
+          </p>
+        </fieldset>
+        <label className="block">
+          <span className="mb-1.5 block text-ui font-semibold">창밖 날씨를 볼 동네</span>
+          <select className="field" value={place} onChange={(e) => setPlace(e.target.value)}>
+            <option value="">고르지 않기(맑은 하늘만)</option>
+            {PLACES.map((p) => (
+              <option key={p.key} value={p.key}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          <span className="mt-1.5 block text-aside text-dim">도시의 가운데 날씨를 30분마다 받아 창문에 비·눈·구름을 그려요. 정확한 위치는 받지 않아요.</span>
+        </label>
+        <div className="rounded-xl bg-glass p-3">
+          <div className="flex items-center gap-2">
+            <p className="min-w-0 flex-1 text-ui font-semibold">막은 둥지</p>
+            {blocks === null && (
+              <button
+                type="button"
+                className="btn btn-pill h-9 min-h-0 text-aside"
+                onClick={() =>
+                  void get<{ blocks: { slug: string; name: string }[] }>("/blocks")
+                    .then((r) => setBlocks(r.blocks))
+                    .catch(() => setBlocks([]))
+                }
+              >
+                보기
+              </button>
+            )}
+          </div>
+          {blocks !== null && (blocks.length === 0 ? <p className="mt-1 text-aside text-dim">막은 둥지가 없어요. 방명록 글의 '막기'로 막아요.</p> : (
+            <ul className="mt-2 space-y-1">
+              {blocks.map((b) => (
+                <li key={b.slug} className="flex min-h-[44px] items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate text-body">{b.name}</span>
+                  <button
+                    type="button"
+                    className="btn btn-pill h-9 min-h-0 text-aside"
+                    onClick={async () => {
+                      await del(`/blocks/${b.slug}`).catch(() => undefined);
+                      setBlocks((l) => l?.filter((x) => x.slug !== b.slug) ?? null);
+                    }}
+                  >
+                    풀기
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ))}
+        </div>
         <label className="block">
           <span className="mb-1.5 block text-ui font-semibold">내 이름</span>
           <input className="field" value={myName} onChange={(e) => setMyName(e.target.value)} maxLength={10} />
         </label>
+        {home.members.length === 2 && (
+          <button type="button" className="btn btn-soft h-11 w-full text-ui" onClick={() => actions.openSheet({ kind: "leave" })}>
+            <Icon name="door" className="size-4" />
+            둥지 떠나기
+          </button>
+        )}
         {me.via === "jarvis" ? (
           <p className="border-t border-edge pt-4 text-ui text-dim">jarvis 로 들어왔어요. 로그인과 나가기는 jarvis 가 맡아요.</p>
         ) : (

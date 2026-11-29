@@ -69,8 +69,10 @@ const resA = await a.post("/auth/signup", { login: `yun_${stamp}`, name: "윤", 
 check("둥지를 만들며 가입", resA.status === 200 && resA.me?.home, resA);
 const slugA = resA.me.home;
 
-let home = (await a.get(`/homes/${slugA}`)).home;
-check("처음 둥지: 깃털 300 + 첫 방문 20", home.coins === 320, home.coins);
+const firstVisit = await a.get(`/homes/${slugA}`);
+let home = firstVisit.home;
+const allowanceA = firstVisit.rewards.find((r) => r.reason.startsWith("오늘의 용돈"))?.delta ?? 0;
+check("처음 둥지: 깃털 300 + 첫 방문 20 + 하루 용돈", home.coins === 320 + allowanceA && allowanceA >= 10, [home.coins, firstVisit.rewards]);
 check("처음 둥지: 물건 여섯 개가 방에", home.items.filter((i) => i.place === "room").length === 6, home.items.length);
 check("둘째 사람을 기다리는 초대 코드", /^[A-Z2-9]{6}$/.test(home.invite ?? ""), home.invite);
 check("첫 방문 깃털은 하루 한 번", (await a.get(`/homes/${slugA}`)).rewards.length === 0);
@@ -84,7 +86,7 @@ check("쓴 초대 코드는 다시 못 쓴다", third.status === 404, third);
 
 home = (await b.get(`/homes/${slugA}`)).home;
 check("둘이 사는 둥지(초대 코드 사라짐)", home.members.length === 2 && home.invite === null, home.members);
-check("상대도 첫 방문 깃털", home.coins === 340, home.coins);
+check("상대도 첫 방문 깃털(용돈은 둥지에 하루 한 번이라 없다)", home.coins === 340 + allowanceA, home.coins);
 
 const resC = await c.post("/auth/signup", { login: `moon_${stamp}`, name: "달", pw: await pbkdf2(`moon_${stamp}`, "pw-c-123"), mode: "create", homeName: "달빛 둥지" });
 const slugC = resC.me.home;
@@ -102,7 +104,7 @@ check("우리 머리글 없는 쓰기는 막는다", noHeader.status === 403);
 // ── 상점·창고 ──
 let r = await a.post("/shop/item", { key: "desk" });
 check("책상 사기 → 방의 빈자리에", r.status === 200 && r.home.items.some((i) => i.key === "desk" && i.place === "room") && r.added?.place === "room", r);
-check("깃털이 줄었다(340-160)", r.home.coins === 180, r.home.coins);
+check("깃털이 줄었다(340-160)", r.home.coins === 180 + allowanceA, r.home.coins);
 const desk = r.home.items.find((i) => i.key === "desk");
 check("산 물건이 무엇인지 알려 준다(바로 꾸미기)", r.added?.id === desk.id, r.added);
 r = await a.post("/shop/item", { key: "bed_wood" });

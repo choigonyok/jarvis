@@ -3,6 +3,7 @@
 
 import type { ReactNode } from "react";
 import type { FishItem } from "../../shared/api";
+import type { Sky } from "../../shared/places";
 import type { PlantView } from "../../shared/rules";
 import type { Art } from "./model";
 
@@ -35,6 +36,15 @@ export interface DrawCtx {
   plant?: PlantView;
   tank?: { clarity: number; fish: FishItem[] };
   sky: string;
+  /** 창밖 날씨(둥지의 동네를 정했을 때) */
+  weather?: Sky;
+  /** 우편함: 새 방명록이나 선물이 와 있다 */
+  flag?: boolean;
+  /** 사진 액자: 넣은 사진의 주소(둘에게만). blur 면 사진이 있지만 손님이라 흐리게 가린다. */
+  photo?: string;
+  blur?: boolean;
+  /** 기념일: 방이 잔치 차림이다 */
+  party?: boolean;
 }
 
 /** 바닥 물건 하나의 그림: 돌리지 않은 방향의 모형 좌표에 도형을 쌓는다. */

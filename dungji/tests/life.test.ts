@@ -1,0 +1,243 @@
+import { describe, expect, it } from "vitest";
+import { ROOM_START, STARTER } from "../shared/catalog";
+import { allowance, beauty, completeSets, SETS } from "../shared/beauty";
+import { anniversaryGift, anniversaryOn, dayCount, nextAnniversary, nextRoom, ROOM_STEPS, togetherDays } from "../shared/growth";
+import { coupleLook, DEFAULT_LOOKS, lookProblem, readLook } from "../shared/look";
+import { phrases } from "../shared/news";
+import { skyOf } from "../shared/places";
+import type { Placed } from "../shared/rules";
+import { add, due, SOON } from "../worker/tell";
+import { Brain, SLOT } from "../src/life/brain";
+import { along, lengthOf, route } from "../src/life/path";
+import { buildWorld } from "../src/life/spots";
+
+const KST = 9 * 3_600_000;
+const at = (day: string, hour = 12) => Date.parse(`${day}T00:00:00Z`) - KST + hour * 3_600_000;
+
+describe("넓어지는 방", () => {
+  it("둥지에서 함께한 날: 함께 살기 시작한 날이 1일째", () => {
+    expect(togetherDays(null, at("2026-11-29"))).toBe(0);
+    expect(togetherDays(at("2026-11-29", 23), at("2026-11-29", 23.5))).toBe(1);
+    // 한국 시각 자정을 넘으면 다음 날
+    expect(togetherDays(at("2026-11-29", 23.9), at("2026-11-30", 0.1))).toBe(2);
+    expect(togetherDays(at("2026-11-01"), at("2026-11-30"))).toBe(30);
+  });
+
+  it("한 칸씩, 12칸까지", () => {
+    expect(nextRoom(ROOM_START)?.size).toBe(8);
+    expect(nextRoom(11)?.size).toBe(12);
+    expect(nextRoom(12)).toBeNull();
+    // 날과 값은 차례로 늘어난다
+    for (let i = 1; i < ROOM_STEPS.length; i++) {
+      expect(ROOM_STEPS[i].days).toBeGreaterThan(ROOM_STEPS[i - 1].days);
+      expect(ROOM_STEPS[i].price).toBeGreaterThan(ROOM_STEPS[i - 1].price);
+    }
+  });
+});
+
+describe("기념일", () => {
+  it("처음 만난 날이 1일째: 50일, 100일마다, 해마다", () => {
+    expect(dayCount("2026-01-01", "2026-01-01")).toBe(1);
+    expect(anniversaryOn("2026-01-01", "2026-04-10")?.label).toBe("100일");
+    expect(anniversaryOn("2026-01-01", "2026-02-19")?.label).toBe("50일");
+    expect(anniversaryOn("2026-01-01", "2026-04-11")).toBeNull();
+    expect(anniversaryOn("2025-11-29", "2026-11-29")).toMatchObject({ kind: "year", n: 1, label: "1주년", key: "anniv:year:1" });
+    expect(anniversaryOn(null, "2026-11-29")).toBeNull();
+    // 만나기 전 날은 기념일이 아니다
+    expect(anniversaryOn("2026-12-01", "2026-11-29")).toBeNull();
+  });
+
+  it("2월 29일에 만났으면 평년에는 2월 28일", () => {
+    expect(anniversaryOn("2024-02-29", "2025-02-28")?.label).toBe("1주년");
+    expect(anniversaryOn("2024-02-29", "2028-02-29")?.label).toBe("4주년");
+    expect(anniversaryOn("2024-02-29", "2028-02-28")).toBeNull();
+  });
+
+  it("다음 기념일과 남은 날", () => {
+    const n = nextAnniversary("2026-11-01", "2026-11-29");
+    expect(n).toMatchObject({ label: "50일", day: "2026-12-20", inDays: 21 });
+    expect(nextAnniversary("2026-01-01", "2026-04-10")?.inDays).toBe(0);
+  });
+
+  it("선물: 해마다는 케이크, 천 일마다는 추억 나무, 그 밖에는 풍선", () => {
+    expect(anniversaryGift(anniversaryOn("2025-11-29", "2026-11-29")!)).toBe("cake_stand");
+    expect(anniversaryGift(anniversaryOn("2023-01-01", "2025-09-26")!)).toBe("memory_tree");
+    expect(anniversaryGift(anniversaryOn("2026-01-01", "2026-04-10")!)).toBe("balloons");
+  });
+});
+
+const starter = (): Placed[] => STARTER.map((s, i) => ({ id: `s${i}`, key: s.key, x: s.x, y: s.y, turn: s.turn ?? 0, wall: s.wall ?? null }));
+
+describe("예쁨과 용돈", () => {
+  it("빈 방은 낮고, 여러 가지를 알맞게 놓으면 높다", () => {
+    const empty = beauty([], 7, 0).score;
+    const room = beauty(
+      starter().map((p) => ({ ...p, plant: p.key.startsWith("plant_") ? { water: 90, wilted: false } : undefined })),
+      7,
+      0,
+    ).score;
+    expect(empty).toBe(10); // 깨끗함만
+    expect(room).toBeGreaterThan(empty + 15);
+    expect(room).toBeLessThanOrEqual(100);
+  });
+
+  it("먼지가 쌓이면 깨끗함 점수가 줄고, 시든 화분은 세지 않는다", () => {
+    const items = starter().map((p) => ({ ...p, plant: p.key.startsWith("plant_") ? { water: 90, wilted: false } : undefined }));
+    expect(beauty(items, 7, 12).score).toBeLessThan(beauty(items, 7, 0).score);
+    const dry = items.map((i) => (i.plant ? { ...i, plant: { water: 0, wilted: true } } : i));
+    expect(beauty(dry, 7, 0).score).toBeLessThan(beauty(items, 7, 0).score);
+  });
+
+  it("세트를 다 놓으면 완성", () => {
+    const set = SETS[0];
+    expect(completeSets(set.items).map((s) => s.key)).toContain(set.key);
+    expect(completeSets(set.items.slice(1))).toHaveLength(0);
+  });
+
+  it("용돈은 10~35", () => {
+    expect(allowance(0)).toBe(10);
+    expect(allowance(100)).toBe(35);
+    expect(allowance(250)).toBe(35);
+  });
+});
+
+describe("옷", () => {
+  it("모르는 값은 처음 모습으로", () => {
+    expect(readLook(null, 0).hood).toBe(DEFAULT_LOOKS[0].hood);
+    expect(readLook(null, 1).hood).toBe(DEFAULT_LOOKS[1].hood);
+    expect(readLook("{bad", 0).hood).toBe("hood_bear");
+    expect(readLook(JSON.stringify({ hood: "hat_cap", color: "color_mint", hat: "hood_cat" }), 0)).toEqual({ hood: "hood_bear", color: "color_mint", hat: null, glasses: null });
+  });
+
+  it("사람마다 처음 색이 같은 사람은 늘 같다", () => {
+    expect(readLook(null, 0, "user-a")).toEqual(readLook(null, 0, "user-a"));
+    const colors = new Set(["a", "b", "c", "d", "e", "f", "g", "h"].map((id) => readLook(null, 0, id).color));
+    expect(colors.size).toBeGreaterThan(1);
+  });
+
+  it("입으려면 가진 옷이어야 한다", () => {
+    const owned = new Set(["hood_rabbit", "hat_beret"]);
+    expect(lookProblem({ hood: "hood_rabbit", color: "color_cream", hat: "hat_beret", glasses: null }, owned)).toBeNull();
+    expect(lookProblem({ hood: "hood_frog", color: "color_cream", hat: null, glasses: null }, owned)).toMatch(/후드/);
+    expect(lookProblem({ hood: "hood_bear", color: "color_lemon", hat: null, glasses: null }, owned)).toMatch(/색/);
+    expect(lookProblem({ hood: "hood_bear", color: "color_cream", hat: "glasses_sun", glasses: null }, owned)).toMatch(/모자/);
+  });
+
+  it("커플룩: 같은 후드를 같은 색으로", () => {
+    const a = { hood: "hood_cat", color: "color_mint", hat: null, glasses: null };
+    expect(coupleLook(a, { ...a, hat: "hat_beret" })).toBe(true);
+    expect(coupleLook(a, { ...a, color: "color_pink" })).toBe(false);
+  });
+});
+
+describe("날씨", () => {
+  it("WMO 코드", () => {
+    expect(skyOf(0)).toBe("clear");
+    expect(skyOf(3)).toBe("cloudy");
+    expect(skyOf(45)).toBe("fog");
+    expect(skyOf(63)).toBe("rain");
+    expect(skyOf(73)).toBe("snow");
+    expect(skyOf(95)).toBe("storm");
+  });
+});
+
+describe("알리기", () => {
+  it("콕 찌르기는 모으지 않고 곧 보낸다", () => {
+    const now = 1_000_000;
+    const p = add(undefined, [{ k: "poke" }], now, true);
+    expect(due(p)).toBe(now + SOON);
+    const q = add(undefined, [{ k: "buy", name: "의자" }], now, true);
+    expect(due(q)).toBeGreaterThan(now + SOON);
+  });
+
+  it("새 한 일의 말", () => {
+    expect(phrases([{ k: "poke" }, { k: "buy", name: "의자" }], "2026-11-29")[0]).toBe("콕 찔렀어요");
+    expect(phrases([{ k: "grow", size: 8 }], "2026-11-29")).toEqual(["방을 8칸으로 넓혔어요"]);
+    expect(phrases([{ k: "gift", name: "고양이 후드", to: "partner" }], "2026-11-29")).toEqual(["고양이 후드를 선물했어요"]);
+    expect(phrases([{ k: "gift", name: "의자", to: "home", home: "달빛 다락방" }], "2026-11-29")).toEqual(["달빛 다락방에 의자를 보냈어요"]);
+  });
+});
+
+describe("방 안의 길과 자리", () => {
+  const world = buildWorld(7, starter());
+
+  it("가구 칸은 걸을 수 없고, 길은 가구를 돌아간다", () => {
+    expect(world.walkable(0, 1)).toBe(false); // 침대
+    expect(world.walkable(3, 3)).toBe(true); // 러그 위
+    const path = route(world, { x: 2.5, y: 0.5 }, { x: 2.5, y: 4.5 })!;
+    expect(path).not.toBeNull();
+    for (let d = 0; d <= lengthOf(path); d += 0.1) {
+      const { p } = along(path, d);
+      expect(world.walkable(Math.floor(p.x), Math.floor(p.y))).toBe(true);
+    }
+  });
+
+  it("침대에는 두 자리(짝), 창문 앞에는 보는 자리", () => {
+    const bed = world.spots.filter((s) => s.key === "bed_wood");
+    expect(bed).toHaveLength(2);
+    expect(bed[0].pair).toBe(1);
+    expect(bed.every((s) => s.inside && s.act === "sleep")).toBe(true);
+    const win = world.spots.filter((s) => s.key === "wall_window");
+    expect(win.length).toBeGreaterThan(0);
+    expect(win[0].face).toBeCloseTo(-Math.PI / 2); // 오른쪽 벽을 본다
+  });
+
+  it("돌린 의자 앞에 식탁이 있으면 밥 먹는 자리", () => {
+    const room: Placed[] = [
+      { id: "t", key: "table_dining", x: 5, y: 2, turn: 1, wall: null },
+      { id: "c", key: "chair_wood", x: 6, y: 2, turn: 3, wall: null },
+    ];
+    const w = buildWorld(7, room);
+    const chair = w.spots.find((s) => s.item === "c")!;
+    expect(chair.act).toBe("eat");
+    expect(Math.cos(chair.face)).toBeCloseTo(-1); // -x(식탁 쪽)를 본다
+  });
+});
+
+describe("스스로 지내기", () => {
+  const world = buildWorld(7, [...starter(), { id: "sofa", key: "sofa_two", x: 2, y: 0, turn: 0, wall: null }]);
+  const who = [
+    { id: "sky", guest: false, waiting: false },
+    { id: "sea", guest: false, waiting: false },
+  ];
+
+  it("어느 창에서 언제 계산을 시작해도 같은 칸에 같은 일", () => {
+    const t = Date.parse("2026-11-29T05:00:00Z");
+    const n = Math.floor(t / SLOT);
+    const a = new Brain("home1", world, who, new Set());
+    const b = new Brain("home1", world, who, new Set());
+    // a 는 앞 칸들부터 차례로, b 는 바로 그 칸을
+    for (let k = n - 20; k <= n; k++) a.mind("sky", k);
+    for (let k = n; k <= n + 30; k++) {
+      const x = a.mind("sky", k);
+      const y = b.mind("sky", k);
+      expect(x?.act).toBe(y?.act);
+      expect(x?.spot?.item ?? null).toBe(y?.spot?.item ?? null);
+      expect(a.mind("sea", k)?.act).toBe(b.mind("sea", k)?.act);
+    }
+  });
+
+  it("둘이 같은 칸에 같은 자리를 고르지 않는다", () => {
+    const brain = new Brain("home2", world, who, new Set());
+    const n0 = Math.floor(Date.parse("2026-11-29T03:00:00Z") / SLOT);
+    for (let n = n0; n < n0 + 200; n++) {
+      const a = brain.mind("sky", n)?.spot;
+      const b = brain.mind("sea", n)?.spot;
+      if (a && b) expect(`${a.item}:${a.index}`).not.toBe(`${b.item}:${b.index}`);
+    }
+  });
+
+  it("밤에는 거의 잔다", () => {
+    const brain = new Brain("home3", world, who, new Set());
+    const n0 = Math.floor(Date.parse("2026-11-29T16:00:00Z") / SLOT); // 한국 새벽 1시
+    let sleep = 0;
+    for (let n = n0; n < n0 + 60; n++) if (brain.mind("sky", n)?.act === "sleep") sleep++;
+    expect(sleep).toBeGreaterThan(40);
+  });
+
+  it("이웃은 침대에 눕지 않는다", () => {
+    const brain = new Brain("home4", world, [...who, { id: "guest", guest: true, waiting: false }], new Set());
+    const n0 = Math.floor(Date.parse("2026-11-29T16:00:00Z") / SLOT);
+    for (let n = n0; n < n0 + 100; n++) expect(brain.mind("guest", n)?.act).not.toBe("sleep");
+  });
+});

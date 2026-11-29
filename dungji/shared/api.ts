@@ -1,6 +1,8 @@
 // 서버가 화면에 돌려주는 모양. 화면과 서버가 같이 읽는다.
 
+import type { Look } from "./look";
 import type { Act } from "./news";
+import type { Sky } from "./places";
 import type { DirtKind, PlantView } from "./rules";
 
 export interface Me {
@@ -42,6 +44,73 @@ export interface Member {
   id: string;
   name: string;
   online: boolean;
+  /** 입은 모습(shared/look.ts) */
+  look: Look;
+  /** 마지막으로 둥지에 들어온 때(며칠째 비웠는지: 캐릭터가 창가에서 기다린다) */
+  seenAt: number;
+}
+
+/** 누가 놀러 올 수 있나: 누구나, 우리가 놀러 간 둥지(이웃)만, 우리만 */
+export type Privacy = "all" | "neighbors" | "none";
+
+/** 이웃이 두고 간 꽃(하루 동안) */
+export interface Trace {
+  id: string;
+  x: number;
+  y: number;
+  kind: string;
+  name: string;
+  home: string;
+  slug: string;
+  at: number;
+}
+
+/** 연대기에 남긴 그때의 방 */
+export interface RoomSnapshot {
+  size: number;
+  wallpaper: string;
+  floor: string;
+  items: { key: string; x: number; y: number; turn: number; wall: "left" | "right" | null }[];
+}
+
+export interface ChronicleEntry {
+  id: string;
+  kind: string;
+  title: string;
+  at: number;
+  room: RoomSnapshot | null;
+}
+
+export interface GiftView {
+  id: string;
+  key: string;
+  note: string;
+  /** 보낸 둥지(기념일 선물이면 null: 둥지가 준 것) */
+  from: { name: string; home: string; slug: string } | null;
+  at: number;
+}
+
+/** 이번 주 하트를 많이 받은 둥지 */
+export interface BestHome {
+  slug: string;
+  name: string;
+  members: string[];
+  hearts: number;
+}
+
+export interface Wardrobe {
+  /** 산 옷과 받은 옷(누구나 가진 것은 빼고) */
+  owned: string[];
+  /** 받은 옷: 누가 줬나 */
+  gifts: Record<string, string>;
+  look: Look;
+}
+
+export interface CollectionView {
+  /** 한 번이라도 가져 본 물건 */
+  keys: string[];
+  /** 세트마다: 지금 방에 다 놓였나, 보상을 받았나 */
+  sets: { key: string; done: boolean; claimed: boolean }[];
 }
 
 export interface Visitor {
@@ -56,6 +125,24 @@ export interface HomeView {
   name: string;
   intro: string;
   since: string | null;
+  /** 방 한 변의 칸 수 */
+  size: number;
+  /** 둘이 둥지에서 함께한 날(두 번째 사람이 들어온 날이 1일째, 혼자면 0) */
+  together: number;
+  /** 오늘이 기념일이면 그 이름(100일, 1주년): 방이 잔치 차림이 된다 */
+  anniversary: string | null;
+  /** 다음 기념일(처음 만난 날을 적었으면) */
+  nextAnniversary: { label: string; day: string; inDays: number } | null;
+  /** 예쁨(0~100, shared/beauty.ts) */
+  beauty: number;
+  /** 창밖 날씨(동네를 정했으면) */
+  weather: { sky: Sky; temp: number; place: string } | null;
+  /** 오늘 이웃이 두고 간 꽃 */
+  traces: Trace[];
+  /** 오늘 받은 하트, 보는 사람이 오늘 하트를 줬나 */
+  hearts: { today: number; mine: boolean };
+  /** 사진을 넣은 액자: 둘에게는 사진 판(at), 손님에게는 null(흐리게 가린다) */
+  photos: Record<string, number | null>;
   wallpaper: string;
   floor: string;
   members: Member[];
@@ -75,6 +162,11 @@ export interface HomeView {
   helpLeft?: number;
   /** 주인에게만: 이웃의 마지막 방명록, 상대의 마지막 일기(새 글 점) */
   news?: { guestbook: number | null; diary: number | null };
+  /** 주인에게만: 누가 놀러 올 수 있나, 날씨를 볼 동네 */
+  privacy?: Privacy;
+  place?: string | null;
+  /** 주인에게만: 열지 않은 선물 수 */
+  gifts?: number;
 }
 
 export interface Reward {
@@ -168,9 +260,36 @@ export interface IceInit {
   usernameFragment?: string | null;
 }
 
+/** 놀러 와 있는 사람(그 둥지의 실시간 통로에 들어온 이웃) */
+export interface Guest {
+  id: string;
+  name: string;
+  home: string;
+  slug: string;
+  look: Look;
+}
+
+/**
+ * 사람 하나가 어디로 가서 무엇을 하나: 손으로 시킨 것. 받은 창은 같은 길을 찾아 같은 박자로 움직인다(src/life).
+ * to 는 바닥의 한 점이거나 물건의 자리(item 의 spot 번째). at 은 서버 시각, until 이 지나면 저절로 지내기로 돌아간다.
+ */
+export interface Plan {
+  who: string;
+  from: [number, number];
+  to: { x: number; y: number } | { item: string; spot: number };
+  at: number;
+  until: number;
+}
+
+export type Emote = "wave" | "hug" | "five" | "poke" | "heart" | "dance";
+
 /** 실시간 통로(웹소켓)로 오가는 말 */
 export type LiveMessage =
-  | { type: "presence"; online: string[] }
+  | { type: "presence"; online: string[]; guests?: Guest[] }
+  /** 몸 움직임: 누가 손으로 시켰다 */
+  | { type: "plan"; plan: Plan }
+  /** 몸짓: from 이 to 에게(안기, 하이파이브, 콕 찌르기) */
+  | { type: "emote"; from: string; e: Emote; to?: string; at: number }
   /** 둥지가 바뀌었다. acts·name: 둘 중 한 사람(name)이 우리 둥지에서 한 일(shared/news.ts) */
   | { type: "changed"; what: "home" | "diary" | "guestbook"; by: string; acts?: Act[]; name?: string }
   | { type: "call"; from: string; fromSid: string; sdp: string; name: string }
@@ -179,4 +298,5 @@ export type LiveMessage =
   | { type: "hangup"; from: string; fromSid: string; to?: string }
   | { type: "decline"; from: string; fromSid: string; to: string }
   | { type: "taken"; from: string; fromSid: string }
-  | { type: "hello"; sid: string };
+  /** 이어지면 처음 한 번: 이 창의 번호, 서버 시각, 지금 움직이는 사람들의 마지막 계획 */
+  | { type: "hello"; sid: string; now?: number; plans?: Plan[] };

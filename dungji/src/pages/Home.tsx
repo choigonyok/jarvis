@@ -12,6 +12,10 @@ import { daysSince, phaseOf, todayKey } from "../lib/time";
 import { useToast } from "../lib/toast";
 import { josa } from "../lib/josa";
 import { Room, SKY, type MoveTo } from "../room/Room";
+import { useLife } from "../life/useLife";
+import { SKY_NAME } from "../../shared/places";
+import { ActorMenu, NestPanel, VisitActions, type MenuAction } from "./life";
+import { ChronicleSheet, CollectionSheet, GiftsSheet, LeaveSheet, PhotoSheet, SendGiftSheet, WardrobeSheet } from "./nest-sheets";
 import { Feathers, Icon } from "../ui/icons";
 import { afterSheets } from "../ui/sheet";
 import { DiaryPanel } from "./Diary";
@@ -28,7 +32,14 @@ type SheetState =
   | { kind: "care"; id: string }
   | { kind: "item"; id: string }
   | { kind: "settings" }
-  | { kind: "ledger" };
+  | { kind: "ledger" }
+  | { kind: "wardrobe" }
+  | { kind: "gifts" }
+  | { kind: "photo"; id: string }
+  | { kind: "collection" }
+  | { kind: "chronicle" }
+  | { kind: "sendGift"; id: string }
+  | { kind: "leave" };
 
 export interface HomeActions {
   /** 서버에 쓰고 돌아온 둥지로 화면을 바꾼다. 실패하면 이유를 알리고 null. */
@@ -84,6 +95,8 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
   const navRef = useRef<HTMLElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const [framing, setFraming] = useState(0);
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const life = useLife(home, me);
 
   // 꾸미기를 시작하면 방과 그 아래 옮기기 줄이 한 화면에 들어오게 옮긴다(이미 보이면 그대로).
   // 둘 다 들어가지 않는 작은 화면이면 방 위쪽을 메뉴 줄 바로 아래에 맞추고, 줄은 내려서 본다.
@@ -107,7 +120,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
   const tab: Tab = tabParam && tabs.includes(tabParam) ? tabParam : "room";
 
   const showRewards = useCallback(
-    (rewards: Reward[]) => rewards.forEach((r) => toast.feathers(r.delta, r.reason)),
+    (rewards: Reward[]) => rewards.forEach((r) => (r.delta ? toast.feathers(r.delta, r.reason) : toast.show(r.reason))),
     [toast],
   );
 
@@ -279,6 +292,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
     }
     const spot = home.dirt.find((d) => d.id === id);
     if (spot) {
+      life?.walk(spot.x + 0.5, spot.y + 0.5);
       const key = `${id}-${Date.now()}`;
       setPoofs((p) => [...p, { key, x: spot.x, y: spot.y }]);
       setTimeout(() => setPoofs((p) => p.filter((x) => x.key !== key)), 700);
@@ -289,9 +303,33 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
 
   function tapItem(item: ItemView) {
     const def = itemDef(item.key);
-    if (!def) return;
+    if (!def || !home) return;
+    // 우편함: 선물이 와 있으면 선물함, 아니면 방명록
+    if (item.key === "mailbox") {
+      life?.use(item.id);
+      if (owner && (home.gifts ?? 0) > 0) setSheet({ kind: "gifts" });
+      else setTab("guestbook");
+      return;
+    }
+    if (item.key === "wall_photo" && owner) {
+      life?.use(item.id);
+      setSheet({ kind: "photo", id: item.id });
+      return;
+    }
+    if (owner && (def.kind === "plant" || def.kind === "tank")) {
+      life?.use(item.id);
+      setSheet({ kind: "care", id: item.id });
+      return;
+    }
+    // 사람이 쓸 수 있는 물건(앉기, 눕기, 창밖 보기…)이면 내 사람이 그리로 간다.
+    const spot = life?.use(item.id);
+    if (spot) {
+      if (spot.act === "look" && item.key.includes("window") && home.weather)
+        toast.show(`${home.weather.place} ${home.weather.temp}° ${SKY_NAME[home.weather.sky]}`);
+      return;
+    }
     if (owner) {
-      setSheet(def.kind === "plant" || def.kind === "tank" ? { kind: "care", id: item.id } : { kind: "item", id: item.id });
+      setSheet({ kind: "item", id: item.id });
       return;
     }
     if (item.plant) {
@@ -301,6 +339,58 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
     else toast.show(def.name);
   }
 
+  /** 상대를 콕 찌른다: 방 안의 몸짓과 상대의 jarvis 알림(보고 있지 않으면) */
+  async function poke(id: string) {
+    life?.emote("poke", id);
+    try {
+      await api("POST", "/poke", {});
+      toast.show("콕 찔렀어요");
+    } catch (e) {
+      toast.show(e instanceof ApiError ? e.message : "찌르지 못했어요.");
+    }
+  }
+
+  /** 방 안 사람을 눌렀을 때의 판 */
+  function actorMenu(id: string): { title: string; detail?: string; actions: MenuAction[] } | null {
+    if (!home || !life) return null;
+    const member = home.members.find((m) => m.id === id);
+    const guest = life.guests.find((g) => g.id === id);
+    const mine = id === me.id;
+    if (mine) {
+      const acts: MenuAction[] = [
+        { label: "손 흔들기", icon: "hand", onClick: () => life.emote("wave"), primary: true },
+        { label: "춤추기", icon: "party", onClick: () => life.emote("dance") },
+      ];
+      if (owner) acts.push({ label: "옷 갈아입기", icon: "shirt", onClick: () => setSheet({ kind: "wardrobe" }) });
+      return { title: `${member?.name ?? guest?.name ?? "나"}(나)`, actions: acts };
+    }
+    if (member && owner) {
+      const online = life.online.includes(id);
+      const away = Math.floor((Date.now() - member.seenAt) / 86_400_000);
+      const detail = online ? "둥지에 들어와 있어요" : away >= 3 ? `${away}일째 기다리고 있어요` : "나가 있어요. 혼자 지내는 중이에요";
+      return {
+        title: member.name,
+        detail,
+        actions: [
+          { label: "콕 찌르기", icon: "poke", onClick: () => void poke(id), primary: true },
+          { label: "안아 주기", icon: "hug", onClick: () => life.emote("hug", id) },
+          { label: "하이파이브", icon: "hand", onClick: () => life.emote("five", id) },
+        ],
+      };
+    }
+    if (member) return { title: member.name, detail: home.name, actions: [{ label: "손 흔들기", icon: "hand", onClick: () => life.emote("wave", id), primary: true }] };
+    if (guest)
+      return {
+        title: guest.name,
+        detail: `${guest.home}에서 놀러 왔어요`,
+        actions: [
+          { label: "손 흔들기", icon: "hand", onClick: () => life.emote("wave", id), primary: true },
+          ...(guest.slug && guest.slug !== slug ? [{ label: `${guest.home} 가 보기`, icon: "door", onClick: () => go(`/h/${guest.slug}`) }] : []),
+        ],
+      };
+    return null;
+  }
+
   /** 꾸미기의 화살표: 바닥은 칸 하나, 벽 장식은 벽을 따라 하나 */
   function nudge(dx: number, dy: number) {
     if (!home || !selectedItem) return;
@@ -308,13 +398,13 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
     const room = placedIn(home);
     if (def.kind === "wall") {
       const pos = selectedItem.x + dx;
-      if (!fitsWall(room, def, selectedItem.wall ?? "right", pos, selectedItem.id)) return toast.show("그쪽은 막혀 있어요");
+      if (!fitsWall(room, home.size, def, selectedItem.wall ?? "right", pos, selectedItem.id)) return toast.show("그쪽은 막혀 있어요");
       move(selectedItem, { x: pos, y: 0, turn: 0, wall: selectedItem.wall });
       return;
     }
     const x = selectedItem.x + dx;
     const y = selectedItem.y + dy;
-    if (!fitsFloor(room, def, x, y, selectedItem.turn, selectedItem.id)) return toast.show("그쪽은 막혀 있어요");
+    if (!fitsFloor(room, home.size, def, x, y, selectedItem.turn, selectedItem.id)) return toast.show("그쪽은 막혀 있어요");
     move(selectedItem, { x, y, turn: selectedItem.turn, wall: null });
   }
 
@@ -326,7 +416,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
     if (!home || !selectedItem) return;
     const def = itemDef(selectedItem.key)!;
     const room = placedIn(home);
-    const next = nextTurn(room, def, room.find((p) => p.id === selectedItem.id)!, dir);
+    const next = nextTurn(room, home.size, def, room.find((p) => p.id === selectedItem.id)!, dir);
     if (next.half) toast.show("옆으로 돌릴 자리가 없어 반 바퀴 돌렸어요");
     move(selectedItem, { x: selectedItem.x, y: selectedItem.y, turn: next.turn, wall: null });
   }
@@ -336,8 +426,8 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
     const def = itemDef(selectedItem.key)!;
     const wall = selectedItem.wall === "left" ? "right" : "left";
     const room = placedIn(home);
-    for (let pos = 0; pos + def.w <= 7; pos++)
-      if (fitsWall(room, def, wall, pos, selectedItem.id)) return move(selectedItem, { x: pos, y: 0, turn: 0, wall });
+    for (let pos = 0; pos + def.w <= home.size; pos++)
+      if (fitsWall(room, home.size, def, wall, pos, selectedItem.id)) return move(selectedItem, { x: pos, y: 0, turn: 0, wall });
     toast.show("저쪽 벽에는 자리가 없어요");
   }
 
@@ -436,7 +526,21 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
               poofs={poofs}
               showNeeds={owner}
               label={`${home.name}의 방. 청결 ${home.cleanliness}퍼센트, 먼지 ${home.dirt.length}개`}
+              stage={life?.stage}
+              people={life?.people}
+              onActor={(id, at) => setMenu({ id, ...at })}
+              onFloor={(x, y) => void life?.walk(x, y)}
+              mailFlag={owner && ((home.gifts ?? 0) > 0 || fresh("guestbook"))}
+              onTrace={(id) => {
+                const tr = home.traces.find((t) => t.id === id);
+                if (tr) toast.show(`${tr.home}의 ${tr.name}님이 두고 간 꽃이에요`);
+              }}
             />
+            {menu &&
+              (() => {
+                const m = actorMenu(menu.id);
+                return m ? <ActorMenu at={menu} title={m.title} detail={m.detail} actions={m.actions} onClose={() => setMenu(null)} /> : null;
+              })()}
           </div>
 
           {/* 방 아래 */}
@@ -492,7 +596,32 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
                     상점
                   </button>
                 </div>
+              ) : null}
+              {owner ? (
+                <div className="grid grid-cols-4 gap-2">
+                  {(
+                    [
+                      ["wardrobe", "shirt", "옷장", 0],
+                      ["collection", "collection", "도감", 0],
+                      ["chronicle", "history", "연대기", 0],
+                      ["gifts", "gift", "선물함", home.gifts ?? 0],
+                    ] as const
+                  ).map(([kind, icon, label, badge]) => (
+                    <button key={kind} type="button" className="btn btn-soft relative h-12 flex-col gap-0 px-1 text-aside" onClick={() => setSheet({ kind })}>
+                      <Icon name={icon} className="size-[17px]" />
+                      {label}
+                      {badge > 0 && (
+                        <span className="tnum absolute top-1 right-1.5 min-w-[18px] rounded-full bg-partner px-1 text-tiny leading-[18px] font-semibold text-background" aria-label={`새 선물 ${badge}개`}>
+                          {badge}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
               ) : (
+                <VisitActions home={home} life={life} me={me.id} onHome={setHome} />
+              )}
+              {!owner && (
                 <p className="rounded-xl bg-glass px-4 py-3 text-body text-dim">
                   {(home.helpLeft ?? 0) > 0 && home.dirt.length > 0
                     ? `먼지를 누르면 청소를 도와줄 수 있어요. 오늘 ${home.helpLeft}개 더 치워 줄 수 있어요.`
@@ -509,6 +638,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
         <section className={`${tab === "room" ? "mt-6 lg:mt-0" : ""} space-y-6`}>
           {tab === "room" && (
             <>
+              {owner && <NestPanel home={home} onGrow={() => void act("/home/grow")} />}
               {owner && (
                 <CarePanel
                   home={home}
@@ -534,6 +664,25 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
       {sheet?.kind === "item" && <ItemSheet home={home} itemId={sheet.id} actions={actions} onClose={() => setSheet(null)} />}
       {sheet?.kind === "settings" && <SettingsSheet home={home} me={me} actions={actions} onHome={setHome} onMe={onMe} onClose={() => setSheet(null)} />}
       {sheet?.kind === "ledger" && <LedgerSheet onClose={() => setSheet(null)} />}
+      {sheet?.kind === "wardrobe" && (
+        <WardrobeSheet
+          home={home}
+          me={me}
+          onClose={() => setSheet(null)}
+          onSaved={() => {
+            void load();
+            // 옷장·행거·화장대가 있으면 그 앞에 가서 한 바퀴 돈다. 없으면 그 자리에서 기뻐한다.
+            const dress = life?.stage.world.spots.find((s) => s.act === "dress");
+            if (!dress || !life?.use(dress.item)) life?.emote("heart");
+          }}
+        />
+      )}
+      {sheet?.kind === "gifts" && <GiftsSheet actions={actions} onClose={() => setSheet(null)} />}
+      {sheet?.kind === "sendGift" && <SendGiftSheet itemId={sheet.id} home={home} actions={actions} onClose={() => setSheet(null)} />}
+      {sheet?.kind === "photo" && <PhotoSheet home={home} itemId={sheet.id} actions={actions} onHome={setHome} onClose={() => setSheet(null)} />}
+      {sheet?.kind === "collection" && <CollectionSheet onClose={() => setSheet(null)} />}
+      {sheet?.kind === "chronicle" && <ChronicleSheet home={home} onClose={() => setSheet(null)} />}
+      {sheet?.kind === "leave" && <LeaveSheet home={home} me={me} onMe={onMe} onClose={() => setSheet(null)} />}
       {owner && !me.named && <NameSheet home={home} onSaved={() => void load()} onMe={onMe} />}
     </div>
   );
@@ -594,6 +743,18 @@ function Nameplate({ home, onlineIds, meId, tools }: { home: HomeView; onlineIds
           );
         })}
         {home.since && <span className="tnum px-1.5 text-ui text-dim">함께한 지 {daysSince(home.since).toLocaleString("ko-KR")}일</span>}
+        {home.anniversary && (
+          <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-glass px-3 text-ui font-medium">
+            <Icon name="party" className="size-4" />
+            오늘은 {home.anniversary}
+          </span>
+        )}
+        {home.weather && (
+          <span className="tnum inline-flex h-8 items-center gap-1.5 px-1.5 text-ui text-dim">
+            <Icon name="weather" className="size-4" />
+            {home.weather.place} {home.weather.temp}° {SKY_NAME[home.weather.sky]}
+          </span>
+        )}
       </div>
       {home.intro && <p className="mt-2 text-body text-ink">{home.intro}</p>}
     </div>

@@ -1,4 +1,5 @@
-// 둥지마다 하나: 지금 들어와 있는 사람(불 켜진 창), 둘 사이 통화의 신호, 상대에게 알릴 한 일.
+// 둥지마다 하나: 지금 들어와 있는 사람(불 켜진 창), 놀러 온 이웃, 사람들의 움직임(계획·몸짓), 둘 사이 통화의 신호,
+// 상대에게 알릴 한 일.
 // 소리는 여기를 지나지 않는다. 브라우저 둘이 WebRTC 로 직접 주고받고, 여기서는
 // 연결을 맺는 데 필요한 말(SDP·ICE)만 상대에게 건넨다.
 //
@@ -8,7 +9,8 @@
 // 상대가 jarvis 에서 들어온 사람이 아니면(다른 커플) 보낼 곳이 없다.
 
 import { DurableObject } from "cloudflare:workers";
-import type { LiveMessage } from "../shared/api";
+import type { Emote, Guest, LiveMessage, Plan } from "../shared/api";
+import { readLook, type Look } from "../shared/look";
 import { notice, UNNAMED, type Act } from "../shared/news";
 import { dayKey } from "../shared/rules";
 import { add, again, GRACE, nextWake, take, type Book, type JarvisDoor, type Pending } from "./tell";
@@ -21,7 +23,25 @@ interface Attachment {
   seen?: boolean;
   /** 연결했거나 seen 을 마지막으로 들은 때 */
   at?: number;
+  /** 이 둥지의 둘(member)인가, 놀러 온 이웃(guest)인가. 없으면 member(예전 창). */
+  role?: "member" | "guest";
+  look?: Look;
+  /** 손님: 그 사람의 둥지 */
+  couple?: string;
+  home?: string;
+  slug?: string;
+  /** 이 창이 마지막으로 보낸 계획(다음에 들어온 창에 알려 준다)과 마지막 말의 때(너무 잦은 말은 버린다) */
+  plan?: Plan;
+  said?: number;
 }
+
+const EMOTES = new Set<Emote>(["wave", "hug", "five", "poke", "heart", "dance"]);
+/** 계획이 저절로 끝나는 때의 한도: 손으로 시킨 것은 길어야 10분 */
+const PLAN_MAX = 10 * 60_000;
+/** 한 창이 움직임·몸짓을 보내는 가장 짧은 간격 */
+const SAY_EVERY = 120;
+
+const num = (v: unknown, lo: number, hi: number) => typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
 
 type Relay = Extract<LiveMessage, { type: "call" | "answer" | "ice" | "hangup" | "decline" }>;
 const RELAYED = new Set(["call", "answer", "ice", "hangup", "decline"]);
@@ -48,18 +68,42 @@ export class HomeLive extends DurableObject<Env> {
         if (request.headers.get("Upgrade") !== "websocket") return new Response("websocket only", { status: 426 });
         const userId = request.headers.get("x-user-id") ?? "";
         const name = decodeURIComponent(request.headers.get("x-user-name") ?? "");
+        const role = request.headers.get("x-role") === "guest" ? "guest" : "member";
+        const look = readLook(decodeURIComponent(request.headers.get("x-user-look") ?? ""), 0);
         const pair = new WebSocketPair();
         const [client, server] = Object.values(pair);
         const sid = crypto.randomUUID();
         this.ctx.acceptWebSocket(server, [userId]);
-        server.serializeAttachment({ userId, name, sid, seen: true, at: Date.now() } satisfies Attachment);
-        server.send(JSON.stringify({ type: "hello", sid } satisfies LiveMessage));
+        const me: Attachment = { userId, name, sid, seen: true, at: Date.now(), role, look };
+        if (role === "guest") {
+          me.couple = request.headers.get("x-guest-couple") ?? "";
+          me.home = decodeURIComponent(request.headers.get("x-guest-home") ?? "");
+          me.slug = request.headers.get("x-guest-slug") ?? "";
+        }
+        server.serializeAttachment(me);
+        server.send(JSON.stringify({ type: "hello", sid, now: Date.now(), plans: this.plans() } satisfies LiveMessage));
         this.presence();
-        await this.moved(userId);
+        if (role === "member") await this.moved(userId);
         return new Response(null, { status: 101, webSocket: client });
       }
       case "/presence":
-        return Response.json({ online: this.online() });
+        return Response.json({ online: this.online(undefined, "member") });
+      case "/kick": {
+        // 막은 둥지의 손님, 둥지를 떠난 사람의 창을 닫는다.
+        const body = (await request.json()) as { couple?: string; user?: string };
+        for (const ws of this.ctx.getWebSockets()) {
+          const a = ws.deserializeAttachment() as Attachment;
+          if ((body.couple && a.role === "guest" && a.couple === body.couple) || (body.user && a.userId === body.user)) {
+            try {
+              ws.close(4003, "closed");
+            } catch {
+              // 이미 닫혔다.
+            }
+          }
+        }
+        this.presence();
+        return new Response("ok");
+      }
       case "/notify": {
         const body = (await request.json()) as {
           what: "home" | "diary" | "guestbook";
@@ -80,7 +124,7 @@ export class HomeLive extends DurableObject<Env> {
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
     if (typeof raw !== "string" || raw.length > 64_000) return;
-    let msg: Relay | { type: "seen"; on: boolean };
+    let msg: Relay | { type: "seen"; on: boolean } | { type: "plan"; plan: Partial<Plan> } | { type: "emote"; e: Emote; to?: string };
     try {
       msg = JSON.parse(raw) as typeof msg;
     } catch {
@@ -90,15 +134,38 @@ export class HomeLive extends DurableObject<Env> {
     const me = ws.deserializeAttachment() as Attachment;
     if (msg.type === "seen") {
       ws.serializeAttachment({ ...me, seen: msg.on !== false, at: Date.now() } satisfies Attachment);
-      await this.moved(me.userId);
+      if (me.role !== "guest") await this.moved(me.userId);
       return;
     }
-    if (!RELAYED.has(msg.type)) return;
+    if (msg.type === "plan" || msg.type === "emote") {
+      const t = Date.now();
+      if (me.said && t - me.said < SAY_EVERY) return;
+      let out: LiveMessage;
+      if (msg.type === "plan") {
+        const p = msg.plan ?? {};
+        const to = p.to as Plan["to"] | undefined;
+        const toOk = to && ("item" in to ? typeof to.item === "string" && to.item.length <= 40 && num(to.spot, 0, 7) : num(to.x, 0, 13) && num(to.y, 0, 13));
+        if (!Array.isArray(p.from) || !num(p.from[0], -1, 13) || !num(p.from[1], -1, 13) || !toOk) return;
+        const plan: Plan = { who: me.userId, from: [p.from[0], p.from[1]], to: to!, at: t, until: t + Math.min(PLAN_MAX, Math.max(0, Number(p.until ?? 0) - Number(p.at ?? t)) || 60_000) };
+        ws.serializeAttachment({ ...me, said: t, plan } satisfies Attachment);
+        out = { type: "plan", plan };
+      } else {
+        if (!EMOTES.has(msg.e)) return;
+        ws.serializeAttachment({ ...me, said: t } satisfies Attachment);
+        out = { type: "emote", from: me.userId, e: msg.e, at: t, ...(typeof msg.to === "string" && msg.to.length <= 40 ? { to: msg.to } : {}) };
+      }
+      const data = JSON.stringify(out);
+      for (const other of this.ctx.getWebSockets()) if (other !== ws) send(other, data);
+      return;
+    }
+    // 통화는 둘 사이에서만
+    if (me.role === "guest" || !RELAYED.has(msg.type)) return;
     const out = JSON.stringify({ ...msg, from: me.userId, fromSid: me.sid, name: me.name });
     const to = "to" in msg ? msg.to : undefined;
     for (const other of this.ctx.getWebSockets()) {
       if (other === ws) continue;
       const a = other.deserializeAttachment() as Attachment;
+      if (a.role === "guest") continue;
       // 받는 사람이 정해진 말은 그 창에만, 아니면 상대의 모든 창에(같은 사람의 다른 창은 빼고).
       if (to ? a.sid === to : a.userId !== me.userId) send(other, out);
     }
@@ -116,12 +183,14 @@ export class HomeLive extends DurableObject<Env> {
       // 이미 닫혔다.
     }
     this.presence(ws);
-    await this.moved((ws.deserializeAttachment() as Attachment).userId, ws);
+    const a = ws.deserializeAttachment() as Attachment;
+    if (a.role !== "guest") await this.moved(a.userId, ws);
   }
 
   async webSocketError(ws: WebSocket) {
     this.presence(ws);
-    await this.moved((ws.deserializeAttachment() as Attachment).userId, ws);
+    const a = ws.deserializeAttachment() as Attachment;
+    if (a.role !== "guest") await this.moved(a.userId, ws);
   }
 
   /** 상대에게 알릴 것을 보낼 때가 됐다. */
@@ -210,24 +279,51 @@ export class HomeLive extends DurableObject<Env> {
     for (const ws of this.ctx.getWebSockets(userId)) {
       if (ws === except || ws.readyState !== WebSocket.OPEN) continue;
       const a = ws.deserializeAttachment() as Attachment;
-      if (a.seen === false) continue;
+      if (a.seen === false || a.role === "guest") continue;
       const pinged = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0;
       if (now - Math.max(a.at ?? 0, pinged) < FRESH) return true;
     }
     return false;
   }
 
-  private online(except?: WebSocket) {
+  private online(except?: WebSocket, role?: "member" | "guest") {
     const ids = new Set<string>();
     for (const ws of this.ctx.getWebSockets()) {
       if (ws === except || ws.readyState !== WebSocket.OPEN) continue;
-      ids.add((ws.deserializeAttachment() as Attachment).userId);
+      const a = ws.deserializeAttachment() as Attachment;
+      if (role && (a.role ?? "member") !== role) continue;
+      ids.add(a.userId);
     }
     return [...ids];
   }
 
+  /** 놀러 와 있는 이웃(사람마다 한 번) */
+  private guests(except?: WebSocket): Guest[] {
+    const out = new Map<string, Guest>();
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws === except || ws.readyState !== WebSocket.OPEN) continue;
+      const a = ws.deserializeAttachment() as Attachment;
+      if (a.role !== "guest" || out.has(a.userId)) continue;
+      out.set(a.userId, { id: a.userId, name: a.name, home: a.home ?? "", slug: a.slug ?? "", look: a.look ?? readLook(null, 0) });
+    }
+    return [...out.values()];
+  }
+
+  /** 지금 이어진 창들이 마지막으로 보낸 계획(사람마다 가장 늦은 것) */
+  private plans(): Plan[] {
+    const out = new Map<string, Plan>();
+    const t = Date.now();
+    for (const ws of this.ctx.getWebSockets()) {
+      const p = (ws.deserializeAttachment() as Attachment).plan;
+      if (!p || p.until < t) continue;
+      const had = out.get(p.who);
+      if (!had || had.at < p.at) out.set(p.who, p);
+    }
+    return [...out.values()];
+  }
+
   private presence(except?: WebSocket) {
-    this.broadcast({ type: "presence", online: this.online(except) }, except);
+    this.broadcast({ type: "presence", online: this.online(except, "member"), guests: this.guests(except) }, except);
   }
 
   private broadcast(msg: LiveMessage, except?: WebSocket) {

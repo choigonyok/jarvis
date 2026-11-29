@@ -19,10 +19,17 @@ export type Act =
   | { k: "sell"; name: string }
   | { k: "naming" }
   | { k: "release"; name: string }
-  | { k: "home"; field: "name" | "intro" | "since" };
+  | { k: "home"; field: "name" | "intro" | "since" }
+  | { k: "poke" }
+  | { k: "grow"; size: number }
+  | { k: "wear" }
+  | { k: "gift"; name: string; to: "partner" | "home"; home?: string }
+  | { k: "photo" }
+  | { k: "snapshot" }
+  | { k: "open"; name: string };
 
 /** 눈앞에서 보이는 일: 상대가 둥지를 보고 있을 때는 한 줄로 띄우지 않는다(옮기는 대로 방이 바뀐다). */
-const QUIET = new Set<Act["k"]>(["decorate", "clean"]);
+const QUIET = new Set<Act["k"]>(["decorate", "clean", "wear"]);
 
 /** 받침: 0 없음, 1 있음, 2 ㄹ. 한글이 아니면 없는 것으로 본다. */
 function batchim(word: string) {
@@ -63,6 +70,10 @@ function things(names: string[], verb: string) {
 /** 한 일을 말로: 중요한 것부터(일기, 댓글, 산 것, 돌본 것, 꾸민 것). 같은 일은 한 줄로 모은다. */
 export function phrases(acts: Act[], today: string): string[] {
   const said: string[] = [];
+  const pokes = only(acts, "poke").length;
+  if (pokes) said.push(pokes === 1 ? "콕 찔렀어요" : `${pokes}번 콕 찔렀어요`);
+  const forYou = only(acts, "gift").filter((g) => g.to === "partner").map((g) => g.name);
+  if (forYou.length) said.push(forYou.length === 1 ? `${object(forYou[0])} 선물했어요` : `옷 ${forYou.length}가지를 선물했어요`);
   const diaries = only(acts, "diary");
   const written = distinct(diaries.filter((d) => d.first).map((d) => d.day));
   const edited = distinct(diaries.filter((d) => !d.first && !written.includes(d.day)).map((d) => d.day));
@@ -97,6 +108,15 @@ export function phrases(acts: Act[], today: string): string[] {
   const cleaned = only(acts, "clean").length;
   if (cleaned) said.push(cleaned === 1 ? "먼지를 치웠어요" : `먼지 ${cleaned}개를 치웠어요`);
 
+  const grown = only(acts, "grow").at(-1);
+  if (grown) said.push(`방을 ${grown.size}칸으로 넓혔어요`);
+  if (only(acts, "photo").length) said.push("액자에 사진을 넣었어요");
+  if (only(acts, "snapshot").length) said.push("오늘의 방을 연대기에 남겼어요");
+  const opened = only(acts, "open").map((a) => a.name);
+  if (opened.length) said.push(opened.length === 1 ? `선물로 온 ${object(opened[0])} 열어 봤어요` : `선물 ${opened.length}개를 열어 봤어요`);
+  const sent = only(acts, "gift").filter((g) => g.to === "home");
+  if (sent.length) said.push(sent.length === 1 ? `${sent[0].home ? `${sent[0].home}에 ` : "이웃에게 "}${object(sent[0].name)} 보냈어요` : `이웃에게 선물 ${sent.length}개를 보냈어요`);
+  if (only(acts, "wear").length) said.push("옷을 갈아입었어요");
   if (only(acts, "decorate").length) said.push("방을 꾸몄어요");
   const expanded = only(acts, "expand").length;
   if (expanded) said.push(expanded === 1 ? "창고를 한 칸 넓혔어요" : `창고를 ${expanded}칸 넓혔어요`);

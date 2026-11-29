@@ -1,0 +1,595 @@
+// 방 안 사람들의 움직임: 지금 이 순간 누가 어디서 무엇을 하는지(CharView)를 시각으로 계산한다.
+//
+// 사람마다 한 '구간'(Leg)씩 산다: 어디서 출발해(앉아 있었으면 먼저 일어나), 길을 따라 걷고, 도착해 자리에 들어가
+// 앉거나 서서 그 일을 한다. 구간은 둘 중 하나에서 온다.
+//  - 손으로 시킨 계획(Plan): 사람이 바닥이나 물건을 눌렀다. 그 창이 실시간 통로로 보내고, 받은 창도 같은 길을 찾는다.
+//  - 스스로 지내기(Brain): 시킨 것이 없으면 SLOT 칸마다 할 일을 고른다(src/life/brain.ts).
+// 계획은 until 이 지난 다음 칸의 시작까지 이어지고, 그 뒤로는 계획이 끝난 자리에서 스스로 지내기가 이어 간다.
+// 몸짓(안기, 하이파이브, 콕 찌르기, 손 흔들기)은 그 위에 잠깐 겹친다.
+//
+// 화면은 한 프레임마다 view() 를 읽는다. 방(Room)은 사람이 앉은 물건이나 반 칸 자리가 바뀔 때만 다시 그린다(layout).
+
+import type { Emote, Plan } from "../../shared/api";
+import { coupleLook, type Look } from "../../shared/look";
+import { Brain, SLOT, standOf, type Mind } from "./brain";
+import type { Bubble, CharView, Pose } from "./char";
+import { along, lengthOf, route, type Pt } from "./path";
+import { spotKey, type Spot, type World } from "./spots";
+
+export interface ActorSpec {
+  id: string;
+  name: string;
+  look: Look;
+  guest: boolean;
+  /** 며칠째 둥지에 오지 않았다 */
+  waiting: boolean;
+  home?: string;
+  slug?: string;
+}
+
+/** 걷는 빠르기(칸/초)와 자리에 들고 나는 시간(멀리서 들어가는 자리는 조금 더 걸린다) */
+const SPEED = 1.5;
+const STEP = 450;
+const stepOf = (s: Spot) => Math.min(1100, Math.max(STEP, Math.hypot(s.at.x - s.from.x, s.at.y - s.from.y) * 520));
+/** 몸짓의 길이 */
+export const EMOTE_MS: Record<Emote, number> = { hug: 2400, five: 1300, poke: 1500, wave: 1800, heart: 2000, dance: 3200 };
+
+interface Leg {
+  key: string;
+  start: number;
+  /** 이 구간이 끝나는 때 */
+  end: number;
+  /** 출발할 때 앉아 있던 자리(먼저 일어난다) */
+  fromSpot: Spot | null;
+  path: Pt[];
+  len: number;
+  walkAt: number;
+  arrive: number;
+  spot: Spot | null;
+  stand: Pt;
+  /** 그대로 그 자리에서 이어 한다(자던 사람은 계속 잔다) */
+  stay: boolean;
+  act: string;
+  /** 걷기를 마친 방향 */
+  lastDir: number;
+}
+
+interface Shown {
+  e: Emote;
+  from: string;
+  to?: string;
+  at: number;
+}
+
+interface Actor {
+  spec: ActorSpec;
+  plan: Plan | null;
+  leg: Leg | null;
+  /** 최근 구간 몇 개(몸짓 동안 멈춘 때와 지금을 번갈아 읽어도 길을 다시 찾지 않게) */
+  legs: Map<string, Leg>;
+  /** 처음 나타난 때·떠나는 때(흐리게) */
+  appear: number;
+  leave: number | null;
+}
+
+/** 각도 a 에서 b 로 가는 가장 짧은 차이 */
+const turnTo = (a: number, b: number) => {
+  let d = (b - a) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return d;
+};
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+const ease = (k: number) => (k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k));
+const hash = (s: string) => {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+};
+/** 정면(보는 사람 쪽) */
+const FRONT = Math.PI / 4;
+/** 프레임마다 다시 그려야 하는 몸짓(크게 움직인다) */
+const BUSY = new Set<Pose>(["walk", "happy", "dance", "wave", "hug", "five", "poked", "dress", "play", "eat", "water"]);
+
+export interface Seat {
+  id: string;
+  spot: Spot;
+}
+
+export class Stage {
+  world: World;
+  brain: Brain;
+  private actors = new Map<string, Actor>();
+  private shown: Shown[] = [];
+  private views = new Map<string, CharView>();
+  /** 몸짓이 끝난 자리(이어 가기의 출발점) */
+  private blendFrom = new Map<string, number>();
+  private heldAt = new Map<string, { x: number; y: number; z: number }>();
+  /** 사람마다 마지막으로 다시 그린 때 */
+  private drawn = new Map<string, number>();
+  private subs = new Map<string, Set<() => void>>();
+  private layoutSubs = new Set<() => void>();
+  private layoutKey = "";
+  private layoutList: { id: string; x: number; y: number; seat: Spot | null }[] = [];
+  private raf = 0;
+  /** 서버 시각 - 이 기계의 시각 */
+  offset = 0;
+  party = false;
+
+  constructor(
+    readonly homeId: string,
+    world: World,
+    thirsty: Set<string>,
+  ) {
+    this.world = world;
+    this.brain = new Brain(homeId, world, [], thirsty);
+  }
+
+  now() {
+    return Date.now() + this.offset;
+  }
+
+  /** 방이 바뀌었다(물건을 옮겼다): 길과 자리를 새로 찾는다. */
+  setWorld(world: World, thirsty: Set<string>) {
+    this.world = world;
+    this.brain = new Brain(this.homeId, world, this.brain.who, thirsty);
+    for (const a of this.actors.values()) {
+      a.leg = null;
+      a.legs.clear();
+    }
+  }
+
+  /** 방에 있는 사람들(둘과 놀러 온 이웃). 새로 온 이웃은 나타나고, 떠난 이웃은 흐려지며 사라진다. */
+  setActors(specs: ActorSpec[]) {
+    const t = this.now();
+    const ids = new Set(specs.map((s) => s.id));
+    for (const s of specs) {
+      const had = this.actors.get(s.id);
+      if (had) {
+        had.spec = s;
+        had.leave = null;
+      } else this.actors.set(s.id, { spec: s, plan: null, leg: null, legs: new Map(), appear: s.guest ? t : 0, leave: null });
+    }
+    for (const [id, a] of this.actors) if (!ids.has(id) && a.leave === null) a.leave = t;
+    const who = specs.map((s) => ({ id: s.id, guest: s.guest, waiting: s.waiting }));
+    const same = JSON.stringify(who) === JSON.stringify(this.brain.who);
+    if (!same) {
+      this.brain = new Brain(this.homeId, this.world, who, this.brain.thirsty);
+      for (const a of this.actors.values()) {
+        a.legs.clear();
+        if (!a.plan) a.leg = null;
+      }
+    }
+  }
+
+  /** 손으로 시킨 계획(이 창이나 다른 창에서) */
+  applyPlan(plan: Plan) {
+    const a = this.actors.get(plan.who);
+    if (!a) return;
+    if (a.plan && a.plan.at > plan.at) return;
+    a.plan = plan;
+    a.leg = null;
+    a.legs.clear();
+  }
+
+  applyEmote(m: { from: string; e: Emote; to?: string; at: number }) {
+    this.shown = [...this.shown.filter((s) => this.now() - s.at < 8000), { e: m.e, from: m.from, to: m.to, at: m.at }];
+  }
+
+  /**
+   * 이 창의 사람에게 시킨다: 바닥의 점 to 로 가거나, 물건의 자리(spot)로 가서 그 일을 한다. 보낼 계획을 돌려준다
+   * (갈 수 없으면 null).
+   */
+  command(id: string, to: { x: number; y: number } | Spot, holdMs = 90_000): Plan | null {
+    const a = this.actors.get(id);
+    if (!a) return null;
+    const t = this.now();
+    const here = this.positionOf(id, t);
+    if (!here) return null;
+    if ("item" in to) {
+      const target = to.inside ? to.from : to.at;
+      if (!route(this.world, this.walkStart(id, t), target)) return null;
+    } else if (!route(this.world, this.walkStart(id, t), to)) return null;
+    const plan: Plan = {
+      who: id,
+      from: [Math.round(here.x * 100) / 100, Math.round(here.y * 100) / 100],
+      to: "item" in to ? { item: to.item, spot: to.index } : { x: Math.round(to.x * 100) / 100, y: Math.round(to.y * 100) / 100 },
+      at: t,
+      until: t + (("item" in to && to.act === "sleep") ? 10 * 60_000 : holdMs),
+    };
+    this.applyPlan(plan);
+    return plan;
+  }
+
+  /** 지금 그 사람이 선 자리(앉아 있으면 앉은 자리) */
+  positionOf(id: string, t = this.now()): Pt | null {
+    const v = this.views.get(id) ?? this.compute(id, t);
+    return v ? { x: v.x, y: v.y } : null;
+  }
+
+  /** 지금 구간에서 걸어가 닿는 때(서버 시각) */
+  arrivalOf(id: string): number | null {
+    const a = this.actors.get(id);
+    if (!a) return null;
+    const leg = this.legFor(a, this.now());
+    return leg.arrive;
+  }
+
+  /** 그 사람이 t 에 있을 자리(손으로 새로 시키지 않는다면). 다가가 안을 때 상대가 어디 있을지 미리 본다. */
+  futureOf(id: string, t: number): { x: number; y: number; seated: boolean } | null {
+    const a = this.actors.get(id);
+    if (!a) return null;
+    const b = this.base(a, t);
+    return { x: b.x, y: b.y, seated: b.seated };
+  }
+
+  /** 지금 앉았거나 누운 자리 */
+  seatOf(id: string): Spot | null {
+    const a = this.actors.get(id);
+    const leg = a?.leg;
+    if (!leg || !leg.spot?.inside) return null;
+    const t = this.now();
+    return t >= leg.arrive || leg.stay ? leg.spot : null;
+  }
+
+  /** 걷기를 시작할 점: 앉아 있으면 일어선 자리 */
+  private walkStart(id: string, t: number): Pt {
+    const seat = this.seatOf(id);
+    if (seat) return seat.from;
+    return this.positionOf(id, t) ?? { x: 0.5, y: 0.5 };
+  }
+
+  /** 자리가 비었나(다른 사람이 앉았거나 가는 중이 아닌가) */
+  free(spot: Spot, except?: string) {
+    for (const [id, a] of this.actors) {
+      if (id === except || !a.leg?.spot) continue;
+      if (spotKey(a.leg.spot) === spotKey(spot)) return false;
+    }
+    return true;
+  }
+
+  specOf(id: string) {
+    return this.actors.get(id)?.spec ?? null;
+  }
+
+  ids() {
+    return [...this.actors.keys()];
+  }
+
+  // ── 구간 ──
+
+  private legFor(a: Actor, t: number): Leg {
+    const plan = a.plan;
+    let key: string;
+    let make: () => Leg;
+    if (plan && t >= plan.at && t < Math.ceil(plan.until / SLOT) * SLOT) {
+      key = `plan:${plan.at}`;
+      make = () => this.planLeg(a, plan, Math.ceil(plan.until / SLOT) * SLOT);
+    } else {
+      const n = Math.floor(t / SLOT);
+      key = `ai:${n}`;
+      make = () => this.aiLeg(a, n);
+    }
+    let leg = a.legs.get(key);
+    if (!leg) {
+      leg = make();
+      a.legs.set(key, leg);
+      if (a.legs.size > 4) a.legs.delete(a.legs.keys().next().value!);
+    }
+    return (a.leg = leg);
+  }
+
+  /** 자리 하나(또는 null)와 그 서는 점에서 출발해 mind 로 가는 구간 */
+  private build(key: string, start: number, end: number, from: { spot: Spot | null; stand: Pt }, mind: Mind): Leg {
+    const target = standOf(mind) ?? from.stand;
+    const sameSpot = from.spot && mind.spot && spotKey(from.spot) === spotKey(mind.spot);
+    if (sameSpot) {
+      return { key, start, end, fromSpot: null, path: [from.stand], len: 0, walkAt: start, arrive: start, spot: mind.spot, stand: mind.spot!.at, stay: true, act: mind.act, lastDir: mind.spot!.face };
+    }
+    const out = from.spot?.inside ? from.spot.from : from.stand;
+    const walkAt = from.spot?.inside ? start + stepOf(from.spot) : start;
+    const path = route(this.world, out, target) ?? [out];
+    const len = lengthOf(path);
+    const reached = path.length > 1 || len === 0;
+    const spot = reached && (path.length > 1 || Math.hypot(out.x - target.x, out.y - target.y) < 0.05) ? mind.spot : null;
+    const last = path.length > 1 ? Math.atan2(path[path.length - 1].y - path[path.length - 2].y, path[path.length - 1].x - path[path.length - 2].x) : FRONT;
+    return {
+      key,
+      start,
+      end,
+      fromSpot: from.spot?.inside ? from.spot : null,
+      path,
+      len,
+      walkAt,
+      arrive: walkAt + (len / SPEED) * 1000,
+      spot,
+      stand: path[path.length - 1],
+      stay: false,
+      act: spot ? mind.act : mind.act === "wait" ? "wait" : "idle",
+      lastDir: last,
+    };
+  }
+
+  /** 스스로 지내기의 n 번째 칸 */
+  private aiLeg(a: Actor, n: number): Leg {
+    const start = n * SLOT;
+    const mind = this.brain.mind(a.spec.id, n) ?? { spot: null, cell: { x: 0.5, y: 0.5 }, act: "idle" as const };
+    let from: { spot: Spot | null; stand: Pt };
+    // 손으로 시킨 계획이 바로 앞 칸에서 끝났으면 그 자리에서
+    const plan = a.plan;
+    if (plan && Math.ceil(plan.until / SLOT) * SLOT === start) from = this.planEnd(plan);
+    else {
+      const prev = this.brain.mind(a.spec.id, n - 1);
+      from = prev ? { spot: prev.spot, stand: prev.spot ? prev.spot.at : (prev.cell ?? mind.cell ?? { x: 0.5, y: 0.5 }) } : { spot: null, stand: standOf(mind) ?? { x: 0.5, y: 0.5 } };
+      if (from.spot && !this.world.spots.some((s) => spotKey(s) === spotKey(from.spot!))) from = { spot: null, stand: from.stand };
+    }
+    return this.build(`ai:${n}`, start, start + SLOT, from, mind);
+  }
+
+  /** 계획이 끝난 자리 */
+  private planEnd(plan: Plan): { spot: Spot | null; stand: Pt } {
+    if ("item" in plan.to) {
+      const to = plan.to;
+      const spot = this.world.spots.find((s) => s.item === to.item && s.index === to.spot) ?? null;
+      if (spot) return { spot, stand: spot.at };
+    } else return { spot: null, stand: { x: plan.to.x, y: plan.to.y } };
+    return { spot: null, stand: { x: plan.from[0], y: plan.from[1] } };
+  }
+
+  private planLeg(a: Actor, plan: Plan, end: number): Leg {
+    const from = { x: plan.from[0], y: plan.from[1] };
+    // 앉아 있다 일어나는 중이었으면(출발점이 걸을 수 없는 칸) 그 자리에서 일어난다.
+    let fromSpot: Spot | null = null;
+    if (!this.world.walkable(Math.floor(from.x), Math.floor(from.y)))
+      fromSpot = this.world.spots.find((s) => s.inside && Math.hypot(s.at.x - from.x, s.at.y - from.y) < 0.2) ?? null;
+    let mind: Mind;
+    if ("item" in plan.to) {
+      const to = plan.to;
+      const spot = this.world.spots.find((s) => s.item === to.item && s.index === to.spot) ?? null;
+      mind = spot ? { spot, cell: null, act: spot.act } : { spot: null, cell: from, act: "idle" };
+    } else mind = { spot: null, cell: { x: plan.to.x, y: plan.to.y }, act: "idle" };
+    void a;
+    return this.build(`plan:${plan.at}`, plan.at, end, { spot: fromSpot, stand: fromSpot ? fromSpot.at : from }, mind);
+  }
+
+  // ── 그 순간의 모습 ──
+
+  /** 몸짓을 빼고, 그 사람의 그때 모습 */
+  private base(a: Actor, t: number) {
+    const leg = this.legFor(a, t);
+    let x: number;
+    let y: number;
+    let z = 0;
+    let face: number;
+    let pose: Pose = "stand";
+    let bubble: Bubble | null = null;
+    let since = t - leg.start;
+    let seated = false;
+    const spot = leg.spot;
+    if (leg.stay && spot) {
+      ({ x, y } = spot.at);
+      z = spot.z;
+      face = spot.face;
+      pose = spot.pose;
+      seated = spot.inside;
+      since = t - leg.start + SLOT;
+    } else if (leg.fromSpot && t < leg.walkAt) {
+      const k = ease((t - leg.start) / stepOf(leg.fromSpot));
+      const s = leg.fromSpot;
+      x = lerp(s.at.x, s.from.x, k);
+      y = lerp(s.at.y, s.from.y, k);
+      z = lerp(s.z, 0, k);
+      face = s.face + turnTo(s.face, Math.atan2(s.from.y - s.at.y, s.from.x - s.at.x)) * k;
+      pose = "walk";
+    } else if (t < leg.arrive) {
+      const g = along(leg.path, ((t - leg.walkAt) / 1000) * SPEED);
+      ({ x, y } = g.p);
+      face = g.dir;
+      pose = "walk";
+      since = t - leg.walkAt;
+    } else if (spot?.inside) {
+      const k = ease((t - leg.arrive) / stepOf(spot));
+      x = lerp(spot.from.x, spot.at.x, k);
+      y = lerp(spot.from.y, spot.at.y, k);
+      z = lerp(0, spot.z, k);
+      const into = Math.atan2(spot.at.y - spot.from.y, spot.at.x - spot.from.x);
+      face = k < 0.5 ? into : spot.face;
+      pose = k < 1 ? "walk" : spot.pose;
+      seated = k >= 1;
+      since = t - leg.arrive;
+    } else if (spot) {
+      ({ x, y } = spot.at);
+      face = spot.face;
+      pose = spot.pose;
+      since = t - leg.arrive;
+    } else {
+      ({ x, y } = leg.stand);
+      // 멈춰 서면 천천히 보는 사람 쪽으로 돌아선다(눈이 마주친다).
+      const k = ease((t - leg.arrive - 600) / 900);
+      face = leg.lastDir + turnTo(leg.lastDir, FRONT) * k;
+      pose = leg.act === "wait" ? "wait" : "stand";
+      since = t - leg.arrive;
+    }
+    if (spot && (seated || !spot.inside) && t >= leg.arrive) {
+      if (spot.act === "sleep") bubble = "zz";
+      else if (spot.bubble && since % 7000 < 2600) bubble = spot.bubble;
+    }
+    if (pose === "wait" && since % 6000 < 2400) bubble = "…";
+    if (a.spec.waiting && !spot && since % 9000 < 2600) bubble = "…";
+    return { x, y, z, face, pose, bubble, since, seated: seated || pose === "sleep" };
+  }
+
+  private compute(id: string, t: number): CharView | null {
+    const a = this.actors.get(id);
+    if (!a) return null;
+    let b = this.base(a, t);
+    // 몸짓: 그 사람은 몸짓을 시작한 자리에 멈춰 서서 상대를 본다. 앉거나 누워 있었으면 말풍선만.
+    const em = this.emoteOf(id, t);
+    if (em) {
+      const held = this.base(a, em.at);
+      const other = em.from === id ? em.to : em.from;
+      const o = other ? this.actors.get(other) : undefined;
+      const theirs = o ? this.base(o, em.at) : null;
+      const mine = em.from === id;
+      if (!held.seated) {
+        b = { ...held, since: t - em.at, bubble: null };
+        if (theirs) b.face = Math.atan2(theirs.y - b.y, theirs.x - b.x);
+        b.pose = em.e === "hug" ? "hug" : em.e === "five" ? "five" : em.e === "poke" ? (mine ? "five" : "poked") : em.e === "wave" ? "wave" : em.e === "dance" ? "dance" : "happy";
+        // 안기·하이파이브: 둘이 떨어져 있으면 처음 0.45초 동안 서로 다가간다(앉아 있는 쪽은 그대로, 다른 쪽이 다 간다).
+        if (theirs && (em.e === "hug" || em.e === "five")) {
+          const dx = theirs.x - held.x;
+          const dy = theirs.y - held.y;
+          const d = Math.hypot(dx, dy);
+          const gap = em.e === "hug" ? 0.5 : 0.62;
+          if (d > gap) {
+            const share = theirs.seated ? 1 : 0.5;
+            const go = (d - gap) * share;
+            const to = { x: held.x + (dx / d) * go, y: held.y + (dy / d) * go };
+            if (this.world.walkable(Math.floor(to.x), Math.floor(to.y))) {
+              const k = ease((t - em.at) / 450);
+              b.x = lerp(held.x, to.x, k);
+              b.y = lerp(held.y, to.y, k);
+              if (k < 1) b.pose = "walk";
+            }
+          }
+        }
+      } else b = { ...held, since: b.since };
+      b.bubble = em.e === "poke" ? (mine ? null : "!") : em.e === "five" ? "star" : em.e === "wave" ? null : "heart";
+    } else {
+      // 몸짓이 막 끝났으면 멈췄던 자리에서 지금 자리로 이어 간다(순간 이동하지 않게).
+      const done = this.endedEmote(id, t);
+      if (done) {
+        const end = done.at + EMOTE_MS[done.e];
+        if (this.blendFrom.get(id) !== done.at) {
+          const last = this.views.get(id);
+          this.blendFrom.set(id, done.at);
+          this.heldAt.set(id, last ? { x: last.x, y: last.y, z: last.z } : { x: b.x, y: b.y, z: b.z });
+        }
+        const held = this.heldAt.get(id)!;
+        const k = ease((t - end) / 600);
+        if (Math.hypot(held.x - b.x, held.y - b.y) > 0.05) {
+          const moving = k < 1;
+          b = { ...b, x: lerp(held.x, b.x, k), y: lerp(held.y, b.y, k), z: lerp(held.z, b.z, k), pose: moving && !b.seated ? "walk" : b.pose, face: moving ? Math.atan2(b.y - held.y, b.x - held.x) : b.face };
+        }
+      }
+    }
+    // 커플룩: 둘이 같은 후드를 같은 색으로 입고 가까이 서 있으면 가끔 하트를 띄운다.
+    if (!a.spec.guest && !b.bubble && b.pose !== "walk" && (t + (hash(id) % 3000)) % 9000 < 2400) {
+      for (const [oid, o] of this.actors) {
+        if (oid === id || o.spec.guest || !coupleLook(a.spec.look, o.spec.look)) continue;
+        const ov = this.views.get(oid);
+        if (ov && ov.pose !== "walk" && Math.hypot(ov.x - b.x, ov.y - b.y) < 1.3) b.bubble = "heart";
+      }
+    }
+    const fadeIn = a.appear ? Math.min(1, (t - a.appear) / 600) : 1;
+    const fadeOut = a.leave !== null ? Math.max(0, 1 - (t - a.leave) / 800) : 1;
+    const blink = (t + (hash(id) % 4000)) % 4200 < 130;
+    return {
+      x: b.x,
+      y: b.y,
+      z: b.z,
+      face: b.face,
+      pose: b.pose,
+      t: Math.max(0, b.since),
+      look: a.spec.look,
+      blink,
+      party: this.party,
+      bubble: b.bubble,
+      fade: Math.min(fadeIn, fadeOut),
+    };
+  }
+
+  /** 600ms 안에 끝난 몸짓 */
+  private endedEmote(id: string, t: number): Shown | null {
+    for (const s of this.shown) {
+      if (s.from !== id && s.to !== id) continue;
+      const end = s.at + EMOTE_MS[s.e];
+      if (t > end && t < end + 600) return s;
+    }
+    return null;
+  }
+
+  private emoteOf(id: string, t: number): Shown | null {
+    let best: Shown | null = null;
+    for (const s of this.shown) {
+      if (s.from !== id && s.to !== id) continue;
+      if (t < s.at || t > s.at + EMOTE_MS[s.e]) continue;
+      if (!best || s.at > best.at) best = s;
+    }
+    return best;
+  }
+
+  // ── 프레임과 구독 ──
+
+  view(id: string) {
+    return this.views.get(id) ?? null;
+  }
+
+  subscribe(id: string, fn: () => void) {
+    let set = this.subs.get(id);
+    if (!set) this.subs.set(id, (set = new Set()));
+    set.add(fn);
+    return () => {
+      set!.delete(fn);
+    };
+  }
+
+  subscribeLayout(fn: () => void) {
+    this.layoutSubs.add(fn);
+    return () => {
+      this.layoutSubs.delete(fn);
+    };
+  }
+
+  /** 방이 읽는 사람들의 자리: 앉은 물건이 있으면 그 물건 그림 사이에, 아니면 바닥의 그 자리에 그린다. */
+  layout() {
+    return this.layoutList;
+  }
+
+  tick() {
+    const t = this.now();
+    for (const [id, a] of this.actors) {
+      if (a.leave !== null && t - a.leave > 900) {
+        this.actors.delete(id);
+        this.views.delete(id);
+        continue;
+      }
+      const v = this.compute(id, t);
+      if (v) this.views.set(id, v);
+    }
+    // 걷거나 몸짓하는 사람은 프레임마다, 앉거나 서서 숨만 쉬는 사람은 초당 15번만 다시 그린다(느린 폰).
+    for (const [id, set] of this.subs) {
+      const v = this.views.get(id);
+      if (!v) continue;
+      const busy = BUSY.has(v.pose) || (v.fade ?? 1) < 1;
+      const last = this.drawn.get(id) ?? 0;
+      if (!busy && t - last < 66) continue;
+      this.drawn.set(id, t);
+      set.forEach((fn) => fn());
+    }
+    const list = [...this.actors.keys()].flatMap((id) => {
+      const v = this.views.get(id);
+      return v ? [{ id, x: v.x, y: v.y, seat: this.seatOf(id) }] : [];
+    });
+    const key = list.map((l) => `${l.id}:${l.seat ? spotKey(l.seat) : `${Math.floor(l.x * 2)},${Math.floor(l.y * 2)}`}`).join("|");
+    if (key !== this.layoutKey) {
+      this.layoutKey = key;
+      this.layoutList = list;
+      this.layoutSubs.forEach((fn) => fn());
+    } else this.layoutList = list;
+  }
+
+  start() {
+    if (this.raf) return;
+    const loop = () => {
+      this.tick();
+      this.raf = requestAnimationFrame(loop);
+    };
+    this.raf = requestAnimationFrame(loop);
+  }
+
+  stop() {
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+  }
+}

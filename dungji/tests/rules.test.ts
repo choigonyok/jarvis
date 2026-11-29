@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GRID, itemDef, plantDef, STARTER } from "../shared/catalog";
+import { ROOM_START as GRID, itemDef, plantDef, STARTER } from "../shared/catalog";
 import {
   cleanliness,
   DIRT_EVERY,
@@ -94,23 +94,23 @@ const starterRoom = (): Placed[] =>
 describe("먼지", () => {
   it("세 시간마다 하나, 열두 개까지", () => {
     const last = dirtSlot(T0);
-    expect(spawnDirt("h1", last, T0 + DIRT_EVERY - 1, [], [])).toHaveLength(0);
-    expect(spawnDirt("h1", last, T0 + 3 * DIRT_EVERY, [], [])).toHaveLength(3);
-    expect(spawnDirt("h1", last, T0 + 100 * DIRT_EVERY, [], [])).toHaveLength(DIRT_MAX);
+    expect(spawnDirt("h1", last, T0 + DIRT_EVERY - 1, [], [], GRID)).toHaveLength(0);
+    expect(spawnDirt("h1", last, T0 + 3 * DIRT_EVERY, [], [], GRID)).toHaveLength(3);
+    expect(spawnDirt("h1", last, T0 + 100 * DIRT_EVERY, [], [], GRID)).toHaveLength(DIRT_MAX);
     const existing = Array.from({ length: 10 }, (_, i) => ({ x: i % GRID, y: Math.floor(i / GRID) }));
-    expect(spawnDirt("h1", last, T0 + 100 * DIRT_EVERY, existing, [])).toHaveLength(2);
+    expect(spawnDirt("h1", last, T0 + 100 * DIRT_EVERY, existing, [], GRID)).toHaveLength(2);
   });
 
   it("같은 둥지·같은 때면 같은 자리(동시에 계산해도 하나)", () => {
-    const a = spawnDirt("h1", dirtSlot(T0), T0 + 5 * DIRT_EVERY, [], starterRoom());
-    const b = spawnDirt("h1", dirtSlot(T0), T0 + 5 * DIRT_EVERY, [], starterRoom());
+    const a = spawnDirt("h1", dirtSlot(T0), T0 + 5 * DIRT_EVERY, [], starterRoom(), GRID);
+    const b = spawnDirt("h1", dirtSlot(T0), T0 + 5 * DIRT_EVERY, [], starterRoom(), GRID);
     expect(a).toEqual(b);
     expect(new Set(a.map((s) => s.id)).size).toBe(a.length);
   });
 
   it("가구 아래나 이미 먼지가 있는 칸에는 생기지 않는다", () => {
     const room = starterRoom();
-    const spots = spawnDirt("h2", dirtSlot(T0), T0 + 12 * DIRT_EVERY, [], room);
+    const spots = spawnDirt("h2", dirtSlot(T0), T0 + 12 * DIRT_EVERY, [], room, GRID);
     const bed = { x: 0, y: 1, w: 2, d: 3 };
     for (const s of spots) {
       const underBed = s.x >= bed.x && s.x < bed.x + bed.w && s.y >= bed.y && s.y < bed.y + bed.d;
@@ -124,7 +124,7 @@ describe("먼지", () => {
     expect(occluded(room, 0, 0)).toBe(true); // 침대 머리 뒤
     expect(occluded(room, 6, 6)).toBe(false); // 맨 앞 칸
     for (const seed of ["a", "b", "c", "d"]) {
-      const spots = spawnDirt(seed, dirtSlot(T0), T0 + 12 * DIRT_EVERY, [], room);
+      const spots = spawnDirt(seed, dirtSlot(T0), T0 + 12 * DIRT_EVERY, [], room, GRID);
       for (const s of spots) expect(occluded(room, s.x, s.y), `${seed} ${s.x},${s.y}`).toBe(false);
     }
   });
@@ -141,16 +141,16 @@ describe("배치", () => {
     const room = starterRoom();
     for (const p of room) {
       const def = itemDef(p.key)!;
-      const ok = p.wall ? fitsWall(room, def, p.wall, p.x, p.id) : fitsFloor(room, def, p.x, p.y, p.turn, p.id);
+      const ok = p.wall ? fitsWall(room, GRID, def, p.wall, p.x, p.id) : fitsFloor(room, GRID, def, p.x, p.y, p.turn, p.id);
       expect(ok, p.key).toBe(true);
     }
   });
 
   it("러그 위에는 가구를 놓을 수 있지만 가구끼리는 겹치지 않는다", () => {
     const room = starterRoom();
-    expect(fitsFloor(room, itemDef("table_low")!, 3, 3, 0)).toBe(true); // 러그 위
-    expect(fitsFloor(room, itemDef("table_low")!, 0, 2, 0)).toBe(false); // 침대 자리
-    expect(fitsFloor(room, itemDef("bed_wood")!, 6, 0, 0)).toBe(false); // 방 밖으로 나감
+    expect(fitsFloor(room, GRID, itemDef("table_low")!, 3, 3, 0)).toBe(true); // 러그 위
+    expect(fitsFloor(room, GRID, itemDef("table_low")!, 0, 2, 0)).toBe(false); // 침대 자리
+    expect(fitsFloor(room, GRID, itemDef("bed_wood")!, 6, 0, 0)).toBe(false); // 방 밖으로 나감
   });
 
   it("90도·270도 돌리면 가로세로가 바뀌고, 반 바퀴는 그대로다", () => {
@@ -159,32 +159,32 @@ describe("배치", () => {
     expect(footprint(sofa, 1)).toEqual({ w: 1, d: 2 });
     expect(footprint(sofa, 2)).toEqual({ w: 2, d: 1 });
     expect(footprint(sofa, 3)).toEqual({ w: 1, d: 2 });
-    expect(fitsFloor([], sofa, 6, 0, 0)).toBe(false);
-    expect(fitsFloor([], sofa, 6, 0, 1)).toBe(true);
-    expect(fitsFloor([], sofa, 6, 0, 2)).toBe(false);
-    expect(fitsFloor([], sofa, 6, 0, 3)).toBe(true);
+    expect(fitsFloor([], GRID, sofa, 6, 0, 0)).toBe(false);
+    expect(fitsFloor([], GRID, sofa, 6, 0, 1)).toBe(true);
+    expect(fitsFloor([], GRID, sofa, 6, 0, 2)).toBe(false);
+    expect(fitsFloor([], GRID, sofa, 6, 0, 3)).toBe(true);
   });
 
   it("꾸미기의 돌리기: 옆으로 돌릴 자리가 없으면 반 바퀴", () => {
     const sofa = itemDef("sofa_two")!;
     const me: Placed = { id: "s", key: "sofa_two", x: 0, y: 0, turn: 0, wall: null };
-    expect(nextTurn([me], sofa, me, 1)).toEqual({ turn: 1, half: false });
-    expect(nextTurn([me], sofa, me, -1)).toEqual({ turn: 3, half: false });
+    expect(nextTurn([me], GRID, sofa, me, 1)).toEqual({ turn: 1, half: false });
+    expect(nextTurn([me], GRID, sofa, me, -1)).toEqual({ turn: 3, half: false });
     // 바로 왼쪽 아래 칸에 물건이 있으면 세로로 세울 수 없다
     const box: Placed = { id: "b", key: "snack_box", x: 0, y: 1, turn: 0, wall: null };
-    expect(nextTurn([me, box], sofa, me, 1)).toEqual({ turn: 2, half: true });
+    expect(nextTurn([me, box], GRID, sofa, me, 1)).toEqual({ turn: 2, half: true });
     // 정사각형은 늘 90도
     const chair = itemDef("chair_wood")!;
     const c: Placed = { id: "c", key: "chair_wood", x: 3, y: 3, turn: 3, wall: null };
-    expect(nextTurn([c], chair, c, 1)).toEqual({ turn: 0, half: false });
+    expect(nextTurn([c], GRID, chair, c, 1)).toEqual({ turn: 0, half: false });
   });
 
   it("벽 장식은 같은 벽에서 겹치지 않는다", () => {
     const room = starterRoom(); // 오른쪽 벽 3~4 에 창문
     const clock = itemDef("wall_clock")!;
-    expect(fitsWall(room, clock, "right", 4)).toBe(false);
-    expect(fitsWall(room, clock, "right", 5)).toBe(true);
-    expect(fitsWall(room, clock, "left", 4, "s5")).toBe(true);
+    expect(fitsWall(room, GRID, clock, "right", 4)).toBe(false);
+    expect(fitsWall(room, GRID, clock, "right", 5)).toBe(true);
+    expect(fitsWall(room, GRID, clock, "left", 4, "s5")).toBe(true);
   });
 
   it("자동으로 놓는 물건은 벽 쪽부터, 키 큰 것은 벽에 붙고, 서로 가리지 않는다", () => {
@@ -192,7 +192,7 @@ describe("배치", () => {
     const keys = ["sofa_two", "shelf_book", "tank_small", "plant_sunflower", "desk", "wardrobe", "table_low", "cushion", "cat_tower", "easel"];
     for (const [i, key] of keys.entries()) {
       const def = itemDef(key)!;
-      const spot = findSpot(room, def);
+      const spot = findSpot(room, GRID, def);
       expect(spot, key).not.toBeNull();
       // 벽 자리가 남아 있는 동안의 키 큰 것(책장·옷장)은 벽에 붙는다
       if (key === "shelf_book" || key === "wardrobe") expect(spot!.x === 0 || spot!.y === 0, `${key} 는 벽에`).toBe(true);
@@ -215,9 +215,9 @@ describe("배치", () => {
   });
 
   it("빈 자리를 찾는다", () => {
-    const spot = findSpot(starterRoom(), itemDef("desk")!);
+    const spot = findSpot(starterRoom(), GRID, itemDef("desk")!);
     expect(spot).not.toBeNull();
-    expect(fitsFloor(starterRoom(), itemDef("desk")!, spot!.x, spot!.y, spot!.turn)).toBe(true);
+    expect(fitsFloor(starterRoom(), GRID, itemDef("desk")!, spot!.x, spot!.y, spot!.turn)).toBe(true);
     // 새 물건은 앞모습이 보이는 쪽으로
     expect([0, 1]).toContain(spot!.turn);
   });

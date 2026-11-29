@@ -1,0 +1,154 @@
+// 방 안의 사람들과 둥지 살림에 붙은 작은 화면들: 사람을 누르면 뜨는 판(콕 찌르기, 안아 주기, 하이파이브, 손 흔들기),
+// 이웃 둥지에서의 하트·꽃, 우리 둥지의 예쁨·방 넓히기·다음 기념일.
+
+import { useEffect, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import type { HomeResponse, HomeView } from "../../shared/api";
+import { allowance } from "../../shared/beauty";
+import { nextRoom } from "../../shared/growth";
+import { api, ApiError } from "../lib/api";
+import { useToast } from "../lib/toast";
+import type { Life } from "../life/useLife";
+import { Feathers, Icon } from "../ui/icons";
+
+export interface MenuAction {
+  label: string;
+  icon: string;
+  onClick: () => void;
+  /** 가장 앞의 할 일(채운 단추) */
+  primary?: boolean;
+}
+
+export function ActorMenu({ at, title, detail, actions, onClose }: { at: { x: number; y: number }; title: string; detail?: ReactNode; actions: MenuAction[]; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const away = (e: PointerEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
+    };
+    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const scroll = () => onClose();
+    // 이 판을 연 누르기가 끝난 다음부터 바깥 누르기를 듣는다
+    const t = setTimeout(() => document.addEventListener("pointerdown", away), 0);
+    document.addEventListener("keydown", key);
+    window.addEventListener("scroll", scroll, { passive: true });
+    ref.current?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", key);
+      window.removeEventListener("scroll", scroll);
+    };
+  }, [onClose]);
+  // 누른 자리 위에, 화면 밖으로 나가지 않게
+  const width = 232;
+  const left = Math.max(12, Math.min(window.innerWidth - width - 12, at.x - width / 2));
+  const above = at.y > 260;
+  const style = above ? { left, bottom: window.innerHeight - at.y + 18, width } : { left, top: at.y + 18, width };
+  return createPortal(
+    <div ref={ref} role="dialog" aria-label={title} className="fixed z-40 rounded-xl border border-edge-soft bg-popover p-2 shadow-[0_10px_30px_rgba(0,0,0,.18)]" style={style}>
+      <div className="px-2 pt-1 pb-2">
+        <p className="text-title font-semibold">{title}</p>
+        {detail && <p className="mt-0.5 text-aside text-dim">{detail}</p>}
+      </div>
+      <div className="grid gap-1">
+        {actions.map((a) => (
+          <button
+            key={a.label}
+            type="button"
+            className={`btn h-11 justify-start gap-2.5 px-3 text-ui ${a.primary ? "btn-approve" : "btn-soft"}`}
+            onClick={() => {
+              onClose();
+              a.onClick();
+            }}
+          >
+            <Icon name={a.icon} className="size-[18px]" />
+            {a.label}
+          </button>
+        ))}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+// ── 이웃 둥지에서: 하트 주기, 꽃 두고 가기 ──────────────────────────
+
+export function VisitActions({ home, life, me, onHome }: { home: HomeView; life: Life | null; me: string; onHome: (h: HomeView) => void }) {
+  const toast = useToast();
+  const left = home.traces.some((t) => t.id.startsWith(`${me}-`));
+  async function heart() {
+    try {
+      const r = await api<HomeResponse>("POST", `/homes/${encodeURIComponent(home.slug)}/heart`, {});
+      onHome(r.home);
+      life?.emote("heart");
+      toast.show(`${home.name}에 하트를 줬어요`);
+    } catch (e) {
+      toast.show(e instanceof ApiError ? e.message : "하트를 주지 못했어요.");
+    }
+  }
+  async function flower() {
+    const at = (life?.mine && life.stage.positionOf(life.mine)) || { x: home.size / 2, y: home.size - 1 };
+    try {
+      const r = await api<HomeResponse>("POST", `/homes/${encodeURIComponent(home.slug)}/trace`, { x: at.x, y: at.y });
+      onHome(r.home);
+      toast.show("꽃을 두고 왔어요. 오늘 하루 피어 있어요");
+    } catch (e) {
+      toast.show(e instanceof ApiError ? e.message : "꽃을 두지 못했어요.");
+    }
+  }
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <button type="button" className="btn btn-raised h-14 flex-col gap-0.5 px-1 text-ui" disabled={home.hearts.mine} onClick={() => void heart()}>
+        <Icon name="heart" className="size-[18px]" />
+        {home.hearts.mine ? `하트 줬어요 · ${home.hearts.today}` : `하트 주기 · ${home.hearts.today}`}
+      </button>
+      <button type="button" className="btn btn-raised h-14 flex-col gap-0.5 px-1 text-ui" disabled={left} onClick={() => void flower()}>
+        <Icon name="flower" className="size-[18px]" />
+        {left ? "꽃을 두고 왔어요" : "꽃 두고 가기"}
+      </button>
+    </div>
+  );
+}
+
+// ── 우리 둥지: 예쁨과 용돈, 방 넓히기, 다음 기념일 ─────────────────────
+
+export function NestPanel({ home, onGrow }: { home: HomeView; onGrow: () => void }) {
+  const step = nextRoom(home.size);
+  const coins = home.coins ?? 0;
+  const rows: { key: string; icon: string; text: string; sub?: string; action?: { label: string; run: () => void; disabled?: boolean } }[] = [
+    { key: "beauty", icon: "sparkle", text: `예쁨 ${home.beauty}점`, sub: `내일 첫 방문 용돈 깃털 ${allowance(home.beauty)}개 · 여러 가지 물건, 벽 장식, 화분, 세트로 올라가요` },
+  ];
+  if (step)
+    rows.push({
+      key: "grow",
+      icon: "grow",
+      text: `방을 ${step.size}칸으로 넓히기`,
+      sub: home.together ? `둥지에서 함께 ${home.together}일째 · ${step.days}일째부터` : `둘이 함께 살기 시작하면 · ${step.days}일째부터`,
+      action: { label: `${step.price.toLocaleString("ko-KR")}`, run: onGrow, disabled: home.together < step.days || coins < step.price },
+    });
+  else rows.push({ key: "grow", icon: "grow", text: `가장 넓은 방(${home.size}칸)이에요` });
+  if (home.anniversary) rows.push({ key: "anniv", icon: "party", text: `오늘은 둘의 ${home.anniversary}이에요`, sub: "우편함에 기념 선물이 와요" });
+  else if (home.nextAnniversary) rows.push({ key: "anniv", icon: "party", text: `${home.nextAnniversary.label}까지 ${home.nextAnniversary.inDays}일`, sub: home.nextAnniversary.day.replace(/^(\d+)-0?(\d+)-0?(\d+)$/, "$1년 $2월 $3일") });
+  rows.push({ key: "hearts", icon: "heart", text: `오늘 이웃에게 받은 하트 ${home.hearts.today}개` });
+  return (
+    <div>
+      <h2 className="mb-2 text-title font-semibold">우리 둥지</h2>
+      <ul className="divide-y divide-edge-soft overflow-hidden rounded-xl bg-glass">
+        {rows.map((r) => (
+          <li key={r.key} className="flex min-h-[60px] items-center gap-3 px-4 py-2.5">
+            <Icon name={r.icon} className="size-5 shrink-0 text-dim" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-body">{r.text}</span>
+              {r.sub && <span className="block text-aside text-dim">{r.sub}</span>}
+            </span>
+            {r.action && (
+              <button type="button" onClick={r.action.run} disabled={r.action.disabled} className="btn btn-pill h-11 shrink-0 px-3.5 text-ui">
+                <Feathers n={Number(r.action.label.replace(/,/g, ""))} />
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

@@ -219,6 +219,10 @@ npm run deploy                             # vite build → wrangler deploy (dun
 게이트웨이(`Nest` 문) → 둥지 → 콘솔(둥지 칸이 열려 있는지 프레임에 알린다 - 이게 늦으면 콘솔의 다른 칸에
 가 있는 사람도 둥지를 보고 있는 것으로 셈해 jarvis 알림을 받지 못한다). mind 는 다음에 올릴 때 레지스트리에
 `nest.*` 가 들어간다(그 전에는 모르는 종류라는 경고 한 줄뿐, 알림은 간다).
+표 `0003_life.sql`(사람의 모습·옷, 방 크기, 기념일·연대기, 하트·꽃·선물, 방문 설정·막기·신고, 액자 사진, 날씨)은
+그 코드보다 먼저 `npm run db:remote` 로 올린다. 기념일 알림은 둥지 Worker 의 cron(`0 0 * * *`, 한국 시각 9시)이
+`JARVIS` 바인딩의 `tell` 로 보낸다 - 배포하면 cron 도 같이 걸리고, 게이트웨이 쪽은 바꿀 것이 없다. 창밖 날씨는
+Open-Meteo(키 없음)에서 30분마다 받는다.
 대칭 NAT 망에서도 통화가 이어지게 하려면 Cloudflare Realtime TURN 키(`CF_TURN_KEY_ID`,
 `CF_TURN_KEY_TOKEN`)나 직접 띄운 coturn(`TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL`)을 둥지
 Worker 의 비밀로 넣는다(없으면 STUN 만 쓴다).

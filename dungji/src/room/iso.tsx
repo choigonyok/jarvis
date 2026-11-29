@@ -1,8 +1,6 @@
 // 비스듬히 내려다본 방(아이소메트릭)의 좌표와 기본 도형.
 // 바닥 칸 (gx, gy) 와 높이 z 를 화면 좌표로 옮긴다. gx 는 오른쪽 아래, gy 는 왼쪽 아래로 늘어난다.
 
-import { GRID } from "../../shared/catalog";
-
 import { proj, TH, TW, UH } from "../../shared/iso";
 
 export { proj, TH, TW, UH };
@@ -21,8 +19,14 @@ export const pts = (list: [number, number, number][]) => list.map(([x, y, z]) =>
 export const FLOOR_FRAME = `matrix(${TW / 2},${TH / 2},${-TW / 2},${TH / 2},0,0)`;
 /** 오른쪽 벽(y = 0)에 그릴 때: u 는 벽을 따라(gx), w 는 벽 꼭대기에서 아래로. */
 export const RIGHT_WALL_FRAME = `matrix(${TW / 2},${TH / 2},0,${UH},0,${-WALL_H * UH})`;
-/** 왼쪽 벽(x = 0)에 그릴 때: u 는 벽의 왼쪽 끝(gy = GRID)에서 안쪽 모서리로, w 는 위에서 아래로. */
-export const LEFT_WALL_FRAME = `matrix(${TW / 2},${-TH / 2},0,${UH},${-GRID * (TW / 2)},${GRID * (TH / 2) - WALL_H * UH})`;
+/** size 칸 방의 왼쪽 벽(x = 0)에 그릴 때: u 는 벽의 왼쪽 끝(gy = size)에서 안쪽 모서리로, w 는 위에서 아래로. */
+export const leftWallFrame = (size: number) => `matrix(${TW / 2},${-TH / 2},0,${UH},${-size * (TW / 2)},${size * (TH / 2) - WALL_H * UH})`;
+
+/** size 칸 방 전체가 들어가는 그림 틀(viewBox) */
+export function roomBox(size: number): [number, number, number, number] {
+  const half = size * (TW / 2) + 14;
+  return [-half, -110, half * 2, size * TH + 16 + 110];
+}
 
 /** 물건의 y = y0 인 앞면(왼쪽 아래를 보는 면) 위에 그릴 때: 안에서는 (gx, z) 이고 z 는 위로. */
 export const faceY = (y0: number) => `matrix(${TW / 2},${TH / 2},0,${-UH},${-y0 * (TW / 2)},${y0 * (TH / 2)})`;

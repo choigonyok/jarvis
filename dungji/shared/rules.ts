@@ -1,7 +1,7 @@
 // 둥지의 규칙: 먼지가 쌓이는 속도, 화분과 물고기가 자라는 방식, 깃털을 주고받는 값.
 // 모두 순수 함수라 서버와 시험이 같은 계산을 쓴다.
 
-import { GRID, ITEMS, itemDef, type ItemDef, type PlantDef } from "./catalog";
+import { ITEMS, itemDef, type ItemDef, type PlantDef } from "./catalog";
 import { inside, proj } from "./iso";
 
 export const HOUR = 3_600_000;
@@ -232,6 +232,7 @@ export function spawnDirt(
   now: number,
   existing: { x: number; y: number }[],
   room: Placed[],
+  size: number,
 ): Spot[] {
   const current = dirtSlot(now);
   const capacity = Math.max(0, DIRT_MAX - existing.length);
@@ -239,16 +240,16 @@ export function spawnDirt(
   const covered = coveredTiles(room);
   const taken = new Set(existing.map((s) => `${s.x},${s.y}`));
   // 키 큰 가구 바로 뒤 칸은 그림에 가려 누를 수 없다: 피한다.
-  for (let x = 0; x < GRID; x++) for (let y = 0; y < GRID; y++) if (occluded(room, x, y)) covered.add(`${x},${y}`);
+  for (let x = 0; x < size; x++) for (let y = 0; y < size; y++) if (occluded(room, x, y)) covered.add(`${x},${y}`);
   const out: Spot[] = [];
   // 오래 비운 방도 열두 개까지만: 가장 최근 칸들만 본다.
   const first = Math.max(lastSlot + 1, current - capacity + 1);
   for (let slot = first; slot <= current; slot++) {
     const rnd = seeded(`${homeId}:${slot}`);
     const free: [number, number][] = [];
-    for (let x = 0; x < GRID; x++)
-      for (let y = 0; y < GRID; y++) if (!covered.has(`${x},${y}`) && !taken.has(`${x},${y}`)) free.push([x, y]);
-    const pool: [number, number][] = free.length ? free : [[Math.floor(rnd() * GRID), Math.floor(rnd() * GRID)]];
+    for (let x = 0; x < size; x++)
+      for (let y = 0; y < size; y++) if (!covered.has(`${x},${y}`) && !taken.has(`${x},${y}`)) free.push([x, y]);
+    const pool: [number, number][] = free.length ? free : [[Math.floor(rnd() * size), Math.floor(rnd() * size)]];
     const [x, y] = pool[Math.floor(rnd() * pool.length)];
     let pick = rnd() * 100;
     let kind: DirtKind = "dust";
@@ -294,10 +295,10 @@ function coveredTiles(room: Placed[], opts: { under?: boolean } = {}) {
   return set;
 }
 
-/** 바닥 물건을 (x, y) 에 놓을 수 있나. 러그는 러그끼리만, 가구는 가구끼리만 겹치면 안 된다. */
-export function fitsFloor(room: Placed[], def: ItemDef, x: number, y: number, turn: number, ignoreId?: string) {
+/** 바닥 물건을 size 칸 방의 (x, y) 에 놓을 수 있나. 러그는 러그끼리만, 가구는 가구끼리만 겹치면 안 된다. */
+export function fitsFloor(room: Placed[], size: number, def: ItemDef, x: number, y: number, turn: number, ignoreId?: string) {
   const { w, d } = footprint(def, turn);
-  if (x < 0 || y < 0 || x + w > GRID || y + d > GRID) return false;
+  if (x < 0 || y < 0 || x + w > size || y + d > size) return false;
   const others = room.filter((p) => p.id !== ignoreId);
   const covered = coveredTiles(others, { under: def.under });
   for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) if (covered.has(`${x + i},${y + j}`)) return false;
@@ -308,15 +309,15 @@ export function fitsFloor(room: Placed[], def: ItemDef, x: number, y: number, tu
  * 꾸미기의 돌리기: dir 쪽(1 이면 위에서 보아 시계 반대, -1 이면 시계 방향)으로 90도. 그 자리에서 가로·세로가 바뀌어
  * 다른 물건과 겹치면 반 바퀴를 돌린다(넓이가 같아 늘 들어간다). 돌린 뒤의 정도와, 반 바퀴로 대신했는지.
  */
-export function nextTurn(room: Placed[], def: ItemDef, p: Placed, dir: 1 | -1): { turn: number; half: boolean } {
+export function nextTurn(room: Placed[], size: number, def: ItemDef, p: Placed, dir: 1 | -1): { turn: number; half: boolean } {
   const quarter = (((p.turn + dir) % 4) + 4) % 4;
-  if (fitsFloor(room, def, p.x, p.y, quarter, p.id)) return { turn: quarter, half: false };
+  if (fitsFloor(room, size, def, p.x, p.y, quarter, p.id)) return { turn: quarter, half: false };
   return { turn: (p.turn + 2) % 4, half: true };
 }
 
-/** 벽 물건을 그 벽의 pos 에 놓을 수 있나. */
-export function fitsWall(room: Placed[], def: ItemDef, wall: "left" | "right", pos: number, ignoreId?: string) {
-  if (pos < 0 || pos + def.w > GRID) return false;
+/** 벽 물건을 size 칸 방의 그 벽 pos 에 놓을 수 있나. */
+export function fitsWall(room: Placed[], size: number, def: ItemDef, wall: "left" | "right", pos: number, ignoreId?: string) {
+  if (pos < 0 || pos + def.w > size) return false;
   for (const p of room) {
     if (p.id === ignoreId || p.wall !== wall) continue;
     const other = itemDef(p.key);
@@ -414,23 +415,23 @@ export function hiddenItems(room: Placed[]) {
  * 새 물건을 둘 빈자리. 벽 쪽(뒤)부터 채우고, 키 큰 물건(옷장·책장·스탠드)은 벽에 붙이며,
  * 다른 물건을 가리거나 가려지는 자리는 피한다. 러그는 바닥 가운데로. 벽 장식은 오른쪽 벽부터.
  */
-export function findSpot(room: Placed[], def: ItemDef): Omit<Placed, "id" | "key"> | null {
+export function findSpot(room: Placed[], size: number, def: ItemDef): Omit<Placed, "id" | "key"> | null {
   if (def.kind === "wall") {
     for (const wall of ["right", "left"] as const)
-      for (let pos = 0; pos + def.w <= GRID; pos++)
-        if (fitsWall(room, def, wall, pos)) return { x: pos, y: 0, turn: 0, wall };
+      for (let pos = 0; pos + def.w <= size; pos++)
+        if (fitsWall(room, size, def, wall, pos)) return { x: pos, y: 0, turn: 0, wall };
     return null;
   }
   let best: Omit<Placed, "id" | "key"> | null = null;
   let bestScore = Infinity;
-  for (let x = 0; x < GRID; x++)
-    for (let y = 0; y < GRID; y++)
+  for (let x = 0; x < size; x++)
+    for (let y = 0; y < size; y++)
       // 새 물건은 앞모습이 보이게(0, 1) 놓는다.
       for (const turn of [0, 1]) {
-        if (!fitsFloor(room, def, x, y, turn)) continue;
+        if (!fitsFloor(room, size, def, x, y, turn)) continue;
         const { w, d } = footprint(def, turn);
         let score: number;
-        if (def.under) score = Math.abs(x + w / 2 - GRID / 2) + Math.abs(y + d / 2 - GRID / 2);
+        if (def.under) score = Math.abs(x + w / 2 - size / 2) + Math.abs(y + d / 2 - size / 2);
         else {
           score = x + y;
           if (def.h >= 1.4 && x !== 0 && y !== 0) score += 20;

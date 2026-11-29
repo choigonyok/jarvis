@@ -9,10 +9,11 @@ import { Box, mixHex, proj, shade } from "./iso";
 import { BUILDS as FURNITURE } from "./items/furniture";
 import { BUILDS as HOBBY } from "./items/hobby";
 import { BUILDS as HOME } from "./items/home";
+import { BUILDS as NEST, WALLS as NEST_WALLS, weatherPane } from "./items/nest";
 import { BUILDS as RUGS } from "./items/rugs";
-import { WALLS } from "./items/walls";
+import { WALLS as MORE_WALLS } from "./items/walls";
 import { C, legs, type Build, type DrawCtx } from "./kit";
-import { Art, paint, type Bounds, type Turn } from "./model";
+import { Art, paint, paintSplit, type Bounds, type Turn } from "./model";
 
 export { C, type DrawCtx };
 
@@ -547,7 +548,8 @@ const OWN: Record<string, Build> = {
   tank_big: tankBuild(2),
 };
 
-const BUILDS: Record<string, Build> = { ...OWN, ...FURNITURE, ...HOME, ...HOBBY, ...RUGS };
+const BUILDS: Record<string, Build> = { ...OWN, ...FURNITURE, ...HOME, ...HOBBY, ...RUGS, ...NEST };
+const WALLS = { ...MORE_WALLS, ...NEST_WALLS };
 
 /** 그림이 있나(시험·점검 화면) */
 export const hasArt = (key: string) => key in BUILDS || key in WALLS;
@@ -566,6 +568,13 @@ export function buildArt(key: string, ctx: DrawCtx): Art | null {
 export function drawItem(key: string, ctx: DrawCtx, turn: Turn = 0): ReactNode {
   const art = buildArt(key, ctx);
   return art ? paint(art, turn) : <Box w={1} d={1} h={0.5} c={C.slate} />;
+}
+
+/** 사람이 앉거나 누운 물건: 그림 조각 사이에 사람을 끼워 그린다(src/room/model.tsx 의 paintSplit). */
+export function drawItemSplit(key: string, ctx: DrawCtx, turn: Turn, occ: { b: Bounds; cover?: (b: Bounds) => boolean }[]) {
+  const art = buildArt(key, ctx);
+  if (!art) return { parts: [[<Box key="x" w={1} d={1} h={0.5} c={C.slate} />], ...occ.map(() => [])], order: occ.map((_, i) => i) };
+  return paintSplit(art, turn, occ);
 }
 
 // ── 벽 장식: 벽 좌표(u 는 벽을 따라, w 는 위에서 아래로)에서 그린다 ──
@@ -592,6 +601,7 @@ export function drawWall(key: string, u: number, ctx: DrawCtx): ReactNode {
               <ellipse cx={u + 1.35} cy={1.05} rx={0.3} ry={0.08} fill="rgba(255,255,255,.7)" />
             </>
           )}
+          {weatherPane(ctx, "w", u + 0.2, 0.7, 1.6, 1.2)}
           <rect x={u + 0.98} y={0.7} width={0.04} height={1.2} fill={C.white} />
           <rect x={u + 0.2} y={1.28} width={1.6} height={0.04} fill={C.white} />
           <rect x={u + 0.04} y={1.98} width={1.92} height={0.08} fill={shade(C.white, -0.12)} />

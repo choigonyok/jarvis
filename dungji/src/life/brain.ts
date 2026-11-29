@@ -1,0 +1,167 @@
+// 손으로 시키지 않을 때 사람이 스스로 지내는 법. 같은 둥지·같은 사람·같은 때면 어느 창에서 계산해도 같은 일을 고른다:
+// 시간을 SLOT 칸으로 나누고, 칸마다 (둥지, 사람, 칸 번호)로 씨앗을 뿌린 난수로 할 일을 뽑는다. 그래서 둘이 각자의 폰으로
+// 봐도, 나중에 들어온 이웃이 봐도 같은 장면이다. 서버는 이 계산을 하지 않는다(움직임은 화면만의 것).
+//
+// 할 일은 시각(밤에는 잠, 끼니때는 밥), 이어 하기(자던 사람은 계속 잔다), 짝(상대가 소파 한쪽에 앉았으면 다른 쪽에),
+// 기다림(며칠째 둥지에 오지 않은 사람은 창가에서 기다린다)으로 무게를 준다.
+
+import { seeded } from "../../shared/rules";
+import type { Pt } from "./path";
+import { route } from "./path";
+import { spotKey, type Activity, type Spot, type World } from "./spots";
+
+/** 할 일 하나의 길이 */
+export const SLOT = 20_000;
+/**
+ * 이어 하기는 BLOCK 칸 묶음 안에서만 따진다(묶음의 첫 칸은 앞 칸을 보지 않는다). 그래야 언제 계산을 시작한 창이든
+ * 같은 칸에 같은 답을 낸다. 자리(어디서 출발하나)는 묶음을 넘어서도 앞 칸의 답을 따른다.
+ */
+const BLOCK = 6;
+
+export interface Mind {
+  /** 자리를 하나 고르거나(spot), 빈 칸에 서거나(cell) */
+  spot: Spot | null;
+  cell: Pt | null;
+  act: Activity | "wander" | "idle" | "wait";
+}
+
+export interface Who {
+  id: string;
+  /** 이웃(손님)은 잠·옷장·요리·물 주기를 하지 않는다 */
+  guest: boolean;
+  /** 며칠째 둥지에 오지 않았다: 창가에서 기다린다 */
+  waiting: boolean;
+}
+
+const GUEST_SKIP = new Set<Activity>(["sleep", "dress", "water", "cook", "snack"]);
+
+/** 한국 시각의 시(0~23) */
+export const hourOf = (t: number) => new Date(t + 9 * 3_600_000).getUTCHours();
+
+function weight(act: Activity, h: number, thirsty: boolean): number {
+  const night = h >= 23 || h < 7;
+  const meal = h === 7 || h === 8 || h === 12 || h === 18 || h === 19;
+  switch (act) {
+    case "sleep":
+      return night ? 40 : h >= 13 && h < 16 ? 0.5 : 0.06;
+    case "eat":
+      return meal ? 6 : 0.5;
+    case "snack":
+      return meal ? 3 : 0.7;
+    case "cook":
+      return meal ? 2.5 : 0.3;
+    case "water":
+      return thirsty ? 5 : 0.25;
+    case "watch":
+      return h >= 19 && h < 23 ? 2.6 : 0.8;
+    case "read":
+      return 1.2;
+    case "sit":
+      return 1.3;
+    case "play":
+      return 0.9;
+    case "dance":
+      return 0.5;
+    case "look":
+      return 0.9;
+    case "admire":
+      return 0.7;
+    case "pet":
+      return 0.9;
+    case "dress":
+      return 0.2;
+    case "stretch":
+      return h >= 6 && h < 10 ? 2.5 : 0.4;
+  }
+}
+
+function pick<T>(rnd: () => number, list: { w: number; v: T }[]): T | null {
+  const total = list.reduce((s, x) => s + x.w, 0);
+  if (total <= 0) return null;
+  let r = rnd() * total;
+  for (const x of list) {
+    if (r < x.w) return x.v;
+    r -= x.w;
+  }
+  return list[list.length - 1].v;
+}
+
+export class Brain {
+  private memo = new Map<number, Map<string, Mind>>();
+
+  constructor(
+    readonly homeId: string,
+    readonly world: World,
+    readonly who: Who[],
+    /** 물이 모자란 화분(물건 id) */
+    readonly thirsty: Set<string>,
+  ) {}
+
+  /** 그 칸에서 그 사람이 고른 일 */
+  mind(id: string, slot: number): Mind | null {
+    return this.slot(slot).get(id) ?? null;
+  }
+
+  /** 그 칸의 모두가 고른 일(먼저 들어온 사람부터: 나중 사람은 앞사람이 고른 자리를 피하거나 짝 자리에 앉는다) */
+  private slot(n: number): Map<string, Mind> {
+    const had = this.memo.get(n);
+    if (had) return had;
+    const prev = ((n % BLOCK) + BLOCK) % BLOCK === 0 ? null : this.slot(n - 1);
+    const out = new Map<string, Mind>();
+    const taken = new Map<string, string>();
+    for (const w of this.who) {
+      const m = this.choose(w, n, prev?.get(w.id) ?? null, taken, out);
+      out.set(w.id, m);
+      if (m.spot) taken.set(spotKey(m.spot), w.id);
+    }
+    this.memo.set(n, out);
+    if (this.memo.size > 64) this.memo.delete(this.memo.keys().next().value!);
+    return out;
+  }
+
+  private choose(w: Who, n: number, prev: Mind | null, taken: Map<string, string>, others: Map<string, Mind>): Mind {
+    const rnd = seeded(`${this.homeId}:${w.id}:${n}`);
+    const h = hourOf(n * SLOT);
+    const options: { w: number; v: Mind }[] = [];
+    // 짝: 먼저 고른 둘 중 한 사람이 짝 자리가 있는 곳에 갔으면
+    const partnerSpots = new Set<string>();
+    for (const m of others.values()) if (m.spot?.pair !== undefined) partnerSpots.add(`${m.spot.item}:${m.spot.pair}`);
+    for (const s of this.world.spots) {
+      if (w.guest && GUEST_SKIP.has(s.act)) continue;
+      const key = spotKey(s);
+      if (taken.has(key)) continue;
+      let wt = weight(s.act, h, this.thirsty.has(s.item));
+      if (prev?.spot && spotKey(prev.spot) === key) wt *= s.act === "sleep" && wt > 1 ? 10 : 1.8;
+      if (partnerSpots.has(key)) wt *= 6;
+      if (w.waiting) wt *= s.act === "look" && s.key.includes("window") ? 30 : 0.25;
+      if (wt > 0) options.push({ w: wt, v: { spot: s, cell: null, act: s.act } });
+    }
+    const cells = this.freeCells();
+    if (cells.length) {
+      const cell = cells[Math.floor(rnd() * cells.length)];
+      options.push({ w: w.waiting ? 0.6 : 1.6, v: { spot: null, cell, act: w.waiting ? "wait" : "wander" } });
+    }
+    if (prev && !prev.spot && prev.cell) options.push({ w: 0.7, v: { spot: null, cell: prev.cell, act: w.waiting ? "wait" : "idle" } });
+    return pick(rnd, options) ?? { spot: null, cell: cells[0] ?? { x: 0.5, y: 0.5 }, act: "idle" };
+  }
+
+  private cellsCache: Pt[] | null = null;
+
+  /** 걸을 수 있는 칸의 가운데들 */
+  freeCells(): Pt[] {
+    if (this.cellsCache) return this.cellsCache;
+    const out: Pt[] = [];
+    const n = this.world.size;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (this.world.walkable(x, y)) out.push({ x: x + 0.5, y: y + 0.5 });
+    // 벽에 바짝 붙은 칸보다 방 가운데 쪽을 조금 더(같은 칸을 두 번 넣는다)
+    const inner = out.filter((p) => p.x > 1 && p.y > 1);
+    this.cellsCache = [...out, ...inner];
+    return this.cellsCache;
+  }
+}
+
+/** 고른 일의 서는 점: 자리 안이면 들어가기 전 점(from), 밖이면 그 자리 */
+export const standOf = (m: Mind): Pt | null => (m.spot ? (m.spot.inside ? m.spot.from : m.spot.at) : m.cell);
+
+/** a 에서 b 로 가는 길이 있나(자리를 고를 때 막힌 자리를 거른다) */
+export const reachable = (world: World, a: Pt, b: Pt) => route(world, a, b) !== null;

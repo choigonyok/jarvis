@@ -1,7 +1,8 @@
 // 상점에서 파는 모든 것. 서버(값·크기 검사)와 화면(그림·이름)이 같은 목록을 본다.
 
-/** 방 바닥은 GRID × GRID 칸이다. */
-export const GRID = 7;
+/** 방 바닥은 size × size 칸이다. 처음에는 ROOM_START 칸이고, 둘이 둥지에서 함께한 날이 쌓이면 ROOM_MAX 칸까지 넓힌다(shared/growth.ts). */
+export const ROOM_START = 7;
+export const ROOM_MAX = 12;
 
 export type ItemKind = "floor" | "wall" | "plant" | "tank";
 
@@ -22,6 +23,8 @@ export interface ItemDef {
   group?: ItemGroup;
   /** 밤이 되면 불빛이 번진다 */
   glow?: boolean;
+  /** 상점에 없다: 기념일에 둥지가 주는 한정 물건(팔아도 깃털이 없다) */
+  limited?: boolean;
 }
 
 /** 바닥 물건의 상점 칸: 가구, 주방·가전, 조명, 장식·취미 */
@@ -203,6 +206,12 @@ export const ITEMS: ItemDef[] = [
   { key: "wall_wreath", name: "리스", kind: "wall", price: 45, w: 1, d: 0, h: 0, blurb: "문 대신 벽에" },
   { key: "wall_letters", name: "LOVE 글자", kind: "wall", glow: true, price: 70, w: 2, d: 0, h: 0, blurb: "불 들어오는 네 글자" },
   { key: "wall_cuckoo", name: "뻐꾸기시계", kind: "wall", price: 120, w: 1, d: 0, h: 0, blurb: "정각마다 뻐꾹" },
+  // ── 둘이 사는 둥지 ──
+  { key: "mailbox", name: "우편함", kind: "floor", group: "hobby", price: 50, w: 1, d: 1, h: 1.15, blurb: "새 방명록이 오면 깃발이 선다" },
+  { key: "wall_photo", name: "사진 액자", kind: "wall", price: 60, w: 1, d: 0, h: 0, blurb: "우리 사진을 넣는다(둘만 본다)" },
+  { key: "balloons", name: "풍선 다발", kind: "floor", group: "hobby", limited: true, price: 0, w: 1, d: 1, h: 2.2, blurb: "기념일에 둥지가 준 풍선" },
+  { key: "cake_stand", name: "기념 케이크", kind: "floor", group: "hobby", limited: true, glow: true, price: 0, w: 1, d: 1, h: 1.2, blurb: "해마다 그날에 받는 케이크" },
+  { key: "memory_tree", name: "추억 나무", kind: "floor", group: "hobby", limited: true, glow: true, price: 0, w: 1, d: 1, h: 2.1, blurb: "천 일마다 하트가 열리는 나무" },
 ];
 
 export const PLANTS: PlantDef[] = [

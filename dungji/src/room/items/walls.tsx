@@ -3,6 +3,7 @@
 
 import type { ReactNode } from "react";
 import { C, shade, type WallDraw } from "../kit";
+import { weatherPane } from "./nest";
 
 type Pt = [number, number];
 
@@ -503,7 +504,8 @@ export const WALLS: Record<string, WallDraw> = {
     </g>
   ),
 
-  wall_round_window: (u, { night, sky }) => {
+  wall_round_window: (u, ctx) => {
+    const { night, sky } = ctx;
     const [cx, cy, r] = [u + 0.5, 1.06, 0.32];
     return (
       <g>
@@ -523,6 +525,7 @@ export const WALLS: Record<string, WallDraw> = {
             <ellipse cx={cx + 0.13} cy={cy - 0.12} rx={0.1} ry={0.035} fill="rgba(255,255,255,.7)" />
           </>
         )}
+        {weatherPane(ctx, "r", cx - r, cy - r, r * 2, r * 2, true)}
         <rect x={cx - 0.018} y={cy - r} width={0.036} height={r * 2} fill={C.white} />
         <rect x={cx - r} y={cy - 0.018} width={r * 2} height={0.036} fill={C.white} />
         <circle cx={cx} cy={cy} r={r} fill="none" stroke={shade(C.white, -0.15)} strokeWidth={0.016} />

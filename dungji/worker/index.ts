@@ -1,14 +1,27 @@
 import { Hono, type Context } from "hono";
 import {
   fishDef,
+  ITEMS,
   itemDef,
   plantDef,
   STARTER,
   tankDef,
   themeDef,
 } from "../shared/catalog";
+import { allowance, completeSets, SETS } from "../shared/beauty";
+import { anniversaryGift, anniversaryOn, nextRoom, togetherDays } from "../shared/growth";
+import { lookProblem, readLook, wearDef, type Look } from "../shared/look";
+import { placeDef, skyOf, WEATHER_EVERY, type Weather } from "../shared/places";
 import {
   MOODS,
+  type BestHome,
+  type ChronicleEntry,
+  type CollectionView,
+  type GiftView,
+  type Privacy,
+  type RoomSnapshot,
+  type Trace,
+  type Wardrobe,
   type DiaryComment,
   type DiaryDay,
   type DiaryEntry,
@@ -56,9 +69,11 @@ import {
   estimateClean,
   getCouple,
   homeView,
+  loadState,
   parse,
   placed,
   tick,
+  weatherOf,
   type CoupleRow,
   type ItemRow,
 } from "./home";
@@ -214,10 +229,19 @@ function notify(c: C, coupleId: string, what: "home" | "diary" | "guestbook", ac
 
 async function members(db: D1Database, coupleId: string, online: string[]): Promise<Member[]> {
   const rows = await db
-    .prepare("SELECT id, name FROM users WHERE couple_id = ? ORDER BY created_at")
+    .prepare("SELECT id, name, look, seen_at FROM users WHERE couple_id = ? ORDER BY created_at")
     .bind(coupleId)
-    .all<{ id: string; name: string }>();
-  return rows.results.map((r) => ({ id: r.id, name: r.name, online: online.includes(r.id) }));
+    .all<{ id: string; name: string; look: string | null; seen_at: number }>();
+  return rows.results.map((r, i) => ({ id: r.id, name: r.name, online: online.includes(r.id), look: readLook(r.look, i, r.id), seenAt: r.seen_at }));
+}
+
+/** 그 사람이 둥지에 들어온 차례(처음 모습을 고르는 데 쓴다) */
+async function memberIndex(db: D1Database, user: UserRow) {
+  const r = await db
+    .prepare("SELECT COUNT(*) AS n FROM users WHERE couple_id = ? AND (created_at < ? OR (created_at = ? AND id < ?))")
+    .bind(user.couple_id, user.created_at, user.created_at, user.id)
+    .first<{ n: number }>();
+  return r?.n ?? 0;
 }
 
 /** 둥지를 지금 시각으로 맞춰 화면에 보낼 모양으로 답한다. */
@@ -247,12 +271,32 @@ async function respondHome(c: C, coupleId: string, rewards: Reward[] = [], added
           .bind(couple.id, user.id, day)
           .first<{ helped: number }>(),
   ]);
+  const [traces, hearts, heartMine, photos, giftCount] = await db.batch([
+    db
+      .prepare(
+        `SELECT t.visitor_id AS id, t.x, t.y, t.kind, t.at, u.name, c.name AS home, c.slug FROM traces t
+         JOIN users u ON u.id = t.visitor_id JOIN couples c ON c.id = u.couple_id
+         WHERE t.home_id = ? AND t.day = ? AND c.id NOT IN (SELECT blocked_id FROM blocks WHERE couple_id = ?) ORDER BY t.at LIMIT 12`,
+      )
+      .bind(couple.id, day, couple.id),
+    db.prepare("SELECT COUNT(*) AS n FROM hearts WHERE home_id = ? AND day = ?").bind(couple.id, day),
+    db.prepare("SELECT 1 AS n FROM hearts WHERE home_id = ? AND giver_id = ? AND day = ?").bind(couple.id, user.id, day),
+    db.prepare("SELECT item_id, at FROM photos WHERE couple_id = ?").bind(couple.id),
+    db.prepare("SELECT COUNT(*) AS n FROM gifts WHERE to_couple = ? AND opened_at IS NULL").bind(couple.id),
+  ]);
   const view = homeView(couple, state, t, {
     owner,
     members: await members(db, couple.id, online),
     visits: { today: visitsToday?.n ?? 0, recent: recent.results },
     helpLeft: owner ? undefined : Math.max(0, LIMIT.helpClean - (mine?.helped ?? 0)),
+    traces: (traces.results as unknown as Trace[]).map((r) => ({ ...r, id: `${r.id}-${day}` })),
+    hearts: { today: (hearts.results[0] as { n: number } | undefined)?.n ?? 0, mine: heartMine.results.length > 0 },
+    photos: photos.results as unknown as { item_id: string; at: number }[],
+    gifts: owner ? ((giftCount.results[0] as { n: number } | undefined)?.n ?? 0) : undefined,
   });
+  // 창밖 날씨: 오래됐으면 답한 뒤에 새로 받아 둔다(이번 답에는 지난 날씨).
+  const w = weatherOf(couple);
+  if (couple.place && (!w || t - w.at > WEATHER_EVERY)) c.executionCtx.waitUntil(refreshWeather(db, couple));
   if (owner) {
     // 화면이 '새 글' 점을 찍으려고 보는 마지막 때: 이웃의 방명록, 상대의 일기
     const [gb, diary] = await db.batch([
@@ -299,8 +343,16 @@ function newHome(db: D1Database, coupleId: string, name: string, t: number) {
     .bind(coupleId, newId(8), name, START_COINS, dirtSlot(t), inviteCode(), t, t);
 }
 
-/** 처음 둥지에 놓여 있는 물건들 */
+/** 처음 둥지에 놓여 있는 물건들(그리고 연대기의 첫 줄, 도감의 첫 물건들) */
 function starterItems(db: D1Database, coupleId: string, t: number) {
+  return [
+    chronicleStmt(db, coupleId, "home", "둥지를 지었어요", null, t),
+    ...STARTER.map((s) => db.prepare("INSERT OR IGNORE INTO collected (couple_id, key, at) VALUES (?, ?, ?)").bind(coupleId, s.key, t)),
+    ...starterRows(db, coupleId, t),
+  ];
+}
+
+function starterRows(db: D1Database, coupleId: string, t: number) {
   return STARTER.map((s, i) => {
     const def = itemDef(s.key)!;
     const state = def.kind === "plant" ? newPlant(t, plantDef(s.key)!, 1) : def.kind === "tank" ? { clarity: 100, t } : null;
@@ -341,9 +393,10 @@ app.post("/auth/signup", async (c) => {
     coupleId = couple.id;
     stmts.push(
       db
-        .prepare("INSERT INTO users (id, login, name, pass_hash, pass_salt, couple_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-        .bind(userId, login, name, passHash, salt, coupleId, t),
-      db.prepare("UPDATE couples SET invite_code = NULL WHERE id = ?").bind(coupleId),
+        .prepare("INSERT INTO users (id, login, name, pass_hash, pass_salt, couple_id, created_at, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+        .bind(userId, login, name, passHash, salt, coupleId, t, t),
+      db.prepare("UPDATE couples SET invite_code = NULL, paired_at = ? WHERE id = ?").bind(t, coupleId),
+      chronicleStmt(db, coupleId, "pair", "둘이 함께 살기 시작했어요", null, t),
     );
   } else {
     const homeName = text(b.homeName, "둥지 이름", 1, 16);
@@ -351,8 +404,8 @@ app.post("/auth/signup", async (c) => {
     stmts.push(
       newHome(db, coupleId, homeName, t),
       db
-        .prepare("INSERT INTO users (id, login, name, pass_hash, pass_salt, couple_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-        .bind(userId, login, name, passHash, salt, coupleId, t),
+        .prepare("INSERT INTO users (id, login, name, pass_hash, pass_salt, couple_id, created_at, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+        .bind(userId, login, name, passHash, salt, coupleId, t, t),
       ...starterItems(db, coupleId, t),
     );
   }
@@ -455,12 +508,16 @@ async function jarvisUser(db: D1Database, who: "owner" | "guest") {
   stmts.push(
     db
       .prepare(
-        "INSERT INTO users (id, login, name, pass_hash, pass_salt, couple_id, named, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)",
+        "INSERT INTO users (id, login, name, pass_hash, pass_salt, couple_id, named, created_at, seen_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)",
       )
-      .bind(userId, `j_${who}_${newId(6)}`, who === "owner" ? "나" : "상대", passHash, salt, coupleId, t),
+      .bind(userId, `j_${who}_${newId(6)}`, who === "owner" ? "나" : "상대", passHash, salt, coupleId, t, t),
     db.prepare("INSERT INTO sso_links (provider, subject, user_id) VALUES ('jarvis', ?, ?)").bind(who, userId),
   );
-  if (other && coupleId === other.couple_id) stmts.push(db.prepare("UPDATE couples SET invite_code = NULL WHERE id = ?").bind(coupleId));
+  if (other && coupleId === other.couple_id)
+    stmts.push(
+      db.prepare("UPDATE couples SET invite_code = NULL, paired_at = ? WHERE id = ?").bind(t, coupleId),
+      chronicleStmt(db, coupleId, "pair", "둘이 함께 살기 시작했어요", null, t),
+    );
   else stmts.push(...starterItems(db, coupleId, t));
   await write(db, stmts);
   return userId;
@@ -510,10 +567,93 @@ app.patch("/me", async (c) => {
 
 // ── 둥지 ────────────────────────────────────────────────────────
 
+/** 한 번만 받는 것을 받는다(둥지마다). 처음이면 true. */
+async function milestone(db: D1Database, coupleId: string, key: string, t: number) {
+  const r = await db.prepare("INSERT OR IGNORE INTO milestones (couple_id, key, at) VALUES (?, ?, ?)").bind(coupleId, key, t).run();
+  return r.meta.changes > 0;
+}
+
+/** 그때의 방(연대기) */
+function snapshot(couple: CoupleRow, items: ItemRow[]): RoomSnapshot {
+  return {
+    size: couple.size,
+    wallpaper: couple.wallpaper,
+    floor: couple.floor,
+    items: items.filter((i) => i.place === "room").map((i) => ({ key: i.key, x: i.x, y: i.y, turn: i.flip, wall: i.wall })),
+  };
+}
+
+function chronicleStmt(db: D1Database, coupleId: string, kind: string, title: string, room: RoomSnapshot | null, t: number) {
+  return db
+    .prepare("INSERT INTO chronicle (id, couple_id, kind, title, room, at) VALUES (?, ?, ?, ?, ?, ?)")
+    .bind(newId(), coupleId, kind, title, room ? JSON.stringify(room) : null, t);
+}
+
+/** 이 사람이 그 둥지에 들어갈 수 있나. 못 들어가면 그 까닭. */
+async function closedTo(db: D1Database, couple: CoupleRow, user: UserRow): Promise<HttpError | null> {
+  if (user.couple_id === couple.id) return null;
+  const blocked = await db
+    .prepare("SELECT 1 FROM blocks WHERE (couple_id = ? AND blocked_id = ?) OR (couple_id = ? AND blocked_id = ?)")
+    .bind(couple.id, user.couple_id, user.couple_id, couple.id)
+    .first();
+  if (blocked) return new HttpError(403, "blocked", "들어갈 수 없는 둥지예요.");
+  if (couple.privacy === "none") return new HttpError(403, "closed", "지금은 둘만 지내는 둥지예요.");
+  if (couple.privacy === "neighbors" && !(await isNeighbor(db, couple.id, user.couple_id)))
+    return new HttpError(403, "neighbors", "이웃에게만 열린 둥지예요. 이 둥지가 우리 둥지에 먼저 놀러 와야 이웃이 돼요.");
+  return null;
+}
+
+/** host 둥지의 누군가가 guest 둥지에 놀러 간 적이 있나(host 가 guest 를 이웃으로 안다) */
+async function isNeighbor(db: D1Database, hostId: string, guestId: string) {
+  const r = await db
+    .prepare("SELECT 1 FROM visits v JOIN users u ON u.id = v.visitor_id WHERE v.home_id = ? AND u.couple_id = ? LIMIT 1")
+    .bind(guestId, hostId)
+    .first();
+  return Boolean(r);
+}
+
+/** 그날 처음 들어온 주인에게: 하루 용돈(예쁨), 기념일 선물, 새로 다 모은 세트 */
+async function homeRewards(c: C, couple: CoupleRow, user: UserRow, t: number): Promise<Reward[]> {
+  const db = c.env.DB;
+  const day = dayKey(t);
+  const out: Reward[] = [];
+  const state = await tick(db, couple, t);
+  const room = state.items.filter((i) => i.place === "room");
+  if (await milestone(db, couple.id, `allowance:${day}`, t)) {
+    const view = homeView(couple, state, t, { owner: true, members: [], visits: { today: 0, recent: [] }, traces: [], hearts: { today: 0, mine: false }, photos: [] });
+    const n = allowance(view.beauty);
+    const reason = `오늘의 용돈(예쁨 ${view.beauty}점)`;
+    await write(db, coinStmts(db, couple.id, n, reason, user.id, t));
+    out.push({ delta: n, reason });
+  }
+  const anniv = anniversaryOn(couple.since, day);
+  if (anniv && couple.paired_at && dayKey(couple.paired_at) <= day && (await milestone(db, couple.id, anniv.key, t))) {
+    const key = anniversaryGift(anniv);
+    await write(db, [
+      db
+        .prepare("INSERT INTO gifts (id, to_couple, from_couple, from_user, key, state, note, at) VALUES (?, ?, NULL, NULL, ?, NULL, ?, ?)")
+        .bind(newId(), couple.id, key, `${anniv.label}을 축하해요`, t),
+      chronicleStmt(db, couple.id, "anniv", `${anniv.label}을 맞았어요`, snapshot(couple, state.items), t),
+    ]);
+    out.push({ delta: 0, reason: `${anniv.label}이에요. 우편함에 선물이 왔어요` });
+  }
+  for (const set of completeSets(room.map((i) => i.key))) {
+    if (!(await milestone(db, couple.id, `set:${set.key}`, t))) continue;
+    await write(db, [
+      ...coinStmts(db, couple.id, set.reward, `'${set.name}' 다 모으기`, user.id, t),
+      chronicleStmt(db, couple.id, "set", `'${set.name}'을 다 모았어요`, snapshot(couple, state.items), t),
+    ]);
+    out.push({ delta: set.reward, reason: `'${set.name}' 세트를 다 모았어요` });
+  }
+  return out;
+}
+
 app.get("/homes/:slug", async (c) => {
   const user = requireUser(c);
   const db = c.env.DB;
   const couple = await homeBySlug(c, c.req.param("slug"));
+  const closed = await closedTo(db, couple, user);
+  if (closed) throw closed;
   const t = now();
   const day = dayKey(t);
   const rewards: Reward[] = [];
@@ -522,8 +662,10 @@ app.get("/homes/:slug", async (c) => {
       await write(db, coinStmts(db, couple.id, REWARD.attend, "오늘 첫 방문", user.id, t));
       rewards.push({ delta: REWARD.attend, reason: "오늘 첫 방문" });
     }
+    rewards.push(...(await homeRewards(c, couple, user, t)));
     if (t - couple.active_at > 5 * 60_000)
       await db.prepare("UPDATE couples SET active_at = ? WHERE id = ?").bind(t, couple.id).run();
+    if (t - user.seen_at > 60_000) await db.prepare("UPDATE users SET seen_at = ? WHERE id = ?").bind(t, user.id).run();
   } else {
     const r = await db
       .prepare("INSERT OR IGNORE INTO visits (home_id, visitor_id, day, at) VALUES (?, ?, ?, ?)")
@@ -541,21 +683,32 @@ app.get("/homes/:slug", async (c) => {
 
 app.patch("/home", async (c) => {
   const { couple } = await myHome(c);
-  const b = await body<{ name: string; intro: string; since: string | null; listed: boolean }>(c);
+  const b = await body<{ name: string; intro: string; since: string | null; listed: boolean; privacy: Privacy; place: string | null }>(c);
   const next = {
     name: b.name !== undefined ? text(b.name, "둥지 이름", 1, 16) : couple.name,
     intro: b.intro !== undefined ? text(b.intro, "한 줄 소개", 0, 60) : couple.intro,
     since: couple.since,
     listed: b.listed !== undefined ? (b.listed ? 1 : 0) : couple.listed,
+    privacy: couple.privacy,
+    place: couple.place,
   };
+  if (b.privacy !== undefined) {
+    if (b.privacy !== "all" && b.privacy !== "neighbors" && b.privacy !== "none") fail(400, "bad_input", "누가 놀러 올 수 있는지 다시 골라 주세요.");
+    next.privacy = b.privacy;
+  }
+  if (b.place !== undefined) {
+    if (b.place !== null && b.place !== "" && !placeDef(b.place)) fail(400, "bad_input", "동네를 다시 골라 주세요.");
+    next.place = b.place || null;
+  }
   if (b.since !== undefined) {
     if (b.since !== null && b.since !== "" && (!isDay(b.since) || b.since > dayKey(now())))
       fail(400, "bad_input", "처음 만난 날을 다시 골라 주세요.");
     next.since = b.since || null;
   }
-  await c.env.DB.prepare("UPDATE couples SET name = ?, intro = ?, since = ?, listed = ? WHERE id = ?")
-    .bind(next.name, next.intro, next.since, next.listed, couple.id)
+  await c.env.DB.prepare("UPDATE couples SET name = ?, intro = ?, since = ?, listed = ?, privacy = ?, place = ? WHERE id = ?")
+    .bind(next.name, next.intro, next.since, next.listed, next.privacy, next.place, couple.id)
     .run();
+  if (next.place && next.place !== couple.place) c.executionCtx.waitUntil(refreshWeather(c.env.DB, { ...couple, place: next.place }));
   const acts: Act[] = [];
   if (next.name !== couple.name) acts.push({ k: "home", field: "name" });
   if (next.intro !== couple.intro) acts.push({ k: "home", field: "intro" });
@@ -608,10 +761,10 @@ app.post("/items/:id/move", async (c) => {
   const room = placed(state.items);
   if (def.kind === "wall") {
     const wall = b.wall === "left" ? "left" : "right";
-    if (!fitsWall(room, def, wall, x, item.id)) fail(409, "no_room", "그 자리에는 다른 장식이 있어요.");
+    if (!fitsWall(room, couple.size, def, wall, x, item.id)) fail(409, "no_room", "그 자리에는 다른 장식이 있어요.");
     await c.env.DB.prepare("UPDATE items SET x = ?, y = 0, flip = 0, wall = ? WHERE id = ?").bind(x, wall, item.id).run();
   } else {
-    if (!fitsFloor(room, def, x, y, turn, item.id)) fail(409, "no_room", "그 자리에는 놓을 수 없어요.");
+    if (!fitsFloor(room, couple.size, def, x, y, turn, item.id)) fail(409, "no_room", "그 자리에는 놓을 수 없어요.");
     await c.env.DB.prepare("UPDATE items SET x = ?, y = ?, flip = ? WHERE id = ?").bind(x, y, turn, item.id).run();
   }
   notify(c, couple.id, "home", [{ k: "decorate" }]);
@@ -634,13 +787,13 @@ app.post("/items/:id/place", async (c) => {
   const def = itemDef(item.key)!;
   const b = await body<{ x: number; y: number; turn: number; flip: boolean; wall: "left" | "right" }>(c);
   const room = placed(state.items);
-  let spot = findSpot(room, def);
+  let spot = findSpot(room, couple.size, def);
   if (b.x !== undefined) {
     const x = Number(b.x);
     const y = Number(b.y ?? 0);
     const turn = turnOf(b);
     const wall = def.kind === "wall" ? (b.wall === "left" ? "left" : "right") : null;
-    const ok = wall ? fitsWall(room, def, wall, x) : fitsFloor(room, def, x, y, turn);
+    const ok = wall ? fitsWall(room, couple.size, def, wall, x) : fitsFloor(room, couple.size, def, x, y, turn);
     spot = ok ? { x, y, turn: wall ? 0 : turn, wall } : null;
   }
   if (!spot) fail(409, "no_room", "방에 빈 자리가 없어요. 다른 물건을 창고에 넣어 주세요.");
@@ -670,9 +823,11 @@ app.post("/items/:id/sell", async (c) => {
   if (item.place !== "storage") fail(409, "not_in_storage", "창고에 넣은 물건만 팔 수 있어요.");
   const def = itemDef(item.key)!;
   const t = now();
-  const price = sellPrice(def.price);
+  // 받은 물건은 깃털 없이 보낸다: 선물로 깃털을 옮기지 못하게.
+  const price = item.gift ? 0 : sellPrice(def.price);
   await write(c.env.DB, [
     c.env.DB.prepare("DELETE FROM fish WHERE tank_id = ?").bind(item.id),
+    c.env.DB.prepare("DELETE FROM photos WHERE item_id = ?").bind(item.id),
     c.env.DB.prepare("DELETE FROM items WHERE id = ?").bind(item.id),
     ...coinStmts(c.env.DB, couple.id, price, `${def.name} 팔기`, user.id, t),
   ]);
@@ -704,14 +859,14 @@ app.post("/shop/item", async (c) => {
   const { user, couple } = await myHome(c);
   const b = await body<{ key: string }>(c);
   const def = itemDef(String(b.key ?? ""));
-  if (!def) fail(404, "no_item", "그런 물건은 팔지 않아요.");
+  if (!def || def.limited) fail(404, "no_item", "그런 물건은 팔지 않아요.");
   if (couple.coins < def.price) fail(409, "no_coins", `깃털이 ${def.price - couple.coins}개 모자라요.`);
   const t = now();
   const state = await tick(c.env.DB, couple, t);
   const stored = state.items.filter((i) => i.place === "storage").length;
   let where: { place: "room" | "storage"; x: number; y: number; turn: number; wall: "left" | "right" | null };
   // 산 물건은 방의 빈자리(벽 쪽부터, 아무것도 가리지 않는 곳)에 바로 놓는다. 방이 차면 창고로.
-  const spot = findSpot(placed(state.items), def);
+  const spot = findSpot(placed(state.items), couple.size, def);
   if (spot) where = { place: "room", ...spot };
   else if (stored < couple.storage_slots) where = { place: "storage", x: 0, y: 0, turn: 0, wall: null };
   else fail(409, "storage_full", "방도 창고도 꽉 찼어요. 창고를 넓히거나 물건을 팔아 주세요.");
@@ -736,6 +891,7 @@ app.post("/shop/item", async (c) => {
       where.place === "storage" ? t : null,
       t,
     ),
+    c.env.DB.prepare("INSERT OR IGNORE INTO collected (couple_id, key, at) VALUES (?, ?, ?)").bind(couple.id, def.key, t),
   ]);
   notify(c, couple.id, "home", [{ k: "buy", name: def.name }]);
   return respondHome(
@@ -889,6 +1045,8 @@ app.post("/homes/:slug/dirt/:id/clean", async (c) => {
   const id = c.req.param("id");
   const t = now();
   const owner = user.couple_id === couple.id;
+  const closed = await closedTo(db, couple, user);
+  if (closed) throw closed;
   if (owner) {
     const r = await write(db, [
       db.prepare("DELETE FROM dirt WHERE id = ? AND couple_id = ?").bind(id, couple.id),
@@ -1039,9 +1197,10 @@ async function guestPage(db: D1Database, home: CoupleRow, viewer: UserRow, befor
       `SELECT g.id, g.author_id, g.body, g.secret, g.reply, g.reply_at, g.created_at,
               u.name AS author, c.name AS home, c.slug
        FROM guestbook g JOIN users u ON u.id = g.author_id JOIN couples c ON c.id = u.couple_id
-       WHERE g.home_id = ? AND g.created_at < ? ORDER BY g.created_at DESC LIMIT 20`,
+       WHERE g.home_id = ? AND g.created_at < ? AND c.id NOT IN (SELECT blocked_id FROM blocks WHERE couple_id = ?)
+       ORDER BY g.created_at DESC LIMIT 20`,
     )
-    .bind(home.id, before)
+    .bind(home.id, before, home.id)
     .all<{
       id: string;
       author_id: string;
@@ -1078,6 +1237,8 @@ async function guestPage(db: D1Database, home: CoupleRow, viewer: UserRow, befor
 app.get("/homes/:slug/guestbook", async (c) => {
   const user = requireUser(c);
   const home = await homeBySlug(c, c.req.param("slug"));
+  const closed = await closedTo(c.env.DB, home, user);
+  if (closed) throw closed;
   const before = Number(c.req.query("before") ?? Number.MAX_SAFE_INTEGER) || Number.MAX_SAFE_INTEGER;
   return c.json({ entries: await guestPage(c.env.DB, home, user, before) });
 });
@@ -1086,6 +1247,8 @@ app.post("/homes/:slug/guestbook", async (c) => {
   const user = requireUser(c);
   const home = await homeBySlug(c, c.req.param("slug"));
   if (user.couple_id === home.id) fail(409, "own_home", "우리 방명록에는 답글로 이야기해 주세요.");
+  const closed = await closedTo(c.env.DB, home, user);
+  if (closed) throw closed;
   const b = await body<{ body: string; secret: boolean }>(c);
   const content = text(b.body, "방명록", 1, 300);
   const t = now();
@@ -1140,7 +1303,9 @@ app.get("/neighbors", async (c) => {
             (SELECT COUNT(*) FROM dirt d WHERE d.couple_id = c.id) AS spots,
             (SELECT group_concat(u.name, char(10)) FROM users u WHERE u.couple_id = c.id) AS members
      FROM couples c
-     WHERE c.listed = 1 AND c.id <> ?
+     WHERE c.listed = 1 AND c.privacy = 'all' AND c.id <> ?
+       AND c.id NOT IN (SELECT blocked_id FROM blocks WHERE couple_id = ?1)
+       AND c.id NOT IN (SELECT couple_id FROM blocks WHERE blocked_id = ?1)
        AND (? = '' OR c.name LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM users u WHERE u.couple_id = c.id AND u.name LIKE ? ESCAPE '\\'))
      ORDER BY c.active_at DESC LIMIT 30`,
   )
@@ -1161,7 +1326,11 @@ app.get("/neighbors", async (c) => {
 
 app.get("/neighbors/random", async (c) => {
   const user = requireUser(c);
-  const row = await c.env.DB.prepare("SELECT slug FROM couples WHERE listed = 1 AND id <> ? ORDER BY RANDOM() LIMIT 1")
+  const row = await c.env.DB.prepare(
+    `SELECT slug FROM couples WHERE listed = 1 AND privacy = 'all' AND id <> ?1
+       AND id NOT IN (SELECT blocked_id FROM blocks WHERE couple_id = ?1) AND id NOT IN (SELECT couple_id FROM blocks WHERE blocked_id = ?1)
+     ORDER BY RANDOM() LIMIT 1`,
+  )
     .bind(user.couple_id)
     .first<{ slug: string }>();
   if (!row) fail(404, "alone", "아직 놀러 갈 이웃 둥지가 없어요.");
@@ -1182,6 +1351,457 @@ app.get("/neighbors/visitors", async (c) => {
   return c.json({ visitors: rows.results.map((r) => ({ slug: r.slug, home: r.home, at: r.at, names: r.names.split(",") })) });
 });
 
+// ── 넓어지는 방 ──────────────────────────────────────────────────
+
+app.post("/home/grow", async (c) => {
+  const { user, couple } = await myHome(c);
+  const step = nextRoom(couple.size);
+  if (!step) fail(409, "max", "방은 이미 가장 넓어요.");
+  const t = now();
+  const days = togetherDays(couple.paired_at, t);
+  if (days < step.days)
+    fail(409, "too_soon", couple.paired_at ? `둘이 둥지에서 함께 ${step.days}일째가 되면 넓힐 수 있어요(지금 ${days}일째).` : "둘이 함께 살기 시작하면 넓힐 수 있어요.");
+  if (couple.coins < step.price) fail(409, "no_coins", `깃털이 ${step.price - couple.coins}개 모자라요.`);
+  const db = c.env.DB;
+  const state = await loadState(db, couple.id);
+  const grown = { ...couple, size: step.size };
+  const delta = step.size - couple.size;
+  const reason = `방 ${step.size}칸으로 넓히기`;
+  const room = snapshot(
+    grown,
+    state.items.map((i) => (i.wall === "left" && i.place === "room" ? { ...i, x: i.x + delta } : i)),
+  );
+  // 한 줄씩 앞 줄이 바뀌었을 때만: 다른 요청이 먼저 넓혔으면 깃털도, 장식도, 연대기도 그대로다.
+  const r = await write(db, [
+    db.prepare("UPDATE couples SET size = ?, coins = coins - ? WHERE id = ? AND size = ?").bind(step.size, step.price, couple.id, couple.size),
+    db.prepare("INSERT INTO ledger (couple_id, delta, reason, by_id, at) SELECT ?, ?, ?, ?, ? WHERE changes() > 0").bind(couple.id, -step.price, reason, user.id, t),
+    db
+      .prepare("INSERT INTO chronicle (id, couple_id, kind, title, room, at) SELECT ?, ?, 'grow', ?, ?, ? WHERE changes() > 0")
+      .bind(newId(), couple.id, `방이 ${step.size}칸으로 넓어졌어요`, JSON.stringify(room), t),
+    // 왼쪽 벽은 먼 끝에서부터 센다: 벽이 길어진 만큼 밀어야 장식이 제자리에 있다.
+    db.prepare("UPDATE items SET x = x + ? WHERE couple_id = ? AND place = 'room' AND wall = 'left' AND changes() > 0").bind(delta, couple.id),
+  ]);
+  mustChange(r[0]);
+  notify(c, couple.id, "home", [{ k: "grow", size: step.size }]);
+  return respondHome(c, couple.id, [{ delta: -step.price, reason: `방을 ${step.size}칸으로 넓혔어요` }]);
+});
+
+// ── 옷장 ────────────────────────────────────────────────────────
+
+async function wardrobeOf(db: D1Database, user: UserRow): Promise<Wardrobe> {
+  const rows = await db
+    .prepare("SELECT w.key, w.from_id, u.name FROM wears w LEFT JOIN users u ON u.id = w.from_id WHERE w.user_id = ? ORDER BY w.at")
+    .bind(user.id)
+    .all<{ key: string; from_id: string | null; name: string | null }>();
+  const gifts: Record<string, string> = {};
+  for (const r of rows.results) if (r.from_id) gifts[r.key] = r.name ?? "상대";
+  return { owned: rows.results.map((r) => r.key).filter((k) => wearDef(k)), gifts, look: readLook(user.look, await memberIndex(db, user), user.id) };
+}
+
+app.get("/wardrobe", async (c) => {
+  const user = requireUser(c);
+  return c.json({ wardrobe: await wardrobeOf(c.env.DB, user) });
+});
+
+app.post("/shop/wear", async (c) => {
+  const { user, couple } = await myHome(c);
+  const b = await body<{ key: string; for: "me" | "partner" }>(c);
+  const def = wearDef(String(b.key ?? ""));
+  if (!def || def.free) fail(404, "no_item", "그런 옷은 팔지 않아요.");
+  const db = c.env.DB;
+  let to = user.id;
+  if (b.for === "partner") {
+    const partner = await db.prepare("SELECT id FROM users WHERE couple_id = ? AND id <> ?").bind(couple.id, user.id).first<{ id: string }>();
+    if (!partner) fail(409, "alone", "선물할 상대가 아직 둥지에 없어요.");
+    to = partner.id;
+  }
+  if (await db.prepare("SELECT 1 FROM wears WHERE user_id = ? AND key = ?").bind(to, def.key).first())
+    fail(409, "owned", to === user.id ? "이미 가진 옷이에요." : "상대가 이미 가진 옷이에요.");
+  if (couple.coins < def.price) fail(409, "no_coins", `깃털이 ${def.price - couple.coins}개 모자라요.`);
+  const t = now();
+  await write(db, [
+    ...coinStmts(db, couple.id, -def.price, to === user.id ? `${def.name} 사기` : `${def.name} 선물하기`, user.id, t),
+    db.prepare("INSERT INTO wears (user_id, key, from_id, at) VALUES (?, ?, ?, ?)").bind(to, def.key, to === user.id ? null : user.id, t),
+  ]);
+  if (to !== user.id) notify(c, couple.id, "home", [{ k: "gift", name: def.name, to: "partner" }]);
+  return c.json({ wardrobe: await wardrobeOf(db, user), coins: couple.coins - def.price });
+});
+
+app.put("/me/look", async (c) => {
+  const user = requireUser(c);
+  const b = await body<{ look: Partial<Look> }>(c);
+  const look = b.look ?? {};
+  const db = c.env.DB;
+  const owned = new Set(
+    (await db.prepare("SELECT key FROM wears WHERE user_id = ?").bind(user.id).all<{ key: string }>()).results.map((r) => r.key),
+  );
+  const problem = lookProblem(look, owned);
+  if (problem) fail(409, "not_owned", problem);
+  const clean: Look = { hood: look.hood!, color: look.color!, hat: look.hat ?? null, glasses: look.glasses ?? null };
+  await db.prepare("UPDATE users SET look = ? WHERE id = ?").bind(JSON.stringify(clean), user.id).run();
+  notify(c, user.couple_id, "home", [{ k: "wear" }]);
+  return c.json({ wardrobe: await wardrobeOf(db, { ...user, look: JSON.stringify(clean) }) });
+});
+
+// ── 콕 찌르기 ────────────────────────────────────────────────────
+
+app.post("/poke", async (c) => {
+  const { user, couple } = await myHome(c);
+  const db = c.env.DB;
+  const partner = await db.prepare("SELECT id FROM users WHERE couple_id = ? AND id <> ?").bind(couple.id, user.id).first<{ id: string }>();
+  if (!partner) fail(409, "alone", "찌를 상대가 아직 둥지에 없어요.");
+  if (!(await claim(db, user.id, dayKey(now()), "poke", 30))) fail(429, "too_many", "오늘은 충분히 찔렀어요. 내일 또 찔러 주세요.");
+  notify(c, couple.id, "home", [{ k: "poke" }]);
+  return c.json({ ok: true });
+});
+
+// ── 이웃의 하트·꽃 ───────────────────────────────────────────────
+
+/** 하트 하나에 주인이 받는 깃털, 하루에 깃털로 바꿔 주는 하트 수 */
+const HEART_COINS = 3;
+const HEART_PAID = 20;
+
+app.post("/homes/:slug/heart", async (c) => {
+  const user = requireUser(c);
+  const db = c.env.DB;
+  const couple = await homeBySlug(c, c.req.param("slug"));
+  if (couple.id === user.couple_id) fail(409, "own", "우리 둥지에는 하트를 줄 수 없어요.");
+  const closed = await closedTo(db, couple, user);
+  if (closed) throw closed;
+  const t = now();
+  const day = dayKey(t);
+  const r = await db.prepare("INSERT OR IGNORE INTO hearts (home_id, giver_id, day, at) VALUES (?, ?, ?, ?)").bind(couple.id, user.id, day, t).run();
+  if (!r.meta.changes) fail(409, "given", "오늘은 이미 하트를 줬어요.");
+  const n = (await db.prepare("SELECT COUNT(*) AS n FROM hearts WHERE home_id = ? AND day = ?").bind(couple.id, day).first<{ n: number }>())?.n ?? 0;
+  if (n <= HEART_PAID) await write(db, coinStmts(db, couple.id, HEART_COINS, `${user.name}님의 하트`, user.id, t));
+  notify(c, couple.id, "home");
+  return respondHome(c, couple.id);
+});
+
+/** 이번 주(월요일부터, 한국 시각) 하트를 많이 받은 둥지 다섯 */
+app.get("/neighbors/best", async (c) => {
+  const user = requireUser(c);
+  const t = now();
+  const today = dayKey(t);
+  const weekday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7;
+  const monday = dayKey(t - weekday * 86_400_000);
+  const rows = await c.env.DB.prepare(
+    `SELECT c.slug, c.name, COUNT(*) AS hearts,
+            (SELECT group_concat(u.name, char(10)) FROM users u WHERE u.couple_id = c.id) AS members
+     FROM hearts h JOIN couples c ON c.id = h.home_id
+     WHERE h.day >= ? AND c.listed = 1 AND c.privacy = 'all'
+       AND c.id NOT IN (SELECT blocked_id FROM blocks WHERE couple_id = ?)
+       AND c.id NOT IN (SELECT couple_id FROM blocks WHERE blocked_id = ?)
+     GROUP BY c.id ORDER BY hearts DESC, MAX(h.at) ASC LIMIT 5`,
+  )
+    .bind(monday, user.couple_id, user.couple_id)
+    .all<{ slug: string; name: string; hearts: number; members: string | null }>();
+  const best: BestHome[] = rows.results.map((r) => ({ slug: r.slug, name: r.name, hearts: r.hearts, members: (r.members ?? "").split("\n").filter(Boolean) }));
+  return c.json({ best, since: monday });
+});
+
+const TRACE_KINDS = ["daisy", "tulip", "clover"] as const;
+
+app.post("/homes/:slug/trace", async (c) => {
+  const user = requireUser(c);
+  const db = c.env.DB;
+  const couple = await homeBySlug(c, c.req.param("slug"));
+  if (couple.id === user.couple_id) fail(409, "own", "꽃은 이웃 둥지에 두고 와요.");
+  const closed = await closedTo(db, couple, user);
+  if (closed) throw closed;
+  const b = await body<{ x: number; y: number; kind: string }>(c);
+  const x = Number(b.x);
+  const y = Number(b.y);
+  if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0.2 || y < 0.2 || x > couple.size - 0.2 || y > couple.size - 0.2)
+    fail(400, "bad_input", "꽃을 둘 자리를 다시 골라 주세요.");
+  const kind = TRACE_KINDS.includes(b.kind as (typeof TRACE_KINDS)[number]) ? String(b.kind) : TRACE_KINDS[Math.floor(Math.random() * TRACE_KINDS.length)];
+  const t = now();
+  const r = await db
+    .prepare("INSERT OR IGNORE INTO traces (home_id, visitor_id, day, x, y, kind, at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .bind(couple.id, user.id, dayKey(t), Math.round(x * 100) / 100, Math.round(y * 100) / 100, kind, t)
+    .run();
+  if (!r.meta.changes) fail(409, "given", "오늘은 이미 꽃을 두고 갔어요.");
+  notify(c, couple.id, "home");
+  return respondHome(c, couple.id);
+});
+
+// ── 선물 ────────────────────────────────────────────────────────
+
+app.post("/items/:id/gift", async (c) => {
+  const { user, couple, item } = await myItem(c, c.req.param("id"));
+  if (item.place !== "storage") fail(409, "not_in_storage", "창고에 넣은 물건만 보낼 수 있어요.");
+  const def = itemDef(item.key)!;
+  if (def.kind === "tank") fail(409, "alive", "물고기가 사는 어항은 보낼 수 없어요.");
+  const b = await body<{ to: string; note: string }>(c);
+  const db = c.env.DB;
+  const home = await getCouple(db, { slug: String(b.to ?? "") });
+  if (!home || home.id === couple.id) fail(404, "no_home", "보낼 둥지를 찾지 못했어요.");
+  const closed = await closedTo(db, home, user);
+  if (closed) fail(403, "closed", "선물을 받지 않는 둥지예요.");
+  const note = text(b.note ?? "", "한마디", 0, 40);
+  if (!(await claim(db, user.id, dayKey(now()), "gift", 5))) fail(429, "too_many", "선물은 하루 다섯 번까지 보낼 수 있어요.");
+  const t = now();
+  const r = await write(db, [
+    db.prepare("DELETE FROM items WHERE id = ? AND place = 'storage'").bind(item.id),
+    db
+      .prepare("INSERT INTO gifts (id, to_couple, from_couple, from_user, key, state, note, at) SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() > 0")
+      .bind(newId(), home.id, couple.id, user.id, item.key, item.state, note, t),
+    db.prepare("DELETE FROM photos WHERE item_id = ?").bind(item.id),
+  ]);
+  mustChange(r[0]);
+  notify(c, couple.id, "home", [{ k: "gift", name: def.name, to: "home", home: home.name }]);
+  notify(c, home.id, "home");
+  return respondHome(c, couple.id, [{ delta: 0, reason: `${home.name}에 ${josa(def.name, "을", "를")} 보냈어요` }]);
+});
+
+async function giftList(db: D1Database, coupleId: string): Promise<GiftView[]> {
+  const rows = await db
+    .prepare(
+      `SELECT g.id, g.key, g.note, g.at, u.name, c.name AS home, c.slug FROM gifts g
+       LEFT JOIN users u ON u.id = g.from_user LEFT JOIN couples c ON c.id = g.from_couple
+       WHERE g.to_couple = ? AND g.opened_at IS NULL ORDER BY g.at LIMIT 30`,
+    )
+    .bind(coupleId)
+    .all<{ id: string; key: string; note: string; at: number; name: string | null; home: string | null; slug: string | null }>();
+  return rows.results
+    .filter((r) => itemDef(r.key))
+    .map((r) => ({ id: r.id, key: r.key, note: r.note, at: r.at, from: r.slug ? { name: r.name ?? "이웃", home: r.home ?? "", slug: r.slug } : null }));
+}
+
+app.get("/gifts", async (c) => {
+  const { couple } = await myHome(c);
+  return c.json({ gifts: await giftList(c.env.DB, couple.id) });
+});
+
+app.post("/gifts/:id/open", async (c) => {
+  const { couple } = await myHome(c);
+  const db = c.env.DB;
+  const gift = await db
+    .prepare("SELECT * FROM gifts WHERE id = ? AND to_couple = ? AND opened_at IS NULL")
+    .bind(c.req.param("id"), couple.id)
+    .first<{ id: string; key: string; state: string | null; from_couple: string | null }>();
+  if (!gift) fail(404, "no_gift", "그 선물이 없어요.");
+  const def = itemDef(gift.key);
+  if (!def) fail(404, "no_item", "알 수 없는 물건이에요.");
+  const t = now();
+  const state = await tick(db, couple, t);
+  const stored = state.items.filter((i) => i.place === "storage").length;
+  const spot = findSpot(placed(state.items), couple.size, def);
+  let where: { place: "room" | "storage"; x: number; y: number; turn: number; wall: "left" | "right" | null };
+  if (spot) where = { place: "room", ...spot };
+  else if (stored < couple.storage_slots) where = { place: "storage", x: 0, y: 0, turn: 0, wall: null };
+  else fail(409, "storage_full", "방도 창고도 꽉 찼어요. 창고에 자리를 만든 뒤 열어 주세요.");
+  // 화분은 받은 날부터 다시 자란다(보낸 둥지의 시계를 이어받지 않는다).
+  const itemState =
+    def.kind === "plant" ? JSON.stringify({ ...parse<{ t: number }>(gift.state ?? JSON.stringify(newPlant(t, plantDef(def.key)!))), t }) : gift.state;
+  const id = newId();
+  const r = await write(db, [
+    db.prepare("UPDATE gifts SET opened_at = ? WHERE id = ? AND opened_at IS NULL").bind(t, gift.id),
+    db
+      .prepare(
+        `INSERT INTO items (id, couple_id, key, place, x, y, flip, wall, state, stored_at, created_at, gift)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1 WHERE changes() > 0`,
+      )
+      .bind(id, couple.id, def.key, where.place, where.x, where.y, where.turn, where.wall, itemState, where.place === "storage" ? t : null, t),
+    db.prepare("INSERT OR IGNORE INTO collected (couple_id, key, at) VALUES (?, ?, ?)").bind(couple.id, def.key, t),
+  ]);
+  mustChange(r[0]);
+  notify(c, couple.id, "home", [{ k: "open", name: def.name }]);
+  return respondHome(
+    c,
+    couple.id,
+    [{ delta: 0, reason: where.place === "room" ? `${josa(def.name, "을", "를")} 방에 놓았어요` : `${josa(def.name, "을", "를")} 창고에 넣었어요` }],
+    { id, place: where.place },
+  );
+});
+
+// ── 도감·연대기 ──────────────────────────────────────────────────
+
+app.get("/collection", async (c) => {
+  const { couple } = await myHome(c);
+  const db = c.env.DB;
+  const [keys, claimed, room] = await db.batch([
+    db.prepare("SELECT key FROM collected WHERE couple_id = ? ORDER BY at").bind(couple.id),
+    db.prepare("SELECT key FROM milestones WHERE couple_id = ? AND key LIKE 'set:%'").bind(couple.id),
+    db.prepare("SELECT key FROM items WHERE couple_id = ? AND place = 'room'").bind(couple.id),
+  ]);
+  const roomKeys = new Set((room.results as { key: string }[]).map((r) => r.key));
+  const got = new Set((claimed.results as { key: string }[]).map((r) => r.key.slice(4)));
+  const view: CollectionView = {
+    keys: (keys.results as { key: string }[]).map((r) => r.key).filter((k) => itemDef(k)),
+    sets: SETS.map((s) => ({ key: s.key, done: s.items.every((k) => roomKeys.has(k)), claimed: got.has(s.key) })),
+  };
+  return c.json({ collection: view, total: ITEMS.length });
+});
+
+app.get("/chronicle", async (c) => {
+  const { couple } = await myHome(c);
+  const rows = await c.env.DB.prepare("SELECT id, kind, title, room, at FROM chronicle WHERE couple_id = ? ORDER BY at DESC, id LIMIT 100")
+    .bind(couple.id)
+    .all<{ id: string; kind: string; title: string; room: string | null; at: number }>();
+  const list: ChronicleEntry[] = rows.results.map((r) => ({ id: r.id, kind: r.kind, title: r.title, at: r.at, room: r.room ? (JSON.parse(r.room) as RoomSnapshot) : null }));
+  return c.json({ chronicle: list });
+});
+
+/** 오늘의 방을 연대기에 남긴다(둥지에 하루 한 번). */
+app.post("/chronicle", async (c) => {
+  const { couple } = await myHome(c);
+  const b = await body<{ title: string }>(c);
+  const title = text(b.title, "남길 말", 1, 30);
+  const db = c.env.DB;
+  const t = now();
+  if (!(await milestone(db, couple.id, `snapshot:${dayKey(t)}`, t))) fail(409, "given", "오늘의 방은 이미 남겼어요. 내일 또 남겨요.");
+  const state = await loadState(db, couple.id);
+  await db.batch([chronicleStmt(db, couple.id, "snapshot", title, snapshot(couple, state.items), t)]);
+  notify(c, couple.id, "home", [{ k: "snapshot" }]);
+  return c.json({ ok: true });
+});
+
+// ── 막기·신고 ────────────────────────────────────────────────────
+
+app.get("/blocks", async (c) => {
+  const { couple } = await myHome(c);
+  const rows = await c.env.DB.prepare(
+    "SELECT c.slug, c.name, b.at FROM blocks b JOIN couples c ON c.id = b.blocked_id WHERE b.couple_id = ? ORDER BY b.at DESC",
+  )
+    .bind(couple.id)
+    .all<{ slug: string; name: string; at: number }>();
+  return c.json({ blocks: rows.results });
+});
+
+app.post("/blocks", async (c) => {
+  const { couple } = await myHome(c);
+  const b = await body<{ slug: string }>(c);
+  const other = await getCouple(c.env.DB, { slug: String(b.slug ?? "") });
+  if (!other || other.id === couple.id) fail(404, "no_home", "그런 둥지가 없어요.");
+  await c.env.DB.prepare("INSERT OR IGNORE INTO blocks (couple_id, blocked_id, at) VALUES (?, ?, ?)").bind(couple.id, other.id, now()).run();
+  // 그 둥지에서 들어와 있던 창은 끊는다.
+  c.executionCtx.waitUntil(
+    liveStub(c.env, couple.id)
+      .fetch("https://live/kick", { method: "POST", body: JSON.stringify({ couple: other.id }) })
+      .catch(() => undefined),
+  );
+  return c.json({ ok: true });
+});
+
+app.delete("/blocks/:slug", async (c) => {
+  const { couple } = await myHome(c);
+  const other = await getCouple(c.env.DB, { slug: c.req.param("slug") });
+  if (other) await c.env.DB.prepare("DELETE FROM blocks WHERE couple_id = ? AND blocked_id = ?").bind(couple.id, other.id).run();
+  return c.json({ ok: true });
+});
+
+app.post("/reports", async (c) => {
+  const user = requireUser(c);
+  const b = await body<{ kind: string; target: string; reason: string }>(c);
+  const kind = b.kind === "guestbook" || b.kind === "home" ? b.kind : fail(400, "bad_input", "무엇을 신고하는지 다시 골라 주세요.");
+  const target = String(b.target ?? "").slice(0, 64);
+  if (!target) fail(400, "bad_input", "무엇을 신고하는지 다시 골라 주세요.");
+  const reason = text(b.reason, "까닭", 1, 200);
+  const db = c.env.DB;
+  if (!(await claim(db, user.id, dayKey(now()), "report", 10))) fail(429, "too_many", "오늘은 신고를 많이 했어요. 내일 다시 해 주세요.");
+  await db.prepare("INSERT INTO reports (id, reporter_id, kind, target, reason, at) VALUES (?, ?, ?, ?, ?, ?)").bind(newId(), user.id, kind, target, reason, now()).run();
+  return c.json({ ok: true });
+});
+
+// ── 액자 사진 ────────────────────────────────────────────────────
+
+/** 사진 한 장의 크기 한도: 화면이 긴 변 640px 로 줄여 보낸다(보통 60~120KB). */
+const PHOTO_MAX = 400_000;
+const PHOTO_TYPES = new Set(["image/jpeg", "image/webp", "image/png"]);
+
+app.put("/items/:id/photo", async (c) => {
+  const { couple, item } = await myItem(c, c.req.param("id"));
+  if (item.key !== "wall_photo") fail(409, "not_frame", "사진 액자에만 사진을 넣을 수 있어요.");
+  const mime = (c.req.header("Content-Type") ?? "").split(";")[0].trim();
+  if (!PHOTO_TYPES.has(mime)) fail(415, "bad_type", "사진(JPEG, WEBP, PNG)만 넣을 수 있어요.");
+  const data = await c.req.arrayBuffer();
+  if (data.byteLength < 100) fail(400, "bad_input", "사진을 읽지 못했어요.");
+  if (data.byteLength > PHOTO_MAX) fail(413, "too_big", "사진이 너무 커요. 다시 골라 주세요.");
+  const t = now();
+  await c.env.DB.prepare(
+    "INSERT INTO photos (item_id, couple_id, mime, data, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (item_id) DO UPDATE SET mime = excluded.mime, data = excluded.data, at = excluded.at",
+  )
+    .bind(item.id, couple.id, mime, data, t)
+    .run();
+  notify(c, couple.id, "home", [{ k: "photo" }]);
+  return respondHome(c, couple.id);
+});
+
+app.delete("/items/:id/photo", async (c) => {
+  const { couple, item } = await myItem(c, c.req.param("id"));
+  await c.env.DB.prepare("DELETE FROM photos WHERE item_id = ?").bind(item.id).run();
+  notify(c, couple.id, "home");
+  return respondHome(c, couple.id);
+});
+
+/** 액자 사진: 그 둥지의 둘만 받는다. */
+app.get("/photos/:id", async (c) => {
+  const user = requireUser(c);
+  const row = await c.env.DB.prepare("SELECT couple_id, mime, data FROM photos WHERE item_id = ?")
+    .bind(c.req.param("id"))
+    .first<{ couple_id: string; mime: string; data: ArrayBuffer | number[] }>();
+  if (!row || row.couple_id !== user.couple_id) fail(404, "no_photo", "사진이 없어요.");
+  const bytes = row.data instanceof ArrayBuffer ? new Uint8Array(row.data) : new Uint8Array(row.data);
+  return new Response(bytes, { headers: { "Content-Type": row.mime, "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff" } });
+});
+
+// ── 둥지 떠나기 ──────────────────────────────────────────────────
+
+/**
+ * 둘 중 한 사람이 둥지를 떠난다. 둥지(방, 물건, 깃털, 연대기)는 남는 사람에게 그대로 있고, 떠나는 사람은 새 둥지에서
+ * 다시 시작한다. 떠나는 사람이 쓴 일기는 고른 대로 남기거나 지운다. 남는 사람은 새 초대 코드로 다시 함께 살 수 있다.
+ */
+app.post("/me/leave", async (c) => {
+  const { user, couple } = await myHome(c);
+  const db = c.env.DB;
+  const b = await body<{ diary: "keep" | "delete"; homeName: string }>(c);
+  const others = await db.prepare("SELECT COUNT(*) AS n FROM users WHERE couple_id = ? AND id <> ?").bind(couple.id, user.id).first<{ n: number }>();
+  if (!others?.n) fail(409, "alone", "혼자 사는 둥지는 떠날 수 없어요.");
+  const t = now();
+  const fresh = newId();
+  const stmts: D1PreparedStatement[] = [
+    newHome(db, fresh, text(b.homeName ?? "새 둥지", "둥지 이름", 1, 16), t),
+    ...starterItems(db, fresh, t),
+    db.prepare("UPDATE users SET couple_id = ? WHERE id = ?").bind(fresh, user.id),
+    db.prepare("UPDATE couples SET invite_code = ?, paired_at = NULL WHERE id = ?").bind(inviteCode(), couple.id),
+  ];
+  if (b.diary === "delete")
+    stmts.push(
+      db.prepare("DELETE FROM diary WHERE couple_id = ? AND author_id = ?").bind(couple.id, user.id),
+      db.prepare("DELETE FROM diary_comments WHERE couple_id = ? AND author_id = ?").bind(couple.id, user.id),
+    );
+  await write(db, stmts);
+  c.executionCtx.waitUntil(
+    liveStub(c.env, couple.id)
+      .fetch("https://live/kick", { method: "POST", body: JSON.stringify({ user: user.id }) })
+      .catch(() => undefined),
+  );
+  notify(c, couple.id, "home");
+  return c.json({ me: await meOf(db, user.id) });
+});
+
+// ── 날씨 ────────────────────────────────────────────────────────
+
+/** 그 둥지의 동네 날씨를 Open-Meteo 에서 받아 둔다(실패하면 지난 날씨 그대로). */
+async function refreshWeather(db: D1Database, couple: CoupleRow) {
+  const place = placeDef(couple.place);
+  if (!place) return;
+  try {
+    const r = await fetch(
+      `https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}&current=temperature_2m,weather_code&timezone=Asia%2FSeoul`,
+      { headers: { "User-Agent": "dungji-weather" } },
+    );
+    if (!r.ok) return;
+    const j = (await r.json()) as { current?: { temperature_2m?: number; weather_code?: number } };
+    if (typeof j.current?.weather_code !== "number") return;
+    const w: Weather & { key: string } = { key: place.key, sky: skyOf(j.current.weather_code), temp: Math.round(j.current.temperature_2m ?? 0), at: now() };
+    await db.prepare("UPDATE couples SET weather = ? WHERE id = ? AND place = ?").bind(JSON.stringify(w), couple.id, place.key).run();
+  } catch {
+    // 날씨는 없어도 된다.
+  }
+}
+
 // ── 실시간·통화 ──────────────────────────────────────────────────
 
 app.get("/live", async (c) => {
@@ -1192,7 +1812,25 @@ app.get("/live", async (c) => {
   const headers = new Headers(c.req.raw.headers);
   headers.set("x-user-id", user.id);
   headers.set("x-user-name", encodeURIComponent(user.name));
-  return liveStub(c.env, user.couple_id).fetch(new Request("https://live/connect", { headers }));
+  const db = c.env.DB;
+  headers.set("x-user-look", encodeURIComponent(JSON.stringify(readLook(user.look, await memberIndex(db, user), user.id))));
+  // 이웃 둥지에 놀러 와 있는 창: 그 둥지의 통로에 손님으로 들어간다(움직임만 오가고 통화·알림은 없다).
+  let target = user.couple_id;
+  const slug = c.req.query("home");
+  if (slug) {
+    const home = await homeBySlug(c, slug);
+    if (home.id !== user.couple_id) {
+      const closed = await closedTo(db, home, user);
+      if (closed) throw closed;
+      const mine = await getCouple(db, { id: user.couple_id });
+      target = home.id;
+      headers.set("x-role", "guest");
+      headers.set("x-guest-couple", user.couple_id);
+      headers.set("x-guest-home", encodeURIComponent(mine?.name ?? ""));
+      headers.set("x-guest-slug", mine?.slug ?? "");
+    }
+  }
+  return liveStub(c.env, target).fetch(new Request("https://live/connect", { headers }));
 });
 
 interface IceServer {
@@ -1225,10 +1863,46 @@ app.get("/call/ice", async (c) => {
   return c.json({ iceServers: servers });
 });
 
+/**
+ * 아침 9시(한국 시각): 오늘이나 내일이 기념일인 둥지의 둘에게 jarvis 알림 한 통씩. jarvis 에서 들어온 사람만 받는다.
+ * 같은 날 같은 사람에게는 한 번(key)이라, 다시 돌아도 두 통이 되지 않는다.
+ */
+export async function tellAnniversaries(env: Env, t: number) {
+  const door = (env as unknown as { JARVIS?: JarvisDoor }).JARVIS;
+  if (!door) return 0;
+  const rows = await env.DB.prepare(
+    `SELECT c.id, c.name, c.since, l.subject FROM couples c
+     JOIN users u ON u.couple_id = c.id JOIN sso_links l ON l.user_id = u.id AND l.provider = 'jarvis'
+     WHERE c.since IS NOT NULL AND c.paired_at IS NOT NULL`,
+  ).all<{ id: string; name: string; since: string; subject: string }>();
+  const today = dayKey(t);
+  const tomorrow = dayKey(t + 86_400_000);
+  let sent = 0;
+  for (const r of rows.results) {
+    if (r.subject !== "owner" && r.subject !== "guest") continue;
+    const now = anniversaryOn(r.since, today);
+    const soon = now ? null : anniversaryOn(r.since, tomorrow);
+    const a = now ?? soon;
+    if (!a) continue;
+    const title = now ? `오늘은 둘의 ${a.label}이에요` : `내일은 둘의 ${a.label}이에요`;
+    const body = now ? `둥지 · ${r.name}에 기념 선물이 와 있어요` : `둥지 · ${r.name}`;
+    try {
+      const res = await door.tell({ to: r.subject, title, body, key: `anniv:${r.id}:${a.day}:${now ? "day" : "eve"}:${r.subject}` });
+      if (res.ok) sent++;
+    } catch (err) {
+      console.warn("기념일 알림을 보내지 못했습니다", { err: String(err) });
+    }
+  }
+  return sent;
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext) {
     const url = new URL(request.url);
     if (url.pathname === "/api" || url.pathname.startsWith("/api/")) return app.fetch(request, env, ctx);
     return env.ASSETS.fetch(request);
+  },
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(tellAnniversaries(env, Date.now()));
   },
 } satisfies ExportedHandler<Env>;

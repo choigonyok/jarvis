@@ -1,7 +1,7 @@
 // 이웃: 다른 커플의 둥지를 찾아 놀러 간다.
 
 import { useEffect, useState } from "react";
-import type { Neighbor } from "../../shared/api";
+import type { BestHome, Neighbor } from "../../shared/api";
 import { ApiError, get } from "../lib/api";
 import { go, linkTo } from "../lib/router";
 import { ago } from "../lib/time";
@@ -20,6 +20,7 @@ export function NeighborsPanel() {
   const [q, setQ] = useState("");
   const [list, setList] = useState<Neighbor[] | null>(null);
   const [visitors, setVisitors] = useState<Visitor[]>([]);
+  const [best, setBest] = useState<BestHome[]>([]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -33,6 +34,9 @@ export function NeighborsPanel() {
   useEffect(() => {
     get<{ visitors: Visitor[] }>("/neighbors/visitors")
       .then((r) => setVisitors(r.visitors))
+      .catch(() => undefined);
+    get<{ best: BestHome[] }>("/neighbors/best")
+      .then((r) => setBest(r.best))
       .catch(() => undefined);
   }, []);
 
@@ -61,6 +65,29 @@ export function NeighborsPanel() {
           </button>
         </div>
       </div>
+
+      {best.length > 0 && !q && (
+        <div>
+          <h3 className="mb-2 text-body font-semibold">이번 주 하트를 많이 받은 둥지</h3>
+          <ol className="divide-y divide-edge-soft overflow-hidden rounded-xl bg-glass">
+            {best.map((b, i) => (
+              <li key={b.slug}>
+                <a className="flex min-h-[56px] items-center gap-3 px-4 py-2" {...linkTo(`/h/${b.slug}`)}>
+                  <span className="tnum w-5 shrink-0 text-center text-title font-semibold text-dim">{i + 1}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-body font-semibold">{b.name}</span>
+                    <span className="block truncate text-aside text-dim">{b.members.join(", ")}</span>
+                  </span>
+                  <span className="tnum inline-flex shrink-0 items-center gap-1 text-ui">
+                    <Icon name="heart" className="size-4 text-dim" />
+                    {b.hearts}
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
 
       {visitors.length > 0 && !q && (
         <div>

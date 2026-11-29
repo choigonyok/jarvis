@@ -6,6 +6,7 @@ import { ApiError, del, get, post } from "../lib/api";
 import { linkTo } from "../lib/router";
 import { ago } from "../lib/time";
 import { useToast } from "../lib/toast";
+import { josa } from "../lib/josa";
 import { useConfirm } from "../ui/confirm";
 import { Icon } from "../ui/icons";
 
@@ -115,6 +116,8 @@ function Entry({ g, owner, meId, onEntries }: { g: GuestEntry; owner: boolean; m
   const confirm = useConfirm();
   const [replying, setReplying] = useState(false);
   const [reply, setReply] = useState(g.reply ?? "");
+  const [reporting, setReporting] = useState(false);
+  const [reason, setReason] = useState("");
 
   async function sendReply(e: FormEvent) {
     e.preventDefault();
@@ -124,6 +127,30 @@ function Entry({ g, owner, meId, onEntries }: { g: GuestEntry; owner: boolean; m
       setReplying(false);
     } catch (err) {
       toast.show(err instanceof ApiError ? err.message : "답글을 달지 못했어요.");
+    }
+  }
+
+  /** 주인이 다른 둥지의 글을 막거나 신고한다: 막으면 그 둥지의 글이 모두 숨고 더는 놀러 오지 못한다. */
+  async function block() {
+    if (!(await confirm({ title: `${josa(g.home, "을", "를")} 막을까요?`, detail: "그 둥지의 사람은 우리 둥지에 놀러 오거나 방명록을 쓰지 못하고, 남긴 글도 숨어요. 설정에서 풀 수 있어요.", verb: "막기" }))) return;
+    try {
+      await post("/blocks", { slug: g.slug });
+      onEntries([]);
+      toast.show(`${josa(g.home, "을", "를")} 막았어요`);
+    } catch (err) {
+      toast.show(err instanceof ApiError ? err.message : "막지 못했어요.");
+    }
+  }
+
+  async function report(e: FormEvent) {
+    e.preventDefault();
+    try {
+      await post("/reports", { kind: "guestbook", target: g.id, reason });
+      setReporting(false);
+      setReason("");
+      toast.show("신고했어요. 운영자가 읽어요");
+    } catch (err) {
+      toast.show(err instanceof ApiError ? err.message : "신고하지 못했어요.");
     }
   }
 
@@ -158,14 +185,32 @@ function Entry({ g, owner, meId, onEntries }: { g: GuestEntry; owner: boolean; m
           <p className=" text-read leading-snug break-words">{g.reply}</p>
         </div>
       )}
+      {reporting && (
+        <form onSubmit={report} className="mt-2 flex gap-2">
+          <input className="field h-11" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} autoFocus aria-label="신고하는 까닭" placeholder="무엇이 문제인가요? 운영자가 읽어요" />
+          <button className="btn btn-refuse h-11 shrink-0 px-4" disabled={!reason.trim()}>
+            신고
+          </button>
+        </form>
+      )}
       {replying && (
         <form onSubmit={sendReply} className="mt-2 flex gap-2">
           <input className="field h-11" value={reply} onChange={(e) => setReply(e.target.value)} maxLength={300} autoFocus aria-label="답글" placeholder="답글 (비우면 지워요)" />
           <button className="btn btn-approve h-11 shrink-0 px-4">달기</button>
         </form>
       )}
-      {(owner || g.canDelete) && !replying && (
-        <div className="mt-2 flex justify-end gap-1">
+      {(owner || g.canDelete || g.authorId !== meId) && !replying && !reporting && (
+        <div className="mt-2 flex flex-wrap justify-end gap-1">
+          {g.authorId !== meId && !g.hidden && (
+            <button type="button" className="focus-ring h-11 rounded-lg px-3 text-ui text-dim" onClick={() => setReporting(true)}>
+              신고
+            </button>
+          )}
+          {owner && g.authorId !== meId && (
+            <button type="button" className="focus-ring h-11 rounded-lg px-3 text-ui text-dim" onClick={() => void block()}>
+              막기
+            </button>
+          )}
           {owner && !g.hidden && (
             <button type="button" className="focus-ring h-11 rounded-lg px-3 text-ui text-dim" onClick={() => setReplying(true)}>
               {g.reply ? "답글 고치기" : "답글"}

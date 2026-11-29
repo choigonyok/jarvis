@@ -3,11 +3,17 @@
 // 보낼지를 서버가 그것으로 가른다(worker/live.ts).
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { LiveMessage } from "../../shared/api";
+import type { Guest, LiveMessage, Plan } from "../../shared/api";
 import { inSight, onSight } from "./embed";
 
 interface Live {
   online: string[];
+  /** 우리 둥지에 놀러 와 있는 이웃 */
+  guests: Guest[];
+  /** 서버 시각 - 이 기계의 시각(사람들의 움직임을 같은 박자로) */
+  offset: number;
+  /** 이어질 때 받은, 지금 움직이는 사람들의 계획 */
+  plans: Plan[];
   sid: string | null;
   connected: boolean;
   send: (msg: Record<string, unknown>) => boolean;
@@ -16,6 +22,9 @@ interface Live {
 
 const LiveCtx = createContext<Live>({
   online: [],
+  guests: [],
+  offset: 0,
+  plans: [],
   sid: null,
   connected: false,
   send: () => false,
@@ -26,6 +35,9 @@ export const useLive = () => useContext(LiveCtx);
 
 export function LiveProvider({ enabled, children }: { enabled: boolean; children: ReactNode }) {
   const [online, setOnline] = useState<string[]>([]);
+  const [guests, setGuests] = useState<Guest[]>([]);
+  const [offset, setOffset] = useState(0);
+  const [plans, setPlans] = useState<Plan[]>([]);
   const [sid, setSid] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
@@ -68,8 +80,15 @@ export function LiveProvider({ enabled, children }: { enabled: boolean; children
         } catch {
           return;
         }
-        if (msg.type === "hello") setSid(msg.sid);
-        if (msg.type === "presence") setOnline(msg.online);
+        if (msg.type === "hello") {
+          setSid(msg.sid);
+          if (typeof msg.now === "number") setOffset(msg.now - Date.now());
+          setPlans(msg.plans ?? []);
+        }
+        if (msg.type === "presence") {
+          setOnline(msg.online);
+          setGuests(msg.guests ?? []);
+        }
         listeners.current.forEach((fn) => fn(msg));
       };
       ws.onclose = () => {
@@ -119,6 +138,6 @@ export function LiveProvider({ enabled, children }: { enabled: boolean; children
     };
   }, []);
 
-  const value = useMemo(() => ({ online, sid, connected, send, on }), [online, sid, connected, send, on]);
+  const value = useMemo(() => ({ online, guests, offset, plans, sid, connected, send, on }), [online, guests, offset, plans, sid, connected, send, on]);
   return <LiveCtx.Provider value={value}>{children}</LiveCtx.Provider>;
 }

@@ -33,6 +33,8 @@ export interface Pending {
   /** 보내지 못해 다시 보낼 때와 지금까지 실패한 수 */
   retry?: number;
   tries?: number;
+  /** 콕 찌르기처럼 곧 알릴 것이 있으면 그때(머무는 동안이라도) */
+  soon?: number;
 }
 
 /** 사람(둥지 사용자 id)마다 */
@@ -42,13 +44,15 @@ export const GRACE = 30_000;
 export const IDLE = 5 * 60_000;
 export const CAP = 30 * 60_000;
 export const RETRY = [60_000, 5 * 60_000, 15 * 60_000];
+/** 콕 찌르기는 모으지 않고 이만큼 뒤에 보낸다(잇달아 찌른 것은 한 통). */
+export const SOON = 10_000;
 /** 한 통에 모으는 한 일의 수: 넘으면 오래된 것부터 뺀다(본문에는 어차피 몇 줄만 적힌다). */
 const MAX_ACTS = 200;
 
 /** 보낼 때 */
 export function due(p: Pending, grace = GRACE): number {
   if (p.retry !== undefined) return p.retry;
-  return Math.min(p.first + CAP, p.last + IDLE, p.left !== undefined ? p.left + grace : Infinity);
+  return Math.min(p.first + CAP, p.last + IDLE, p.left !== undefined ? p.left + grace : Infinity, p.soon ?? Infinity);
 }
 
 /** 한 일을 장부에 더한다. here: 그 사람이 지금 둥지를 보고 있나(아니면 떠난 것으로 센다). */
@@ -57,7 +61,9 @@ export function add(p: Pending | undefined, acts: Act[], now: number, here: bool
   for (const act of acts) {
     // 방을 꾸민 것은 몇 번 옮겼든 한 줄이다.
     if (act.k === "decorate" && next.acts.some((a) => a.k === "decorate")) continue;
+    if (act.k === "wear" && next.acts.some((a) => a.k === "wear")) continue;
     next.acts.push(act);
+    if (act.k === "poke" && next.soon === undefined) next.soon = now + SOON;
   }
   if (next.acts.length > MAX_ACTS) next.acts = next.acts.slice(-MAX_ACTS);
   next.last = now;

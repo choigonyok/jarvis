@@ -4,6 +4,7 @@ import type { HomeView, Me } from "../../shared/api";
 import { ApiError, hashPassword, post } from "../lib/api";
 import { phaseOf } from "../lib/time";
 import { Room, SKY } from "../room/Room";
+import { useDemoLife } from "../life/useLife";
 
 /** 처음 둥지와 같은 방(로그인 화면에 보여 줄 견본) */
 function sampleHome(): HomeView {
@@ -25,6 +26,15 @@ function sampleHome(): HomeView {
     name: "견본 둥지",
     intro: "",
     since: null,
+    size: 7,
+    together: 0,
+    anniversary: null,
+    nextAnniversary: null,
+    beauty: 0,
+    weather: null,
+    traces: [],
+    hearts: { today: 0, mine: false },
+    photos: {},
     wallpaper: "paper_stripe",
     floor: "floor_wood",
     members: [],
@@ -43,6 +53,7 @@ export function AuthPage({ onDone }: { onDone: (me: Me) => void }) {
   const now = useMemo(() => new Date(), []);
   const phase = phaseOf(now);
   const home = useMemo(sampleHome, []);
+  const demo = useDemoLife(home);
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[1.1fr_1fr]">
@@ -52,7 +63,7 @@ export function AuthPage({ onDone }: { onDone: (me: Me) => void }) {
           둘이 꾸미고 돌보는 작은 방이에요. 같이 일기를 쓰고, 이웃 커플의 방에 놀러 가요.
         </p>
         <div className="mx-auto mt-2 w-full max-w-[440px] lg:mt-8 lg:max-w-[560px]">
-          <Room home={home} phase={phase} now={now} label="둥지 견본 방" />
+          <Room home={home} phase={phase} now={now} label="둥지 견본 방" stage={demo.stage} people={demo.people} />
         </div>
       </div>
 

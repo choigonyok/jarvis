@@ -2,13 +2,16 @@
 // 꾸미기 중에는 물건을 눌러 바로 끌어 옮기고, 꾸미기 밖에서는 물건을 길게 누르면 들어 올려 옮긴다.
 // 손가락이 물건을 잡은 동안만 화면이 넘어가지 않고, 빈 곳에서 쓸면 화면이 넘어간다.
 
-import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react";
-import { GRID, itemDef } from "../../shared/catalog";
+import { Fragment, memo, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent, type ReactNode } from "react";
+import { itemDef } from "../../shared/catalog";
 import type { HomeView, ItemView } from "../../shared/api";
 import { fitsFloor, fitsWall, footprint, hiddenItems, nextTurn, occluded, type Placed } from "../../shared/rules";
-import { drawDirt, drawItem, drawWall, type DrawCtx } from "./art";
-import { Flat, FLOOR_FRAME, LEFT_WALL_FRAME, proj, pts, RIGHT_WALL_FRAME, shade, unproj, WALL_H } from "./iso";
-import { asTurn } from "./model";
+import { drawDirt, drawItem, drawItemSplit, drawWall, type DrawCtx } from "./art";
+import { ActorNode } from "../life/Actor";
+import { occupantBounds, type Spot } from "../life/spots";
+import type { Stage } from "../life/stage";
+import { Flat, FLOOR_FRAME, leftWallFrame, proj, pts, RIGHT_WALL_FRAME, roomBox, shade, unproj, WALL_H } from "./iso";
+import { asTurn, type Turn } from "./model";
 import type { Phase } from "../lib/time";
 
 export interface MoveTo {
@@ -38,6 +41,17 @@ interface Props {
   /** 주인에게만: 목마른 화분·배고픈 물고기 표시 */
   showNeeds?: boolean;
   label: string;
+  /** 방 안의 사람들(src/life). 없으면 사람 없이 그린다(연대기의 지난 방). */
+  stage?: Stage | null;
+  /** 사람마다 화면 읽기 이름과 머리 위 이름표 */
+  people?: Record<string, { label: string; tag?: string }>;
+  onActor?: (id: string, at: { x: number; y: number }) => void;
+  /** 꾸미기 밖에서 빈 바닥(러그 포함)을 눌렀다: 방 좌표 */
+  onFloor?: (x: number, y: number) => void;
+  /** 우편함 깃발: 새 방명록이나 선물이 와 있다 */
+  mailFlag?: boolean;
+  /** 이웃이 두고 간 꽃 */
+  onTrace?: (id: string) => void;
 }
 
 const T = 0.18; // 벽 두께
@@ -98,7 +112,31 @@ interface FloorEntry {
   w: number;
   d: number;
   turn: number;
+  /** 바닥에 선 사람(물건이 아니다) */
+  actor?: string;
 }
+
+/** 물건 그림 하나(바뀐 것이 없으면 다시 만들지 않는다: 사람이 움직일 때 방 전체를 다시 그리지 않게) */
+const FloorArt = memo(function FloorArt({ itemKey, turn, ctx }: { itemKey: string; turn: Turn; ctx: DrawCtx }) {
+  return <>{drawItem(itemKey, ctx, turn)}</>;
+});
+
+/** 같은 내용이면 같은 그리기 사정(ctx)을 돌려준다: FloorArt 가 다시 그리지 않게 */
+function useCtxCache() {
+  const cache = useRef(new Map<string, { sig: string; ctx: DrawCtx }>());
+  return useCallback((key: string, ctx: DrawCtx) => {
+    const sig = JSON.stringify([ctx.night, ctx.sky, ctx.plant, ctx.tank, ctx.weather, ctx.flag, ctx.photo, ctx.blur, ctx.party, ctx.id]);
+    const had = cache.current.get(key);
+    if (had && had.sig === sig) return had.ctx;
+    cache.current.set(key, { sig, ctx });
+    return ctx;
+  }, []);
+}
+
+const noLayout = () => () => undefined;
+/** 바닥에 선 사람의 자리 표(물건이 아니다) */
+const NOBODY: ItemView = { id: "", key: "", place: "room", x: 0, y: 0, turn: 0, wall: null };
+const emptyLayout: { id: string; x: number; y: number; seat: Spot | null }[] = [];
 
 /** 뒤에 있는 것부터 그리는 순서(서로 가리는 순서). */
 function depthSort(list: FloorEntry[]) {
@@ -119,7 +157,7 @@ function depthSort(list: FloorEntry[]) {
   return out;
 }
 
-export function Room({ home, phase, now, editing, selected, onSelect, onMove, onDirt, onItem, onLift, onBlocked, poofs = [], showNeeds, label }: Props) {
+export function Room({ home, phase, now, editing, selected, onSelect, onMove, onDirt, onItem, onLift, onBlocked, poofs = [], showNeeds, label, stage, people = {}, onActor, onFloor, mailFlag, onTrace }: Props) {
   const uid = useId().replace(/:/g, "");
   const svgRef = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<{ id: string; to: MoveTo; valid: boolean } | null>(null);
@@ -127,7 +165,14 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
   const editingRef = useRef(editing);
   editingRef.current = editing;
   const night = phase === "night";
-  const ctxBase: DrawCtx = { id: uid, night, now, sky: SKY[phase] };
+  const size = home.size;
+  const GRID = size;
+  const LEFT_WALL_FRAME = leftWallFrame(size);
+  const party = Boolean(home.anniversary);
+  const ctxBase: DrawCtx = { id: uid, night, now, sky: SKY[phase], weather: home.weather?.sky, party };
+  const cached = useCtxCache();
+  // 사람들의 자리: 앉은 물건이 바뀌거나 반 칸을 넘어갈 때만 방을 다시 그린다(src/life/stage.ts 의 layout)
+  const actors = useSyncExternalStore(stage ? stage.subscribeLayout.bind(stage) : noLayout, stage ? stage.layout.bind(stage) : () => emptyLayout);
   const wp = WALLPAPER[home.wallpaper] ?? WALLPAPER.paper_plain;
   const fl = FLOORS[home.floor] ?? FLOORS.floor_wood;
 
@@ -154,6 +199,16 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
     const entry = { item: i, x: p.x, y: p.y, w: fp.w, d: fp.d, turn: p.turn };
     (def.under ? unders : floorItems).push(entry);
   }
+  // 앉거나 누운 사람은 그 물건 그림 사이에, 서 있는 사람은 바닥의 그 자리에. 꾸미는 동안은 비켜 있는다(그리지 않는다).
+  const seated = new Map<string, { id: string; spot: Spot }[]>();
+  const standing: FloorEntry[] = [];
+  for (const a of editing ? [] : actors) {
+    if (a.seat && room.some((i) => i.id === a.seat!.item)) {
+      const list = seated.get(a.seat.item) ?? [];
+      list.push({ id: a.id, spot: a.seat });
+      seated.set(a.seat.item, list);
+    } else standing.push({ item: NOBODY, x: a.x - 0.22, y: a.y - 0.22, w: 0.44, d: 0.44, turn: 0, actor: a.id });
+  }
 
   // ── 끌어서 옮기기 ──
   function svgPoint(e: RPointerEvent) {
@@ -167,8 +222,8 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
   /** 벽 장식: 화면 좌표의 오른쪽 벽·왼쪽 벽 위 자리(u 는 벽을 따라, w 는 위에서 아래로) */
   function onWalls(sx: number, sy: number) {
     const ur = sx / 28;
-    const ul = (sx + 196) / 28;
-    return { right: [ur, (sy - 14 * ur + 28 * WALL_H) / 28], left: [ul, (sy + 14 * ul - 98 + 28 * WALL_H) / 28] } as const;
+    const ul = (sx + 28 * size) / 28;
+    return { right: [ur, (sy - 14 * ur + 28 * WALL_H) / 28], left: [ul, (sy + 14 * ul - 14 * size + 28 * WALL_H) / 28] } as const;
   }
 
   /** 손가락이 물건의 어디를 잡았나: 끄는 동안 그 거리를 지켜 물건이 손가락 밑으로 튀지 않는다. */
@@ -186,7 +241,7 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
         const [u, w] = walls[wall];
         if (u < -0.5 || u > GRID + 0.5 || w < -0.3 || w > WALL_H + 0.3) return null;
         const pos = clamp(Math.round(u - grab[0]), 0, GRID - def.w);
-        return { to: { x: pos, y: 0, turn: 0, wall }, valid: fitsWall(placedList, def, wall, pos, item.id) };
+        return { to: { x: pos, y: 0, turn: 0, wall }, valid: fitsWall(placedList, size, def, wall, pos, item.id) };
       };
       return sx >= 0 ? (pick("right") ?? pick("left")) : (pick("left") ?? pick("right"));
     }
@@ -194,7 +249,7 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
     const fp = footprint(def, item.turn);
     const x = clamp(Math.round(gx - grab[0]), 0, GRID - fp.w);
     const y = clamp(Math.round(gy - grab[1]), 0, GRID - fp.d);
-    return { to: { x, y, turn: item.turn, wall: null }, valid: fitsFloor(placedList, def, x, y, item.turn, item.id) };
+    return { to: { x, y, turn: item.turn, wall: null }, valid: fitsFloor(placedList, size, def, x, y, item.turn, item.id) };
   }
 
   /** 손가락(또는 마우스)을 누른다. 꾸미기 중이면 바로 잡고, 아니면 길게 누르기를 기다린다. */
@@ -332,24 +387,73 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
   const cleanliness = home.cleanliness;
   const flies = home.dirt.length >= 10;
 
+  const actorNode = (id: string) => {
+    const who = people[id];
+    return stage ? <ActorNode key={`actor-${id}`} stage={stage} id={id} label={who?.label ?? "사람"} tag={who?.tag} onTap={onActor} /> : null;
+  };
+
   const itemNode = (e: FloorEntry, ghost = false): ReactNode => {
+    if (e.actor) return actorNode(e.actor);
     const [tx, ty] = proj(e.x, e.y);
     const isSel = editing && selected === e.item.id;
-    const ctx: DrawCtx = { ...ctxBase, id: `${uid}-${ghost ? "g" : ""}${e.item.id}`, plant: e.item.plant, tank: e.item.tank };
+    const def = itemDef(e.item.key);
+    const ctx = cached(`${ghost ? "g" : ""}${e.item.id}`, {
+      ...ctxBase,
+      id: `${uid}-${ghost ? "g" : ""}${e.item.id}`,
+      plant: e.item.plant,
+      tank: e.item.tank,
+      flag: e.item.key === "mailbox" ? Boolean(mailFlag) : undefined,
+    });
+    const sitters = ghost ? undefined : seated.get(e.item.id);
+    const rug = Boolean(def?.under) && !editing && Boolean(onFloor);
+    let art: ReactNode;
+    if (sitters?.length) {
+      const split = drawItemSplit(e.item.key, ctx, asTurn(e.turn), sitters.map((s) => ({ b: occupantBounds(s.spot), cover: s.spot.cover })));
+      art = split.parts.map((part, k) => (
+        <Fragment key={k}>
+          <g transform={`translate(${tx} ${ty})`}>{part}</g>
+          {k < split.order.length && actorNode(sitters[split.order[k]].id)}
+        </Fragment>
+      ));
+      art = (
+        <>
+          {art}
+          {sitters.map((s) => (s.spot.lump ? <Lump key={`lump-${s.id}`} spot={s.spot} /> : null))}
+        </>
+      );
+    } else
+      art = (
+        <g transform={`translate(${tx} ${ty})`}>
+          {!ghost && <HitBox itemKey={e.item.key} />}
+          <FloorArt itemKey={e.item.key} turn={asTurn(e.turn)} ctx={ctx} />
+        </g>
+      );
     return (
       <g
         key={(ghost ? "ghost-" : "") + e.item.id}
-        transform={`translate(${tx} ${ty})`}
-        className={ghost ? "room-ghost" : isSel ? "room-selected" : editing ? "room-editable" : onItem ? "room-tappable" : undefined}
+        className={ghost ? "room-ghost" : isSel ? "room-selected" : editing ? "room-editable" : onItem || rug ? "room-tappable" : undefined}
         onPointerDown={ghost ? undefined : (ev) => onItemDown(ev, e.item)}
-        onClick={ghost || editing ? undefined : () => onItem?.(e.item)}
+        onClick={ghost || editing ? undefined : rug ? (ev) => floorTap(ev) : () => onItem?.(e.item)}
         {...(ghost ? {} : itemA11y(e.item))}
       >
-        {!ghost && <HitBox itemKey={e.item.key} />}
-        {drawItem(e.item.key, ctx, asTurn(e.turn))}
+        {art}
       </g>
     );
   };
+
+  /** 꾸미기 밖에서 바닥을 눌렀다: 그 자리(방 좌표)로 */
+  function floorTap(ev: React.MouseEvent) {
+    if (editing || !onFloor) return;
+    const svg = svgRef.current;
+    if (!svg) return;
+    const pt = svg.createSVGPoint();
+    pt.x = ev.clientX;
+    pt.y = ev.clientY;
+    const q = pt.matrixTransform(svg.getScreenCTM()!.inverse());
+    const [gx, gy] = unproj(q.x, q.y);
+    if (gx < 0 || gy < 0 || gx > size || gy > size) return;
+    onFloor(gx, gy);
+  }
 
   /** 물건마다 이름을 붙이고 키보드로도 고를 수 있게 한다. */
   const itemA11y = (item: ItemView) => {
@@ -380,7 +484,7 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
     if ((ev.key === "r" || ev.key === "R") && def.kind !== "wall" && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
       ev.preventDefault();
       const p = placedList.find((x) => x.id === item.id)!;
-      onMove?.(item, { x: item.x, y: item.y, turn: nextTurn(placedList, def, p, ev.shiftKey ? -1 : 1).turn, wall: null });
+      onMove?.(item, { x: item.x, y: item.y, turn: nextTurn(placedList, size, def, p, ev.shiftKey ? -1 : 1).turn, wall: null });
       return;
     }
     const step: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -389,8 +493,8 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
     ev.preventDefault();
     if (def.kind === "wall") {
       const pos = item.x + (d[0] || d[1]) * (item.wall === "left" ? -1 : 1);
-      if (fitsWall(placedList, def, item.wall ?? "right", pos, item.id)) onMove?.(item, { x: pos, y: 0, turn: 0, wall: item.wall });
-    } else if (fitsFloor(placedList, def, item.x + d[0], item.y + d[1], item.turn, item.id))
+      if (fitsWall(placedList, size, def, item.wall ?? "right", pos, item.id)) onMove?.(item, { x: pos, y: 0, turn: 0, wall: item.wall });
+    } else if (fitsFloor(placedList, size, def, item.x + d[0], item.y + d[1], item.turn, item.id))
       onMove?.(item, { x: item.x + d[0], y: item.y + d[1], turn: item.turn, wall: null });
   }
 
@@ -424,12 +528,13 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
   };
 
   const sorted = depthSort(floorItems);
+  const drawn = standing.length ? depthSort([...floorItems, ...standing]) : sorted;
   const hidden = useMemo(() => hiddenItems(placedList), [placedList]);
 
   return (
     <svg
       ref={svgRef}
-      viewBox="-210 -110 420 322"
+      viewBox={roomBox(size).join(" ")}
       className="room-svg"
       role="group"
       aria-label={label}
@@ -460,7 +565,7 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
       {/* 바닥 */}
       <polygon points={pts([[0, GRID, -SLAB], [GRID, GRID, -SLAB], [GRID, GRID, 0], [0, GRID, 0]])} fill={shade(fl.base, -0.28)} />
       <polygon points={pts([[GRID, 0, -SLAB], [GRID, GRID, -SLAB], [GRID, GRID, 0], [GRID, 0, 0]])} fill={shade(fl.base, -0.4)} />
-      <g transform={FLOOR_FRAME}>
+      <g transform={FLOOR_FRAME} onClick={editing ? undefined : floorTap} data-floor="">
         <rect x={0} y={0} width={GRID} height={GRID} fill={fl.base} />
         <rect x={0} y={0} width={GRID} height={GRID} fill={`url(#fl-${uid})`} />
         {editing &&
@@ -498,10 +603,31 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
               />
             )}
             <rect x={p.x} y={0.35} width={itemDef(i.key)!.w} height={1.85} fill="transparent" />
-            {drawWall(i.key, p.x, ctxBase)}
+            {drawWall(i.key, p.x, {
+              ...ctxBase,
+              id: `${uid}-${i.id}`,
+              ...(i.key === "wall_photo"
+                ? { photo: typeof home.photos[i.id] === "number" ? `/api/photos/${i.id}?v=${home.photos[i.id]}` : undefined, blur: home.photos[i.id] === null }
+                : {}),
+            })}
           </g>
         );
       })}
+
+      {/* 기념일: 벽 위의 깃발 줄, 바닥의 꽃가루 */}
+      {party && !editing && (
+        <g pointerEvents="none">
+          <g transform={RIGHT_WALL_FRAME}>
+            <Bunting size={size} />
+          </g>
+          <g transform={LEFT_WALL_FRAME}>
+            <Bunting size={size} />
+          </g>
+          <g transform={FLOOR_FRAME}>
+            <Confetti size={size} />
+          </g>
+        </g>
+      )}
 
       {/* 러그 */}
       {unders.map((e) => itemNode(e))}
@@ -544,8 +670,36 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
         );
       })}
 
-      {/* 가구 */}
-      {sorted.map((e) => itemNode(e))}
+      {/* 이웃이 두고 간 꽃 */}
+      {!editing &&
+        home.traces.map((tr) => {
+          const [fx, fy] = proj(tr.x, tr.y);
+          return (
+            <g
+              key={tr.id}
+              data-trace={tr.id}
+              className="room-tappable"
+              role="button"
+              tabIndex={0}
+              aria-label={`${tr.name}님이 두고 간 꽃`}
+              onClick={(ev) => {
+                ev.stopPropagation();
+                onTrace?.(tr.id);
+              }}
+              onKeyDown={(ev) => {
+                if (ev.key !== "Enter" && ev.key !== " ") return;
+                ev.preventDefault();
+                onTrace?.(tr.id);
+              }}
+            >
+              <circle cx={fx} cy={fy - 5} r={14} fill="transparent" />
+              <Flower kind={tr.kind} x={fx} y={fy} />
+            </g>
+          );
+        })}
+
+      {/* 가구와 사람 */}
+      {drawn.map((e) => itemNode(e))}
       {sorted.map((e) => needs(e))}
 
       {/* 다른 가구에 가려진 물건, 위에 선 것들에 덮인 러그: 위에 작은 표시(누르면 그 물건) */}
@@ -674,12 +828,92 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
       })}
 
       {flies && (
-        <g pointerEvents="none" transform={`translate(${proj(3.5, 3.5, 1.2).join(" ")})`}>
+        <g pointerEvents="none" transform={`translate(${proj(size / 2, size / 2, 1.2).join(" ")})`}>
           <circle className="fly fly-a" r={1.4} fill="#2E3438" />
           <circle className="fly fly-b" r={1.2} fill="#2E3438" />
         </g>
       )}
     </svg>
+  );
+}
+
+const PARTY = ["#F3A6B4", "#F7C948", "#8CCFC6", "#B8A6E0", "#FFFFFF", "#E0625A"];
+
+/** 벽 꼭대기를 따라 늘어진 삼각 깃발 줄(벽 좌표) */
+function Bunting({ size }: { size: number }) {
+  const n = Math.floor((size - 0.4) / 0.45);
+  const sag = (u: number) => 0.34 + 0.12 * Math.sin((Math.PI * (u - 0.2)) / (size - 0.4));
+  return (
+    <g>
+      <path d={Array.from({ length: n + 1 }, (_, i) => `${i ? "L" : "M"} ${0.2 + i * 0.45} ${sag(0.2 + i * 0.45)}`).join(" ")} fill="none" stroke="#93633F" strokeWidth={0.018} />
+      {Array.from({ length: n }, (_, i) => {
+        const u = 0.2 + i * 0.45 + 0.08;
+        const y = sag(u);
+        return <path key={i} d={`M ${u} ${y} L ${u + 0.3} ${sag(u + 0.3)} L ${u + 0.15} ${y + 0.28} Z`} fill={PARTY[i % PARTY.length]} stroke="rgba(0,0,0,.12)" strokeWidth={0.008} />;
+      })}
+    </g>
+  );
+}
+
+/** 바닥에 흩어진 꽃가루(바닥 좌표) */
+function Confetti({ size }: { size: number }) {
+  return (
+    <g>
+      {Array.from({ length: size * 4 }, (_, i) => {
+        const x = ((i * 0.618) % 1) * (size - 0.4) + 0.2;
+        const y = ((i * 0.377 + 0.13) % 1) * (size - 0.4) + 0.2;
+        return <rect key={i} x={x} y={y} width={0.09} height={0.05} rx={0.01} fill={PARTY[i % PARTY.length]} transform={`rotate(${(i * 47) % 180} ${x} ${y})`} opacity={0.9} />;
+      })}
+    </g>
+  );
+}
+
+/** 이불 속 몸의 둔덕: 누운 사람의 몸 쪽 이불 위에 */
+function Lump({ spot }: { spot: Spot }) {
+  const fx = Math.cos(spot.face);
+  const fy = Math.sin(spot.face);
+  const c = { x: spot.at.x + fx * 0.8, y: spot.at.y + fy * 0.8 };
+  const [x, y] = proj(c.x, c.y, spot.z + 0.06);
+  const [x2, y2] = proj(c.x + fx, c.y + fy, spot.z + 0.06);
+  const ang = (Math.atan2(y2 - y, x2 - x) * 180) / Math.PI;
+  const color = spot.lump ?? "#8CCFC6";
+  return (
+    <g pointerEvents="none" transform={`rotate(${ang.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)})`}>
+      <ellipse cx={x} cy={y} rx={17} ry={7.5} fill={color} stroke={shade(color, -0.3)} strokeWidth={0.6} />
+      <ellipse cx={x - 3} cy={y - 2.2} rx={9} ry={3} fill={shade(color, 0.25)} opacity={0.7} />
+    </g>
+  );
+}
+
+/** 이웃이 두고 간 꽃 한 송이 */
+function Flower({ kind, x, y }: { kind: string; x: number; y: number }) {
+  if (kind === "clover")
+    return (
+      <g>
+        <ellipse cx={x} cy={y + 1} rx={6} ry={2.4} fill="rgba(40,30,20,.14)" />
+        {[0, 120, 240].map((a) => (
+          <circle key={a} cx={x + Math.cos((a * Math.PI) / 180) * 2.6} cy={y - 4 + Math.sin((a * Math.PI) / 180) * 1.6} r={2.4} fill="#6FB35A" stroke="#4C7A3C" strokeWidth={0.5} />
+        ))}
+        <line x1={x} y1={y} x2={x} y2={y - 3.5} stroke="#4C7A3C" strokeWidth={0.8} />
+      </g>
+    );
+  const petal = kind === "tulip" ? "#F08BA0" : "#FFFFFF";
+  return (
+    <g>
+      <ellipse cx={x} cy={y + 1} rx={6} ry={2.4} fill="rgba(40,30,20,.14)" />
+      <line x1={x} y1={y} x2={x} y2={y - 7} stroke="#4C7A3C" strokeWidth={0.9} />
+      <ellipse cx={x + 2.4} cy={y - 3.5} rx={2.2} ry={1} fill="#6E9E58" transform={`rotate(-30 ${x + 2.4} ${y - 3.5})`} />
+      {kind === "tulip" ? (
+        <path d={`M ${x - 3} ${y - 10} Q ${x - 3} ${y - 6.2} ${x} ${y - 6.2} Q ${x + 3} ${y - 6.2} ${x + 3} ${y - 10} L ${x + 1.5} ${y - 8.6} L ${x} ${y - 10.4} L ${x - 1.5} ${y - 8.6} Z`} fill={petal} stroke="#C9657A" strokeWidth={0.5} />
+      ) : (
+        <g>
+          {[0, 60, 120, 180, 240, 300].map((a) => (
+            <ellipse key={a} cx={x + Math.cos((a * Math.PI) / 180) * 2.4} cy={y - 8 + Math.sin((a * Math.PI) / 180) * 1.5} rx={1.7} ry={1.1} fill={petal} stroke="#D8D4CC" strokeWidth={0.4} />
+          ))}
+          <circle cx={x} cy={y - 8} r={1.3} fill="#F2C230" />
+        </g>
+      )}
+    </g>
   );
 }
 
