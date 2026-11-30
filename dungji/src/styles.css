@@ -575,6 +575,14 @@ body.sheet-open {
   .dirt {
     cursor: pointer;
   }
+  /* 방 그림 안의 누르는 것(물건·사람·먼지·꽃·선물 상자): 브라우저의 SVG 포커스 링은 마우스로 눌러도 생기고 물건 둘레에 네모로
+     그려져 끈다. 키보드로 왔을 때만 다른 단추처럼 링 색으로 그림 테두리를 따라 빛낸다(꾸미기에서 고른 물건은 고른 표시 그대로). */
+  .room-svg [tabindex]:focus {
+    outline: none;
+  }
+  .room-svg [tabindex]:focus-visible:not(.room-selected) {
+    filter: drop-shadow(0 0 1.5px var(--ring)) drop-shadow(0 0 1.5px var(--ring));
+  }
   .room-editable {
     cursor: grab;
   }

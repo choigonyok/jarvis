@@ -658,33 +658,35 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
         return (
           <g
             key={i.id}
-            transform={p.wall === "left" ? LEFT_WALL_FRAME : RIGHT_WALL_FRAME}
             className={editing ? "room-editable" : onItem ? "room-tappable" : undefined}
             onPointerDown={(ev) => onItemDown(ev, i)}
             onClick={editing ? undefined : () => onItem?.(i)}
             {...itemA11y(i)}
           >
-            {isSel && (
-              <rect
-                x={p.x}
-                y={0.4}
-                width={itemDef(i.key)!.w}
-                height={1.75}
-                rx={0.06}
-                style={drag && !drag.valid ? { fill: "color-mix(in oklab, var(--reject) 25%, transparent)", stroke: "var(--reject)" } : { fill: "color-mix(in oklab, var(--foreground) 18%, transparent)", stroke: "var(--foreground)" }}
-                strokeWidth={0.04}
-                strokeDasharray="0.14 0.08"
-              />
-            )}
-            <rect x={p.x} y={0.35} width={itemDef(i.key)!.w} height={1.85} fill="transparent" />
-            {drawWall(i.key, p.x, {
-              ...ctxBase,
-              id: `${uid}-${i.id}`,
-              engrave: i.engrave,
-              ...(i.key === "wall_photo"
-                ? { photo: typeof home.photos[i.id] === "number" ? `/api/photos/${i.id}?v=${home.photos[i.id]}` : undefined, blur: home.photos[i.id] === null }
-                : {}),
-            })}
+            {/* 벽 면의 좌표는 안쪽 g 에: 누르는 g 에 걸면 그 위의 포커스 표시가 벽 면의 배율만큼 커진다 */}
+            <g transform={p.wall === "left" ? LEFT_WALL_FRAME : RIGHT_WALL_FRAME}>
+              {isSel && (
+                <rect
+                  x={p.x}
+                  y={0.4}
+                  width={itemDef(i.key)!.w}
+                  height={1.75}
+                  rx={0.06}
+                  style={drag && !drag.valid ? { fill: "color-mix(in oklab, var(--reject) 25%, transparent)", stroke: "var(--reject)" } : { fill: "color-mix(in oklab, var(--foreground) 18%, transparent)", stroke: "var(--foreground)" }}
+                  strokeWidth={0.04}
+                  strokeDasharray="0.14 0.08"
+                />
+              )}
+              <rect x={p.x} y={0.35} width={itemDef(i.key)!.w} height={1.85} fill="transparent" />
+              {drawWall(i.key, p.x, {
+                ...ctxBase,
+                id: `${uid}-${i.id}`,
+                engrave: i.engrave,
+                ...(i.key === "wall_photo"
+                  ? { photo: typeof home.photos[i.id] === "number" ? `/api/photos/${i.id}?v=${home.photos[i.id]}` : undefined, blur: home.photos[i.id] === null }
+                  : {}),
+              })}
+            </g>
           </g>
         );
       })}
