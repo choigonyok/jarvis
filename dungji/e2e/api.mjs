@@ -421,6 +421,24 @@ r = (await again3.get("/me")).me;
 check("아이디를 정한 뒤에도 jarvis 입장권은 같은 사람에게 간다", r.id === jm.id && r.inside === true && r.login === outLogin, r);
 await outside.post("/auth/logout");
 check("밖에서 나가도 jarvis 안의 둥지는 그대로 열려 있다", (await jOwner.get("/me")).me?.id === jm.id && (await outside.get("/me")).me === null);
+// 쿠키에 표시가 없는 로그인: 아이디가 아직 없는 jarvis 계정이면 안으로 본다(입장권 말고는 들어올 길이 없다)
+const sha = async (t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+const plain = `plain${stamp}${"x".repeat(20)}`;
+const guestRow = one("SELECT u.id, u.login FROM sso_links l JOIN users u ON u.id = l.user_id WHERE l.subject = 'guest'");
+sql("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)", await sha(plain), guestRow.id, Date.now() + 86_400_000);
+const unmarked = new Client("um");
+unmarked.cookie = `dj=${plain}`;
+r = (await unmarked.get("/me")).me;
+check("표시 없는 쿠키여도 아이디가 없는 jarvis 계정은 안", r?.id === guestRow.id && r.inside === true && r.hasLogin === false, r);
+const guestLogin = `outg_${stamp}`;
+r = await unmarked.put("/me/login", { login: guestLogin, pw: await pbkdf2(guestLogin, "pw-guest-1") });
+check("그 로그인에서 아이디·비밀번호를 정한다", r.status === 200 && r.me.login === guestLogin && r.me.inside === true && r.me.hasLogin === true, r);
+check("정하면 표시 있는 새 로그인으로 바뀐다", unmarked.cookie.startsWith("dj=j.") && (await unmarked.get("/me")).me?.inside === true, unmarked.cookie.slice(0, 6));
+const stale = new Client("st");
+stale.cookie = `dj=${plain}`;
+check("바뀌기 전 쿠키는 더 쓸 수 없다", (await stale.get("/me")).me === null);
+r = await new Client("x").post("/auth/login", { login: guestLogin, pw: await pbkdf2(guestLogin, "pw-guest-1") });
+check("손님도 밖에서 같은 둥지로", r.status === 200 && r.me.id === guestRow.id && r.me.home === jm.home && r.me.inside === false, r.me);
 
 // ── 가입 시도 제한 ──
 db.prepare("DELETE FROM claims WHERE kind = 'signup'").run();

@@ -13,7 +13,7 @@ jarvis 콘솔의 일정 칸에 있는 `둥지` 화면이 이 서비스를 프레
 
 입장권은 한 번만 쓰여요. 프레임은 콘솔의 루트 레이아웃에 살아 있어서 다른 탭에 다녀와도 통화가 이어져요(`web/src/components/nest/host.tsx`).
 
-jarvis 로 들어온 사람도 jarvis 없이 들어올 수 있어요. 콘솔 안의 둥지 설정 `jarvis 밖에서 들어오기`에서 아이디와 비밀번호를 정하면(`PUT /api/me/login`) 혼자 여는 문에서 같은 둥지로 들어와요. 잊으면 콘솔 안에서 다시 정해요. 그래서 이 길은 입장권으로 생긴 로그인에서만 열려요: 쿠키 값의 앞머리(`j.`)로 알아보고, 밖에서 아이디·비밀번호로 들어온 화면은 이 길로 비밀번호를 바꾸지 못해요.
+jarvis 로 들어온 사람도 jarvis 없이 들어올 수 있어요. 콘솔 안의 둥지 설정 `jarvis 밖에서 들어오기`에서 아이디와 비밀번호를 정하면(`PUT /api/me/login`) 혼자 여는 문에서 같은 둥지로 들어와요. 잊으면 콘솔 안에서 다시 정해요. 그래서 이 길은 입장권으로 생긴 로그인에서만 열려요: 쿠키 값의 앞머리(`j.`)로 알아보고, 밖에서 아이디·비밀번호로 들어온 화면은 이 길로 비밀번호를 바꾸지 못해요. 아이디·비밀번호가 아직 없는 jarvis 계정은 입장권 말고는 들어올 길이 없으니 앞머리가 없어도 입장권 로그인으로 보고, 정하는 순간 앞머리 있는 새 로그인으로 바꿔 줘요.
 
 ## 할 수 있는 것
 
@@ -103,7 +103,7 @@ npm run dev                   # 화면만 고칠 때: http://localhost:5180 (API
 npm test                                   # 규칙 단위 시험
 npm run check                              # 타입
 # 아래는 wrangler dev 를 --persist-to .wrangler-test 로 띄운 뒤
-node --experimental-sqlite e2e/api.mjs     # API 114가지(jarvis 입장권, jarvis 밖에서 들어올 아이디 정하기 포함)
+node --experimental-sqlite e2e/api.mjs     # API 119가지(jarvis 입장권, jarvis 밖에서 들어올 아이디 정하기 포함)
 node --experimental-sqlite e2e/entry.mjs   # 현관 43가지(틀린 로그인, 가입, 초대 링크, jarvis 계정으로 밖에서 들어오기, 크기마다 넘침·44px). 끝에 webkit 을 주면 사파리 엔진으로
 node --experimental-sqlite e2e/flow.mjs    # 화면 조작 42가지(통화 포함, 크롬). 끝에 webkit 을 주면 사파리 엔진으로(통화 빼고 33가지)
 node --experimental-sqlite e2e/ui.mjs      # 폰·패드·컴퓨터, 낮·밤, 밝은·어두운 화면 촬영 → e2e/shots

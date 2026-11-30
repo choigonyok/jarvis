@@ -513,7 +513,10 @@ app.post("/auth/logout", async (c) => {
   return c.json({ ok: true });
 });
 
-/** inside: 이 로그인이 jarvis 입장권으로 생겼나(방금 아이디·비밀번호로 들어온 사람은 아니다). */
+/**
+ * inside: 이 로그인이 jarvis 입장권으로 생겼나(방금 아이디·비밀번호로 들어온 사람은 아니다).
+ * 아이디·비밀번호가 아직 없는 jarvis 계정은 입장권 말고는 들어올 길이 없으니, 쿠키에 표시가 없어도 안이다.
+ */
 async function meOf(db: D1Database, userId: string, inside = false) {
   const me = await db
     .prepare(
@@ -528,6 +531,7 @@ async function meOf(db: D1Database, userId: string, inside = false) {
     .prepare("SELECT id, name FROM users WHERE couple_id = ? AND id <> ?")
     .bind(me.couple_id, me.id)
     .first<{ id: string; name: string }>();
+  const noLogin = Boolean(me.linked) && AUTO_LOGIN_RE.test(me.login);
   return {
     id: me.id,
     login: me.login,
@@ -537,8 +541,8 @@ async function meOf(db: D1Database, userId: string, inside = false) {
     named: Boolean(me.named),
     via: me.linked ? ("jarvis" as const) : null,
     birthday: me.birthday,
-    inside,
-    hasLogin: !(me.linked && AUTO_LOGIN_RE.test(me.login)),
+    inside: inside || noLogin,
+    hasLogin: !noLogin,
   };
 }
 
@@ -647,11 +651,14 @@ app.patch("/me", async (c) => {
 // jarvis 로 들어온 사람은 비밀번호가 없다. jarvis 안의 둥지에서 아이디와 비밀번호를 정하면 jarvis 밖(둥지 주소를 직접 연 화면)
 // 에서도 같은 둥지로 들어온다. 잊으면 jarvis 안에서 다시 정하면 되니 지금 비밀번호를 묻지 않는다. 그래서 jarvis 입장권으로
 // 생긴 로그인에서만 받는다: 밖에서 아이디·비밀번호로 들어온 화면은 이 길로 비밀번호를 바꾸지 못한다.
+// 아이디·비밀번호가 아직 없는 jarvis 계정의 로그인은 쿠키에 표시가 없어도 입장권으로 생긴 것이다(다른 길이 없다).
 app.put("/me/login", async (c) => {
   const user = requireUser(c);
-  if (!insideJarvis(c)) fail(403, "forbidden", "jarvis 안의 둥지에서만 정할 수 있어요.");
-  const b = await body<{ login: string; pw: string }>(c);
   const db = c.env.DB;
+  const marked = insideJarvis(c);
+  const ticketed = marked || (AUTO_LOGIN_RE.test(user.login) && Boolean(await db.prepare("SELECT 1 FROM sso_links WHERE user_id = ?").bind(user.id).first()));
+  if (!ticketed) fail(403, "forbidden", "jarvis 안의 둥지에서만 정할 수 있어요.");
+  const b = await body<{ login: string; pw: string }>(c);
   const login = String(b.login ?? "").trim().toLowerCase();
   if (!LOGIN_RE.test(login)) fail(400, "bad_login", "아이디는 영어 소문자, 숫자, 밑줄(_)로 3~20자예요.");
   if (AUTO_LOGIN_RE.test(login)) fail(400, "bad_login", "다른 아이디를 골라 주세요.");
@@ -663,6 +670,11 @@ app.put("/me/login", async (c) => {
     db.prepare("UPDATE users SET login = ?, pass_hash = ?, pass_salt = ? WHERE id = ?").bind(login, await hashForStore(pw, salt), salt, user.id),
     db.prepare("DELETE FROM login_fails WHERE login IN (?, ?)").bind(login, user.login),
   ]);
+  // 표시 없는 쿠키였다면 표시 있는 새 로그인으로 바꿔 준다: 아이디가 생긴 뒤에도 이 화면은 jarvis 안으로 남는다.
+  if (!marked) {
+    await endSession(c);
+    await startSession(c, user.id, "jarvis");
+  }
   return c.json({ me: await meOf(db, user.id, true) });
 });
 
