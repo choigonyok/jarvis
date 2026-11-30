@@ -9,7 +9,7 @@
 //   SIZE=600 ONLY=color_palesky  … 곰토끼.psd public/entry/bear 곰5 곰2
 //   SIZE=600 ONLY=color_palepink … 곰토끼.psd public/entry/rabbit 토끼5 토끼2
 
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { initializeCanvas, readPsd } from "ag-psd";
 import { PNG } from "pngjs";
@@ -25,8 +25,6 @@ if (!file) {
 const K = Number(process.env.SIZE ?? 300) / 881;
 /** 뽑을 색(쉼표로 여럿). 비우면 옷장의 모든 색. */
 const ONLY = process.env.ONLY ? new Set(process.env.ONLY.split(",")) : null;
-/** 바닥에서 목까지(PSD px): 잘 때 이불 밖으로 보이는 머리의 아래 끝. 몸이 같아 모든 캐릭터가 같다. */
-const NECK = 330;
 /** 선을 두껍게 하는 반지름(원본 px) */
 const THICK = 2;
 /** 선 색: 몸 색을 LINE 만큼 어둡게(물건 테두리처럼 제 색의 어두운 색, 어느 색이든 같은 비율). 눈은 짙은 갈색. */
@@ -47,6 +45,8 @@ const pick = (test) => layers.find((l) => test(l.name ?? ""));
 const se = pick(seName ? (n) => n === seName : (n) => /5시/.test(n));
 const ne = pick(neName ? (n) => n === neName : (n) => /1시/.test(n));
 const eyes = layers.filter((l) => l.name === "눈");
+/** 기준점(head_anchor 점): 모자 그림의 기준점을 여기에 겹친다(scripts/char-poses.mjs) */
+const anchorLayer = pick((n) => /^head_anchor/.test(n));
 if (!se || !ne) throw new Error("5시·뒷모습 그림 레이어를 찾지 못했어요");
 
 const alpha = (l, i) => l.imageData.data[i * 4 + 3];
@@ -293,13 +293,18 @@ for (const [dir, layer] of [
   for (const [key, fill] of Object.entries(OUTFIT_FILLS)) {
     writeFileSync(join(outDir, `${dir}-${key}.png`), PNG.sync.write(shrink(outfitOf(layer, fill), W, crop, k)));
   }
-  // 발: 그림 맨 아래의 가운데, 머리: 목 위(잘 때 이불 밖으로 보이는 부분)
+  // 발: 그림 맨 아래의 가운데, 기준점: 모자를 겹치는 점
   meta[dir] = {
     w: Math.round((crop.x1 - crop.x0) * k),
     h: Math.round((crop.y1 - crop.y0) * k),
     feet: [Math.round(((b.x0 + b.x1) / 2 - crop.x0) * k), Math.round((b.y1 - 8 - crop.y0) * k)],
-    headCut: Math.round((b.y1 - NECK - crop.y0) * k),
   };
+  if (anchorLayer) {
+    const a = bbox(anchorLayer);
+    const ax = (a.x0 + a.x1) / 2 + (anchorLayer.left ?? 0);
+    const ay = (a.y0 + a.y1) / 2 + (anchorLayer.top ?? 0);
+    meta[dir].anchor = [Math.round((ax - crop.x0) * k), Math.round((ay - crop.y0) * k)];
+  }
   if (dir === "se") {
     // 눈: 점(뜬 눈)과 곡선(감은 눈)을 화소 수로 가른다(곡선이 가늘다)
     const byInk = eyes.map((l) => ({ l, n: [...Array(W * W).keys()].reduce((s, i) => s + (alpha(l, i) > 60 ? 1 : 0), 0) }));
@@ -310,5 +315,8 @@ for (const [dir, layer] of [
     if (closed) writeFileSync(join(outDir, "se-eyes-closed.png"), PNG.sync.write(shrink(eyesOf(closed.l), W, crop, k)));
   }
 }
-writeFileSync(join(outDir, "meta.json"), JSON.stringify(meta, null, 2));
+// meta.json 에는 누운 모습(char-poses.mjs 의 lie)도 있어 서 있는 모습만 바꿔 쓴다
+const metaPath = join(outDir, "meta.json");
+const old = existsSync(metaPath) ? JSON.parse(readFileSync(metaPath, "utf8")) : {};
+writeFileSync(metaPath, JSON.stringify({ ...old, ...meta }, null, 2));
 console.log(JSON.stringify(meta));

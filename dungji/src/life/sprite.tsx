@@ -1,20 +1,54 @@
-// 손으로 그린 캐릭터(곰·토끼·고양이, PSD 에서 뽑은 그림, scripts/char-sprites.mjs)로 사람을 그린다. 아직 서 있는 모습 한 가지라
-// 몸짓은 그림을 움직여 낸다: 걸으면 통통 튀고 기울고, 기쁘면 폴짝, 앉으면 그 판 위에, 자면 머리만 베개 위에.
-// 방향은 네 대각선: 5시(오른쪽 아래)와 1시(오른쪽 위, 뒷모습) 그림을 쓰고 7시·11시는 좌우로 뒤집는다.
+// 손으로 그린 캐릭터(곰·토끼·고양이, PSD 에서 뽑은 그림, scripts/char-sprites.mjs·char-poses.mjs)로 사람을 그린다.
+// 서 있는 그림과 누운 그림 두 가지라 몸짓은 그림을 움직여 낸다: 걸으면 통통 튀고 기울고, 기쁘면 폴짝, 앉으면 그 판 위에,
+// 자면 누운 그림의 머리를 베개 위에. 방향은 네 대각선: 5시(오른쪽 아래)와 1시(오른쪽 위, 뒷모습) 그림을 쓰고 7시·11시는
+// 좌우로 뒤집는다. 모자는 캐릭터 그림의 기준점(anchor)에 모자 그림의 기준점을 겹쳐 얹는다.
 
 import { proj } from "../../shared/iso";
 import { COLORS, OUTFIT_FILLS, outfitNow, situationOf, SITUATIONS, type Look, type Situation } from "../../shared/look";
 import { bubbleNode, type CharView } from "./char";
 
-type Meta = { w: number; h: number; feet: readonly [number, number]; headCut: number };
-/** 캐릭터의 그림마다: 크기, 발이 닿는 점, 잘 때 이불 밖으로 보이는 머리의 아래 끝(모두 그림의 px, 그림 폴더의 meta.json) */
-const META: Record<string, { se: Meta; ne: Meta }> = {
-  cat: { se: { w: 191, h: 300, feet: [96, 295], headCut: 186 }, ne: { w: 190, h: 297, feet: [95, 292], headCut: 183 } },
-  bear: { se: { w: 191, h: 280, feet: [96, 275], headCut: 166 }, ne: { w: 190, h: 276, feet: [95, 271], headCut: 162 } },
-  rabbit: { se: { w: 191, h: 325, feet: [96, 320], headCut: 211 }, ne: { w: 190, h: 320, feet: [95, 316], headCut: 206 } },
+type Pt = readonly [number, number];
+type Meta = { w: number; h: number; feet: Pt; anchor: Pt };
+type LieMeta = { w: number; h: number; head: Pt; headR: number; anchor: Pt };
+/**
+ * 캐릭터의 그림마다(모두 그림의 px, 그림 폴더의 meta.json): 서 있는 그림은 크기·발이 닿는 점·기준점,
+ * 누운 그림(face: 얼굴이 보임, 머리가 오른쪽 위 / back: 뒤통수가 보임, 머리가 왼쪽 아래)은 크기·머리 가운데·머리 반지름·기준점
+ */
+const META: Record<string, { se: Meta; ne: Meta; lie: { face: LieMeta; back: LieMeta } }> = {
+  cat: {
+    se: { w: 191, h: 300, feet: [96, 295], anchor: [103, 213] },
+    ne: { w: 190, h: 297, feet: [95, 292], anchor: [92, 213] },
+    lie: { face: { w: 297, h: 219, head: [151, 107], headR: 95, anchor: [73, 130] }, back: { w: 296, h: 221, head: [137, 116], headR: 95, anchor: [68, 142] } },
+  },
+  bear: {
+    se: { w: 191, h: 280, feet: [96, 275], anchor: [103, 193] },
+    ne: { w: 190, h: 276, feet: [95, 271], anchor: [92, 192] },
+    lie: { face: { w: 274, h: 204, head: [151, 93], headR: 95, anchor: [73, 116] }, back: { w: 274, h: 214, head: [115, 116], headR: 95, anchor: [46, 143] } },
+  },
+  rabbit: {
+    se: { w: 191, h: 325, feet: [96, 320], anchor: [103, 238] },
+    ne: { w: 190, h: 320, feet: [95, 316], anchor: [92, 236] },
+    lie: { face: { w: 305, h: 231, head: [151, 119], headR: 95, anchor: [73, 143] }, back: { w: 307, h: 235, head: [148, 116], headR: 95, anchor: [79, 142] } },
+  },
+};
+type HatView = "se" | "ne" | "lie-face" | "lie-back";
+type HatPart = { w: number; h: number; anchor: Pt };
+/** 그림이 있는 모자: 방향마다 크기와 기준점(public/hats/<이름>/meta.json). 없는 모자는 그림에 보이지 않는다. */
+const HATS: Record<string, { dir: string } & Record<HatView, HatPart>> = {
+  hat_santa: {
+    dir: "/hats/santa",
+    se: { w: 184, h: 152, anchor: [107, 224] },
+    ne: { w: 187, h: 141, anchor: [98, 186] },
+    "lie-face": { w: 131, h: 174, anchor: [-50, 126] },
+    "lie-back": { w: 141, h: 162, anchor: [24, 65] },
+  },
 };
 /** 그림 1px 의 방 화면 길이: 모든 캐릭터가 한 비율로 줄어 있어 하나다(고양이 앞모습 300px 가 방에서 38) */
 const S = 38 / 300;
+/** 누운 머리 가운데의 높이: 자리 높이(요 위)에서 베개 두께와 머리 반지름만큼 위, 베개에 조금 묻힌다(방 단위) */
+const HEAD_Z = 0.34;
+/** 누운 머리 가운데를 자리(베개 가운데)에서 머리맡 쪽으로 옮기는 거리(방 단위): 머리는 베개 안쪽에, 몸은 요 위에 */
+const HEAD_BACK = 0.12;
 /** 캐릭터(char_bear) → 그림 폴더(/chars/bear). 모르는 캐릭터는 고양이. */
 function charDir(key: string | undefined) {
   const d = (key ?? "").replace(/^char_/, "");
@@ -35,18 +69,20 @@ export function situationNow(): Situation {
   return situationOf(new Date().getHours(), roomSky);
 }
 
-/** 방에 있는 사람들의 캐릭터·색·옷으로 쓸 그림을 미리 받아 둔다(처음 그릴 때 그림 없이 그림자만 보이지 않게). */
-export function preloadSprites(looks: Pick<Look, "char" | "color" | "outfits">[]) {
+/** 방에 있는 사람들의 캐릭터·색·옷·모자로 쓸 그림을 미리 받아 둔다(처음 그릴 때 그림 없이 그림자만 보이지 않게). */
+export function preloadSprites(looks: Pick<Look, "char" | "color" | "outfits" | "hat">[]) {
   if (typeof Image === "undefined") return;
   const urls: string[] = [];
   for (const l of looks) {
     const dir = charDir(l.char);
     urls.push(`${dir}/se-eyes-open.png`, `${dir}/se-eyes-closed.png`);
-    if (COLORS[l.color]) urls.push(`${dir}/se-${l.color}.png`, `${dir}/ne-${l.color}.png`);
+    if (COLORS[l.color]) urls.push(`${dir}/se-${l.color}.png`, `${dir}/ne-${l.color}.png`, `${dir}/lie-face-${l.color}.png`, `${dir}/lie-back-${l.color}.png`);
     for (const s of SITUATIONS) {
       const o = l.outfits ? outfitNow(l, s) : null;
       if (o && OUTFIT_FILLS[o]) urls.push(`${dir}/se-${o}.png`, `${dir}/ne-${o}.png`);
     }
+    const hat = l.hat ? HATS[l.hat] : undefined;
+    if (hat) urls.push(...(["se", "ne", "lie-face", "lie-back"] as const).map((k) => `${hat.dir}/${k}.png`));
   }
   for (const u of urls) {
     if (loaded.has(u)) continue;
@@ -69,7 +105,16 @@ export function dirOf(face: number): Dir {
 const SEATED = new Set(["sit", "eat", "read", "floor", "wait"]);
 const SMILE = new Set(["happy", "hug", "five", "dance", "dress"]);
 
-export function SpriteCharacter({ v, id }: { v: CharView; id: string }) {
+/** 모자 그림 한 장: 캐릭터 그림(그림 px)의 기준점 at 에 모자 그림의 기준점을 겹친다 */
+function hatImage(key: string | null, view: HatView, at: Pt) {
+  const hat = key ? HATS[key] : undefined;
+  if (!hat) return null;
+  const p = hat[view];
+  return <image href={`${hat.dir}/${view}.png`} x={at[0] - p.anchor[0]} y={at[1] - p.anchor[1]} width={p.w} height={p.h} />;
+}
+
+export function SpriteCharacter({ v }: { v: CharView }) {
+  if (v.pose === "sleep") return <SleepingSprite v={v} />;
   const dir = dirOf(v.face);
   const front = v.pose === "lie" || dir === "se" || dir === "sw";
   const dirPath = charDir(v.look.char);
@@ -80,7 +125,6 @@ export function SpriteCharacter({ v, id }: { v: CharView; id: string }) {
   const outfitKey = v.outfit !== undefined ? v.outfit : v.look.outfits ? outfitNow(v.look, situationNow()) : null;
   const outfit = outfitKey && OUTFIT_FILLS[outfitKey] ? outfitKey : null;
   const t = v.t;
-  const sleep = v.pose === "sleep";
   const lying = v.pose === "lie";
 
   // 몸짓: 위로 뜨는 높이(방 단위), 기울기(도), 세로 눌림
@@ -99,40 +143,58 @@ export function SpriteCharacter({ v, id }: { v: CharView; id: string }) {
     tilt = Math.sin(t / 600) * 8;
   } else if (v.pose === "wave" || v.pose === "hug") tilt = Math.sin(t / 220) * 4;
   else if (v.pose === "dress") tilt = Math.sin(t / 120) * 10;
-  else if (!SEATED.has(v.pose) && !sleep) squash = 1 + Math.sin(t / 700) * 0.012;
+  else if (!SEATED.has(v.pose)) squash = 1 + Math.sin(t / 700) * 0.012;
 
-  // 앉으면 판 위에 조금 묻히고, 자면 머리만 베개 위에(이불이 몸을 덮는다)
+  // 앉으면 판 위에 조금 묻힌다
   const sink = SEATED.has(v.pose) ? 0.12 : 0;
   const [fx, fy] = proj(v.x, v.y, v.z + lift - sink);
-  const eyes = front || lying ? (v.blink || sleep || lying || SMILE.has(v.pose) ? "closed" : "open") : null;
+  const eyes = front || lying ? (v.blink || lying || SMILE.has(v.pose) ? "closed" : "open") : null;
   const ax = m.feet[0] * S;
-  const ay = (sleep ? m.headCut : m.feet[1]) * S;
+  const ay = m.feet[1] * S;
   // 누우면 앞모습 그림을 발에서 머리 쪽(lie)으로 눕힌다. 머리가 왼쪽이면 좌우를 뒤집어 얼굴이 위를 보게.
   const lieDeg = v.lie ?? -90;
   const lieLeft = Math.cos((lieDeg * Math.PI) / 180) < 0;
-  const rot = lying ? lieDeg + 90 : sleep ? (mirror ? 14 : -14) : tilt;
+  const rot = lying ? lieDeg + 90 : tilt;
   const flip = lying ? lieLeft : mirror;
   const place = `translate(${fx.toFixed(2)} ${fy.toFixed(2)}) rotate(${rot.toFixed(1)}) scale(${flip ? -1 : 1} ${squash.toFixed(3)}) translate(${(-ax).toFixed(2)} ${(-ay).toFixed(2)})`;
-  const clip = sleep ? `sp-${id}` : undefined;
-  const [bx, by] = proj(v.x, v.y, v.z + lift - sink);
-  const top = by - (sleep ? m.headCut * S * 0.9 : (m.feet[1] - 8) * S);
+  const top = fy - (m.feet[1] - 8) * S;
 
   return (
     <g opacity={v.fade ?? 1}>
-      {!sleep && !lying && v.pose !== "ride" && <ellipse cx={fx} cy={proj(v.x, v.y, v.z - sink)[1]} rx={11 - lift * 18} ry={5 - lift * 8} fill="rgba(40,30,20,0.2)" />}
-      {clip && (
-        <clipPath id={clip}>
-          <rect x={0} y={0} width={m.w} height={m.headCut} />
-        </clipPath>
-      )}
+      {!lying && v.pose !== "ride" && <ellipse cx={fx} cy={proj(v.x, v.y, v.z - sink)[1]} rx={11 - lift * 18} ry={5 - lift * 8} fill="rgba(40,30,20,0.2)" />}
       <g transform={place}>
-        <g transform={`scale(${S})`} clipPath={clip ? `url(#${clip})` : undefined}>
+        <g transform={`scale(${S})`}>
           <image href={`${dirPath}/${front ? "se" : "ne"}-${color}.png`} width={m.w} height={m.h} />
           {outfit && <image href={`${dirPath}/${front ? "se" : "ne"}-${outfit}.png`} width={m.w} height={m.h} />}
           {eyes && <image href={`${dirPath}/se-eyes-${eyes}.png`} width={m.w} height={m.h} />}
+          {hatImage(v.look.hat, front ? "se" : "ne", m.anchor)}
         </g>
       </g>
-      {v.bubble && bubbleNode(v.bubble, bx, top, t)}
+      {v.bubble && bubbleNode(v.bubble, fx, top, t)}
+    </g>
+  );
+}
+
+/**
+ * 침대에서 자는 사람: 누운 그림의 머리 가운데를 베개 위(자리에서 머리맡 쪽, 베개 두께와 머리 반지름만큼 위)에 놓는다.
+ * 보는 쪽(발 쪽)이 왼쪽 아래면 얼굴 그림, 오른쪽 아래면 그것을 뒤집어, 오른쪽 위면 뒤통수 그림, 왼쪽 위면 그것을 뒤집어 쓴다.
+ * 그림에 눈을 감은 얼굴이 들어 있다.
+ */
+function SleepingSprite({ v }: { v: CharView }) {
+  const dir = dirOf(v.face);
+  const side = dir === "sw" || dir === "se" ? "face" : "back";
+  const flip = dir === "se" || dir === "nw";
+  const m = metaOf(v.look.char).lie[side];
+  const color = COLORS[v.look.color] ? v.look.color : "color_cream";
+  const [hx, hy] = proj(v.x - Math.cos(v.face) * HEAD_BACK, v.y - Math.sin(v.face) * HEAD_BACK, v.z + HEAD_Z);
+  const place = `translate(${hx.toFixed(2)} ${hy.toFixed(2)}) scale(${flip ? -S : S} ${S}) translate(${-m.head[0]} ${-m.head[1]})`;
+  return (
+    <g opacity={v.fade ?? 1}>
+      <g transform={place}>
+        <image href={`${charDir(v.look.char)}/lie-${side}-${color}.png`} width={m.w} height={m.h} />
+        {hatImage(v.look.hat, `lie-${side}`, m.anchor)}
+      </g>
+      {v.bubble && bubbleNode(v.bubble, hx, hy - m.headR * S, v.t)}
     </g>
   );
 }

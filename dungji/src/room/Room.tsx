@@ -8,6 +8,7 @@ import type { HomeView, ItemView } from "../../shared/api";
 import { fitsFloor, fitsWall, footprint, hiddenItems, nextTurn, occluded, type Placed } from "../../shared/rules";
 import { drawDirt, drawItem, drawItemSplit, drawWall, type DrawCtx } from "./art";
 import { ActorNode } from "../life/Actor";
+import { DRAWN } from "../life/char";
 import { occupantBounds, type Spot } from "../life/spots";
 import type { Stage } from "../life/stage";
 import { LUMPS } from "./items/doodle";
@@ -481,7 +482,7 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
     const rug = Boolean(def?.under) && !editing && Boolean(onFloor);
     let art: ReactNode;
     if (sitters?.length) {
-      const split = drawItemSplit(e.item.key, ctx, asTurn(e.turn), sitters.map((s) => ({ b: occupantBounds(s.spot), cover: s.spot.cover })));
+      const split = drawItemSplit(e.item.key, ctx, asTurn(e.turn), sitters.map((s) => ({ b: occupantBounds(s.spot), cover: TUCK ? s.spot.cover : undefined })));
       art = split.parts.map((part, k) => (
         <Fragment key={k}>
           <g transform={`translate(${tx} ${ty})`}>{part}</g>
@@ -491,7 +492,7 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
       art = (
         <>
           {art}
-          {sitters.map((s) => (s.spot.lump ? <Lump key={`lump-${s.id}`} spot={s.spot} /> : null))}
+          {TUCK && sitters.map((s) => (s.spot.lump ? <Lump key={`lump-${s.id}`} spot={s.spot} /> : null))}
         </>
       );
     } else
@@ -956,6 +957,9 @@ function Confetti({ size }: { size: number }) {
     </g>
   );
 }
+
+/** 잠든 사람을 이불로 덮고 몸의 둔덕을 그리나: 코드로 그린 사람은 머리만이라 덮고, 손으로 그린 사람은 누운 그림을 다 보인다 */
+const TUCK = !DRAWN;
 
 /** 이불 속 몸의 둔덕: 누운 사람의 몸 쪽 이불 위에 */
 function Lump({ spot }: { spot: Spot }) {

@@ -85,6 +85,7 @@ export const WEARS: WearDef[] = [
   { key: "color_choco", name: "초코", slot: "color", price: 60, blurb: "진한 갈색" },
   { key: "color_charcoal", name: "먹색", slot: "color", price: 60, blurb: "밤처럼 짙은 회색" },
   // 모자
+  { key: "hat_santa", name: "산타 모자", slot: "hat", price: 50, blurb: "하얀 털을 두른 빨간 모자" },
   { key: "hat_beret", name: "베레모", slot: "hat", price: 60, blurb: "비스듬히 얹은 둥근 모자" },
   { key: "hat_cap", name: "야구 모자", slot: "hat", price: 50, blurb: "챙이 앞을 본다" },
   { key: "hat_ribbon", name: "리본", slot: "hat", price: 40, blurb: "머리 옆에 큰 리본" },

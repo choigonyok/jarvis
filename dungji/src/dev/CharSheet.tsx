@@ -1,5 +1,5 @@
 // 사람 그림 점검 화면(개발용: vite dev 의 /chars.html, 빌드에는 들어가지 않는다).
-//   /chars.html?poses=stand,walk&looks=0,1&t=0
+//   /chars.html?poses=stand,walk&looks=0,1&t=0&hat=hat_santa  (hat: 모든 모습에 그 모자를 씌운다)
 // 줄마다 몸짓 하나, 칸마다 보는 방향 여덟(오른쪽 아래부터 시계 방향으로 45도씩).
 
 import { createRoot } from "react-dom/client";
@@ -20,6 +20,7 @@ const LOOKS: Look[] = [
   { char: "char_bear", hood: "hood_cat", color: "color_charcoal", hat: "hat_beret", glasses: null, outfits: { ...DEFAULT_OUTFITS } },
 ];
 const lookIdx = (q.get("looks") ?? "0,1").split(",").map(Number);
+const hatAll = q.get("hat");
 const fixedT = q.get("t");
 const party = q.get("party") === "1";
 
@@ -28,7 +29,7 @@ function Cell({ pose, look, dir, t, id }: { pose: Pose; look: Look; dir: number;
   return (
     <svg viewBox="-34 -52 68 70" width={102} height={105} style={{ background: "#F4F1EC", borderRadius: 8 }}>
       <polygon points={tile} fill="#D3A979" opacity={0.55} />
-      <Character id={id} v={{ x: 0, y: 0, z: pose === "sit" || pose === "eat" || pose === "read" ? 0.3 : 0, face: (dir * Math.PI) / 4, pose, t, look, party, bubble: pose === "sleep" ? "zz" : pose === "happy" ? "heart" : pose === "poked" ? "!" : pose === "wait" ? "…" : pose === "play" ? "note" : null }} />
+      <Character id={id} v={{ x: 0, y: 0, z: pose === "sit" || pose === "eat" || pose === "read" ? 0.3 : 0, face: (dir * Math.PI) / 4, pose, t, look: hatAll ? { ...look, hat: hatAll } : look, party, bubble: pose === "sleep" ? "zz" : pose === "happy" ? "heart" : pose === "poked" ? "!" : pose === "wait" ? "…" : pose === "play" ? "note" : null }} />
     </svg>
   );
 }

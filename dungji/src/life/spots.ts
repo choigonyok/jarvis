@@ -68,8 +68,8 @@ const seat = (x: number, y: number, z: number, from: [number, number][], pair?: 
 
 const SPOTS: Record<string, SpotDef[]> = {
   bed_wood: [
-    { act: "sleep", pose: "sleep", at: [0.52, 0.62], z: 0.5, face: F, from: [[-0.5, 1.3], [0.5, 3.5]], inside: true, cover: (b) => b[2] >= 0.38 && b[1] >= 1.1, lump: "#8CCFC6", bubble: "zz", pair: 1 },
-    { act: "sleep", pose: "sleep", at: [1.48, 0.62], z: 0.5, face: F, from: [[2.5, 1.3], [1.5, 3.5]], inside: true, cover: (b) => b[2] >= 0.38 && b[1] >= 1.1, lump: "#8CCFC6", bubble: "zz", pair: 0 },
+    { act: "sleep", pose: "sleep", at: [0.52, 0.52], z: 0.5, face: F, from: [[-0.5, 1.3], [0.5, 3.5]], inside: true, cover: (b) => b[2] >= 0.38 && b[1] >= 1.1, lump: "#8CCFC6", bubble: "zz", pair: 1 },
+    { act: "sleep", pose: "sleep", at: [1.48, 0.52], z: 0.5, face: F, from: [[2.5, 1.3], [1.5, 3.5]], inside: true, cover: (b) => b[2] >= 0.38 && b[1] >= 1.1, lump: "#8CCFC6", bubble: "zz", pair: 0 },
   ],
   bed_single: [{ act: "sleep", pose: "sleep", at: [0.5, 0.42], z: 0.46, face: F, from: [[-0.5, 1], [1.5, 1], [0.5, 2.5]], inside: true, cover: (b) => b[2] >= 0.28 && b[1] >= 0.7, lump: "#E7B74A", bubble: "zz" }],
   futon: [

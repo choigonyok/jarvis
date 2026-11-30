@@ -372,6 +372,22 @@ function hat(h: Head, look: Look, party: boolean, out: Part[], id: string) {
       });
       return;
     }
+    case "hat_santa": {
+      // 흰 띠를 두른 빨간 모자: 꼭지가 옆으로 처져 끝에 흰 방울
+      const [cx, cy] = S(add(h.c, mul(h.up, R * 0.98)));
+      const [px, py] = S(add(h.c, add(mul(h.up, R * 1.12), mul(h.side, R * 0.66))));
+      out.push({
+        d: dTop,
+        node: (
+          <g key="hat">
+            {skullcap(h, id, "st", 0.4, "#D9443C", "#A8322C", "#FFFFFF")}
+            <path d={`M ${r1(cx - 4)} ${r1(cy + 1)} Q ${r1((cx + px) / 2)} ${r1(cy - 5)} ${r1(px)} ${r1(py)} Q ${r1((cx + px) / 2 + 1)} ${r1(cy + 1)} ${r1(cx + 4)} ${r1(cy + 1.5)} Z`} fill="#D9443C" stroke="#A8322C" strokeWidth={0.6} strokeLinejoin="round" />
+            <circle cx={px} cy={py} r={2.8} fill="#FFFFFF" stroke="#D8D4CC" strokeWidth={0.6} />
+          </g>
+        ),
+      });
+      return;
+    }
   }
 }
 
@@ -512,7 +528,7 @@ const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 /** 사람 하나를 그린다. 돌려주는 것은 방 화면 좌표의 그림 한 덩어리다. */
 export function Character({ v, id }: { v: CharView; id: string }) {
   if (v.pet) return <PetSprite v={v} />;
-  if (DRAWN) return <SpriteCharacter v={v} id={id} />;
+  if (DRAWN) return <SpriteCharacter v={v} />;
   return <ShapeCharacter v={v} id={id} />;
 }
 
