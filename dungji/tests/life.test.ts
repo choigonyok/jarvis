@@ -106,7 +106,7 @@ describe("옷", () => {
     expect(readLook(null, 0).hood).toBe(DEFAULT_LOOKS[0].hood);
     expect(readLook(null, 1).hood).toBe(DEFAULT_LOOKS[1].hood);
     expect(readLook("{bad", 0).hood).toBe("hood_bear");
-    expect(readLook(JSON.stringify({ hood: "hat_cap", color: "color_mint", hat: "hood_cat" }), 0)).toEqual({ char: "char_bear", hood: "hood_bear", color: "color_mint", hat: null, glasses: null, outfits: DEFAULT_OUTFITS });
+    expect(readLook(JSON.stringify({ hood: "hat_cap", color: "color_mint", hat: "hood_cat" }), 0)).toEqual({ char: "char_bear", hood: "hood_bear", color: "color_mint", hat: null, cape: null, glasses: null, outfits: DEFAULT_OUTFITS });
   });
 
   it("캐릭터: 먼저 온 사람은 곰, 나중에 온 사람은 토끼, 고른 캐릭터는 그대로", () => {

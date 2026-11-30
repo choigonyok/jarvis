@@ -12,13 +12,15 @@ type CharMeta = {
   lie: Record<"face" | "back", { w: number; h: number; head: Pt; anchor: Pt }>;
 };
 type HatMeta = Record<"se" | "ne" | "lie-face" | "lie-back", { w: number; h: number; anchor: Pt }>;
+type CapeMeta = Record<"se" | "ne", { w: number; h: number; anchor: Pt }>;
 
 const CHARS = ["bear", "rabbit", "cat"] as const;
 const metaOf = (c: string) => JSON.parse(readFileSync(`public/chars/${c}/meta.json`, "utf8")) as CharMeta;
 const santa = JSON.parse(readFileSync("public/hats/santa/meta.json", "utf8")) as HatMeta;
+const cape = JSON.parse(readFileSync("public/capes/santa/meta.json", "utf8")) as CapeMeta;
 
-const look = (c: string, hat: string | null = "hat_santa"): Look => ({ char: `char_${c}`, hood: "hood_bear", color: "color_palesky", hat, glasses: null, outfits: { ...DEFAULT_OUTFITS, night: null } });
-const view = (c: string, pose: Pose, face: number, hat: string | null = "hat_santa"): CharView => ({ x: 1, y: 1, z: pose === "sleep" ? 0.5 : 0, face, pose, t: 0, look: look(c, hat) });
+const look = (c: string, hat: string | null = "hat_santa", capeKey: string | null = null): Look => ({ char: `char_${c}`, hood: "hood_bear", color: "color_palesky", hat, cape: capeKey, glasses: null, outfits: { ...DEFAULT_OUTFITS, night: null } });
+const view = (c: string, pose: Pose, face: number, hat: string | null = "hat_santa", capeKey: string | null = null): CharView => ({ x: 1, y: 1, z: pose === "sleep" ? 0.5 : 0, face, pose, t: 0, look: look(c, hat, capeKey) });
 const markup = (v: CharView) => renderToStaticMarkup(<svg>{SpriteCharacter({ v })}</svg>);
 /** 그림(image) 하나의 속성: href 가 path 를 품은 것 */
 function image(svg: string, path: string) {
@@ -34,6 +36,7 @@ describe("손으로 그린 사람: 누운 그림과 모자", () => {
       for (const color of Object.keys(COLORS))
         for (const side of ["lie-face", "lie-back", "se", "ne"]) expect(existsSync(`public/chars/${c}/${side}-${color}.png`), `${c} ${side} ${color}`).toBe(true);
     for (const k of ["se", "ne", "lie-face", "lie-back"]) expect(existsSync(`public/hats/santa/${k}.png`), k).toBe(true);
+    for (const k of ["se", "ne"]) expect(existsSync(`public/capes/santa/${k}.png`), k).toBe(true);
   });
 
   it("걸으면 어느 방향이든 서 있는 그림 그대로 통통 튄다(뜨는 높이가 박자마다 바뀐다)", () => {
@@ -96,6 +99,33 @@ describe("손으로 그린 사람: 누운 그림과 모자", () => {
   it("그림이 없는 모자와 모자를 안 쓴 사람에게는 모자 그림이 없다", () => {
     for (const hat of ["hat_beret", null])
       for (const pose of ["stand", "sleep"] as Pose[]) expect(markup(view("bear", pose, 0, hat))).not.toContain("/hats/");
+  });
+
+  it("망토는 기준점에 맞춰 몸·눈 위, 모자 아래에 얹고, 누운 그림이 없어 잘 때는 안 보인다", () => {
+    for (const c of CHARS) {
+      const m = metaOf(c);
+      for (const [dir, face] of [
+        ["se", 0],
+        ["ne", -Math.PI / 2],
+      ] as const) {
+        const svg = markup(view(c, "stand", face, "hat_santa", "cape_santa"));
+        expect(image(svg, `/capes/santa/${dir}.png`), `${c} ${dir}`).toEqual({ x: m[dir].anchor[0] - cape[dir].anchor[0], y: m[dir].anchor[1] - cape[dir].anchor[1], w: cape[dir].w, h: cape[dir].h });
+        const at = (path: string) => svg.indexOf(path);
+        expect(at(`/chars/${c}/${dir}-color_palesky.png`)).toBeLessThan(at("/capes/santa/"));
+        expect(at("/capes/santa/")).toBeLessThan(at("/hats/santa/"));
+        if (dir === "se") expect(at(`/chars/${c}/se-eyes-`)).toBeLessThan(at("/capes/santa/"));
+      }
+      for (const face of [0, Math.PI / 2, -Math.PI / 2, Math.PI]) expect(markup(view(c, "sleep", face, null, "cape_santa"))).not.toContain("/capes/");
+    }
+  });
+
+  it("산타 망토는 망토 칸의 옷이라 사야 두른다", () => {
+    expect(wearDef("cape_santa")?.slot).toBe("cape");
+    expect(wearDef("cape_santa")?.free).toBeFalsy();
+    const base = { hood: "hood_bear", color: "color_cream", hat: null, glasses: null };
+    expect(lookProblem({ ...base, cape: "cape_santa" }, new Set())).toBe("그 망토는 아직 없어요.");
+    expect(lookProblem({ ...base, cape: "hat_santa" }, new Set(["hat_santa"]))).toBe("그 망토는 아직 없어요.");
+    expect(lookProblem({ ...base, cape: "cape_santa" }, new Set(["cape_santa"]))).toBeNull();
   });
 
   it("산타 모자는 모자 칸의 옷이라 사야 쓴다", () => {

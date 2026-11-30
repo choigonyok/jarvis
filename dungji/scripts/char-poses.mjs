@@ -1,17 +1,20 @@
-// 서 있는 그림(char-sprites.mjs) 밖의 그림을 PSD 에서 뽑는다: 침대에 누운 모습과 머리에 쓰는 물건(모자).
+// 서 있는 그림(char-sprites.mjs) 밖의 그림을 PSD 에서 뽑는다: 침대에 누운 모습과, 머리에 쓰거나 몸에 두르는 것(모자·망토).
 // 서 있는 그림과 같은 비율 K, 같은 선 굵기, 같은 선 색(몸 색을 LINE 만큼 어둡게)으로 만든다.
 //
 //   누운 모습: node --experimental-strip-types scripts/char-poses.mjs lie <누워용.psd>
 //     레이어 "곰눕2·토끼눕2·고냥눕2"(얼굴이 보임: 머리가 오른쪽 위, 발이 왼쪽 아래)와
 //     "곰눕·토끼눕·고냥눕"(뒤통수가 보임: 머리가 왼쪽 아래, 발이 오른쪽 위)
 //     → public/chars/{bear,rabbit,cat}/lie-{face,back}-<색>.png, 각 폴더 meta.json 의 lie
-//   모자:     node --experimental-strip-types scripts/char-poses.mjs hat <모자.psd> <이름>
-//     레이어 stand(앞모습)·stand2(뒷모습)·sleep2(누운 얼굴)·sleep1(누운 뒤통수)
-//     → public/hats/<이름>/{se,ne,lie-face,lie-back}.png, meta.json
+//   쓰는 것: node --experimental-strip-types scripts/char-poses.mjs wear <그림.psd> <폴더> [--no-ink] <방향>=<레이어> …
+//     방향은 se(앞모습)·ne(뒷모습)·lie-face(누운 얼굴)·lie-back(누운 뒤통수), 그린 방향만 준다.
+//     --no-ink: 그림의 검은 선이 캐릭터 몸의 선을 따라 그린 것이면 빼서, 아래 몸 그림의 선(몸 색의 어두운 색)이 보이게 한다.
+//     산타 모자: … wear <산타.psd> hats/santa se=stand ne=stand2 lie-face=sleep2 lie-back=sleep1
+//     산타 망토: … wear <산타망토.psd> capes/santa --no-ink "se=망또 앞" "ne=망또 뒤"
+//     → public/<폴더>/<방향>.png, meta.json(방향마다 크기·기준점)
 //
-// 기준점(anchor): 이름이 head_anchor 로 시작하는 점 레이어의 가운데. 캐릭터 PSD 에 하나(head_anchor_1), 모자 PSD 에는
-// 서 있는 모습용(head_anchor_stand…)과 누운 모습용(head_anchor_sleep…)이 있다. 화면은 캐릭터 그림의 기준점에 모자 그림의
-// 기준점을 겹쳐 놓는다. 세 캐릭터는 같은 몸에 머리·귀만 달라 모자 그림 하나가 모두에게 맞는다.
+// 기준점(anchor): 이름이 head_anchor 로 시작하는 점 레이어의 가운데. 캐릭터 PSD 에 하나(head_anchor_1), 쓰는 것의 PSD 에는
+// 서 있는 모습용(head_anchor_stand… 또는 head_anchor_1)과 누운 모습용(head_anchor_sleep…)이 있다. 화면은 캐릭터 그림의 기준점에
+// 쓰는 것의 기준점을 겹쳐 놓는다. 세 캐릭터는 같은 몸에 머리·귀만 달라 그림 하나가 모두에게 맞는다.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -249,39 +252,53 @@ function lie(file) {
   }
 }
 
-const HAT_DIRS = [
-  ["se", "stand", /^head_anchor_stand/],
-  ["ne", "stand2", /^head_anchor_stand/],
-  ["lie-face", "sleep2", /^head_anchor_sleep/],
-  ["lie-back", "sleep1", /^head_anchor_sleep/],
-];
+const VIEWS = ["se", "ne", "lie-face", "lie-back"];
+/** 방향마다 기준점 레이어: 서 있는 모습은 head_anchor_stand…(없으면 head_anchor_1 처럼 sleep 아닌 것), 누운 모습은 head_anchor_sleep… */
+const ANCHORS = {
+  se: [/^head_anchor_stand/, /^head_anchor(?!_sleep)/],
+  ne: [/^head_anchor_stand/, /^head_anchor(?!_sleep)/],
+  "lie-face": [/^head_anchor_sleep/],
+  "lie-back": [/^head_anchor_sleep/],
+};
 
-/** 모자: 그린 색 그대로, 방향마다 한 장과 기준점 */
-function hat(file, name) {
+/** 쓰는 것(모자·망토): 그린 색 그대로, 방향마다 한 장과 기준점. noInk 면 검은 선(과 그 가장자리 1px)을 비운다. */
+function wear(file, folder, pairs, noInk) {
   const { W, H, canvas } = open(file);
-  const outDir = join("public/hats", name);
+  const outDir = join("public", folder);
   mkdirSync(outDir, { recursive: true });
   const meta = {};
-  for (const [dir, layer, anchorName] of HAT_DIRS) {
+  for (const [view, layer] of pairs) {
+    if (!VIEWS.includes(view)) throw new Error(`모르는 방향이에요: ${view}`);
     const rgba = canvas(layer);
+    if (noInk) {
+      const edge = dilate(inkOf(rgba, W * H), W, H, 1);
+      for (let i = 0; i < W * H; i++) if (edge[i]) rgba[i * 4 + 3] = 0;
+    }
     const b = bbox(rgba, W, H);
     const pad = 4;
     const crop = { x0: b.x0 - pad, y0: b.y0 - pad, x1: b.x1 + pad, y1: b.y1 + pad };
-    writeFileSync(join(outDir, `${dir}.png`), PNG.sync.write(shrink(rgba, W, crop, K)));
-    meta[dir] = {
-      w: Math.round((crop.x1 - crop.x0) * K),
-      h: Math.round((crop.y1 - crop.y0) * K),
-      anchor: toSprite(anchorOf(canvas(anchorName), W, H), crop),
-    };
+    writeFileSync(join(outDir, `${view}.png`), PNG.sync.write(shrink(rgba, W, crop, K)));
+    let point = null;
+    for (const re of ANCHORS[view]) {
+      try {
+        point = anchorOf(canvas(re), W, H);
+        break;
+      } catch {
+        // 다음 이름으로
+      }
+    }
+    if (!point) throw new Error(`${view} 의 기준점 레이어가 없어요`);
+    meta[view] = { w: Math.round((crop.x1 - crop.x0) * K), h: Math.round((crop.y1 - crop.y0) * K), anchor: toSprite(point, crop) };
   }
   writeFileSync(join(outDir, "meta.json"), JSON.stringify(meta, null, 2));
-  console.log(name, JSON.stringify(meta));
+  console.log(folder, JSON.stringify(meta));
 }
 
-const [mode, file, name] = process.argv.slice(2);
+const [mode, file, folder, ...rest] = process.argv.slice(2);
+const pairs = rest.filter((r) => !r.startsWith("--")).map((r) => [r.slice(0, r.indexOf("=")), r.slice(r.indexOf("=") + 1)]);
 if (mode === "lie" && file) lie(file);
-else if (mode === "hat" && file && name) hat(file, name);
+else if (mode === "wear" && file && folder && pairs.length) wear(file, folder, pairs, rest.includes("--no-ink"));
 else {
-  console.error("node scripts/char-poses.mjs lie <누워용.psd>\nnode scripts/char-poses.mjs hat <모자.psd> <이름>");
+  console.error("node scripts/char-poses.mjs lie <누워용.psd>\nnode scripts/char-poses.mjs wear <그림.psd> <폴더> [--no-ink] <방향>=<레이어> …");
   process.exit(1);
 }

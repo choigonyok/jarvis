@@ -31,6 +31,7 @@ const SLOT_NAMES = (
     ["outfit", "옷"],
     ["hood", "후드"],
     ["hat", "모자"],
+    ["cape", "망토"],
     ["glasses", "안경"],
   ] as [WearSlot, string][]
 ).filter(([k]) => DRAWN || k !== "char");
@@ -97,7 +98,7 @@ export function WardrobeSheet({ home, me, onClose, onSaved }: { home: HomeView; 
   const owned = (k: string) => Boolean(wearDef(k)?.free) || ward.owned.includes(k);
   const changed = JSON.stringify(look) !== JSON.stringify(ward.look);
   // 입어 보는 중: 아직 없는 옷이 섞였으면 저장하지 않는다(사면 입을 수 있다)
-  const pieces = [look.char, look.color, look.hood, look.hat, look.glasses, ...SITUATIONS.map((s) => look.outfits[s])].filter(Boolean) as string[];
+  const pieces = [look.char, look.color, look.hood, look.hat, look.cape, look.glasses, ...SITUATIONS.map((s) => look.outfits[s])].filter(Boolean) as string[];
   const trying = pieces.filter((k) => !owned(k));
   const list = WEARS.filter((w) => w.slot === slot && (!w.season || w.season === monthOf(Date.now()) || owned(w.key)))
     .sort((a, b) => (slot === "outfit" ? Number(b.when === sit) - Number(a.when === sit) : 0));
@@ -163,7 +164,7 @@ export function WardrobeSheet({ home, me, onClose, onSaved }: { home: HomeView; 
         <div className="min-w-0 flex-1">
           <p className="text-body font-semibold">{me.name}</p>
           <p className="mt-1 text-ui text-dim">
-            {[DRAWN && wearDef(look.char)?.name, wearDef(look.color)?.name, previewOutfit && wearDef(previewOutfit)?.name, look.hat && wearDef(look.hat)?.name, look.glasses && wearDef(look.glasses)?.name]
+            {[DRAWN && wearDef(look.char)?.name, wearDef(look.color)?.name, previewOutfit && wearDef(previewOutfit)?.name, look.hat && wearDef(look.hat)?.name, look.cape && wearDef(look.cape)?.name, look.glasses && wearDef(look.glasses)?.name]
               .filter(Boolean)
               .join(", ")}
           </p>
@@ -176,7 +177,7 @@ export function WardrobeSheet({ home, me, onClose, onSaved }: { home: HomeView; 
           </p>
         </div>
       </div>
-      {DRAWN && <p className="mt-3 rounded-lg bg-glass px-3 py-2 text-aside text-dim">그림에는 캐릭터·색·옷과 산타 모자가 보여요. 옷은 상황마다 골라 두면 밤·비·눈에 알아서 갈아입어요. 후드·다른 모자·안경 그림은 곧 더해요.</p>}
+      {DRAWN && <p className="mt-3 rounded-lg bg-glass px-3 py-2 text-aside text-dim">그림에는 캐릭터·색·옷과 산타 모자·산타 망토가 보여요. 옷은 상황마다 골라 두면 밤·비·눈에 알아서 갈아입어요. 후드·다른 모자·안경 그림은 곧 더해요.</p>}
       <div className="scroll-row -mx-5 mt-4 flex gap-1.5 overflow-x-auto px-5 pb-1" role="tablist" aria-label="옷 종류">
         {SLOT_NAMES.map(([k, name]) => (
           <button key={k} type="button" role="tab" aria-selected={slot === k} onClick={() => setSlot(k)} className={`focus-ring h-11 shrink-0 rounded-full border px-4 text-ui ${slot === k ? "border-edge bg-glass-raised font-medium text-foreground" : "border-transparent text-dim"}`}>
@@ -194,13 +195,13 @@ export function WardrobeSheet({ home, me, onClose, onSaved }: { home: HomeView; 
         </div>
       )}
       <ul className="mt-3 grid grid-cols-3 items-start gap-2 sm:grid-cols-4">
-        {(slot === "hat" || slot === "glasses" || slot === "outfit") && (
+        {(slot === "hat" || slot === "cape" || slot === "glasses" || slot === "outfit") && (
           <li>
             <button
               type="button"
-              aria-pressed={slot === "outfit" ? look.outfits[sit] === null : look[slot] === null}
+              aria-pressed={slot === "outfit" ? look.outfits[sit] === null : (look[slot] ?? null) === null}
               onClick={() => choose(null)}
-              className={`flex h-full min-h-[132px] w-full flex-col items-center justify-center rounded-xl p-2 text-ui ${(slot === "outfit" ? look.outfits[sit] === null : look[slot] === null) ? "bg-glass-raised ring-2 ring-foreground" : "bg-glass"}`}
+              className={`flex h-full min-h-[132px] w-full flex-col items-center justify-center rounded-xl p-2 text-ui ${(slot === "outfit" ? look.outfits[sit] === null : (look[slot] ?? null) === null) ? "bg-glass-raised ring-2 ring-foreground" : "bg-glass"}`}
             >
               <Icon name="x" className="size-6 text-dim" />
               <span className="mt-2">{slot === "outfit" ? (sit === "day" ? "후드 색 그대로" : "평소 옷 그대로") : "안 쓰기"}</span>

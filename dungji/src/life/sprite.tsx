@@ -1,8 +1,7 @@
 // 손으로 그린 캐릭터(곰·토끼·고양이, PSD 에서 뽑은 그림, scripts/char-sprites.mjs·char-poses.mjs)로 사람을 그린다.
-// 그림은 서 있는 모습, 앞모습 걷기 프레임, 누운 모습이고 나머지 몸짓은 그림을 움직여 낸다: 앞모습으로 걸으면 걷기 프레임을 넘기고
-// (뒷모습은 통통 튀고 기울고), 기쁘면 폴짝, 앉으면 그 판 위에, 자면 누운 그림의 머리를 베개 위에. 방향은 네 대각선: 5시(오른쪽
-// 아래)와 1시(오른쪽 위, 뒷모습) 그림을 쓰고 7시·11시는 좌우로 뒤집는다. 모자는 캐릭터 그림의 기준점(anchor)에 모자 그림의
-// 기준점을 겹쳐 얹는다.
+// 그림은 서 있는 모습과 누운 모습이고 몸짓은 그림을 움직여 낸다: 걸으면 통통 튀고 기울고, 기쁘면 폴짝, 앉으면 그 판 위에,
+// 자면 누운 그림의 머리를 베개 위에. 방향은 네 대각선: 5시(오른쪽 아래)와 1시(오른쪽 위, 뒷모습) 그림을 쓰고 7시·11시는 좌우로
+// 뒤집는다. 모자·망토는 캐릭터 그림의 기준점(anchor)에 그 그림의 기준점을 겹쳐 얹는다(몸·옷·눈 위에 망토, 그 위에 모자).
 
 import { proj } from "../../shared/iso";
 import { COLORS, OUTFIT_FILLS, outfitNow, situationOf, SITUATIONS, type Look, type Situation } from "../../shared/look";
@@ -32,16 +31,25 @@ const META: Record<string, { se: Meta; ne: Meta; lie: { face: LieMeta; back: Lie
     lie: { face: { w: 305, h: 231, head: [151, 119], headR: 95, anchor: [73, 143] }, back: { w: 307, h: 235, head: [148, 116], headR: 95, anchor: [79, 142] } },
   },
 };
-type HatView = "se" | "ne" | "lie-face" | "lie-back";
-type HatPart = { w: number; h: number; anchor: Pt };
-/** 그림이 있는 모자: 방향마다 크기와 기준점(public/hats/<이름>/meta.json). 없는 모자는 그림에 보이지 않는다. */
-const HATS: Record<string, { dir: string } & Record<HatView, HatPart>> = {
+type WearView = "se" | "ne" | "lie-face" | "lie-back";
+type WearPart = { w: number; h: number; anchor: Pt };
+const WEAR_VIEWS: WearView[] = ["se", "ne", "lie-face", "lie-back"];
+/**
+ * 그림이 있는 쓰는 것(모자·망토): 그린 방향마다 크기와 기준점(public/<dir>/meta.json, scripts/char-poses.mjs wear).
+ * 그리지 않은 방향(망토의 누운 모습)과 그림이 없는 것은 그림에 보이지 않는다.
+ */
+const WEAR_ART: Record<string, { dir: string } & Partial<Record<WearView, WearPart>>> = {
   hat_santa: {
     dir: "/hats/santa",
     se: { w: 184, h: 152, anchor: [107, 224] },
     ne: { w: 187, h: 141, anchor: [98, 186] },
     "lie-face": { w: 131, h: 174, anchor: [-50, 126] },
     "lie-back": { w: 141, h: 162, anchor: [24, 65] },
+  },
+  cape_santa: {
+    dir: "/capes/santa",
+    se: { w: 159, h: 79, anchor: [86, 29] },
+    ne: { w: 161, h: 91, anchor: [77, 37] },
   },
 };
 /** 그림 1px 의 방 화면 길이: 모든 캐릭터가 한 비율로 줄어 있어 하나다(고양이 앞모습 300px 가 방에서 38) */
@@ -70,8 +78,8 @@ export function situationNow(): Situation {
   return situationOf(new Date().getHours(), roomSky);
 }
 
-/** 방에 있는 사람들의 캐릭터·색·옷·모자로 쓸 그림을 미리 받아 둔다(처음 그릴 때 그림 없이 그림자만 보이지 않게). */
-export function preloadSprites(looks: Pick<Look, "char" | "color" | "outfits" | "hat">[]) {
+/** 방에 있는 사람들의 캐릭터·색·옷·모자·망토로 쓸 그림을 미리 받아 둔다(처음 그릴 때 그림 없이 그림자만 보이지 않게). */
+export function preloadSprites(looks: Pick<Look, "char" | "color" | "outfits" | "hat" | "cape">[]) {
   if (typeof Image === "undefined") return;
   const urls: string[] = [];
   for (const l of looks) {
@@ -83,8 +91,10 @@ export function preloadSprites(looks: Pick<Look, "char" | "color" | "outfits" | 
       const o = l.outfits ? outfitNow(l, s) : null;
       if (o && OUTFIT_FILLS[o]) urls.push(`${dir}/se-${o}.png`, `${dir}/ne-${o}.png`);
     }
-    const hat = l.hat ? HATS[l.hat] : undefined;
-    if (hat) urls.push(...(["se", "ne", "lie-face", "lie-back"] as const).map((k) => `${hat.dir}/${k}.png`));
+    for (const key of [l.hat, l.cape]) {
+      const art = key ? WEAR_ART[key] : undefined;
+      if (art) urls.push(...WEAR_VIEWS.filter((k) => art[k]).map((k) => `${art.dir}/${k}.png`));
+    }
   }
   for (const u of urls) {
     if (loaded.has(u)) continue;
@@ -107,12 +117,12 @@ export function dirOf(face: number): Dir {
 const SEATED = new Set(["sit", "eat", "read", "floor", "wait"]);
 const SMILE = new Set(["happy", "hug", "five", "dance", "dress"]);
 
-/** 모자 그림 한 장: 캐릭터 그림(그림 px)의 기준점 at 에 모자 그림의 기준점을 겹친다 */
-function hatImage(key: string | null, view: HatView, at: Pt) {
-  const hat = key ? HATS[key] : undefined;
-  if (!hat) return null;
-  const p = hat[view];
-  return <image href={`${hat.dir}/${view}.png`} x={at[0] - p.anchor[0]} y={at[1] - p.anchor[1]} width={p.w} height={p.h} />;
+/** 쓰는 것(모자·망토)의 그림 한 장: 캐릭터 그림(그림 px)의 기준점 at 에 그 그림의 기준점을 겹친다. 그 방향 그림이 없으면 없음. */
+function wearImage(key: string | null | undefined, view: WearView, at: Pt) {
+  const art = key ? WEAR_ART[key] : undefined;
+  const p = art?.[view];
+  if (!art || !p) return null;
+  return <image href={`${art.dir}/${view}.png`} x={at[0] - p.anchor[0]} y={at[1] - p.anchor[1]} width={p.w} height={p.h} />;
 }
 
 export function SpriteCharacter({ v }: { v: CharView }) {
@@ -170,7 +180,8 @@ export function SpriteCharacter({ v }: { v: CharView }) {
           <image href={`${dirPath}/${img}-${color}.png`} width={m.w} height={m.h} />
           {outfit && <image href={`${dirPath}/${img}-${outfit}.png`} width={m.w} height={m.h} />}
           {eyes && <image href={`${dirPath}/se-eyes-${eyes}.png`} width={m.w} height={m.h} />}
-          {hatImage(v.look.hat, front ? "se" : "ne", m.anchor)}
+          {wearImage(v.look.cape, front ? "se" : "ne", m.anchor)}
+          {wearImage(v.look.hat, front ? "se" : "ne", m.anchor)}
         </g>
       </g>
       {v.bubble && bubbleNode(v.bubble, fx, top, t)}
@@ -195,7 +206,8 @@ function SleepingSprite({ v }: { v: CharView }) {
     <g opacity={v.fade ?? 1}>
       <g transform={place}>
         <image href={`${charDir(v.look.char)}/lie-${side}-${color}.png`} width={m.w} height={m.h} />
-        {hatImage(v.look.hat, `lie-${side}`, m.anchor)}
+        {wearImage(v.look.cape, `lie-${side}`, m.anchor)}
+        {wearImage(v.look.hat, `lie-${side}`, m.anchor)}
       </g>
       {v.bubble && bubbleNode(v.bubble, hx, hy - m.headR * S, v.t)}
     </g>

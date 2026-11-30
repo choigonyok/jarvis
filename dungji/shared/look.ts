@@ -1,7 +1,7 @@
-// 둥지에 사는 둘의 모습: 캐릭터(손으로 그린 곰·토끼·고양이), 후드(동물 귀), 후드 색, 모자, 안경. 서버(산 옷인지 확인)와 화면(그림)이 같은 목록을 본다.
+// 둥지에 사는 둘의 모습: 캐릭터(손으로 그린 곰·토끼·고양이), 후드(동물 귀), 후드 색, 모자, 망토, 안경, 상황복. 서버(산 옷인지 확인)와 화면(그림)이 같은 목록을 본다.
 // 사람마다 산 옷(wears 표)이 따로 있고, 입은 모습은 users.look(JSON)이다.
 
-export type WearSlot = "char" | "hood" | "color" | "hat" | "glasses" | "outfit";
+export type WearSlot = "char" | "hood" | "color" | "hat" | "cape" | "glasses" | "outfit";
 
 /** 방이 아는 지금 상황: 평소, 밤, 비, 눈. 상황마다 고른 옷(outfits)으로 알아서 갈아입는다. */
 export type Situation = "day" | "night" | "rain" | "snow";
@@ -39,6 +39,8 @@ export interface Look {
   hood: string;
   color: string;
   hat: string | null;
+  /** 목에 둘러 등에 늘어뜨리는 망토. 없거나 null 이면 두르지 않는다. */
+  cape?: string | null;
   glasses: string | null;
   /** 상황마다 입는 옷(없으면 후드 색 그대로) */
   outfits: Record<Situation, string | null>;
@@ -91,6 +93,8 @@ export const WEARS: WearDef[] = [
   { key: "hat_ribbon", name: "리본", slot: "hat", price: 40, blurb: "머리 옆에 큰 리본" },
   { key: "hat_crown", name: "꽃 화관", slot: "hat", price: 90, blurb: "작은 꽃을 둥글게 엮었다" },
   { key: "hat_beanie", name: "털모자", slot: "hat", price: 50, blurb: "방울 달린 겨울 모자" },
+  // 망토
+  { key: "cape_santa", name: "산타 망토", slot: "cape", price: 50, blurb: "흰 털과 리본을 단 빨간 망토" },
   // 안경
   { key: "glasses_round", name: "동그란 안경", slot: "glasses", price: 50, blurb: "얇은 금테" },
   { key: "glasses_sun", name: "선글라스", slot: "glasses", price: 60, blurb: "까만 알" },
@@ -196,6 +200,7 @@ export function readLook(json: string | null | undefined, index = 0, seed = ""):
     hood: slotIs(v.hood, "hood") ? v.hood! : base.hood,
     color: slotIs(v.color, "color") ? v.color! : base.color,
     hat: slotIs(v.hat, "hat") ? v.hat! : null,
+    cape: slotIs(v.cape, "cape") ? v.cape! : null,
     glasses: slotIs(v.glasses, "glasses") ? v.glasses! : null,
     outfits: readOutfits(v.outfits),
   };
@@ -220,6 +225,7 @@ export function lookProblem(look: Partial<Look>, owned: Set<string>): string | n
   if (!slotIs(look.hood, "hood") || !has(look.hood!)) return "그 후드는 아직 없어요.";
   if (!slotIs(look.color, "color") || !has(look.color!)) return "그 색은 아직 없어요.";
   if (look.hat != null && (!slotIs(look.hat, "hat") || !has(look.hat))) return "그 모자는 아직 없어요.";
+  if (look.cape != null && (!slotIs(look.cape, "cape") || !has(look.cape))) return "그 망토는 아직 없어요.";
   if (look.glasses != null && (!slotIs(look.glasses, "glasses") || !has(look.glasses))) return "그 안경은 아직 없어요.";
   if (look.outfits != null) {
     if (typeof look.outfits !== "object") return "그 옷은 아직 없어요.";

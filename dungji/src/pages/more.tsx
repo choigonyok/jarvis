@@ -25,7 +25,7 @@ import {
   type Good,
   type PassReward,
 } from "../../shared/goods";
-import { wearDef } from "../../shared/look";
+import { wearDef, type Look } from "../../shared/look";
 import { ApiError, del, get, post, put } from "../lib/api";
 import { josa } from "../lib/josa";
 import { useToast } from "../lib/toast";
@@ -107,9 +107,11 @@ export function GoodThumb({ k, className = "h-16 w-16" }: { k: string; className
   if (g.type === "item") return <ItemThumb itemKey={k} className={className} />;
   if (g.type === "wear") {
     const def = wearDef(k)!;
-    const look = { char: "char_bear", hood: "hood_bear", color: "color_cream", hat: null, glasses: null, outfits: { day: null, night: null, rain: null, snow: null } };
+    const look: Look = { char: "char_bear", hood: "hood_bear", color: "color_cream", hat: null, glasses: null, outfits: { day: null, night: null, rain: null, snow: null } };
     if (def.slot === "char") look.char = k;
     if (def.slot === "color") look.color = k;
+    if (def.slot === "hat") look.hat = k;
+    if (def.slot === "cape") look.cape = k;
     return <Portrait look={look} outfit={def.slot === "outfit" ? k : null} className={className} />;
   }
   const icon = g.type === "motion" ? "together" : g.type === "booth" ? "booth" : "paw";
