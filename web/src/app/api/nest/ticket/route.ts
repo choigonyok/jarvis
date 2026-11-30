@@ -20,7 +20,7 @@ const hex = (bytes: ArrayBuffer | Uint8Array) =>
 
 export async function GET(request: Request) {
   if (!DUNGJI_URL || !SECRET) {
-    return Response.json({ error: "둥지가 아직 설정되지 않았어요." }, { status: 503 });
+    return Response.json({ error: "블라썸이 아직 설정되지 않았어요." }, { status: 503 });
   }
   const who = request.headers.get(ROLE_HEADER) === "guest" ? "guest" : "owner";
   const exp = Math.floor(Date.now() / 1000) + TTL_SECONDS;

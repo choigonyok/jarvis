@@ -56,12 +56,15 @@ const PW = "password-1";
 // ── 그림 ──
 const a = await fresh();
 await entry(a);
-check("이름은 화면 읽기에 한 번", (await a.locator("h1").count()) === 1 && (await a.locator("h1").innerText()) === "둥지");
-check("벽에 한 글자씩", (await a.locator(".entry-wall.is-sky .entry-letter").textContent())?.trim() === "둥" && (await a.locator(".entry-wall.is-pink .entry-letter").textContent())?.trim() === "지");
+check("이름은 화면 읽기에 한 번", (await a.locator("h1").count()) === 1 && (await a.locator("h1").innerText()) === "블라썸");
+check(
+  "이름은 두 벽 사이에 건 리본 한 장에 한 줄로",
+  (await a.locator(".entry-ribbon").count()) === 1 && (await a.locator(".entry-ribbon").textContent())?.trim() === "블라썸" && (await a.locator(".entry-wall .entry-ribbon").count()) === 0,
+);
 const art = await a.evaluate(() => [...document.querySelectorAll(".entry-char img")].map((i) => i.complete && i.naturalWidth > 0));
 check("곰과 토끼 그림(앞·눈 둘·뒤)이 다 받아졌다", art.length === 8 && art.every(Boolean), art);
 check("그림은 화면 읽기에서 뺀다", (await a.locator(".entry-scene").getAttribute("aria-hidden")) === "true");
-check("둥근 글자를 받았다", await a.evaluate(() => document.fonts.check("1em Jua", "둥지")));
+check("둥근 글자를 받았다", await a.evaluate(() => document.fonts.check("1em Jua", "블라썸")));
 check("처음에는 들어가기", (await a.getByRole("tab", { name: "들어가기" }).getAttribute("aria-selected")) === "true");
 check("둘은 앞을 보고 서 있다", (await a.locator(".entry-char.is-away").count()) === 0);
 check("주소창 색이 현관의 색", (await a.locator('meta[name="theme-color"]').getAttribute("content")) === "#E6E3EE");
@@ -141,7 +144,7 @@ const j = await fresh();
 await j.goto(`${BASE}/api/sso/jarvis?ticket=${encodeURIComponent(await ticket("owner"))}`);
 await j.waitForURL(/\/h\//, { timeout: 15000 });
 const jSlug = decodeURIComponent(new URL(j.url()).pathname.slice(3));
-const nameSheet = j.getByRole("dialog", { name: "둥지에 처음 왔어요" });
+const nameSheet = j.getByRole("dialog", { name: "블라썸에 처음 왔어요" });
 await nameSheet.waitFor();
 await nameSheet.locator("input").first().fill("하늘");
 await nameSheet.getByRole("button").last().click();
@@ -203,10 +206,12 @@ for (const [name, size, things] of [
         small,
         gap: box(".entry-card").top - feet,
         things: getComputedStyle(document.querySelector(".entry-thing")).display !== "none",
-        letters: [...document.querySelectorAll(".entry-letter")].map((el) => el.getBoundingClientRect()).every((r) => r.left >= 0 && r.right <= innerWidth && r.top >= 0),
+        ribbon: ((r) => r.left >= 0 && r.right <= innerWidth && r.top >= 0)(box(".entry-ribbon")),
+        // 리본 아래 끝(가운데)이 둘의 머리 위에 있다
+        above: box(".entry-ribbon").bottom - Math.min(...[...document.querySelectorAll(".entry-char")].map((el) => el.getBoundingClientRect().top)),
       };
     });
-    check(`${name} ${path}: 옆으로 넘치지 않고, 누르는 것은 44px, 카드는 둘의 발 아래, 글자는 화면 안`, m.over <= 0 && m.small.length === 0 && m.gap >= 0 && m.letters && m.things === things, m);
+    check(`${name} ${path}: 옆으로 넘치지 않고, 누르는 것은 44px, 카드는 둘의 발 아래, 리본은 화면 안·둘의 머리 위`, m.over <= 0 && m.small.length === 0 && m.gap >= 0 && m.ribbon && m.above <= 0 && m.things === things, m);
     await p.context().close();
   }
 }

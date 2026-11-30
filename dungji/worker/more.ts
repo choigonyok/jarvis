@@ -578,7 +578,7 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
   app.get("/w/:token/room.png", async (c) => {
     const u = await widgetUser(c);
     const row = await c.env.DB.prepare("SELECT data FROM widget_images WHERE couple_id = ?").bind(u.couple_id).first<{ data: ArrayBuffer }>();
-    if (!row) fail(404, "no_image", "아직 방 그림이 없어요. 둥지를 한 번 열어 주세요.");
+    if (!row) fail(404, "no_image", "아직 방 그림이 없어요. 블라썸을 한 번 열어 주세요.");
     return new Response(row.data, { headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=300" } });
   });
 
@@ -744,7 +744,7 @@ export async function tellWishes(env: Env, t: number) {
     const what = birthday ? `${r.pname}님의 생일` : `둘의 ${anniv!.label}`;
     const body = names.length ? `${r.pname}님이 찜한 것: ${names[0]}${names.length > 1 ? ` 외 ${names.length - 1}개` : ""}` : `${r.pname}님에게 줄 선물을 골라 볼까요?`;
     try {
-      const res = await door.tell({ to: r.subject, title: `${what}이 사흘 남았어요`, body: `둥지 · ${body}`, key: `wish:${r.couple_id}:${birthday ? "bday" : anniv!.day}:${in3}:${r.subject}` });
+      const res = await door.tell({ to: r.subject, title: `${what}이 사흘 남았어요`, body: `블라썸 · ${body}`, key: `wish:${r.couple_id}:${birthday ? "bday" : anniv!.day}:${in3}:${r.subject}` });
       if (res.ok) sent++;
     } catch (err) {
       console.warn("찜 알림을 보내지 못했습니다", { err: String(err) });

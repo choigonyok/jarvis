@@ -94,7 +94,7 @@
   --partner: oklch(0.83 0.115 72);
   --caution: oklch(0.8 0.14 75);
 
-  /* 현관(로그인·가입)의 색: 두 캐릭터의 색으로 칠한 방. 밤에는 벽이 짙어지고 둘과 글자가 옅은 제 색으로 남는다. */
+  /* 현관(로그인·가입)의 색: 두 캐릭터의 색으로 칠한 방. 밤에는 벽이 짙어지고 둘과 이름 리본이 옅은 제 색으로 남는다. */
   --font-soft: "Jua", var(--font-sans);
   --e-sky: #27354b;
   --e-sky-base: #1e2a3d;
@@ -103,10 +103,10 @@
   --e-seam: oklch(1 0 0 / 9%);
   --e-floor: #191a24;
   --e-floor-line: #1f202c;
-  --e-letter-sky: #a9c4dc;
-  --e-letter-sky-line: #6e7f8f;
-  --e-letter-pink: #ddb7c4;
-  --e-letter-pink-line: #90777f;
+  --e-ribbon: #e9e3de;
+  --e-ribbon-back: #cdc5c0;
+  --e-ribbon-line: #97938f;
+  --e-ribbon-ink: #3a2e2a;
   --e-shadow: oklch(0 0 0 / 32%);
   --e-card: #22232e;
   --e-card-line: #363747;
@@ -142,7 +142,7 @@
   --partner: oklch(0.55 0.115 72);
   --caution: oklch(0.63 0.135 75);
 
-  /* 현관의 낮: 벽은 곰의 연하늘과 토끼의 연분홍, 글자는 캐릭터처럼 옅은 몸에 제 색의 어두운 선, 잉크는 둘의 눈 색. */
+  /* 현관의 낮: 벽은 곰의 연하늘과 토끼의 연분홍, 리본은 캐릭터처럼 옅은 몸에 제 색의 어두운 선, 잉크는 둘의 눈 색. */
   --e-sky: #d4e5f2;
   --e-sky-base: #bdd3e6;
   --e-pink: #f8e1e8;
@@ -150,10 +150,10 @@
   --e-seam: oklch(0.3 0.02 30 / 13%);
   --e-floor: #f1f0f6;
   --e-floor-line: #e7e5ef;
-  --e-letter-sky: #edf4fa;
-  --e-letter-sky-line: #8fa0ae;
-  --e-letter-pink: #fef5f8;
-  --e-letter-pink-line: #b39ca3;
+  --e-ribbon: #fffbf7;
+  --e-ribbon-back: #f1ebe7;
+  --e-ribbon-line: #a6a3a1;
+  --e-ribbon-ink: #3a2e2a;
   --e-shadow: oklch(0.3 0.03 40 / 15%);
   --e-card: #ffffff;
   --e-card-line: #dedce8;
@@ -645,7 +645,7 @@ body.sheet-open {
 
   /* ── 현관(로그인·가입): 방의 안쪽 모서리가 화면이다 ──
      모든 길이는 한 단위(--u)의 배수라 폰에서 큰 화면까지 같은 그림이 그대로 커진다. 모서리는 가운데, 위에서 --ay.
-     벽은 모서리 끝을 축으로 기울인 네모라(방 그림과 같은 가로 2 : 세로 1) 그 안의 글자도 벽을 따라 기운다.
+     벽은 모서리 끝을 축으로 기울인 네모라(방 그림과 같은 가로 2 : 세로 1) 그 안에 건 시계와 창문도 벽을 따라 기운다.
      벽 아래 드러나는 바탕이 바닥이고, 카드는 그 바닥 위에 놓인다. 색은 :root 의 --e-*. */
   .entry {
     --u: clamp(10.5px, 3.45vw, 21px);
@@ -714,33 +714,37 @@ body.sheet-open {
     margin-left: -1px;
     background: var(--e-seam);
   }
-  /* 벽에 적힌 이름: 한 벽에 한 글자. 선은 가운데에 긋고 몸을 그 위에 칠해 바깥 반만 보인다. */
-  .entry-letter {
+  /* 이름 리본(entry-scene.tsx 의 Ribbon): 모서리 앞을 가로질러 두 벽에 꽂혀, 둘의 머리 위로 늘어진다. viewBox 10 = 1u. */
+  .entry-ribbon {
     position: absolute;
-    bottom: calc(var(--u) * 7.3);
-    width: calc(var(--u) * 10.4);
-    height: calc(var(--u) * 11.4);
+    left: 50%;
+    top: calc(var(--ay) - var(--u) * 16.2);
+    width: calc(var(--u) * 26);
+    height: calc(var(--u) * 9.2);
+    translate: -50% 0;
     overflow: visible;
     opacity: 0;
   }
-  .entry-wall.is-sky .entry-letter {
-    right: calc(var(--u) * 0.5);
-    fill: var(--e-letter-sky);
-    stroke: var(--e-letter-sky-line);
-    --from: calc(var(--u) * -2.6);
-  }
-  .entry-wall.is-pink .entry-letter {
-    left: calc(var(--u) * 0.5);
-    fill: var(--e-letter-pink);
-    stroke: var(--e-letter-pink-line);
-    --from: calc(var(--u) * 2.6);
-  }
-  .entry-letter text {
-    font-family: var(--font-soft);
-    font-size: 104px;
-    stroke-width: 2.6px;
+  .entry-ribbon-band,
+  .entry-ribbon-tail {
+    stroke: var(--e-ribbon-line);
+    stroke-width: 1.6px;
     stroke-linejoin: round;
-    paint-order: stroke fill;
+  }
+  .entry-ribbon-band {
+    fill: var(--e-ribbon);
+  }
+  .entry-ribbon-tail {
+    fill: var(--e-ribbon-back);
+  }
+  .entry-ribbon-shade {
+    fill: var(--e-shadow);
+  }
+  .entry-ribbon-name {
+    font-family: var(--font-soft);
+    font-size: 46px;
+    letter-spacing: 3px;
+    fill: var(--e-ribbon-ink);
   }
   /* 넓은 화면의 벽에 거는 시계와 창문: 방 그림과 같은 크기 비율(벽 1칸 = 6.63u) */
   .entry-thing {
@@ -848,10 +852,10 @@ body.sheet-open {
   .entry-scene.is-busy .entry-char.is-rabbit .entry-char-body {
     animation-delay: 0.14s;
   }
-  /* 처음 한 번: 두 글자가 벽을 따라 모서리로 모이고, 둘이 올라선다 */
-  .entry-scene.is-ready .entry-letter {
+  /* 처음 한 번: 리본이 걸리며 살짝 출렁이고, 둘이 올라선다 */
+  .entry-scene.is-ready .entry-ribbon {
     opacity: 1;
-    animation: entry-meet 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+    animation: entry-hang 0.6s cubic-bezier(0.25, 0.9, 0.35, 1.25) backwards;
   }
   .entry-scene.is-ready .entry-char {
     opacity: 1;
@@ -1241,10 +1245,10 @@ html[data-entry] body {
     rotate: -2deg;
   }
 }
-@keyframes entry-meet {
+@keyframes entry-hang {
   from {
     opacity: 0;
-    translate: var(--from) 0;
+    translate: -50% calc(var(--u) * -1.2);
   }
 }
 @keyframes entry-arrive {

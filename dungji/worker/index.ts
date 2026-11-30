@@ -587,7 +587,7 @@ async function meOf(db: D1Database, userId: string, inside = false) {
 function ssoPage(c: C, title: string, detail: string, status: 400 | 401 | 404) {
   return c.html(
     `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>둥지</title><body style="margin:0;display:grid;place-items:center;min-height:100vh;font-family:system-ui,sans-serif;background:#e9efed;color:#26302d;text-align:center;padding:24px;box-sizing:border-box">
+<title>블라썸</title><body style="margin:0;display:grid;place-items:center;min-height:100vh;font-family:system-ui,sans-serif;background:#e9efed;color:#26302d;text-align:center;padding:24px;box-sizing:border-box">
 <div><p style="font-size:19px;font-weight:700;margin:0 0 6px">${title}</p><p style="margin:0;color:#5e6b67">${detail}</p></div></body>`,
     status,
   );
@@ -638,20 +638,20 @@ async function jarvisUser(db: D1Database, who: "owner" | "guest") {
 
 app.get("/sso/jarvis", async (c) => {
   const secret = c.env.JARVIS_SSO_SECRET;
-  if (!secret) return ssoPage(c, "jarvis 로 들어오기가 꺼져 있어요", "둥지 Worker 에 JARVIS_SSO_SECRET 이 없어요.", 404);
+  if (!secret) return ssoPage(c, "jarvis 로 들어오기가 꺼져 있어요", "블라썸 Worker 에 JARVIS_SSO_SECRET 이 없어요.", 404);
   const parts = (c.req.query("ticket") ?? "").split(".");
   const [v, who, exp, nonce, sig] = parts;
   if (parts.length !== 5 || v !== "v1" || (who !== "owner" && who !== "guest") || !/^\d{9,12}$/.test(exp) || !/^[0-9a-f]{16,64}$/.test(nonce))
-    return ssoPage(c, "입장권이 맞지 않아요", "jarvis 에서 둥지를 다시 열어 주세요.", 400);
-  if (Number(exp) * 1000 < now()) return ssoPage(c, "입장권이 만료됐어요", "jarvis 에서 둥지를 다시 열어 주세요.", 401);
+    return ssoPage(c, "입장권이 맞지 않아요", "jarvis 에서 블라썸을 다시 열어 주세요.", 400);
+  if (Number(exp) * 1000 < now()) return ssoPage(c, "입장권이 만료됐어요", "jarvis 에서 블라썸을 다시 열어 주세요.", 401);
   if (!sameText(await hmacHex(secret, `dungji:${who}:${exp}:${nonce}`), sig ?? ""))
-    return ssoPage(c, "입장권이 맞지 않아요", "jarvis 에서 둥지를 다시 열어 주세요.", 401);
+    return ssoPage(c, "입장권이 맞지 않아요", "jarvis 에서 블라썸을 다시 열어 주세요.", 401);
   const db = c.env.DB;
   const used = await db
     .prepare("INSERT OR IGNORE INTO sso_used (nonce, expires_at) VALUES (?, ?)")
     .bind(nonce, Number(exp) * 1000)
     .run();
-  if (!used.meta.changes) return ssoPage(c, "이미 쓴 입장권이에요", "jarvis 에서 둥지를 다시 열어 주세요.", 401);
+  if (!used.meta.changes) return ssoPage(c, "이미 쓴 입장권이에요", "jarvis 에서 블라썸을 다시 열어 주세요.", 401);
   c.executionCtx.waitUntil(db.prepare("DELETE FROM sso_used WHERE expires_at < ?").bind(now() - 3_600_000).run());
   const userId = await jarvisUser(db, who);
   await startSession(c, userId, "jarvis");
@@ -699,7 +699,7 @@ app.put("/me/login", async (c) => {
   const user = requireUser(c);
   const db = c.env.DB;
   const marked = insideJarvis(c);
-  if (!(await ticketed(c, user))) fail(403, "forbidden", "jarvis 안의 둥지에서만 정할 수 있어요.");
+  if (!(await ticketed(c, user))) fail(403, "forbidden", "jarvis 안의 블라썸에서만 정할 수 있어요.");
   const b = await body<{ login: string; pw: string }>(c);
   const login = String(b.login ?? "").trim().toLowerCase();
   if (!LOGIN_RE.test(login)) fail(400, "bad_login", "아이디는 영어 소문자, 숫자, 밑줄(_)로 3~20자예요.");
@@ -2159,7 +2159,7 @@ export async function tellAnniversaries(env: Env, t: number) {
     const a = now ?? soon;
     if (!a) continue;
     const title = now ? `오늘은 둘의 ${a.label}이에요` : `내일은 둘의 ${a.label}이에요`;
-    const body = now ? `둥지 · ${r.name}에 기념 선물이 와 있어요` : `둥지 · ${r.name}`;
+    const body = now ? `블라썸 · ${r.name}에 기념 선물이 와 있어요` : `블라썸 · ${r.name}`;
     try {
       const res = await door.tell({ to: r.subject, title, body, key: `anniv:${r.id}:${a.day}:${now ? "day" : "eve"}:${r.subject}` });
       if (res.ok) sent++;

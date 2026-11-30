@@ -10,7 +10,7 @@ import { EntryScene, loadEntryArt, type Mood } from "./entry-scene";
 
 /** 둥근 글자(lib/softfont)로 쓰는 말. 여기 적힌 글자만 담은 글꼴 조각을 받으니, 둥근 글자로 보일 말은 모두 여기에 둔다. */
 const SOFT = {
-  mark: "둥지",
+  mark: "블라썸",
   login: "들어가기",
   signup: "처음이에요",
   enter: "둥지로 들어가기",
@@ -30,7 +30,7 @@ const NAVER_NOTES: Record<string, string> = {
   off: "네이버로 들어오기는 아직 준비 중이에요.",
   expired: "네이버에 다녀오는 사이 시간이 지났어요. 한 번 더 눌러 주세요.",
   fail: "네이버에서 확인하지 못했어요. 잠시 뒤에 다시 해 주세요.",
-  taken: "이 네이버 계정은 이미 다른 둥지 계정에 이어져 있어요.",
+  taken: "이 네이버 계정은 이미 다른 블라썸 계정에 이어져 있어요.",
 };
 
 /** 네이버 로그인을 시작하는 주소: 들어간 뒤 볼 이웃 둥지와 초대 코드를 들고 간다. */

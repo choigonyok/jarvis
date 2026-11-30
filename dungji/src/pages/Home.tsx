@@ -620,7 +620,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
         aria-label="둥지 메뉴"
       >
         <div className="mx-auto flex h-12 max-w-page-wide items-center gap-1 px-2 lg:px-6">
-          {!EMBEDDED && owner && <span className="px-2 text-title font-semibold">둥지</span>}
+          {!EMBEDDED && owner && <span className="px-2 text-title font-semibold">블라썸</span>}
           {!owner && (
             <a
               className="focus-ring inline-flex h-11 items-center gap-0.5 rounded-lg pr-2 pl-1 text-title text-dim"

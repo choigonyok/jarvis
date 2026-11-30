@@ -221,8 +221,8 @@ function Host() {
           {call.state === "incoming"
             ? `${call.name}님의 전화 · 받으러 가기`
             : call.state === "active"
-              ? `${call.name}님과 통화 중 · 둥지로`
-              : `${call.name}님과 잇는 중 · 둥지로`}
+              ? `${call.name}님과 통화 중 · 블라썸으로`
+              : `${call.name}님과 잇는 중 · 블라썸으로`}
         </button>
       ) : null}
       <div
@@ -238,7 +238,7 @@ function Host() {
             key={attempt}
             ref={frame}
             src={src}
-            title="둥지"
+            title="블라썸"
             allow="microphone; autoplay; clipboard-write; web-share"
             onLoad={() => setTimeout(() => setPhase((p) => (p === "loading" ? "ready" : p)), READY_FALLBACK_MS)}
             className={cn(
@@ -270,7 +270,7 @@ function Status({ phase, onRetry }: { phase: Phase; onRetry: () => void }) {
       <div className="absolute inset-0 grid place-items-center px-8">
         <p role="status" className="flex items-center justify-center gap-2 text-ui text-dim">
           <span aria-hidden className="anim-breathe size-[5px] rounded-full bg-dim" />
-          둥지를 여는 중
+          블라썸을 여는 중
         </p>
       </div>
     );
@@ -279,14 +279,14 @@ function Status({ phase, onRetry }: { phase: Phase; onRetry: () => void }) {
       <div className="w-full max-w-[24rem]">
         {phase === "unset" ? (
           <Failed>
-            <span className="block text-body text-ink">둥지가 아직 연결되지 않았어요</span>
+            <span className="block text-body text-ink">블라썸이 아직 연결되지 않았어요</span>
             {guest
-              ? "상대가 둥지를 연결하면 여기서 열려요."
-              : "둥지 Worker 를 배포하고 DUNGJI_SSO_SECRET 을 두 Worker 에 넣어야 해요(DEPLOY.md '둥지')."}
+              ? "상대가 블라썸을 연결하면 여기서 열려요."
+              : "블라썸 Worker(dungji)를 배포하고 DUNGJI_SSO_SECRET 을 두 Worker 에 넣어야 해요(DEPLOY.md '블라썸')."}
           </Failed>
         ) : (
           <Failed onRetry={onRetry}>
-            <span className="block text-body text-ink">둥지를 열지 못했어요</span>
+            <span className="block text-body text-ink">블라썸을 열지 못했어요</span>
             연결을 확인한 뒤 다시 시도해 주세요.
           </Failed>
         )}

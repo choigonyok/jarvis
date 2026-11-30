@@ -13,7 +13,7 @@ import { HomePage } from "./pages/Home";
 /** 둥지 설정에서 네이버를 이으러 다녀온 뒤(worker/naver.ts): 어떻게 됐는지 한 줄 알리고 주소의 표시를 지운다. */
 const LINK_NOTES: Record<string, string> = {
   linked: "네이버를 이었어요. 다음부터 네이버로 들어와요",
-  taken: "이미 다른 둥지 계정에 이어진 네이버예요",
+  taken: "이미 다른 블라썸 계정에 이어진 네이버예요",
   fail: "네이버에서 확인하지 못했어요. 다시 해 주세요",
 };
 

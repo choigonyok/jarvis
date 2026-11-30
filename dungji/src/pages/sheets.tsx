@@ -537,9 +537,9 @@ export function SettingsSheet({
   }
 
   async function share() {
-    const text = `둥지에서 같이 살아요. 초대 코드 ${home.invite}`;
+    const text = `블라썸에서 같이 살아요. 초대 코드 ${home.invite}`;
     try {
-      if (navigator.share) await navigator.share({ title: "둥지 초대", text, url: link });
+      if (navigator.share) await navigator.share({ title: "블라썸 초대", text, url: link });
       else {
         await navigator.clipboard.writeText(`${text}\n${link}`);
         toast.show("초대 링크를 복사했어요");
@@ -566,7 +566,7 @@ export function SettingsSheet({
             <p className="text-body font-semibold">함께 살 사람을 불러요</p>
             <p className="mt-1 text-ui text-dim">
               {me.via === "jarvis"
-                ? "상대가 jarvis 의 둥지 화면을 열면 이 둥지로 바로 들어와요. jarvis 밖의 사람은 가입할 때 이 코드를 적으면 돼요."
+                ? "상대가 jarvis 의 블라썸 화면을 열면 이 둥지로 바로 들어와요. jarvis 밖의 사람은 가입할 때 이 코드를 적으면 돼요."
                 : "상대가 가입할 때 \u2018초대받았어요\u2019를 고르고 이 코드를 적으면 같은 둥지에 들어와요."}
             </p>
             <p className="mt-3 text-center text-display font-semibold tracking-[0.35em]" aria-label={`초대 코드 ${home.invite.split("").join(" ")}`}>
@@ -784,7 +784,7 @@ export function NameSheet({ home, onSaved, onMe }: { home: HomeView; onSaved: ()
   }
 
   return (
-    <Sheet open onClose={() => undefined} title="둥지에 처음 왔어요">
+    <Sheet open onClose={() => undefined} title="블라썸에 처음 왔어요">
       <form onSubmit={save} className="space-y-4">
         <p className="text-body text-dim">
           {first ? "둘이 함께 쓸 둥지를 지었어요. 이웃에게 보일 이름을 정해 주세요." : `${home.name}에 들어왔어요. 둥지에서 불릴 이름을 정해 주세요.`}

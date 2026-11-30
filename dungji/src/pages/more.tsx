@@ -95,7 +95,7 @@ export function WishButton({ k, className = "" }: { k: string; className?: strin
 export function limitedLine(g: Good) {
   if (g.limited === "season") return `${g.season}월에만 팔아요`;
   if (g.limited === "peddler") return "비·눈 오는 날 장수만 팔아요";
-  if (g.limited === "anniversary") return "기념일에 둥지가 주는 것";
+  if (g.limited === "anniversary") return "기념일에 블라썸이 주는 것";
   if (g.limited === "prize") return "주제 집들이 상";
   return null;
 }
@@ -773,7 +773,7 @@ export function UnlockSheet({ k, home, actions, onClose }: { k: string; home: Ho
 
 /** Scriptable(아이폰 앱) 위젯: 우리 방 그림 위에 둘의 모습과 함께한 날 */
 export function widgetScript(url: string) {
-  return `// 둥지 위젯 (Scriptable)
+  return `// 블라썸 위젯 (Scriptable)
 const r = await new Request("${url}").loadJSON()
 const w = new ListWidget()
 w.backgroundColor = new Color("#CFE6EF")
@@ -821,7 +821,7 @@ export function WidgetSheet({ onUpload, onClose }: { onUpload: () => Promise<boo
   };
   return (
     <Sheet open onClose={onClose} title="홈 화면 위젯">
-      <p className="text-ui text-dim">폰 홈 화면에 우리 방과 둘의 모습을 띄워요. 아이폰은 Scriptable 앱의 위젯에 아래 스크립트를 넣으면 돼요. 방 그림은 둥지를 열 때마다 새로 그려 올려요.</p>
+      <p className="text-ui text-dim">폰 홈 화면에 우리 방과 둘의 모습을 띄워요. 아이폰은 Scriptable 앱의 위젯에 아래 스크립트를 넣으면 돼요. 방 그림은 블라썸을 열 때마다 새로 그려 올려요.</p>
       {!view ? (
         <p className="py-8 text-center text-body text-dim">불러오는 중</p>
       ) : !url ? (

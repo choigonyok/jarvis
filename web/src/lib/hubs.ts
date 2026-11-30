@@ -49,7 +49,7 @@ export const OWNER_HUBS: Hub[] = [
     screens: [
       { href: "/couple", label: "우리" },
       { href: "/calendar", label: "캘린더" },
-      { href: "/nest", label: "둥지" },
+      { href: "/nest", label: "블라썸" },
     ],
   },
   {
@@ -106,7 +106,7 @@ export const GUEST_HUBS: Hub[] = [
     screens: [
       { href: "/couple", label: "우리" },
       { href: "/calendar", label: "캘린더" },
-      { href: "/nest", label: "둥지" },
+      { href: "/nest", label: "블라썸" },
     ],
   },
   { id: "workout", label: "운동", screens: [{ href: "/workout", label: "운동" }] },

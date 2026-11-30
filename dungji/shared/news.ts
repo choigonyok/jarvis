@@ -156,7 +156,7 @@ export function phrases(acts: Act[], today: string): string[] {
 const BODY_PHRASES = 3;
 
 /**
- * 상대의 jarvis 로 가는 알림 한 통: 제목은 가장 중요한 한 일, 본문은 '둥지'와 나머지.
+ * 상대의 jarvis 로 가는 알림 한 통: 제목은 가장 중요한 한 일, 본문은 '블라썸'과 나머지.
  * who 는 한 사람의 이름(이름을 아직 안 정했으면 '상대').
  */
 export function notice(who: string, acts: Act[], today: string): { title: string; body: string } | null {
@@ -164,7 +164,7 @@ export function notice(who: string, acts: Act[], today: string): { title: string
   if (!first) return null;
   const shown = rest.slice(0, BODY_PHRASES);
   const more = rest.length - shown.length;
-  return { title: `${subject(who)} ${first}`, body: ["둥지", ...shown, ...(more > 0 ? [`외 ${more}가지`] : [])].join(" · ") };
+  return { title: `${subject(who)} ${first}`, body: ["블라썸", ...shown, ...(more > 0 ? [`외 ${more}가지`] : [])].join(" · ") };
 }
 
 /** 상대가 둥지를 보고 있을 때 띄우는 한 줄. 눈앞에서 보이는 일뿐이면 null. */

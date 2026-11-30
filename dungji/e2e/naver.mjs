@@ -409,7 +409,7 @@ check("확인한 네이버는 잊는다", (await e.evaluate(() => fetch("/api/au
 const j = await fresh();
 await j.goto(`${BASE}/api/sso/jarvis?ticket=${encodeURIComponent(await ticket("guest"))}`);
 await j.waitForURL(/\/h\//, { timeout: 15000 });
-const nameSheet = j.getByRole("dialog", { name: "둥지에 처음 왔어요" });
+const nameSheet = j.getByRole("dialog", { name: "블라썸에 처음 왔어요" });
 if (await visible(nameSheet, 3000)) {
   await nameSheet.locator("input").first().fill("바다");
   await nameSheet.getByRole("button").last().click();

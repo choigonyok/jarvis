@@ -6,7 +6,7 @@ const TODAY = "2026-11-23";
 
 describe("한 일을 말로", () => {
   it("한 가지는 제목에, 본문은 둥지", () => {
-    expect(notice("바다", [{ k: "water", name: "몬스테라" }], TODAY)).toEqual({ title: "바다가 몬스테라에 물을 줬어요", body: "둥지" });
+    expect(notice("바다", [{ k: "water", name: "몬스테라" }], TODAY)).toEqual({ title: "바다가 몬스테라에 물을 줬어요", body: "블라썸" });
     expect(notice("하늘", [{ k: "diary", day: TODAY, first: true }], TODAY)?.title).toBe("하늘이 오늘 일기를 썼어요");
   });
 
@@ -21,13 +21,13 @@ describe("한 일을 말로", () => {
     ];
     expect(notice("바다", acts, TODAY)).toEqual({
       title: "바다가 오늘 일기를 썼어요",
-      body: "둥지 · 튤립 화분에 물을 줬어요 · 먼지 3개를 치웠어요 · 방을 꾸몄어요",
+      body: "블라썸 · 튤립 화분에 물을 줬어요 · 먼지 3개를 치웠어요 · 방을 꾸몄어요",
     });
   });
 
   it("본문은 세 가지까지, 나머지는 '외 n가지'", () => {
     const acts: Act[] = [{ k: "comment" }, { k: "buy", name: "스탠드" }, { k: "feed" }, { k: "scrub" }, { k: "clean" }, { k: "expand" }];
-    expect(notice("바다", acts, TODAY)?.body).toBe("둥지 · 스탠드를 샀어요 · 물고기 밥을 줬어요 · 어항 물을 갈았어요 · 외 2가지");
+    expect(notice("바다", acts, TODAY)?.body).toBe("블라썸 · 스탠드를 샀어요 · 물고기 밥을 줬어요 · 어항 물을 갈았어요 · 외 2가지");
   });
 
   it("같은 일은 모아서 센다", () => {

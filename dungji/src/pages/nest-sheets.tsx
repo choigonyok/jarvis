@@ -314,7 +314,7 @@ export function GiftsSheet({ actions, onClose }: { actions: HomeActions; onClose
                 <ItemThumb itemKey={g.key} className="h-16 w-20 shrink-0" />
                 <div className="min-w-0 flex-1">
                   <p className="text-body font-semibold">{def.name}</p>
-                  <p className="text-aside text-dim">{g.from ? `${g.from.home}의 ${g.from.name}님` : "둥지가 준 기념 선물"} · {stamp(g.at)}</p>
+                  <p className="text-aside text-dim">{g.from ? `${g.from.home}의 ${g.from.name}님` : "블라썸이 준 기념 선물"} · {stamp(g.at)}</p>
                   {g.note && <p className="mt-1 text-ui">“{g.note}”</p>}
                 </div>
                 <button

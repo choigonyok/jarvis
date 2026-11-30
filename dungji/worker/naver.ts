@@ -148,7 +148,7 @@ const naverOwner = (db: D1Database, subject: string) =>
 async function attach(db: D1Database, userId: string, subject: string) {
   const owner = await naverOwner(db, subject);
   if (owner?.user_id === userId) return;
-  if (owner) fail(409, "naver_taken", "이 네이버 계정은 이미 다른 둥지 계정에 이어져 있어요.");
+  if (owner) fail(409, "naver_taken", "이 네이버 계정은 이미 다른 블라썸 계정에 이어져 있어요.");
   await db.batch([
     db.prepare("DELETE FROM sso_links WHERE provider = 'naver' AND user_id = ?").bind(userId),
     db.prepare("INSERT INTO sso_links (provider, subject, user_id) VALUES ('naver', ?, ?)").bind(subject, userId),
@@ -175,7 +175,7 @@ const esc = (v: string) => v.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};
 function notePage(c: C, title: string, detail: string, status: 200 | 400 | 401 | 404 | 409 = 200) {
   return c.html(
     `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light dark"><title>둥지</title>
+<meta name="color-scheme" content="light dark"><title>블라썸</title>
 <style>
 body{margin:0;display:grid;place-items:center;min-height:100dvh;padding:24px;box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;text-align:center;background:#E6E3EE;color:#2B2838}
 @media (prefers-color-scheme:dark){body{background:#302E40;color:#ECEAF4}p.d{color:#B9B5CB}}
@@ -194,7 +194,7 @@ export function mountNaver(app: Hono<AppEnv>, H: Helpers) {
   app.get("/auth/naver/start", async (c) => {
     const cfg = config(c.env);
     const linkValue = c.req.query("link");
-    if (!cfg) return linkValue ? notePage(c, "네이버로 들어오기가 아직 꺼져 있어요", "둥지가 네이버 앱 정보를 아직 받지 못했어요.", 404) : c.redirect("/?naver=off", 302);
+    if (!cfg) return linkValue ? notePage(c, "네이버로 들어오기가 아직 꺼져 있어요", "블라썸이 네이버 앱 정보를 아직 받지 못했어요.", 404) : c.redirect("/?naver=off", 302);
     // 네이버가 돌려보낼 주소에서 시작해야 돌아왔을 때 이 쿠키를 읽는다. 옮기는 것은 한 번만(hop): 로컬 wrangler dev 는
     // 요청 주소를 운영 도메인으로 바꿔 보여 줘서, 주소를 견주기만 하면 같은 곳으로 끝없이 옮긴다.
     const cb = callbackOf(c);
@@ -235,7 +235,7 @@ export function mountNaver(app: Hono<AppEnv>, H: Helpers) {
     const linking = flow.l ? { user: flow.l, window: flow.w !== "page" } : null;
     if (q.error || !q.code) {
       // 네이버 화면에서 그만뒀다(동의 안 함, 취소)
-      if (linking?.window) return notePage(c, "네이버를 잇지 않았어요", "이 창을 닫고 둥지로 돌아가세요.");
+      if (linking?.window) return notePage(c, "네이버를 잇지 않았어요", "이 창을 닫고 블라썸으로 돌아가세요.");
       return linking ? c.redirect("/?naver=cancel", 302) : back("cancel");
     }
 
@@ -255,7 +255,7 @@ export function mountNaver(app: Hono<AppEnv>, H: Helpers) {
         const taken = (err as { code?: string }).code === "naver_taken";
         if (!taken) throw err;
         return linking.window
-          ? notePage(c, "이미 다른 둥지 계정에 이어진 네이버예요", "그 계정에서 네이버를 끊거나, 다른 네이버 계정으로 이어 주세요.", 409)
+          ? notePage(c, "이미 다른 블라썸 계정에 이어진 네이버예요", "그 계정에서 네이버를 끊거나, 다른 네이버 계정으로 이어 주세요.", 409)
           : c.redirect("/?naver=taken", 302);
       }
       return linking.window
@@ -290,7 +290,7 @@ export function mountNaver(app: Hono<AppEnv>, H: Helpers) {
   app.post("/auth/naver/signup", async (c) => {
     const p = await naverPending(c);
     const db = c.env.DB;
-    if (await naverOwner(db, p.s)) fail(409, "naver_taken", "이 네이버 계정은 이미 둥지에 이어져 있어요. '네이버로 로그인'으로 들어와 주세요.");
+    if (await naverOwner(db, p.s)) fail(409, "naver_taken", "이 네이버 계정은 이미 블라썸 계정에 이어져 있어요. '네이버로 로그인'으로 들어와 주세요.");
     await H.guardSignup(c);
     const b = await H.body<{ name: string; mode: "create" | "join"; homeName: string; invite: string }>(c);
     const t = H.now();

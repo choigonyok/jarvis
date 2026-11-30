@@ -238,7 +238,7 @@ export const ITEMS: ItemDef[] = [
   { key: "wall_calendar_date", name: "기념일 달력", kind: "wall", engrave: "date", stars: 30, price: 0, w: 1, d: 0, h: 0, blurb: "둘만의 날에 동그라미" },
   // 주제 집들이 상
   { key: "trophy", name: "집들이 트로피", kind: "floor", group: "hobby", limited: true, prize: true, price: 0, w: 1, d: 1, h: 0.95, blurb: "주제 집들이에서 받은 트로피" },
-  { key: "balloons", name: "풍선 다발", kind: "floor", group: "hobby", limited: true, price: 0, w: 1, d: 1, h: 2.2, blurb: "기념일에 둥지가 준 풍선" },
+  { key: "balloons", name: "풍선 다발", kind: "floor", group: "hobby", limited: true, price: 0, w: 1, d: 1, h: 2.2, blurb: "기념일에 블라썸이 준 풍선" },
   { key: "cake_stand", name: "기념 케이크", kind: "floor", group: "hobby", limited: true, glow: true, price: 0, w: 1, d: 1, h: 1.2, blurb: "해마다 그날에 받는 케이크" },
   { key: "memory_tree", name: "추억 나무", kind: "floor", group: "hobby", limited: true, glow: true, price: 0, w: 1, d: 1, h: 2.1, blurb: "천 일마다 하트가 열리는 나무" },
 ];

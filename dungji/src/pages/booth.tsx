@@ -206,9 +206,9 @@ export function BoothSheet({ home, me, actions, onClose }: { home: HomeView; me:
     setBusy(true);
     try {
       const blob = await svgToPng(ref.current, 900);
-      const file = new File([blob], `둥지-네컷-${new Date().toISOString().slice(0, 10)}.png`, { type: "image/png" });
+      const file = new File([blob], `블라썸-네컷-${new Date().toISOString().slice(0, 10)}.png`, { type: "image/png" });
       const nav = navigator as Navigator & { canShare?: (d: { files: File[] }) => boolean };
-      if (nav.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: "둥지 네컷" });
+      if (nav.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: "블라썸 네컷" });
       else {
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
@@ -278,7 +278,7 @@ export function BoothSheet({ home, me, actions, onClose }: { home: HomeView; me:
             {names}
           </text>
           <text x={W / 2} y={H - 13} textAnchor="middle" fontSize={8} fill={f.ink} opacity={0.75} style={{ fontFamily: "var(--font-sans), system-ui, sans-serif" }}>
-            둥지 · {home.name} · {day}
+            블라썸 · {home.name} · {day}
           </text>
         </svg>
       </div>
