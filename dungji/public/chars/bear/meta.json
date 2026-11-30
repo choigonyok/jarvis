@@ -9,6 +9,32 @@
     "anchor": [
       103,
       193
+    ],
+    "walk": [
+      {
+        "img": "se",
+        "ms": 200,
+        "head": 0,
+        "eyes": 0
+      },
+      {
+        "img": "se-walk1",
+        "ms": 200,
+        "head": 5,
+        "eyes": 3
+      },
+      {
+        "img": "se",
+        "ms": 200,
+        "head": 0,
+        "eyes": 0
+      },
+      {
+        "img": "se-walk2",
+        "ms": 200,
+        "head": 5,
+        "eyes": 3
+      }
     ]
   },
   "ne": {

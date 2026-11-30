@@ -8,6 +8,9 @@
 // 로그인 화면(현관)의 큰 그림은 같은 그림을 두 배로, 서 있는 둘의 색만 뽑는다:
 //   SIZE=600 ONLY=color_palesky  … 곰토끼.psd public/entry/bear 곰5 곰2
 //   SIZE=600 ONLY=color_palepink … 곰토끼.psd public/entry/rabbit 토끼5 토끼2
+// 걷기(앞모습): WALK=<걷기.psd> 를 주면 그 PSD 의 프레임 애니메이션에서 프레임마다 켜진 레이어만 보고 걷는 그림을 더 뽑는다
+//   (se-walk1-<색>.png …, meta.json 의 se.walk). 걷기 PSD 는 한 캐릭터(고양이)로 그려져 있어, 다른 캐릭터는 걷는 그림의 몸·다리에
+//   그 캐릭터의 머리를 얹는다.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -25,6 +28,10 @@ if (!file) {
 const K = Number(process.env.SIZE ?? 300) / 881;
 /** 뽑을 색(쉼표로 여럿). 비우면 옷장의 모든 색. */
 const ONLY = process.env.ONLY ? new Set(process.env.ONLY.split(",")) : null;
+/** 걷기 PSD(프레임 애니메이션). 비우면 걷는 그림을 뽑지 않는다. */
+const WALK = process.env.WALK;
+/** 머리 아래 끝(PSD px): 캐릭터마다 다른 머리·귀는 이 줄 위에 있다. 그 아래(몸·다리)는 걷기 그림을 그대로 쓴다. */
+const HEAD_BOTTOM = 700;
 /** 선을 두껍게 하는 반지름(원본 px) */
 const THICK = 2;
 /** 선 색: 몸 색을 LINE 만큼 어둡게(물건 테두리처럼 제 색의 어두운 색, 어느 색이든 같은 비율). 눈은 짙은 갈색. */
@@ -53,6 +60,11 @@ const alpha = (l, i) => l.imageData.data[i * 4 + 3];
 const isInk = (l, i) => {
   const d = l.imageData.data;
   return d[i * 4 + 3] > 40 && d[i * 4] < 90 && d[i * 4 + 1] < 90 && d[i * 4 + 2] < 90;
+};
+/** 그린 사람이 따로 칠한 붉은 기 도는 색(발바닥 분홍): 몸 색으로 덮지 않고 그대로 둔다. 바탕(하늘색)과 선은 붉은 기가 없다. */
+const isDetail = (l, i) => {
+  const d = l.imageData.data;
+  return d[i * 4 + 3] > 0 && d[i * 4] > d[i * 4 + 2] + 24;
 };
 
 /** 레이어 그림의 그려진 범위 */
@@ -119,7 +131,7 @@ function shrink(rgba, w, crop, k) {
 }
 
 const thickOf = new Map();
-/** 몸 그림 하나를 색마다: 몸(선이 아닌 곳)은 그 색, 두껍게 한 선은 그 색을 어둡게 한 색 */
+/** 몸 그림 하나를 색마다: 몸(선이 아닌 곳)은 그 색, 두껍게 한 선은 그 색을 어둡게 한 색, 따로 칠한 색(isDetail)은 그대로 */
 function body(l, color) {
   const n = W * W;
   let thick = thickOf.get(l);
@@ -136,6 +148,8 @@ function body(l, color) {
     const a = alpha(l, i);
     if (thick[i]) {
       rgba.set([...ink, 255], i * 4);
+    } else if (isDetail(l, i)) {
+      rgba.set(l.imageData.data.subarray(i * 4, i * 4 + 4), i * 4);
     } else if (a > 0) {
       rgba.set([...c, a], i * 4);
     }
@@ -250,12 +264,12 @@ function patternAt(kind, x, y, cx, bottom) {
   }
 }
 
-/** 옷 한 벌의 덧그림: 윗줄 아래의 칠한 곳은 옷 바탕과 무늬, 그 아래의 선은 옷 색을 LINE 만큼 어둡게 */
+/** 옷 한 벌의 덧그림: 윗줄 아래의 칠한 곳은 옷 바탕과 무늬, 그 아래의 선은 옷 색을 LINE 만큼 어둡게.
+ *  무늬 자리는 b(그림의 범위)를 따른다: 걷는 그림은 서 있는 그림의 범위를 넘겨 받아 무늬가 걸음마다 튀지 않게 한다. */
 const collars = new Map();
-function outfitOf(l, fill) {
+function outfitOf(l, fill, b = bbox(l)) {
   const n = W * W;
   const thick = thickOf.get(l);
-  const b = bbox(l);
   if (!collars.has(l)) collars.set(l, collarLine(l, thick));
   const cut = collars.get(l);
   const base = hexRgb(fill.base);
@@ -270,9 +284,125 @@ function outfitOf(l, fill) {
     if (!a) continue;
     if (thick[i]) {
       if (y >= cut[x] - 7) rgba.set([...ink, 255], i * 4);
-    } else if (y > cut[x]) rgba.set([...(fill.pattern && patternAt(fill.pattern, x, y, cx, b.y1) ? accent : base), a], i * 4);
+    } else if (isDetail(l, i)) continue;
+    else if (y > cut[x]) rgba.set([...(fill.pattern && patternAt(fill.pattern, x, y, cx, b.y1) ? accent : base), a], i * 4);
   }
   return rgba;
+}
+
+// ── 걷기: 프레임 애니메이션 ──
+
+/** 레이어를 캔버스 크기의 레이어로(레이어의 자리를 반영). 걷기 PSD 의 레이어도 캐릭터 레이어처럼 다룬다. */
+function fullLayer(l) {
+  const { width: w, height: h, data } = l.imageData;
+  if (w === W && h === W && !l.left && !l.top) return l;
+  const out = new Uint8ClampedArray(W * W * 4);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const X = x + (l.left ?? 0);
+      const Y = y + (l.top ?? 0);
+      if (X >= 0 && Y >= 0 && X < W && Y < W) out.set(data.subarray((y * w + x) * 4, (y * w + x) * 4 + 4), (Y * W + X) * 4);
+    }
+  return { name: l.name, imageData: { width: W, height: W, data: out } };
+}
+
+/** 활성 애니메이션의 프레임마다 켜진 레이어. 그 프레임에 켜고 끈 값이 없는 레이어는 문서의 보이기를 따른다. */
+function framesOf(doc) {
+  const anim = doc.imageResources?.animations;
+  if (!anim?.animations?.length) throw new Error("걷기 PSD 에 프레임 애니메이션이 없어요");
+  const active = anim.animations.find((a) => a.id === anim.activeAnimation) ?? anim.animations[0];
+  const all = [];
+  (function walk(ls) {
+    for (const l of ls ?? []) {
+      if (l.children) walk(l.children);
+      else if (l.imageData) all.push(l);
+    }
+  })(doc.children);
+  return active.frames.map((id) => ({
+    ms: Math.round((anim.frames.find((f) => f.id === id)?.delay ?? 0.2) * 1000),
+    layers: all.filter((l) => l.animationFrames?.find((f) => f.frames.includes(id))?.enable ?? !l.hidden),
+  }));
+}
+
+/** 프레임의 켜진 레이어 가운데: 모자(stand…), 눈(눈…), 기준점, 배경을 뺀 하나가 몸 */
+const ROLE = { hat: /^stand/, eyes: /^눈/, anchor: /^head_anchor/, back: /^배경$/ };
+const partOf = (frame, role) => frame.layers.find((l) => ROLE[role].test(l.name ?? ""));
+function bodyOf(frame) {
+  const bodies = frame.layers.filter((l) => !Object.values(ROLE).some((re) => re.test(l.name ?? "")));
+  if (bodies.length !== 1) throw new Error(`프레임마다 몸 레이어가 하나여야 해요: ${bodies.map((l) => l.name).join(", ")}`);
+  return bodies[0];
+}
+
+/** 두 레이어의 그 화소가 같은 그림인가(그려진 곳·선) */
+const sameAt = (a, b, i) => (alpha(a, i) > 40) === (alpha(b, i) > 40) && isInk(a, i) === isInk(b, i);
+
+/** 머리가 내려간 만큼: 기준 그림을 dy 내렸을 때 걷는 그림과 rows 줄들이 가장 잘 겹치는 dy */
+function headDrop(ref, step, rows) {
+  let best = { dy: 0, bad: Infinity };
+  for (let dy = 0; dy <= 30; dy++) {
+    let bad = 0;
+    for (const y of rows)
+      for (let x = 0; x < W; x++) if ((alpha(step, y * W + x) > 40) !== (y - dy >= 0 && alpha(ref, (y - dy) * W + x) > 40)) bad++;
+    if (bad < best.bad) best = { dy, bad };
+  }
+  return best.dy;
+}
+
+/**
+ * 다른 캐릭터의 걷는 그림: 걷는 그림(기준 캐릭터)의 몸·다리에 그 캐릭터의 머리를 얹는다. 캐릭터가 기준 그림과 다른 가장 아래 줄
+ * (머리 안)의 바로 밑을 이음새로, 그 위는 캐릭터의 서 있는 그림을 걷는 그림의 머리가 내려간 만큼 내려 쓰고, 아래는 걷는 그림 그대로.
+ */
+function transplant(char, ref, step) {
+  let seam = 0;
+  for (let y = 0; y < HEAD_BOTTOM; y++) for (let x = 0; x < W; x++) if (!sameAt(char, ref, y * W + x)) seam = y + 1;
+  const near = [];
+  for (let y = Math.max(0, seam - 20); y < seam + 20; y++) near.push(y);
+  const dy = headDrop(ref, step, near);
+  const C = char.imageData.data;
+  const S = step.imageData.data;
+  const out = new Uint8ClampedArray(W * W * 4);
+  for (let y = 0; y < W; y++)
+    for (let x = 0; x < W; x++) {
+      const o = (y * W + x) * 4;
+      if (y >= seam + dy) out.set(S.subarray(o, o + 4), o);
+      else if (y - dy >= 0) out.set(C.subarray(o - dy * W * 4, o - dy * W * 4 + 4), o);
+    }
+  console.error(`  ${char.name}: 이음새 ${seam}줄, 머리 ${dy}px 내림`);
+  return { name: `${char.name} ${step.name}`, imageData: { width: W, height: W, data: out } };
+}
+
+/** 그림의 세로 가운데(PSD px) */
+const midY = (l) => {
+  const b = bbox(l);
+  return (b.y0 + b.y1) / 2 + (l.top ?? 0);
+};
+
+/**
+ * 이 캐릭터의 앞모습(seLayer) 걷기 프레임: 프레임마다 쓰는 몸(서 있는 프레임이면 null)과, 첫 프레임보다 모자·눈이 내려간 만큼(PSD px).
+ * 첫 프레임의 몸이 서 있는 그림이다. 걷기 PSD 의 서 있는 그림과 같은 캐릭터면 걷는 그림을 그대로 쓴다.
+ */
+function walkFrames(seLayer) {
+  const doc = readPsd(readFileSync(WALK), { useImageData: true });
+  const frames = framesOf(doc);
+  const ref = fullLayer(bodyOf(frames[0]));
+  const hat0 = partOf(frames[0], "hat");
+  const eyes0 = partOf(frames[0], "eyes");
+  let same = true;
+  for (let i = 0; i < W * W && same; i++) if (!sameAt(seLayer, ref, i)) same = false;
+  const steps = new Map();
+  return frames.map((f) => {
+    const body = bodyOf(f);
+    const hat = partOf(f, "hat");
+    const eye = partOf(f, "eyes");
+    const head = hat0 && hat ? midY(hat) - midY(hat0) : 0;
+    const eyes = eyes0 && eye ? midY(eye) - midY(eyes0) : 0;
+    if (fullLayer(body).imageData.data.every((v, i) => v === ref.imageData.data[i])) return { ms: f.ms, img: null, head, eyes };
+    if (!steps.has(body)) {
+      const step = fullLayer(body);
+      steps.set(body, { img: `walk${steps.size + 1}`, layer: same ? step : transplant(seLayer, ref, step) });
+    }
+    return { ms: f.ms, ...steps.get(body), head, eyes };
+  });
 }
 
 mkdirSync(outDir, { recursive: true });
@@ -304,6 +434,21 @@ for (const [dir, layer] of [
     const ax = (a.x0 + a.x1) / 2 + (anchorLayer.left ?? 0);
     const ay = (a.y0 + a.y1) / 2 + (anchorLayer.top ?? 0);
     meta[dir].anchor = [Math.round((ax - crop.x0) * k), Math.round((ay - crop.y0) * k)];
+  }
+  if (dir === "se" && WALK) {
+    // 걷는 그림: 서 있는 그림과 같은 자리·크기(crop)로, 옷장의 색과 옷 덧그림까지. 화면은 프레임마다 그림을 바꾸고 모자·눈을 내린다.
+    const frames = walkFrames(layer);
+    const done = new Set();
+    for (const f of frames) {
+      if (!f.layer || done.has(f.img)) continue;
+      done.add(f.img);
+      for (const [key, col] of Object.entries(COLORS)) {
+        if (ONLY && !ONLY.has(key)) continue;
+        writeFileSync(join(outDir, `se-${f.img}-${key}.png`), PNG.sync.write(shrink(body(f.layer, col.base), W, crop, k)));
+      }
+      for (const [key, fill] of Object.entries(OUTFIT_FILLS)) writeFileSync(join(outDir, `se-${f.img}-${key}.png`), PNG.sync.write(shrink(outfitOf(f.layer, fill, b), W, crop, k)));
+    }
+    meta.se.walk = frames.map((f) => ({ img: f.img ? `se-${f.img}` : "se", ms: f.ms, head: Math.round(f.head * k), eyes: Math.round(f.eyes * k) }));
   }
   if (dir === "se") {
     // 눈: 점(뜬 눈)과 곡선(감은 눈)을 화소 수로 가른다(곡선이 가늘다)
