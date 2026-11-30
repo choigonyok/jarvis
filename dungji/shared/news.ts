@@ -26,7 +26,13 @@ export type Act =
   | { k: "gift"; name: string; to: "partner" | "home"; home?: string }
   | { k: "photo" }
   | { k: "snapshot" }
-  | { k: "open"; name: string };
+  | { k: "open"; name: string }
+  | { k: "present" }
+  | { k: "unwrap"; name: string }
+  | { k: "pet"; name: string }
+  | { k: "pass" }
+  | { k: "roomset"; name: string }
+  | { k: "unlock"; name: string };
 
 /** 눈앞에서 보이는 일: 상대가 둥지를 보고 있을 때는 한 줄로 띄우지 않는다(옮기는 대로 방이 바뀐다). */
 const QUIET = new Set<Act["k"]>(["decorate", "clean", "wear"]);
@@ -74,6 +80,17 @@ export function phrases(acts: Act[], today: string): string[] {
   if (pokes) said.push(pokes === 1 ? "콕 찔렀어요" : `${pokes}번 콕 찔렀어요`);
   const forYou = only(acts, "gift").filter((g) => g.to === "partner").map((g) => g.name);
   if (forYou.length) said.push(forYou.length === 1 ? `${object(forYou[0])} 선물했어요` : `옷 ${forYou.length}가지를 선물했어요`);
+  const boxes = only(acts, "present").length;
+  if (boxes) said.push(boxes === 1 ? "방에 선물 상자를 두었어요" : `방에 선물 상자 ${boxes}개를 두었어요`);
+  const unwrapped = only(acts, "unwrap").map((a) => a.name);
+  if (unwrapped.length) said.push(unwrapped.length === 1 ? `선물 상자를 풀었어요: ${unwrapped[0]}` : `선물 상자 ${unwrapped.length}개를 풀었어요`);
+  const pets = only(acts, "pet").map((a) => a.name);
+  if (pets.length) said.push(`${object(pets[0])} 데려왔어요`);
+  if (only(acts, "pass").length) said.push("이달의 시즌 패스를 열었어요");
+  const sets = only(acts, "roomset").map((a) => a.name);
+  if (sets.length) said.push(`방을 ${toward(sets.at(-1)!)} 바꿨어요`);
+  const unlocked = only(acts, "unlock").map((a) => a.name);
+  if (unlocked.length) said.push(things(unlocked, "샀어요"));
   const diaries = only(acts, "diary");
   const written = distinct(diaries.filter((d) => d.first).map((d) => d.day));
   const edited = distinct(diaries.filter((d) => !d.first && !written.includes(d.day)).map((d) => d.day));

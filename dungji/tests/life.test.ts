@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ROOM_START, STARTER } from "../shared/catalog";
 import { allowance, beauty, completeSets, SETS } from "../shared/beauty";
 import { anniversaryGift, anniversaryOn, dayCount, nextAnniversary, nextRoom, ROOM_STEPS, togetherDays } from "../shared/growth";
-import { coupleLook, DEFAULT_LOOKS, lookProblem, readLook } from "../shared/look";
+import { coupleLook, DEFAULT_LOOKS, DEFAULT_OUTFITS, lookProblem, readLook } from "../shared/look";
 import { phrases } from "../shared/news";
 import { skyOf } from "../shared/places";
 import type { Placed } from "../shared/rules";
@@ -106,7 +106,7 @@ describe("옷", () => {
     expect(readLook(null, 0).hood).toBe(DEFAULT_LOOKS[0].hood);
     expect(readLook(null, 1).hood).toBe(DEFAULT_LOOKS[1].hood);
     expect(readLook("{bad", 0).hood).toBe("hood_bear");
-    expect(readLook(JSON.stringify({ hood: "hat_cap", color: "color_mint", hat: "hood_cat" }), 0)).toEqual({ char: "char_bear", hood: "hood_bear", color: "color_mint", hat: null, glasses: null });
+    expect(readLook(JSON.stringify({ hood: "hat_cap", color: "color_mint", hat: "hood_cat" }), 0)).toEqual({ char: "char_bear", hood: "hood_bear", color: "color_mint", hat: null, glasses: null, outfits: DEFAULT_OUTFITS });
   });
 
   it("캐릭터: 먼저 온 사람은 곰, 나중에 온 사람은 토끼, 고른 캐릭터는 그대로", () => {
@@ -135,7 +135,7 @@ describe("옷", () => {
   });
 
   it("커플룩: 같은 후드를 같은 색으로", () => {
-    const a = { char: "char_bear", hood: "hood_cat", color: "color_mint", hat: null, glasses: null };
+    const a = { char: "char_bear", hood: "hood_cat", color: "color_mint", hat: null, glasses: null, outfits: { ...DEFAULT_OUTFITS } };
     expect(coupleLook(a, { ...a, hat: "hat_beret" })).toBe(true);
     expect(coupleLook(a, { ...a, color: "color_pink" })).toBe(false);
   });

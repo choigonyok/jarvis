@@ -4,7 +4,9 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { ITEMS, itemDef } from "../../shared/catalog";
 import type { ChronicleEntry, CollectionView, GiftView, HomeResponse, HomeView, Me, Wardrobe } from "../../shared/api";
 import { SETS } from "../../shared/beauty";
-import { COLORS, WEARS, coupleLook, wearDef, type Look, type WearSlot } from "../../shared/look";
+import { COLORS, WEARS, coupleLook, outfitNow, SITUATION_NAMES, SITUATIONS, wearDef, type Look, type Situation, type WearSlot } from "../../shared/look";
+import { monthOf } from "../../shared/goods";
+import { situationNow } from "../life/sprite";
 import { api, ApiError, get, post, put } from "../lib/api";
 import { stamp } from "../lib/time";
 import { useToast } from "../lib/toast";
@@ -13,23 +15,39 @@ import { Character, DRAWN } from "../life/char";
 import { ItemThumb } from "../room/Thumb";
 import { Room } from "../room/Room";
 import { useConfirm } from "../ui/confirm";
-import { Feathers, Icon } from "../ui/icons";
+import { Feathers, Icon, Price, Stars } from "../ui/icons";
 import { Sheet } from "../ui/sheet";
 import type { HomeActions } from "./Home";
+import { GiftNote, WishButton } from "./more";
 
 // ── 옷장 ────────────────────────────────────────────────────────
 
 /** 옷장의 칸. 캐릭터 칸은 손으로 그린 캐릭터 화면에서만(코드로 그린 사람에게는 캐릭터가 없다). */
-const SLOT_NAMES = ([
-  ["char", "캐릭터"],
-  ["hood", "후드"],
-  ["color", "색"],
-  ["hat", "모자"],
-  ["glasses", "안경"],
-] as [WearSlot, string][]).filter(([k]) => DRAWN || k !== "char");
+const SLOT_NAMES = (
+  [
+    ["char", "캐릭터"],
+    ["color", "색"],
+    ["outfit", "옷"],
+    ["hood", "후드"],
+    ["hat", "모자"],
+    ["glasses", "안경"],
+  ] as [WearSlot, string][]
+).filter(([k]) => DRAWN || k !== "char");
 
-/** 사람 하나를 크게(옷장·떠나기) */
-export function Portrait({ look, spin = 0, className = "h-36 w-32", pose = "stand" }: { look: Look; spin?: number; className?: string; pose?: "stand" | "wave" | "happy" }) {
+/** 사람 하나를 크게(옷장·떠나기). outfit 을 주면 그 옷으로, 아니면 지금 상황에 고른 옷으로 */
+export function Portrait({
+  look,
+  spin = 0,
+  className = "h-36 w-32",
+  pose = "stand",
+  outfit,
+}: {
+  look: Look;
+  spin?: number;
+  className?: string;
+  pose?: "stand" | "wave" | "happy";
+  outfit?: string | null;
+}) {
   const uid = useId().replace(/:/g, "");
   const [t, setT] = useState(0);
   useEffect(() => {
@@ -43,9 +61,9 @@ export function Portrait({ look, spin = 0, className = "h-36 w-32", pose = "stan
     return () => cancelAnimationFrame(raf);
   }, []);
   return (
-    <svg viewBox="-24 -46 48 52" className={className} aria-hidden>
+    <svg viewBox="-24 -50 48 56" className={className} aria-hidden>
       <ellipse cx={0} cy={1} rx={16} ry={6} fill="var(--well)" />
-      <Character id={`portrait-${uid}`} v={{ x: 0, y: 0, z: 0, face: Math.PI / 4 + spin, pose, t, look, blink: t % 4200 < 130 }} />
+      <Character id={`portrait-${uid}`} v={{ x: 0, y: 0, z: 0, face: Math.PI / 4 + spin, pose, t, look, blink: t % 4200 < 130, ...(outfit !== undefined ? { outfit } : {}) }} />
     </svg>
   );
 }
@@ -55,8 +73,11 @@ export function WardrobeSheet({ home, me, onClose, onSaved }: { home: HomeView; 
   const [ward, setWard] = useState<Wardrobe | null>(null);
   const [look, setLook] = useState<Look | null>(null);
   const [slot, setSlot] = useState<WearSlot>(SLOT_NAMES[0][0]);
+  const [sit, setSit] = useState<Situation>(() => situationNow());
   const [coins, setCoins] = useState(home.coins ?? 0);
+  const [stars, setStars] = useState(home.stars ?? 0);
   const [busy, setBusy] = useState(false);
+  const [gift, setGift] = useState<string | null>(null);
   const partner = home.members.find((m) => m.id !== me.id);
   useEffect(() => {
     get<{ wardrobe: Wardrobe }>("/wardrobe")
@@ -74,17 +95,25 @@ export function WardrobeSheet({ home, me, onClose, onSaved }: { home: HomeView; 
     );
   const owned = (k: string) => Boolean(wearDef(k)?.free) || ward.owned.includes(k);
   const changed = JSON.stringify(look) !== JSON.stringify(ward.look);
-  const list = WEARS.filter((w) => w.slot === slot);
+  // 입어 보는 중: 아직 없는 옷이 섞였으면 저장하지 않는다(사면 입을 수 있다)
+  const pieces = [look.char, look.color, look.hood, look.hat, look.glasses, ...SITUATIONS.map((s) => look.outfits[s])].filter(Boolean) as string[];
+  const trying = pieces.filter((k) => !owned(k));
+  const list = WEARS.filter((w) => w.slot === slot && (!w.season || w.season === monthOf(Date.now()) || owned(w.key)))
+    .sort((a, b) => (slot === "outfit" ? Number(b.when === sit) - Number(a.when === sit) : 0));
+  const selected = (k: string) => (slot === "outfit" ? look.outfits[sit] === k : look[slot as Exclude<WearSlot, "outfit">] === k);
+  const choose = (k: string | null) => setLook(slot === "outfit" ? { ...look, outfits: { ...look.outfits, [sit]: k } } : { ...look, [slot]: k });
+  const previewOutfit = outfitNow(look, sit);
 
-  async function buy(key: string, forWho: "me" | "partner") {
+  async function buy(key: string) {
     setBusy(true);
     try {
-      const r = await post<{ wardrobe: Wardrobe; coins: number }>("/shop/wear", { key, for: forWho });
+      const r = await post<{ wardrobe: Wardrobe; coins: number; stars: number }>("/shop/wear", { key, for: "me" });
       setWard(r.wardrobe);
       setCoins(r.coins);
+      setStars(r.stars);
       const def = wearDef(key)!;
-      toast.feathers(-def.price, forWho === "me" ? `${josa(def.name, "을", "를")} 샀어요` : `${partner?.name ?? "상대"}에게 ${josa(def.name, "을", "를")} 선물했어요`);
-      if (forWho === "me") setLook((l) => (l ? { ...l, [slot]: key } : l));
+      toast.show(def.pair ? `${josa(def.name, "을", "를")} 샀어요. 짝은 상대에게 상자로 갔어요` : `${josa(def.name, "을", "를")} 샀어요`);
+      onSaved();
     } catch (e) {
       toast.show(e instanceof ApiError ? e.message : "사지 못했어요.");
     } finally {
@@ -109,87 +138,140 @@ export function WardrobeSheet({ home, me, onClose, onSaved }: { home: HomeView; 
   }
 
   const together = partner && coupleLook(look, partner.look);
+  const afford = (k: string) => {
+    const def = wearDef(k)!;
+    return def.stars ? stars >= def.stars : coins >= def.price;
+  };
   return (
     <Sheet
       open
       onClose={onClose}
       title="옷장"
       footer={
-        <button type="button" className="btn btn-approve h-12 w-full" disabled={!changed || busy} onClick={save}>
-          {changed ? "이렇게 입기" : "지금 입은 옷"}
-        </button>
+        trying.length ? (
+          <p className="flex h-12 items-center justify-center rounded-xl bg-glass px-3 text-center text-ui text-dim">입어 보는 중이에요. {trying.map((k) => wearDef(k)?.name).join(", ")}을(를) 사면 입을 수 있어요</p>
+        ) : (
+          <button type="button" className="btn btn-approve h-12 w-full" disabled={!changed || busy} onClick={save}>
+            {changed ? "이렇게 입기" : "지금 입은 옷"}
+          </button>
+        )
       }
     >
       <div className="flex items-center gap-4">
-        <Portrait look={look} className="h-36 w-32 shrink-0" />
+        <Portrait look={look} outfit={previewOutfit} className="h-36 w-32 shrink-0" />
         <div className="min-w-0 flex-1">
           <p className="text-body font-semibold">{me.name}</p>
           <p className="mt-1 text-ui text-dim">
-            {[DRAWN && wearDef(look.char)?.name, wearDef(look.hood)?.name, wearDef(look.color)?.name, look.hat && wearDef(look.hat)?.name, look.glasses && wearDef(look.glasses)?.name].filter(Boolean).join(", ")}
+            {[DRAWN && wearDef(look.char)?.name, wearDef(look.color)?.name, previewOutfit && wearDef(previewOutfit)?.name, look.hat && wearDef(look.hat)?.name, look.glasses && wearDef(look.glasses)?.name]
+              .filter(Boolean)
+              .join(", ")}
           </p>
           {partner && (
-            <p className="mt-2 text-aside text-dim">{together ? `${partner.name}님과 커플룩이에요. 둘이 가까이 서면 하트를 띄워요.` : `${partner.name}님과 같은 후드·같은 색을 입으면 커플룩이 돼요.`}</p>
+            <p className="mt-2 text-aside text-dim">{together ? `${partner.name}님과 커플룩이에요. 둘이 가까이 서면 하트를 띄워요.` : `${partner.name}님과 같은 후드·같은 색, 또는 짝 옷을 한 벌씩 입으면 커플룩이 돼요.`}</p>
           )}
-          <p className="mt-2 text-ui">
+          <p className="mt-2 flex items-center gap-3 text-ui">
             <Feathers n={coins} />
+            <Stars n={stars} />
           </p>
         </div>
       </div>
-      {DRAWN && <p className="mt-3 rounded-lg bg-glass px-3 py-2 text-aside text-dim">그림에는 캐릭터와 색이 보여요. 캐릭터는 언제든 무료로 바꿀 수 있어요. 후드·모자·안경 그림은 곧 더해요.</p>}
-      <div className="mt-4 flex gap-1 rounded-xl bg-well p-1" role="tablist" aria-label="옷 종류">
+      {DRAWN && <p className="mt-3 rounded-lg bg-glass px-3 py-2 text-aside text-dim">그림에는 캐릭터·색·옷이 보여요. 옷은 상황마다 골라 두면 밤·비·눈에 알아서 갈아입어요. 후드·모자·안경 그림은 곧 더해요.</p>}
+      <div className="scroll-row -mx-5 mt-4 flex gap-1.5 overflow-x-auto px-5 pb-1" role="tablist" aria-label="옷 종류">
         {SLOT_NAMES.map(([k, name]) => (
-          <button key={k} type="button" role="tab" aria-selected={slot === k} onClick={() => setSlot(k)} className={`btn h-10 min-h-0 flex-1 text-ui ${slot === k ? "btn-raised" : "text-dim"}`}>
+          <button key={k} type="button" role="tab" aria-selected={slot === k} onClick={() => setSlot(k)} className={`focus-ring h-11 shrink-0 rounded-full border px-4 text-ui ${slot === k ? "border-edge bg-glass-raised font-medium text-foreground" : "border-transparent text-dim"}`}>
             {name}
           </button>
         ))}
       </div>
+      {slot === "outfit" && (
+        <div className="mt-2 flex flex-wrap gap-1.5" role="radiogroup" aria-label="어느 상황의 옷">
+          {SITUATIONS.map((s) => (
+            <button key={s} type="button" role="radio" aria-checked={sit === s} onClick={() => setSit(s)} className={`h-9 rounded-full px-3 text-aside ${sit === s ? "bg-glass-raised font-semibold ring-1 ring-foreground" : "bg-well text-dim"}`}>
+              {SITUATION_NAMES[s]}
+            </button>
+          ))}
+        </div>
+      )}
       <ul className="mt-3 grid grid-cols-3 items-start gap-2 sm:grid-cols-4">
-        {(slot === "hat" || slot === "glasses") && (
+        {(slot === "hat" || slot === "glasses" || slot === "outfit") && (
           <li>
             <button
               type="button"
-              aria-pressed={look[slot] === null}
-              onClick={() => setLook({ ...look, [slot]: null })}
-              className={`flex h-full min-h-[132px] w-full flex-col items-center justify-center rounded-xl p-2 text-ui ${look[slot] === null ? "bg-glass-raised ring-2 ring-foreground" : "bg-glass"}`}
+              aria-pressed={slot === "outfit" ? look.outfits[sit] === null : look[slot] === null}
+              onClick={() => choose(null)}
+              className={`flex h-full min-h-[132px] w-full flex-col items-center justify-center rounded-xl p-2 text-ui ${(slot === "outfit" ? look.outfits[sit] === null : look[slot] === null) ? "bg-glass-raised ring-2 ring-foreground" : "bg-glass"}`}
             >
               <Icon name="x" className="size-6 text-dim" />
-              <span className="mt-2">안 쓰기</span>
+              <span className="mt-2">{slot === "outfit" ? (sit === "day" ? "후드 색 그대로" : "평소 옷 그대로") : "안 쓰기"}</span>
             </button>
           </li>
         )}
         {list.map((w) => {
           const has = owned(w.key);
-          const on = look[slot] === w.key;
-          const preview: Look = { ...look, [slot]: w.key };
+          const on = selected(w.key);
+          const preview: Look = slot === "outfit" ? { ...look, outfits: { ...look.outfits, [sit]: w.key } } : { ...look, [slot]: w.key };
           const swatch = slot === "color" ? COLORS[w.key] : null;
+          const limited = w.season ? `${w.season}월 한정` : w.pair ? "둘이 한 벌씩" : null;
           return (
             <li key={w.key} className={`flex flex-col items-center rounded-xl p-2 text-center ${on ? "bg-glass-raised ring-2 ring-foreground" : "bg-glass"}`}>
-              <button type="button" disabled={!has} aria-pressed={on} onClick={() => setLook(preview)} className="flex w-full flex-col items-center disabled:opacity-100" aria-label={`${w.name}${has ? "" : `, 깃털 ${w.price}`}`}>
+              <button type="button" aria-pressed={on} onClick={() => choose(w.key)} className="flex w-full flex-col items-center" aria-label={`${w.name}${has ? "" : `, 입어 보기`}`}>
                 {swatch ? (
                   <span className="mt-2 mb-1 block size-14 rounded-full border border-edge" style={{ background: swatch.base }} />
                 ) : (
-                  <Portrait look={preview} className="h-20 w-16" />
+                  <Portrait look={preview} outfit={slot === "outfit" ? w.key : previewOutfit} className="h-20 w-16" />
                 )}
                 <span className="mt-1 text-ui leading-tight font-medium">{w.name}</span>
+                {limited && <span className="text-meta text-dim">{limited}</span>}
                 {ward.gifts[w.key] && <span className="text-meta text-dim">{ward.gifts[w.key]}님의 선물</span>}
               </button>
               {!has && (
                 <div className="mt-1.5 grid w-full gap-1">
-                  <button type="button" disabled={busy || coins < w.price} onClick={() => void buy(w.key, "me")} className="btn btn-approve h-9 min-h-0 w-full text-aside">
-                    <Feathers n={w.price} />
+                  <button type="button" disabled={busy || !afford(w.key)} onClick={() => void buy(w.key)} className="btn btn-approve h-9 min-h-0 w-full text-aside">
+                    <Price feathers={w.stars ? 0 : w.price} stars={w.stars ?? 0} />
                   </button>
-                  {partner && (
-                    <button type="button" disabled={busy || coins < w.price} onClick={() => void buy(w.key, "partner")} className="btn btn-pill h-9 min-h-0 w-full text-aside">
-                      <Icon name="gift" className="size-3.5" />
-                      선물
-                    </button>
-                  )}
+                  <div className="flex gap-1">
+                    {partner && !w.pair && (
+                      <button type="button" disabled={busy || !afford(w.key)} onClick={() => setGift(w.key)} className="btn btn-pill h-9 min-h-0 flex-1 px-1 text-aside">
+                        <Icon name="gift" className="size-3.5" />
+                        선물
+                      </button>
+                    )}
+                    <WishButton k={w.key} className="size-9" />
+                  </div>
                 </div>
               )}
             </li>
           );
         })}
       </ul>
+      {gift && (
+        <GiftNote
+          k={gift}
+          home={{ ...home, coins, stars }}
+          actions={{
+            act: async (path, body) => {
+              try {
+                await post(path, body);
+                return null;
+              } catch (e) {
+                toast.show(e instanceof ApiError ? e.message : "선물하지 못했어요.");
+                return null;
+              }
+            },
+            openSheet: () => undefined,
+            arrange: () => undefined,
+            reload: async () => {
+              onSaved();
+              const r = await get<{ wardrobe: Wardrobe }>("/wardrobe").catch(() => null);
+              if (r) setWard(r.wardrobe);
+              toast.show("선물 상자를 방에 두었어요");
+            },
+            say: (m) => toast.show(m),
+            tryItem: () => undefined,
+          }}
+          onClose={() => setGift(null)}
+        />
+      )}
     </Sheet>
   );
 }

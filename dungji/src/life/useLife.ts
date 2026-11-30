@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Emote, Guest, HomeView, LiveMessage, Me, Plan } from "../../shared/api";
 import { useLive } from "../lib/live";
+import { DEFAULT_LOOKS, DEFAULT_OUTFITS } from "../../shared/look";
 import { buildWorld, type Spot } from "./spots";
 import { EMOTE_MS, Stage, type ActorSpec } from "./stage";
 import { route, lengthOf } from "./path";
@@ -159,10 +160,11 @@ export function useLife(home: HomeView | null, me: Me): Life | null {
       if (list.some((a) => a.id === g.id)) continue;
       list.push({ id: g.id, name: g.name, look: g.look, guest: true, waiting: false, home: g.home, slug: g.slug });
     }
+    for (const p of home.pets ?? []) list.push({ id: `pet-${p.id}`, name: p.name, look: DEFAULT_LOOKS[0], guest: false, waiting: false, pet: { kind: p.kind, wear: p.wear } });
     return list;
     // 날마다 한 번이면 충분한 waiting 계산: now 는 일부러 뺐다
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [home?.members, guests, online]);
+  }, [home?.members, home?.pets, guests, online]);
 
   useEffect(() => {
     if (!stage) return;
@@ -261,7 +263,8 @@ export function useLife(home: HomeView | null, me: Me): Life | null {
   const people = useMemo(() => {
     const out: Record<string, { label: string; tag?: string }> = {};
     for (const s of specs) {
-      if (s.guest) out[s.id] = { label: `${s.name}(${s.home ?? "이웃"})`, tag: s.id === me.id ? "나" : s.name };
+      if (s.pet) out[s.id] = { label: `${s.name}(${s.pet.kind === "cat" ? "고양이" : "강아지"})` };
+      else if (s.guest) out[s.id] = { label: `${s.name}(${s.home ?? "이웃"})`, tag: s.id === me.id ? "나" : s.name };
       else out[s.id] = { label: s.id === me.id ? `${s.name}(나)` : s.name };
     }
     return out;
@@ -279,8 +282,8 @@ export function useDemoLife(home: HomeView) {
     const placed = home.items.filter((i) => i.place === "room").map((i) => ({ id: i.id, key: i.key, x: i.x, y: i.y, turn: i.turn, wall: i.wall }));
     const s = new Stage(home.id, buildWorld(home.size, placed), new Set());
     s.setActors([
-      { id: "demo-a", name: "하늘", look: { char: "char_bear", hood: "hood_bear", color: "color_cream", hat: null, glasses: null }, guest: false, waiting: false },
-      { id: "demo-b", name: "바다", look: { char: "char_rabbit", hood: "hood_cat", color: "color_mint", hat: "hat_beret", glasses: null }, guest: false, waiting: false },
+      { id: "demo-a", name: "하늘", look: { char: "char_bear", hood: "hood_bear", color: "color_cream", hat: null, glasses: null, outfits: { ...DEFAULT_OUTFITS } }, guest: false, waiting: false },
+      { id: "demo-b", name: "바다", look: { char: "char_rabbit", hood: "hood_cat", color: "color_mint", hat: "hat_beret", glasses: null, outfits: { ...DEFAULT_OUTFITS } }, guest: false, waiting: false },
     ]);
     return s;
   }, [home]);

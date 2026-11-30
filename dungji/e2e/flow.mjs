@@ -109,6 +109,8 @@ const hiddenBefore = await a.evaluate(() => {
 });
 check("(준비) 상점을 열 때 방 위쪽이 화면 밖에 있다", hiddenBefore);
 await a.getByRole("button", { name: "상점" }).click();
+// 시즌이 있는 달에는 '이달의 것' 칸이 먼저 열린다
+await a.getByRole("tab", { name: "가구" }).click();
 const card = a.locator("li", { hasText: "낮은 탁자" });
 await card.getByRole("button", { name: "사기" }).click();
 check("사면 방에 놓았다고 알린다", await toastHas(a, "방에 놓았어요"));
@@ -188,8 +190,8 @@ check("키보드 R 로 돌리기", state.items.find((i) => i.id === table.id).tu
 await a.getByRole("button", { name: "창고에 넣기" }).click();
 await a.waitForTimeout(500);
 await a.getByRole("button", { name: "다 꾸몄어요" }).click();
-check("창고 1/4", await visible(a.getByRole("button", { name: "창고 1/4" })));
-await a.getByRole("button", { name: "창고 1/4" }).click();
+check("창고 1(칸 제한 없음)", await visible(a.getByRole("button", { name: "창고 1", exact: true })));
+await a.getByRole("button", { name: "창고 1", exact: true }).click();
 await a.getByRole("button", { name: "방에 두기" }).click();
 check("꺼내면 바로 꾸미기", await visible(a.getByRole("button", { name: "다 꾸몄어요" })));
 await a.getByRole("button", { name: "다 꾸몄어요" }).click();

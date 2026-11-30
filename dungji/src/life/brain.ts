@@ -22,7 +22,7 @@ export interface Mind {
   /** 자리를 하나 고르거나(spot), 빈 칸에 서거나(cell) */
   spot: Spot | null;
   cell: Pt | null;
-  act: Activity | "wander" | "idle" | "wait";
+  act: Activity | "wander" | "idle" | "wait" | "nap";
 }
 
 export interface Who {
@@ -31,6 +31,8 @@ export interface Who {
   guest: boolean;
   /** 며칠째 둥지에 오지 않았다: 창가에서 기다린다 */
   waiting: boolean;
+  /** 함께 키우는 동물: 자리에 앉지 않고 빈칸을 돌아다니다 밤이면 제집(캣타워·강아지 집) 앞에서 잔다 */
+  pet?: "cat" | "dog";
 }
 
 const GUEST_SKIP = new Set<Activity>(["sleep", "dress", "water", "cook", "snack"]);
@@ -122,6 +124,7 @@ export class Brain {
   private choose(w: Who, n: number, prev: Mind | null, taken: Map<string, string>, others: Map<string, Mind>): Mind {
     const rnd = seeded(`${this.homeId}:${w.id}:${n}`);
     const h = hourOf(n * SLOT);
+    if (w.pet) return this.petMind(w.pet, rnd, h, prev, others);
     const options: { w: number; v: Mind }[] = [];
     // 짝: 먼저 고른 둘 중 한 사람이 짝 자리가 있는 곳에 갔으면
     const partnerSpots = new Set<string>();
@@ -143,6 +146,32 @@ export class Brain {
     }
     if (prev && !prev.spot && prev.cell) options.push({ w: 0.7, v: { spot: null, cell: prev.cell, act: w.waiting ? "wait" : "idle" } });
     return pick(rnd, options) ?? { spot: null, cell: cells[0] ?? { x: 0.5, y: 0.5 }, act: "idle" };
+  }
+
+  /** 동물: 밤(밤 10시~아침 7시)과 낮잠 때는 제집 앞 칸에서 자고, 아니면 빈칸을 돌아다니거나 가끔 사람 곁에 간다 */
+  private petMind(kind: "cat" | "dog", rnd: () => number, h: number, prev: Mind | null, others: Map<string, Mind>): Mind {
+    const cells = this.freeCells();
+    const fallback = cells[0] ?? { x: 0.5, y: 0.5 };
+    const nest = this.world.items.find((i) => i.key === (kind === "cat" ? "cat_tower" : "dog_house"));
+    const night = h >= 22 || h < 7;
+    if (nest && (night || (h >= 13 && h < 15 && rnd() < 0.5))) {
+      const d = (c: Pt) => Math.hypot(c.x - nest.x - 0.5, c.y - nest.y - 0.5);
+      const near = cells.reduce((best, c) => (d(c) < d(best) ? c : best), fallback);
+      return { spot: null, cell: near, act: "nap" };
+    }
+    if (night && prev?.act === "nap" && prev.cell) return prev;
+    const r = rnd();
+    if (r < 0.25) {
+      // 사람 곁: 누군가 서거나 앉으려는 자리 옆 빈칸
+      const people = [...others.values()].map((m) => standOf(m)).filter(Boolean) as Pt[];
+      const target = people[Math.floor(rnd() * people.length)];
+      if (target) {
+        const near = cells.filter((c) => Math.hypot(c.x - target.x, c.y - target.y) < 1.6 && Math.hypot(c.x - target.x, c.y - target.y) > 0.4);
+        if (near.length) return { spot: null, cell: near[Math.floor(rnd() * near.length)], act: "wander" };
+      }
+    }
+    if (r < 0.45 && prev?.cell) return { spot: null, cell: prev.cell, act: night ? "nap" : "idle" };
+    return { spot: null, cell: cells[Math.floor(rnd() * cells.length)] ?? fallback, act: night ? "nap" : "wander" };
   }
 
   private cellsCache: Pt[] | null = null;

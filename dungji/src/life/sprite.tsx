@@ -3,7 +3,7 @@
 // 방향은 네 대각선: 5시(오른쪽 아래)와 1시(오른쪽 위, 뒷모습) 그림을 쓰고 7시·11시는 좌우로 뒤집는다.
 
 import { proj } from "../../shared/iso";
-import { COLORS, type Look } from "../../shared/look";
+import { COLORS, OUTFIT_FILLS, outfitNow, situationOf, SITUATIONS, type Look, type Situation } from "../../shared/look";
 import { bubbleNode, type CharView } from "./char";
 
 type Meta = { w: number; h: number; feet: readonly [number, number]; headCut: number };
@@ -25,14 +25,28 @@ const metaOf = (key: string | undefined) => META[charDir(key).slice("/chars/".le
 type Dir = "se" | "sw" | "ne" | "nw";
 
 const loaded = new Set<string>();
-/** 방에 있는 사람들의 캐릭터·색으로 쓸 그림을 미리 받아 둔다(처음 그릴 때 그림 없이 그림자만 보이지 않게). */
-export function preloadSprites(looks: Pick<Look, "char" | "color">[]) {
+let roomSky: string | null = null;
+/** 방이 창밖 날씨를 알려 준다: 비·눈 오는 날의 옷(상황복)을 고르는 데 쓴다 */
+export function setRoomSky(sky: string | null) {
+  roomSky = sky;
+}
+/** 지금 상황: 이 기기의 시각과 창밖 날씨(밤 10시~아침 7시는 밤) */
+export function situationNow(): Situation {
+  return situationOf(new Date().getHours(), roomSky);
+}
+
+/** 방에 있는 사람들의 캐릭터·색·옷으로 쓸 그림을 미리 받아 둔다(처음 그릴 때 그림 없이 그림자만 보이지 않게). */
+export function preloadSprites(looks: Pick<Look, "char" | "color" | "outfits">[]) {
   if (typeof Image === "undefined") return;
   const urls: string[] = [];
   for (const l of looks) {
     const dir = charDir(l.char);
     urls.push(`${dir}/se-eyes-open.png`, `${dir}/se-eyes-closed.png`);
     if (COLORS[l.color]) urls.push(`${dir}/se-${l.color}.png`, `${dir}/ne-${l.color}.png`);
+    for (const s of SITUATIONS) {
+      const o = l.outfits ? outfitNow(l, s) : null;
+      if (o && OUTFIT_FILLS[o]) urls.push(`${dir}/se-${o}.png`, `${dir}/ne-${o}.png`);
+    }
   }
   for (const u of urls) {
     if (loaded.has(u)) continue;
@@ -57,13 +71,17 @@ const SMILE = new Set(["happy", "hug", "five", "dance", "dress"]);
 
 export function SpriteCharacter({ v, id }: { v: CharView; id: string }) {
   const dir = dirOf(v.face);
-  const front = dir === "se" || dir === "sw";
+  const front = v.pose === "lie" || dir === "se" || dir === "sw";
   const dirPath = charDir(v.look.char);
   const m = metaOf(v.look.char)[front ? "se" : "ne"];
   const mirror = dir === "sw" || dir === "nw";
   const color = COLORS[v.look.color] ? v.look.color : "color_cream";
+  // 옷: 정해 준 옷(옷장의 미리 보기)이 있으면 그것, 아니면 지금 상황(시각·날씨)에 고른 옷
+  const outfitKey = v.outfit !== undefined ? v.outfit : v.look.outfits ? outfitNow(v.look, situationNow()) : null;
+  const outfit = outfitKey && OUTFIT_FILLS[outfitKey] ? outfitKey : null;
   const t = v.t;
   const sleep = v.pose === "sleep";
+  const lying = v.pose === "lie";
 
   // 몸짓: 위로 뜨는 높이(방 단위), 기울기(도), 세로 눌림
   let lift = 0;
@@ -86,17 +104,22 @@ export function SpriteCharacter({ v, id }: { v: CharView; id: string }) {
   // 앉으면 판 위에 조금 묻히고, 자면 머리만 베개 위에(이불이 몸을 덮는다)
   const sink = SEATED.has(v.pose) ? 0.12 : 0;
   const [fx, fy] = proj(v.x, v.y, v.z + lift - sink);
-  const eyes = front ? (v.blink || sleep || SMILE.has(v.pose) ? "closed" : "open") : null;
+  const eyes = front || lying ? (v.blink || sleep || lying || SMILE.has(v.pose) ? "closed" : "open") : null;
   const ax = m.feet[0] * S;
   const ay = (sleep ? m.headCut : m.feet[1]) * S;
-  const place = `translate(${fx.toFixed(2)} ${fy.toFixed(2)}) rotate(${(sleep ? (mirror ? 14 : -14) : tilt).toFixed(1)}) scale(${mirror ? -1 : 1} ${squash.toFixed(3)}) translate(${(-ax).toFixed(2)} ${(-ay).toFixed(2)})`;
+  // 누우면 앞모습 그림을 발에서 머리 쪽(lie)으로 눕힌다. 머리가 왼쪽이면 좌우를 뒤집어 얼굴이 위를 보게.
+  const lieDeg = v.lie ?? -90;
+  const lieLeft = Math.cos((lieDeg * Math.PI) / 180) < 0;
+  const rot = lying ? lieDeg + 90 : sleep ? (mirror ? 14 : -14) : tilt;
+  const flip = lying ? lieLeft : mirror;
+  const place = `translate(${fx.toFixed(2)} ${fy.toFixed(2)}) rotate(${rot.toFixed(1)}) scale(${flip ? -1 : 1} ${squash.toFixed(3)}) translate(${(-ax).toFixed(2)} ${(-ay).toFixed(2)})`;
   const clip = sleep ? `sp-${id}` : undefined;
   const [bx, by] = proj(v.x, v.y, v.z + lift - sink);
   const top = by - (sleep ? m.headCut * S * 0.9 : (m.feet[1] - 8) * S);
 
   return (
     <g opacity={v.fade ?? 1}>
-      {!sleep && <ellipse cx={fx} cy={proj(v.x, v.y, v.z - sink)[1]} rx={11 - lift * 18} ry={5 - lift * 8} fill="rgba(40,30,20,0.2)" />}
+      {!sleep && !lying && v.pose !== "ride" && <ellipse cx={fx} cy={proj(v.x, v.y, v.z - sink)[1]} rx={11 - lift * 18} ry={5 - lift * 8} fill="rgba(40,30,20,0.2)" />}
       {clip && (
         <clipPath id={clip}>
           <rect x={0} y={0} width={m.w} height={m.headCut} />
@@ -105,6 +128,7 @@ export function SpriteCharacter({ v, id }: { v: CharView; id: string }) {
       <g transform={place}>
         <g transform={`scale(${S})`} clipPath={clip ? `url(#${clip})` : undefined}>
           <image href={`${dirPath}/${front ? "se" : "ne"}-${color}.png`} width={m.w} height={m.h} />
+          {outfit && <image href={`${dirPath}/${front ? "se" : "ne"}-${outfit}.png`} width={m.w} height={m.h} />}
           {eyes && <image href={`${dirPath}/se-eyes-${eyes}.png`} width={m.w} height={m.h} />}
         </g>
       </g>

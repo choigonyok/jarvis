@@ -304,9 +304,9 @@ pokeLive.close();
 
 // ── 기념일: 아침 9시 cron 이 오늘·내일 기념일을 둘 다에게 ──
 const dayOf = (ms) => new Date(ms + 9 * 3_600_000).toISOString().slice(0, 10);
-// wrangler dev 의 로컬 탐색기 API 로 cron 을 한 번 부른다(wrangler.jsonc 의 triggers 와 같은 식)
-const cron = () =>
-  fetch(`${BASE}/cdn-cgi/local/explorer/api/local/scheduled?worker=dungji`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ cron: "0 0 * * *" }) });
+// wrangler dev 의 로컬 예약 길로 cron 을 한 번 부른다(wrangler.jsonc 의 triggers 와 같은 식). 탐색기 API 는 Worker 가 둘 뜬
+// 이 구성에서 '됐다'고만 답하고 처리기를 부르지 않는다.
+const cron = () => fetch(`${BASE}/cdn-cgi/local/scheduled?cron=${encodeURIComponent("0 0 * * *")}`);
 await owner.patch("/home", { since: dayOf(Date.now() - 99 * 86_400_000) });
 await cron();
 t = await told(4000);

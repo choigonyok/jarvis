@@ -535,6 +535,15 @@ body.sheet-open {
     opacity: 0.55;
     pointer-events: none;
   }
+  /* 놓아 보는 물건(아직 사지 않았다): 옅게, 점선 그림자 */
+  .room-trial {
+    opacity: 0.72;
+    filter: drop-shadow(0 0 1.5px var(--partner));
+  }
+  /* 포장 상자를 풀면 선물이 톡 튀어나온다 */
+  .unwrap-pop {
+    animation: unwrap 0.6s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  }
   @media (hover: hover) {
     .dirt:hover {
       filter: brightness(1.08);
@@ -576,6 +585,16 @@ body.sheet-open {
   }
 }
 
+@keyframes unwrap {
+  from {
+    transform: scale(0.4) translateY(24px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
 @keyframes swim {
   0% {
     transform: translateX(calc(var(--span) * -1)) scaleX(1);

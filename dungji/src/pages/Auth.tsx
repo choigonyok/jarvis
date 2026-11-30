@@ -43,6 +43,8 @@ function sampleHome(): HomeView {
     items,
     visits: { today: 0, total: 0, recent: [] },
     owner: false,
+    presents: [],
+    pets: [],
   };
 }
 

@@ -96,7 +96,11 @@ check("토끼 후드를 산다", r.status === 200 && r.wardrobe.owned.includes("
 check("같은 옷은 두 번 사지 않는다", (await sky.post("/shop/wear", { key: "hood_rabbit" })).status === 409);
 check("누구나 가진 옷은 팔지 않는다", (await sky.post("/shop/wear", { key: "hood_bear" })).status === 404);
 r = await sky.post("/shop/wear", { key: "hat_beret", for: "partner" });
-check("상대에게 베레모를 선물한다", r.status === 200 && !r.wardrobe.owned.includes("hat_beret"), r);
+const beretBox = r.home?.presents?.find((p) => !p.toMe);
+check("상대에게 베레모를 선물하면 포장 상자로 방에 놓인다", r.status === 200 && beretBox?.from === "하늘", r);
+check("상자를 둔 사람은 풀 수 없다", (await sky.post(`/presents/${beretBox?.id}/open`)).status === 403);
+const unwrapped = await sea.post(`/presents/${beretBox?.id}/open`);
+check("받은 사람이 풀면 무엇인지와 꼬리표가 나온다", unwrapped.status === 200 && unwrapped.opened?.key === "hat_beret" && unwrapped.opened?.tag?.startsWith("하늘"), unwrapped);
 const seaW = await sea.get("/wardrobe");
 check("상대의 옷장에 선물이 들어온다(준 사람 이름과 함께)", seaW.wardrobe.owned.includes("hat_beret") && seaW.wardrobe.gifts.hat_beret === "하늘", seaW.wardrobe);
 r = await sky.put("/me/look", { look: { hood: "hood_rabbit", color: "color_pink", hat: null, glasses: null } });

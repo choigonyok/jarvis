@@ -2,19 +2,22 @@ import { useEffect, useRef, useState } from "react";
 import { FISH, ITEMS, itemDef, plantDef, THEMES, type ItemDef, type ItemGroup } from "../../shared/catalog";
 import type { HomeResponse, HomeView, LedgerRow, Me, Privacy } from "../../shared/api";
 import { PLACES } from "../../shared/places";
-import { expandPrice, sellPrice, STORAGE_MAX } from "../../shared/rules";
+import { sellPrice } from "../../shared/rules";
+import { goodOf, monthDay, monthOf, onSale, seasonDef, seasonGoods, seasonLastDay, tagLine } from "../../shared/goods";
 import { ApiError, del, get, patch, post } from "../lib/api";
 import { josa } from "../lib/josa";
 import { stamp } from "../lib/time";
 import { useToast } from "../lib/toast";
 import { FishThumb, ItemThumb, ThemeThumb } from "../room/Thumb";
-import { Feathers, Icon } from "../ui/icons";
+import { Feathers, Icon, Price as Cost, Stars } from "../ui/icons";
+import { BirthdayField, GiftNote, GoodThumb, WishButton, buyGood } from "./more";
 import { useConfirm } from "../ui/confirm";
 import { Sheet } from "../ui/sheet";
 import { stageName, type HomeActions } from "./Home";
 
-export type ShopTab = ItemGroup | "rug" | "plant" | "tank" | "fish" | "wall" | "theme";
+export type ShopTab = ItemGroup | "season" | "rug" | "plant" | "tank" | "fish" | "wall" | "theme";
 const SHOP_TABS: [ShopTab, string][] = [
+  ["season", "이달의 것"],
   ["furniture", "가구"],
   ["kitchen", "주방·가전"],
   ["light", "조명"],
@@ -29,7 +32,8 @@ const SHOP_TABS: [ShopTab, string][] = [
 
 /** 그 칸에 나오는 물건: 바닥 물건은 상점 칸(group, 없으면 가구), 러그·화분·어항·벽 장식은 종류로 */
 function onShelf(d: ItemDef, tab: ShopTab) {
-  if (d.limited) return false;
+  // 시즌 것은 '이달의 것' 칸에만, 장수·기념일·집들이 것은 상점에 없다
+  if (d.limited || d.peddler || d.season || tab === "season") return false;
   if (tab === "rug") return d.kind === "floor" && Boolean(d.under);
   if (tab === "plant" || tab === "tank" || tab === "wall") return d.kind === tab;
   return d.kind === "floor" && !d.under && (d.group ?? "furniture") === tab;
@@ -42,7 +46,12 @@ function Price({ n, coins }: { n: number; coins: number }) {
 // ── 상점 ─────────────────────────────────────────────────────────
 
 export function ShopSheet({ home, actions, initialTab, tankId, onClose }: { home: HomeView; actions: HomeActions; initialTab?: ShopTab; tankId?: string; onClose: () => void }) {
-  const [tab, setTab] = useState<ShopTab>(initialTab ?? "furniture");
+  const season = seasonDef(monthOf(Date.now()));
+  const seasonKeys = seasonGoods(monthOf(Date.now())).filter((k) => onSale(k, Date.now()));
+  const [tab, setTab] = useState<ShopTab>(initialTab ?? (seasonKeys.length ? "season" : "furniture"));
+  const [gift, setGift] = useState<string | null>(null);
+  const stars = home.stars ?? 0;
+  const partner = home.members.length > 1;
   const tabsRef = useRef<HTMLDivElement>(null);
   // 칸이 열 개라 줄이 옆으로 넘어간다: 고른 칸(처음 열 때의 물고기 칸 같은)이 늘 보이게
   useEffect(() => {
@@ -51,9 +60,6 @@ export function ShopSheet({ home, actions, initialTab, tankId, onClose }: { home
   const coins = home.coins ?? 0;
   const tanks = home.items.filter((i) => i.place === "room" && i.tank);
   const [tank, setTank] = useState<string | undefined>(tankId ?? tanks[0]?.id);
-  const stored = home.items.filter((i) => i.place === "storage").length;
-  const full = stored >= (home.storageSlots ?? 4);
-
   const list: ItemDef[] = ITEMS.filter((i) => onShelf(i, tab));
 
   return (
@@ -62,23 +68,72 @@ export function ShopSheet({ home, actions, initialTab, tankId, onClose }: { home
       onClose={onClose}
       title={
         <span className="flex items-center gap-3">
-          상점 <Feathers n={coins} className="text-field font-semibold" />
+          상점 <Feathers n={coins} className="text-field font-semibold" /> <Stars n={stars} className="text-field font-semibold" />
         </span>
       }
     >
       <div ref={tabsRef} className="scroll-row -mx-5 mb-3 flex gap-1.5 overflow-x-auto px-5 pb-1" role="tablist" aria-label="상점 칸">
-        {SHOP_TABS.map(([t, name]) => (
+        {SHOP_TABS.filter(([t]) => t !== "season" || seasonKeys.length).map(([t, name]) => (
           <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`focus-ring h-11 shrink-0 rounded-full border px-4 text-ui ${tab === t ? "border-edge bg-glass-raised font-medium text-foreground" : "border-transparent text-dim hover:text-foreground"}`}>
             {name}
           </button>
         ))}
       </div>
 
-      {tab !== "fish" && tab !== "theme" && (
-        <p className="mb-3 text-aside text-dim">산 물건은 방의 빈자리에 놓이고, 바로 옮길 수 있어요.{full ? "" : " 방이 꽉 차면 창고로 가요."}</p>
+      {tab !== "fish" && tab !== "theme" && tab !== "season" && (
+        <p className="mb-3 text-aside text-dim">산 물건은 방의 빈자리에 놓이고, 바로 옮길 수 있어요. 방이 꽉 차면 창고로 가요. ‘놓아 보기’로 사기 전에 방에 둬 볼 수 있어요.</p>
       )}
 
-      {tab === "fish" ? (
+      {tab === "season" ? (
+        <>
+          <p className="mb-3 text-ui">
+            <b className="font-semibold">{season ? `${monthOf(Date.now())}월 · ${season.name}` : "이달의 것"}</b>
+            <span className="text-dim"> · {monthDay(seasonLastDay(Date.now()))}까지만 팔아요. 별로 사요.</span>
+          </p>
+          <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+            {seasonKeys.map((k) => {
+              const g = goodOf(k)!;
+              const isItem = g.type === "item";
+              return (
+                <li key={k} className="flex flex-col items-center rounded-xl bg-glass p-3 text-center">
+                  <GoodThumb k={k} className="h-20 w-full" />
+                  <p className="mt-1 text-body leading-tight font-semibold">{g.name}</p>
+                  <p className="mt-0.5 text-aside leading-snug text-dim">{g.blurb}</p>
+                  <Cost feathers={g.feathers} stars={g.stars} className={`text-ui font-semibold ${stars < g.stars ? "text-dim" : ""}`} />
+                  <button
+                    type="button"
+                    disabled={stars < g.stars}
+                    onClick={async () => {
+                      if (isItem) {
+                        const r = await actions.act("/shop/item", { key: k });
+                        if (r?.added?.place === "room") actions.arrange(r.added.id);
+                      } else if (await buyGood(actions, k)) actions.say(`${josa(g.name, "을", "를")} 샀어요. 옷장에서 입어요`);
+                    }}
+                    className="btn btn-approve mt-2 h-11 w-full text-ui"
+                  >
+                    {stars < g.stars ? "별이 모자라요" : "사기"}
+                  </button>
+                  <div className="mt-1.5 flex w-full items-center gap-1">
+                    {isItem && (
+                      <button type="button" className="btn btn-pill h-10 min-h-0 flex-1 px-1 text-aside" onClick={() => actions.tryItem(k)}>
+                        <Icon name="eye" className="size-4" />
+                        놓아 보기
+                      </button>
+                    )}
+                    {partner && (
+                      <button type="button" disabled={stars < g.stars} className="btn btn-pill h-10 min-h-0 flex-1 px-1 text-aside" onClick={() => setGift(k)}>
+                        <Icon name="gift" className="size-4" />
+                        선물
+                      </button>
+                    )}
+                    <WishButton k={k} className="size-10" />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      ) : tab === "fish" ? (
         tanks.length === 0 ? (
           <div className="rounded-xl bg-glass p-4 text-body">
             물고기는 방에 놓인 어항에서 살아요.
@@ -140,17 +195,31 @@ export function ShopSheet({ home, actions, initialTab, tankId, onClose }: { home
               <ItemThumb itemKey={d.key} className="h-20 w-full" />
               <p className="mt-1 text-body leading-tight font-semibold">{d.name}</p>
               <p className="mt-0.5 text-aside leading-snug text-dim">{d.blurb}</p>
-              <Price n={d.price} coins={coins} />
-              <button type="button" disabled={coins < d.price} onClick={async () => {
+              {d.stars ? <Stars n={d.stars} className={`text-ui font-semibold ${stars < d.stars ? "text-dim" : ""}`} /> : <Price n={d.price} coins={coins} />}
+              <button type="button" disabled={d.stars ? stars < d.stars : coins < d.price} onClick={async () => {
                   const r = await actions.act("/shop/item", { key: d.key });
                   if (r?.added?.place === "room") actions.arrange(r.added.id);
                 }} className="btn btn-approve mt-2 h-11 w-full text-ui">
-                {coins < d.price ? "깃털이 모자라요" : "사기"}
+                {d.stars ? (stars < d.stars ? "별이 모자라요" : "사기") : coins < d.price ? "깃털이 모자라요" : "사기"}
               </button>
+              <div className="mt-1.5 flex w-full items-center gap-1">
+                <button type="button" className="btn btn-pill h-10 min-h-0 flex-1 px-1 text-aside" onClick={() => actions.tryItem(d.key)}>
+                  <Icon name="eye" className="size-4" />
+                  놓아 보기
+                </button>
+                {partner && (
+                  <button type="button" disabled={d.stars ? stars < d.stars : coins < d.price} className="btn btn-pill h-10 min-h-0 flex-1 px-1 text-aside" aria-label={`${d.name} 선물하기`} onClick={() => setGift(d.key)}>
+                    <Icon name="gift" className="size-4" />
+                    선물
+                  </button>
+                )}
+                <WishButton k={d.key} className="size-10" />
+              </div>
             </li>
           ))}
         </ul>
       )}
+      {gift && <GiftNote k={gift} home={home} actions={actions} onClose={() => setGift(null)} onSent={onClose} />}
     </Sheet>
   );
 }
@@ -158,25 +227,25 @@ export function ShopSheet({ home, actions, initialTab, tankId, onClose }: { home
 // ── 창고 ─────────────────────────────────────────────────────────
 
 export function StorageSheet({ home, actions, onClose }: { home: HomeView; actions: HomeActions; onClose: () => void }) {
-  const slots = home.storageSlots ?? 4;
   const stored = home.items.filter((i) => i.place === "storage");
-  const coins = home.coins ?? 0;
   const confirm = useConfirm();
-  const price = expandPrice(slots);
 
   return (
-    <Sheet open onClose={onClose} title={`창고 ${stored.length}/${slots}칸`}>
-      <p className="mb-3 text-ui text-dim">안 쓰는 물건을 넣어 두는 곳이에요. 창고에 든 화분과 어항은 꺼낼 때까지 그대로 멈춰 있어요.</p>
-      <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-        {Array.from({ length: STORAGE_MAX }, (_, i) => {
-          const item = stored[i];
-          if (i < slots && item) {
+    <Sheet open onClose={onClose} title={`창고 ${stored.length}개`}>
+      <p className="mb-3 text-ui text-dim">안 쓰는 물건을 넣어 두는 곳이에요. 칸 제한이 없어 다 간직할 수 있어요. 창고에 든 화분과 어항은 꺼낼 때까지 그대로 멈춰 있어요.</p>
+      {stored.length === 0 ? (
+        <p className="rounded-xl bg-glass px-4 py-6 text-center text-body text-dim">창고가 비어 있어요.</p>
+      ) : (
+        <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          {stored.map((item) => {
             const def = itemDef(item.key)!;
             const fish = item.tank?.fish.length ?? 0;
+            const refund = def.stars ? 0 : sellPrice(def.price);
             return (
               <li key={item.id} className="flex flex-col items-center rounded-xl bg-glass p-3 text-center">
                 <ItemThumb itemKey={item.key} view={item} className="h-16 w-full" />
                 <p className="mt-1 text-body leading-tight font-semibold">{def.name}</p>
+                {item.tag && <p className="text-meta text-dim">{tagLine(item.tag.from, item.tag.occasion)}</p>}
                 {fish > 0 && <p className="text-meta text-dim">물고기 {fish}마리와 함께</p>}
                 <button
                   type="button"
@@ -191,7 +260,7 @@ export function StorageSheet({ home, actions, onClose }: { home: HomeView; actio
                 {def.kind !== "tank" && (
                   <button type="button" onClick={() => actions.openSheet({ kind: "sendGift", id: item.id })} className="btn btn-pill mt-1.5 h-11 w-full text-ui">
                     <Icon name="gift" className="size-4" />
-                    선물하기
+                    이웃에게 보내기
                   </button>
                 )}
                 <button
@@ -199,41 +268,20 @@ export function StorageSheet({ home, actions, onClose }: { home: HomeView; actio
                   onClick={async () => {
                     const ok = await confirm({
                       title: `${josa(def.name, "을", "를")} 팔까요?`,
-                      detail: `깃털 ${sellPrice(def.price)}개를 받고 창고에서 사라져요.${fish > 0 ? ` 안의 물고기 ${fish}마리도 보내요.` : ""} 되돌릴 수 없어요.`,
+                      detail: `${refund ? `깃털 ${refund}개를 받고` : "깃털 없이"} 창고에서 사라져요.${item.tag ? " 꼬리표도 함께 사라져요." : ""}${fish > 0 ? ` 안의 물고기 ${fish}마리도 보내요.` : ""} 되돌릴 수 없어요.`,
                       verb: "팔기",
                     });
                     if (ok) void actions.act(`/items/${item.id}/sell`);
                   }}
                   className="btn btn-pill mt-1.5 h-11 w-full text-ui"
                 >
-                  팔기 <Feathers n={sellPrice(def.price)} />
+                  팔기 <Feathers n={refund} />
                 </button>
               </li>
             );
-          }
-          if (i < slots)
-            return (
-              <li key={`empty-${i}`} className="grid min-h-[150px] place-items-center rounded-xl border-2 border-dashed border-edge text-ui text-dim">
-                빈칸
-              </li>
-            );
-          if (i === slots)
-            return (
-              <li key="expand" className="flex min-h-[150px] flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-foreground/40 p-3 text-center">
-                <Icon name="plus" className="size-6 text-foreground" />
-                <p className="text-ui font-semibold">한 칸 넓히기</p>
-                <button type="button" disabled={coins < price} onClick={() => void actions.act("/storage/expand")} className="btn btn-approve h-10 min-h-0 w-full text-ui">
-                  <Feathers n={price} />
-                </button>
-              </li>
-            );
-          return (
-            <li key={`lock-${i}`} className="grid min-h-[150px] place-items-center rounded-xl bg-glass text-dim" aria-label="잠긴 칸">
-              <Icon name="lock" className="size-5 opacity-50" />
-            </li>
-          );
-        })}
-      </ul>
+          })}
+        </ul>
+      )}
     </Sheet>
   );
 }
@@ -376,14 +424,48 @@ export function CareSheet({ home, itemId, actions, onClose }: { home: HomeView; 
 
 export function ItemSheet({ home, itemId, actions, onClose }: { home: HomeView; itemId: string; actions: HomeActions; onClose: () => void }) {
   const item = home.items.find((i) => i.id === itemId);
+  const [text, setText] = useState(item?.engrave?.text ?? "");
+  const [date, setDate] = useState(item?.engrave?.date ?? "");
+  const [label, setLabel] = useState(item?.engrave?.label ?? "");
   if (!item) return null;
   const def = itemDef(item.key)!;
   return (
     <Sheet open onClose={onClose} title={def.name}>
       <div className="flex items-center gap-4">
         <ItemThumb itemKey={item.key} view={item} className="h-24 w-28 shrink-0" />
-        <p className="min-w-0 flex-1 text-body text-dim">{def.blurb}</p>
+        <div className="min-w-0 flex-1">
+          <p className="text-body text-dim">{def.blurb}</p>
+          {item.tag && (
+            <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-glass px-3 py-1 text-ui">
+              <Icon name="tag" className="size-4 text-dim" />
+              {tagLine(item.tag.from, item.tag.occasion)}
+            </p>
+          )}
+        </div>
       </div>
+      {def.engrave && (
+        <form
+          className="mt-4 space-y-2 rounded-xl bg-glass p-3"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            await actions.act(`/items/${item.id}/engrave`, def.engrave === "text" ? { text } : { date, label }, "PATCH");
+          }}
+        >
+          <p className="text-ui font-semibold">{def.engrave === "text" ? "새길 글자" : "새길 날"}</p>
+          {def.engrave === "text" ? (
+            <input className="field" value={text} onChange={(e) => setText(e.target.value)} maxLength={8} placeholder="둘의 이름이나 한마디(8자)" aria-label="새길 글자" />
+          ) : (
+            <div className="flex gap-2">
+              <input type="date" className="field h-11" value={date} onChange={(e) => setDate(e.target.value)} aria-label="날짜" />
+              <input className="field h-11" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={8} placeholder="이름(예: 처음 만난 날)" aria-label="날의 이름" />
+            </div>
+          )}
+          <button type="submit" className="btn btn-raised h-11 w-full text-ui" disabled={def.engrave === "text" ? !text.trim() : !date || !label.trim()}>
+            <Icon name="pencil" className="size-4" />
+            새기기
+          </button>
+        </form>
+      )}
       <div className="mt-4 grid grid-cols-2 gap-2">
         <button type="button" className="btn btn-approve h-12" onClick={() => actions.arrange(item.id)}>
           <Icon name="decorate" className="size-[18px]" />
@@ -589,6 +671,7 @@ export function SettingsSheet({
           <span className="mb-1.5 block text-ui font-semibold">내 이름</span>
           <input className="field" value={myName} onChange={(e) => setMyName(e.target.value)} maxLength={10} />
         </label>
+        <BirthdayField me={me} onMe={(m) => onMe(m)} />
         {home.members.length === 2 && (
           <button type="button" className="btn btn-soft h-11 w-full text-ui" onClick={() => actions.openSheet({ kind: "leave" })}>
             <Icon name="door" className="size-4" />

@@ -11,6 +11,7 @@ import type { ReactNode } from "react";
 import { COLORS, type Look } from "../../shared/look";
 import { proj } from "../../shared/iso";
 import { SpriteCharacter } from "./sprite";
+import { PetSprite } from "./pet";
 
 /** 손으로 그린 캐릭터 그림(src/life/sprite.tsx)을 쓴다. 주소의 ?chars=classic 이면 코드로 그린 사람(이 파일). */
 export const DRAWN = typeof location === "undefined" || new URLSearchParams(location.search).get("chars") !== "classic";
@@ -33,7 +34,11 @@ export type Pose =
   | "play"
   | "dance"
   | "look"
-  | "wait";
+  | "wait"
+  /** 업혀 있다(업어 주기) */
+  | "ride"
+  /** 바닥에 누웠다(무릎베개): lie 가 발에서 머리로 가는 화면 각도 */
+  | "lie";
 
 export type Bubble = "zz" | "heart" | "!" | "…" | "note" | "yum" | "star" | "?";
 
@@ -55,6 +60,12 @@ export interface CharView {
   bubble?: Bubble | null;
   /** 흐리게(떠나는 손님, 잡아 끄는 중) */
   fade?: number;
+  /** 이 옷으로 그린다(옷장의 미리 보기). 없으면 지금 상황에 고른 옷 */
+  outfit?: string | null;
+  /** 누운 몸의 방향: 발에서 머리로 가는 화면 각도(도) */
+  lie?: number;
+  /** 함께 키우는 동물이면 그 종류와 옷 */
+  pet?: { kind: "cat" | "dog"; wear: string | null };
 }
 
 type V3 = [number, number, number];
@@ -500,6 +511,7 @@ const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
 /** 사람 하나를 그린다. 돌려주는 것은 방 화면 좌표의 그림 한 덩어리다. */
 export function Character({ v, id }: { v: CharView; id: string }) {
+  if (v.pet) return <PetSprite v={v} />;
   if (DRAWN) return <SpriteCharacter v={v} id={id} />;
   return <ShapeCharacter v={v} id={id} />;
 }

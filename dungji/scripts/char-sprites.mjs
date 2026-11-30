@@ -10,7 +10,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { initializeCanvas, readPsd } from "ag-psd";
 import { PNG } from "pngjs";
-import { COLORS } from "../shared/look.ts";
+import { COLORS, OUTFIT_FILLS } from "../shared/look.ts";
 
 const [file, outDir = "public/chars/cat", seName, neName] = process.argv.slice(2);
 if (!file) {
@@ -149,6 +149,127 @@ function eyesOf(l) {
   return rgba;
 }
 
+// ── 옷(상황복·시즌 옷·짝 옷): 몸 부분만 칠한 덧그림. 원래 그림(후드 색) 위에 겹쳐 쓴다. ──
+
+/**
+ * 옷이 덮는 몸의 윗줄(열마다 y): 600~770 사이에서 실루엣 가장자리가 아닌 안쪽 선(앞모습의 턱·팔 선)의 가장 아래.
+ * 안쪽 선이 없는 열은 이웃 열에서 잇고, 한 열도 없으면(뒷모습) 실루엣이 가장 좁은 줄. 부드럽게 고른다.
+ */
+function collarLine(l, thick) {
+  const [lo, hi] = [600, 770];
+  const edges = [];
+  for (let y = 0; y < W; y++) {
+    let x0 = -1, x1 = -1;
+    for (let x = 0; x < W; x++) if (alpha(l, y * W + x) > 20) { if (x0 < 0) x0 = x; x1 = x; }
+    edges.push([x0, x1]);
+  }
+  const cut = new Array(W).fill(null);
+  for (let x = 0; x < W; x++)
+    for (let y = hi; y >= lo; y--) {
+      const [e0, e1] = edges[y];
+      if (e0 < 0 || x - e0 < 28 || e1 - x < 28) continue;
+      if (thick[y * W + x]) {
+        cut[x] = y;
+        break;
+      }
+    }
+  const known = cut.map((v, x) => [x, v]).filter(([, v]) => v !== null);
+  if (!known.length) {
+    let best = lo, width = Infinity;
+    for (let y = lo; y <= hi; y++) {
+      const [e0, e1] = edges[y];
+      if (e0 >= 0 && e1 - e0 < width) [best, width] = [y, e1 - e0];
+    }
+    return new Array(W).fill(best);
+  }
+  for (let x = 0; x < W; x++) {
+    if (cut[x] !== null) continue;
+    const left = known.filter(([k]) => k < x).at(-1);
+    const right = known.find(([k]) => k > x);
+    cut[x] = left && right ? left[1] + ((right[1] - left[1]) * (x - left[0])) / (right[0] - left[0]) : (left ?? right)[1];
+  }
+  return cut.map((_, x) => {
+    let sum = 0, n = 0;
+    for (let k = Math.max(0, x - 15); k <= Math.min(W - 1, x + 15); k++) [sum, n] = [sum + cut[k], n + 1];
+    return sum / n;
+  });
+}
+
+const hexRgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+
+/** 무늬: 캔버스 좌표(1000px)로. 몸이 모든 캐릭터에 같아 무늬 자리도 같다. 바탕이면 false, 무늬 색이면 true */
+function patternAt(kind, x, y, cx, bottom) {
+  switch (kind) {
+    case "stripe":
+      return y % 46 < 16;
+    case "dots": {
+      const gx = ((x + 1000) % 72) - 36;
+      const gy = ((y + (Math.floor(x / 72) % 2) * 36) % 72) - 36;
+      return gx * gx + gy * gy < 13 * 13;
+    }
+    case "star": {
+      const row = Math.floor(y / 84);
+      const gx = ((x + (row % 2) * 42 + 1000) % 84) - 42;
+      const gy = (y % 84) - 42;
+      return Math.sqrt(Math.abs(gx)) + Math.sqrt(Math.abs(gy)) < Math.sqrt(15);
+    }
+    case "trim":
+      return y > bottom - 70 || Math.abs(y - (bottom - 290)) < 22;
+    case "band":
+      return Math.abs(y - (bottom - 230)) < 18 || Math.abs(y - (bottom - 150)) < 18;
+    case "knit":
+      return Math.abs(((y % 60) - 30) - Math.abs(((x % 40) - 20)) * 0.8) < 5 || (y % 60 < 4);
+    case "zigzag":
+      return Math.abs(y - (bottom - 190) - 22 * Math.sin(x / 26)) < 9;
+    case "gloss": {
+      const d = x - cx + (y - (bottom - 180)) * 0.45;
+      return d > -150 && d < -105;
+    }
+    case "heart":
+    case "heart-l":
+    case "heart-r": {
+      const big = kind !== "heart";
+      const s = big ? 95 : 26;
+      const hx = big ? cx : ((x + 1000) % 96) - 48;
+      const hy = big ? bottom - 165 : (y % 96) - 48;
+      const u = big ? (x - hx) / s : hx / s;
+      const v = big ? -(y - hy) / s : -hy / s;
+      const inside = (u * u + v * v - 1) ** 3 - u * u * v * v * v < 0;
+      if (!inside) return false;
+      if (kind === "heart-l") return x < cx;
+      if (kind === "heart-r") return x >= cx;
+      return true;
+    }
+    default:
+      return false;
+  }
+}
+
+/** 옷 한 벌의 덧그림: 윗줄 아래의 칠한 곳은 옷 바탕과 무늬, 그 아래의 선은 옷 색을 LINE 만큼 어둡게 */
+const collars = new Map();
+function outfitOf(l, fill) {
+  const n = W * W;
+  const thick = thickOf.get(l);
+  const b = bbox(l);
+  if (!collars.has(l)) collars.set(l, collarLine(l, thick));
+  const cut = collars.get(l);
+  const base = hexRgb(fill.base);
+  const accent = fill.accent ? hexRgb(fill.accent) : base;
+  const ink = darken(base, LINE);
+  const cx = (b.x0 + b.x1) / 2;
+  const rgba = new Uint8ClampedArray(n * 4);
+  for (let i = 0; i < n; i++) {
+    const y = Math.floor(i / W);
+    const x = i % W;
+    const a = alpha(l, i);
+    if (!a) continue;
+    if (thick[i]) {
+      if (y >= cut[x] - 7) rgba.set([...ink, 255], i * 4);
+    } else if (y > cut[x]) rgba.set([...(fill.pattern && patternAt(fill.pattern, x, y, cx, b.y1) ? accent : base), a], i * 4);
+  }
+  return rgba;
+}
+
 mkdirSync(outDir, { recursive: true });
 const meta = {};
 for (const [dir, layer] of [
@@ -162,6 +283,9 @@ for (const [dir, layer] of [
   for (const [key, col] of Object.entries(COLORS)) {
     const png = shrink(body(layer, col.base), W, crop, k);
     writeFileSync(join(outDir, `${dir}-${key}.png`), PNG.sync.write(png));
+  }
+  for (const [key, fill] of Object.entries(OUTFIT_FILLS)) {
+    writeFileSync(join(outDir, `${dir}-${key}.png`), PNG.sync.write(shrink(outfitOf(layer, fill), W, crop, k)));
   }
   // 발: 그림 맨 아래의 가운데, 머리: 목 위(잘 때 이불 밖으로 보이는 부분)
   meta[dir] = {

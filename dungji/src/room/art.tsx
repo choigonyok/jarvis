@@ -14,6 +14,7 @@ import { BUILDS as NEST, WALLS as NEST_WALLS, weatherPane } from "./items/nest";
 import { artStyle } from "./style";
 import { BUILDS as RUGS } from "./items/rugs";
 import { WALLS as MORE_WALLS } from "./items/walls";
+import { BUILDS as SEASONAL, WALLS as SEASONAL_WALLS } from "./items/seasonal";
 import { C, legs, type Build, type DrawCtx } from "./kit";
 import { Art, paint, paintSplit, type Bounds, type Turn } from "./model";
 
@@ -550,8 +551,8 @@ const OWN: Record<string, Build> = {
   tank_big: tankBuild(2),
 };
 
-const BUILDS: Record<string, Build> = { ...OWN, ...FURNITURE, ...HOME, ...HOBBY, ...RUGS, ...NEST };
-const WALLS = { ...MORE_WALLS, ...NEST_WALLS };
+const BUILDS: Record<string, Build> = { ...OWN, ...FURNITURE, ...HOME, ...HOBBY, ...RUGS, ...NEST, ...SEASONAL };
+const WALLS = { ...MORE_WALLS, ...NEST_WALLS, ...SEASONAL_WALLS };
 
 /** 그림이 있나(시험·점검 화면) */
 export const hasArt = (key: string) => key in BUILDS || key in WALLS;

@@ -1,6 +1,7 @@
 // 물건 그림을 만드는 데 같이 쓰는 것: 색, 그리는 때의 사정(DrawCtx), 그림의 모양(Build, WallDraw).
 // 바닥 물건은 Build 로 모형 좌표에 도형을 쌓고(src/room/model.tsx), 벽 장식은 WallDraw 로 벽 좌표에 그린다.
 
+import type { Engrave } from "../../shared/api";
 import type { ReactNode } from "react";
 import type { FishItem } from "../../shared/api";
 import type { Sky } from "../../shared/places";
@@ -45,6 +46,8 @@ export interface DrawCtx {
   blur?: boolean;
   /** 기념일: 방이 잔치 차림이다 */
   party?: boolean;
+  /** 새긴 글자·날짜(글자 네온, 기념일 달력, 트로피) */
+  engrave?: Engrave;
 }
 
 /** 바닥 물건 하나의 그림: 돌리지 않은 방향의 모형 좌표에 도형을 쌓는다. */

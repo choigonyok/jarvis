@@ -21,6 +21,25 @@ import {
   Shirt,
   ZoomIn,
   ZoomOut,
+  Star,
+  PawPrint,
+  Trophy,
+  Smartphone,
+  Bookmark,
+  Tag,
+  Umbrella,
+  Snowflake,
+  Ticket,
+  Images,
+  Layers,
+  Eye,
+  HeartHandshake,
+  Footprints,
+  Store,
+  Copy,
+  Download,
+  Share2,
+  RefreshCw,
   Archive,
   ArrowDownLeft,
   ArrowDownRight,
@@ -123,6 +142,25 @@ const ICONS: Record<string, LucideIcon> = {
   party: PartyPopper,
   zoomIn: ZoomIn,
   zoomOut: ZoomOut,
+  star: Star,
+  paw: PawPrint,
+  trophy: Trophy,
+  phoneWidget: Smartphone,
+  bookmark: Bookmark,
+  tag: Tag,
+  umbrella: Umbrella,
+  snow: Snowflake,
+  ticket: Ticket,
+  booth: Images,
+  layers: Layers,
+  eye: Eye,
+  together: HeartHandshake,
+  steps: Footprints,
+  store: Store,
+  copy: Copy,
+  download: Download,
+  share: Share2,
+  refresh: RefreshCw,
 };
 
 export function Icon({ name, className = "size-5", title, strong }: { name: string; className?: string; title?: string; strong?: boolean }) {
@@ -132,6 +170,21 @@ export function Icon({ name, className = "size-5", title, strong }: { name: stri
   ) : (
     <C className={className} strokeWidth={strong ? 2.1 : 1.8} aria-hidden />
   );
+}
+
+/** 별 수: 사람마다 돈으로 사는 재화. 깃털과 같은 모양, 다른 표시. */
+export function Stars({ n, className = "" }: { n: number; className?: string }) {
+  return (
+    <span className={`tnum inline-flex items-center gap-1 ${className}`}>
+      <Star className="size-[1em] text-[#D9A520]" strokeWidth={1.9} aria-hidden />
+      {n.toLocaleString("ko-KR")}
+    </span>
+  );
+}
+
+/** 값 하나: 별로 파는 것이면 별, 아니면 깃털 */
+export function Price({ feathers, stars, className = "" }: { feathers: number; stars: number; className?: string }) {
+  return stars ? <Stars n={stars} className={className} /> : <Feathers n={feathers} className={className} />;
 }
 
 /** 깃털 수: 둥지의 돈. 숫자는 표 숫자(tnum). */

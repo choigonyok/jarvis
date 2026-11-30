@@ -25,6 +25,16 @@ export interface ItemDef {
   glow?: boolean;
   /** 상점에 없다: 기념일에 둥지가 주는 한정 물건(팔아도 깃털이 없다) */
   limited?: boolean;
+  /** 별로 판다(값은 별, price 는 0). 시즌·날씨 장수·각인 물건 */
+  stars?: number;
+  /** 그 달(1~12)에만 상점에 나온다(shared/goods.ts 의 시즌) */
+  season?: number;
+  /** 비 오는 날·눈 오는 날 찾아오는 장수만 판다 */
+  peddler?: "rain" | "snow";
+  /** 글자(text)나 날짜(date)를 새긴다 */
+  engrave?: "text" | "date";
+  /** 주제 집들이 상(상점에 없다) */
+  prize?: boolean;
 }
 
 /** 바닥 물건의 상점 칸: 가구, 주방·가전, 조명, 장식·취미 */
@@ -209,6 +219,25 @@ export const ITEMS: ItemDef[] = [
   // ── 둘이 사는 둥지 ──
   { key: "mailbox", name: "우편함", kind: "floor", group: "hobby", price: 50, w: 1, d: 1, h: 1.15, blurb: "새 방명록이 오면 깃발이 선다" },
   { key: "wall_photo", name: "사진 액자", kind: "wall", price: 60, w: 1, d: 0, h: 0, blurb: "우리 사진을 넣는다(둘만 본다)" },
+  // 시즌(그 달에만, 별): 12월 겨울 축제, 1월 새해, 2월 두근두근
+  { key: "fireplace", name: "벽난로", kind: "floor", group: "light", glow: true, season: 12, stars: 50, price: 0, w: 2, d: 1, h: 1.35, blurb: "장작 타는 소리가 들릴 것 같은" },
+  { key: "wall_stocking", name: "양말 걸이", kind: "wall", season: 12, stars: 30, price: 0, w: 1, d: 0, h: 0, blurb: "둘의 양말 두 짝" },
+  { key: "newyear_table", name: "떡국 상", kind: "floor", group: "kitchen", season: 1, stars: 40, price: 0, w: 1, d: 1, h: 0.6, blurb: "김이 나는 떡국 두 그릇" },
+  { key: "wall_lucky", name: "복주머니", kind: "wall", season: 1, stars: 30, price: 0, w: 1, d: 0, h: 0, blurb: "올해도 복 많이" },
+  { key: "choco_fountain", name: "초콜릿 분수", kind: "floor", group: "kitchen", season: 2, stars: 40, price: 0, w: 1, d: 1, h: 0.95, blurb: "딸기를 찍어 먹는 분수" },
+  { key: "wall_heart_banner", name: "하트 깃발", kind: "wall", season: 2, stars: 30, price: 0, w: 2, d: 0, h: 0, blurb: "하트가 줄줄이" },
+  // 날씨 장수(비·눈 오는 날, 그날만, 별)
+  { key: "umbrella_stand", name: "우산꽂이", kind: "floor", group: "hobby", peddler: "rain", stars: 20, price: 0, w: 1, d: 1, h: 0.95, blurb: "우산 두 개가 꽂혀 있어요" },
+  { key: "rain_boots", name: "장화 한 켤레", kind: "floor", group: "hobby", peddler: "rain", stars: 20, price: 0, w: 1, d: 1, h: 0.4, blurb: "물웅덩이에 첨벙" },
+  { key: "wall_rainbow", name: "무지개 모빌", kind: "wall", peddler: "rain", stars: 30, price: 0, w: 1, d: 0, h: 0, blurb: "비가 그치면 뜨는 것" },
+  { key: "snowman", name: "눈사람", kind: "floor", group: "hobby", peddler: "snow", stars: 30, price: 0, w: 1, d: 1, h: 1.3, blurb: "녹지 않는 눈사람" },
+  { key: "sled", name: "썰매", kind: "floor", group: "hobby", peddler: "snow", stars: 30, price: 0, w: 1, d: 1, h: 0.45, blurb: "언덕을 찾아 떠나요" },
+  { key: "wall_snowflake", name: "눈꽃 장식", kind: "wall", peddler: "snow", stars: 20, price: 0, w: 1, d: 0, h: 0, blurb: "커다란 눈 결정" },
+  // 각인(별): 둘의 이름·날짜를 새긴다
+  { key: "wall_neon_text", name: "글자 네온", kind: "wall", glow: true, engrave: "text", stars: 40, price: 0, w: 2, d: 0, h: 0, blurb: "둘의 이름이나 한마디를 새겨요" },
+  { key: "wall_calendar_date", name: "기념일 달력", kind: "wall", engrave: "date", stars: 30, price: 0, w: 1, d: 0, h: 0, blurb: "둘만의 날에 동그라미" },
+  // 주제 집들이 상
+  { key: "trophy", name: "집들이 트로피", kind: "floor", group: "hobby", limited: true, prize: true, price: 0, w: 1, d: 1, h: 0.95, blurb: "주제 집들이에서 받은 트로피" },
   { key: "balloons", name: "풍선 다발", kind: "floor", group: "hobby", limited: true, price: 0, w: 1, d: 1, h: 2.2, blurb: "기념일에 둥지가 준 풍선" },
   { key: "cake_stand", name: "기념 케이크", kind: "floor", group: "hobby", limited: true, glow: true, price: 0, w: 1, d: 1, h: 1.2, blurb: "해마다 그날에 받는 케이크" },
   { key: "memory_tree", name: "추억 나무", kind: "floor", group: "hobby", limited: true, glow: true, price: 0, w: 1, d: 1, h: 2.1, blurb: "천 일마다 하트가 열리는 나무" },

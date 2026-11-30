@@ -4,7 +4,7 @@
 
 import { createRoot } from "react-dom/client";
 import { useEffect, useState } from "react";
-import { DEFAULT_LOOKS, type Look } from "../../shared/look";
+import { DEFAULT_OUTFITS, DEFAULT_LOOKS, type Look } from "../../shared/look";
 import { Character, type Pose } from "../life/char";
 import { proj } from "../../shared/iso";
 
@@ -12,12 +12,12 @@ const q = new URLSearchParams(location.search);
 const POSES = (q.get("poses") ?? "stand,walk,sit,happy,wave,hug,five,eat,read,water,play,dance,wait,look,poked,sleep").split(",") as Pose[];
 const LOOKS: Look[] = [
   ...DEFAULT_LOOKS,
-  { char: "char_rabbit", hood: "hood_rabbit", color: "color_pink", hat: "hat_ribbon", glasses: null },
-  { char: "char_cat", hood: "hood_frog", color: "color_lemon", hat: null, glasses: "glasses_round" },
-  { char: "char_bear", hood: "hood_dino", color: "color_lavender", hat: "hat_cap", glasses: null },
-  { char: "char_rabbit", hood: "hood_chick", color: "color_lemon", hat: "hat_crown", glasses: "glasses_heart" },
-  { char: "char_cat", hood: "hood_sheep", color: "color_sky", hat: "hat_beanie", glasses: "glasses_sun" },
-  { char: "char_bear", hood: "hood_cat", color: "color_charcoal", hat: "hat_beret", glasses: null },
+  { char: "char_rabbit", hood: "hood_rabbit", color: "color_pink", hat: "hat_ribbon", glasses: null, outfits: { ...DEFAULT_OUTFITS } },
+  { char: "char_cat", hood: "hood_frog", color: "color_lemon", hat: null, glasses: "glasses_round", outfits: { ...DEFAULT_OUTFITS } },
+  { char: "char_bear", hood: "hood_dino", color: "color_lavender", hat: "hat_cap", glasses: null, outfits: { ...DEFAULT_OUTFITS } },
+  { char: "char_rabbit", hood: "hood_chick", color: "color_lemon", hat: "hat_crown", glasses: "glasses_heart", outfits: { ...DEFAULT_OUTFITS } },
+  { char: "char_cat", hood: "hood_sheep", color: "color_sky", hat: "hat_beanie", glasses: "glasses_sun", outfits: { ...DEFAULT_OUTFITS } },
+  { char: "char_bear", hood: "hood_cat", color: "color_charcoal", hat: "hat_beret", glasses: null, outfits: { ...DEFAULT_OUTFITS } },
 ];
 const lookIdx = (q.get("looks") ?? "0,1").split(",").map(Number);
 const fixedT = q.get("t");

@@ -10,12 +10,13 @@
 // 화면은 한 프레임마다 view() 를 읽는다. 방(Room)은 사람이 앉은 물건이나 반 칸 자리가 바뀔 때만 다시 그린다(layout).
 
 import type { Emote, Plan } from "../../shared/api";
-import { coupleLook, type Look } from "../../shared/look";
+import { proj } from "../../shared/iso";
+import { coupleLook, outfitNow, pairDone, type Look } from "../../shared/look";
 import { Brain, SLOT, standOf, type Mind } from "./brain";
 import type { Bubble, CharView, Pose } from "./char";
 import { along, lengthOf, route, type Pt } from "./path";
 import { spotKey, type Spot, type World } from "./spots";
-import { preloadSprites } from "./sprite";
+import { preloadSprites, situationNow } from "./sprite";
 
 export interface ActorSpec {
   id: string;
@@ -26,6 +27,8 @@ export interface ActorSpec {
   waiting: boolean;
   home?: string;
   slug?: string;
+  /** 함께 키우는 동물(사람이 아니다) */
+  pet?: { kind: "cat" | "dog"; wear: string | null };
 }
 
 /** 걷는 빠르기(칸/초)와 자리에 들고 나는 시간(멀리서 들어가는 자리는 조금 더 걸린다) */
@@ -33,7 +36,12 @@ const SPEED = 1.5;
 const STEP = 450;
 const stepOf = (s: Spot) => Math.min(1100, Math.max(STEP, Math.hypot(s.at.x - s.from.x, s.at.y - s.from.y) * 520));
 /** 몸짓의 길이 */
-export const EMOTE_MS: Record<Emote, number> = { hug: 2400, five: 1300, poke: 1500, wave: 1800, heart: 2000, dance: 3200 };
+export const EMOTE_MS: Record<Emote, number> = { hug: 2400, five: 1300, poke: 1500, wave: 1800, heart: 2000, dance: 3200, hands: 7000, piggyback: 6500, lap: 8000 };
+
+/** 둘이 하는 몸짓(산 둥지만): 시작한 때부터의 시각만으로 둘의 자리·자세가 정해진다 */
+const MOTIONS = new Set<Emote>(["hands", "piggyback", "lap"]);
+/** 몸짓 하나의 자리·자세(base 의 모양) */
+type Body = { x: number; y: number; z: number; face: number; pose: Pose; bubble: Bubble | null; since: number; seated: boolean; lie?: number };
 
 interface Leg {
   key: string;
@@ -153,7 +161,7 @@ export class Stage {
       } else this.actors.set(s.id, { spec: s, plan: null, leg: null, legs: new Map(), appear: s.guest ? t : 0, leave: null });
     }
     for (const [id, a] of this.actors) if (!ids.has(id) && a.leave === null) a.leave = t;
-    const who = specs.map((s) => ({ id: s.id, guest: s.guest, waiting: s.waiting }));
+    const who = specs.map((s) => ({ id: s.id, guest: s.guest, waiting: s.waiting, ...(s.pet ? { pet: s.pet.kind } : {}) }));
     const same = JSON.stringify(who) === JSON.stringify(this.brain.who);
     if (!same) {
       this.brain = new Brain(this.homeId, this.world, who, this.brain.thirsty);
@@ -175,7 +183,7 @@ export class Stage {
   }
 
   applyEmote(m: { from: string; e: Emote; to?: string; at: number }) {
-    this.shown = [...this.shown.filter((s) => this.now() - s.at < 8000), { e: m.e, from: m.from, to: m.to, at: m.at }];
+    this.shown = [...this.shown.filter((s) => this.now() - s.at < 10_000), { e: m.e, from: m.from, to: m.to, at: m.at }];
   }
 
   /**
@@ -307,7 +315,7 @@ export class Stage {
       spot,
       stand: path[path.length - 1],
       stay: false,
-      act: spot ? mind.act : mind.act === "wait" ? "wait" : "idle",
+      act: spot ? mind.act : mind.act === "wait" || mind.act === "nap" ? mind.act : "idle",
       lastDir: last,
     };
   }
@@ -409,7 +417,7 @@ export class Stage {
       // 멈춰 서면 천천히 보는 사람 쪽으로 돌아선다(눈이 마주친다).
       const k = ease((t - leg.arrive - 600) / 900);
       face = leg.lastDir + turnTo(leg.lastDir, FRONT) * k;
-      pose = leg.act === "wait" ? "wait" : "stand";
+      pose = leg.act === "wait" ? "wait" : leg.act === "nap" ? "sleep" : "stand";
       since = t - leg.arrive;
     }
     if (spot && (seated || !spot.inside) && t >= leg.arrive) {
@@ -417,6 +425,7 @@ export class Stage {
       else if (spot.bubble && since % 7000 < 2600) bubble = spot.bubble;
     }
     if (pose === "wait" && since % 6000 < 2400) bubble = "…";
+    if (a.spec.pet && pose === "sleep" && !spot) bubble = since % 8000 < 3000 ? "zz" : null;
     if (a.spec.waiting && !spot && since % 9000 < 2600) bubble = "…";
     return { x, y, z, face, pose, bubble, since, seated: seated || pose === "sleep" };
   }
@@ -424,10 +433,12 @@ export class Stage {
   private compute(id: string, t: number): CharView | null {
     const a = this.actors.get(id);
     if (!a) return null;
-    let b = this.base(a, t);
+    let b: Body = this.base(a, t);
     // 몸짓: 그 사람은 몸짓을 시작한 자리에 멈춰 서서 상대를 본다. 앉거나 누워 있었으면 말풍선만.
     const em = this.emoteOf(id, t);
-    if (em) {
+    const motion = em && MOTIONS.has(em.e) ? this.motionView(id, em, t) : null;
+    if (motion) b = motion;
+    else if (em) {
       const held = this.base(a, em.at);
       const other = em.from === id ? em.to : em.from;
       const o = other ? this.actors.get(other) : undefined;
@@ -475,10 +486,13 @@ export class Stage {
         }
       }
     }
-    // 커플룩: 둘이 같은 후드를 같은 색으로 입고 가까이 서 있으면 가끔 하트를 띄운다.
-    if (!a.spec.guest && !b.bubble && b.pose !== "walk" && (t + (hash(id) % 3000)) % 9000 < 2400) {
+    // 커플룩(같은 후드를 같은 색으로)이나 짝 옷(한 벌씩)을 입고 가까이 서 있으면 가끔 하트를 띄운다.
+    if (!a.spec.guest && !a.spec.pet && !b.bubble && b.pose !== "walk" && (t + (hash(id) % 3000)) % 9000 < 2400) {
+      const sit = situationNow();
       for (const [oid, o] of this.actors) {
-        if (oid === id || o.spec.guest || !coupleLook(a.spec.look, o.spec.look)) continue;
+        if (oid === id || o.spec.guest || o.spec.pet) continue;
+        const paired = Boolean(a.spec.look.outfits && o.spec.look.outfits && pairDone(outfitNow(a.spec.look, sit), outfitNow(o.spec.look, sit)));
+        if (!coupleLook(a.spec.look, o.spec.look) && !paired) continue;
         const ov = this.views.get(oid);
         if (ov && ov.pose !== "walk" && Math.hypot(ov.x - b.x, ov.y - b.y) < 1.3) b.bubble = "heart";
       }
@@ -498,7 +512,102 @@ export class Stage {
       party: this.party,
       bubble: b.bubble,
       fade: Math.min(fadeIn, fadeOut),
+      ...(b.lie !== undefined ? { lie: b.lie } : {}),
+      ...(a.spec.pet ? { pet: a.spec.pet } : {}),
     };
+  }
+
+  /** 걸어 나갈 방향: 시작한 사람·때로 정한 차례대로 여덟 방향을 보고, 그 길(나란히 걷는 옆자리까지)이 비어 있는 첫 방향 */
+  private motionDir(from: Pt, em: Shown, dist: number, side: number): number | null {
+    const first = hash(`${em.from}:${em.at}`) % 8;
+    for (let k = 0; k < 8; k++) {
+      const ang = (((first + k) % 8) * Math.PI) / 4;
+      const [ux, uy] = [Math.cos(ang), Math.sin(ang)];
+      let ok = true;
+      for (let s = 0; s <= dist + 0.01 && ok; s += 0.25)
+        for (const off of side ? [0, side] : [0]) {
+          const x = from.x + ux * s - uy * off;
+          const y = from.y + uy * s + ux * off;
+          if (!this.world.walkable(Math.floor(x), Math.floor(y))) ok = false;
+        }
+      if (ok) return ang;
+    }
+    return null;
+  }
+
+  /**
+   * 커플 몸짓: 손잡고 걷기(나란히 걸어 나갔다 돌아온다), 업어 주기(상대를 등에 업고 한 바퀴), 무릎베개(바닥에 앉은 무릎에
+   * 상대가 머리를 대고 눕는다). 둘 다 서 있을 때만(앉아 있으면 말풍선만).
+   */
+  private motionView(id: string, em: Shown, t: number): Body | null {
+    const lead = this.actors.get(em.from);
+    const mate = em.to ? this.actors.get(em.to) : undefined;
+    if (!lead || !mate) return null;
+    const L = this.base(lead, em.at);
+    const P = this.base(mate, em.at);
+    if (L.seated || P.seated) return null;
+    const el = t - em.at;
+    const mine = id === em.from;
+    const S: Pt = { x: L.x, y: L.y };
+    const body = (x: number, y: number, face: number, pose: Pose, extra: Partial<Body> = {}): Body => ({ x, y, z: 0, face, pose, bubble: null, since: el, seated: false, ...extra });
+    const approach = (to: Pt, ms: number) => {
+      const k = ease(el / ms);
+      return body(lerp(P.x, to.x, k), lerp(P.y, to.y, k), Math.atan2(to.y - P.y, to.x - P.x), k < 1 ? "walk" : "stand");
+    };
+    /** 나갔다 돌아오는 길의 자리(0~1)와 보는 방향: begin 부터 out 동안 나가고, turn 동안 돌아서고, out 동안 돌아온다 */
+    const loop = (dir: number, begin: number, out: number, turn: number) => {
+      if (el < begin) return { s: 0, face: dir, walking: false };
+      if (el < begin + out) return { s: ease((el - begin) / out), face: dir, walking: true };
+      if (el < begin + out + turn) return { s: 1, face: dir + Math.PI * ease((el - begin - out) / turn), walking: false };
+      if (el < begin + 2 * out + turn) return { s: 1 - ease((el - begin - out - turn) / out), face: dir + Math.PI, walking: true };
+      return { s: 0, face: dir + Math.PI, walking: false };
+    };
+
+    if (em.e === "hands") {
+      const side = 0.55;
+      const ang = this.motionDir(S, em, 2.2, side);
+      const dir = ang ?? Math.atan2(P.y - S.y, P.x - S.x);
+      const [ux, uy] = [Math.cos(dir), Math.sin(dir)];
+      const span = ang === null ? 0 : 2.2;
+      const meet = 600;
+      const w = loop(dir, meet, 2500, 400);
+      const cx = S.x + ux * span * w.s;
+      const cy = S.y + uy * span * w.s;
+      const beside = { x: -uy * side, y: ux * side };
+      if (mine) return body(cx, cy, el < meet ? dir : w.face, w.walking ? "walk" : "stand", { bubble: w.walking && el % 2400 < 1300 ? "heart" : null });
+      if (el < meet) return approach({ x: S.x + beside.x, y: S.y + beside.y }, meet);
+      return body(cx + beside.x, cy + beside.y, w.face, w.walking ? "walk" : "stand");
+    }
+
+    if (em.e === "piggyback") {
+      const ang = this.motionDir(S, em, 2, 0);
+      const dir = ang ?? FRONT;
+      const [ux, uy] = [Math.cos(dir), Math.sin(dir)];
+      const span = ang === null ? 0 : 2;
+      const [come, hop, off] = [700, 300, 400];
+      const w = loop(dir, come + hop, 2200, 300);
+      const cx = S.x + ux * span * w.s;
+      const cy = S.y + uy * span * w.s;
+      if (mine) return body(cx, cy, w.face, w.walking ? "walk" : "stand");
+      const behind = (f: number) => ({ x: cx - Math.cos(f) * 0.16, y: cy - Math.sin(f) * 0.16 });
+      if (el < come) return approach(behind(dir), come);
+      const total = EMOTE_MS.piggyback;
+      const lift = el < come + hop ? ease((el - come) / hop) : el > total - off ? 1 - ease((el - (total - off)) / off) : 1;
+      const at = behind(w.face);
+      return body(at.x, at.y, w.face, "ride", { z: 0.5 * lift, bubble: w.walking && el % 2200 < 1000 ? "heart" : null });
+    }
+
+    // 무릎베개: 시작한 사람이 바닥에 앉고, 상대는 그 무릎(앞 0.32칸)에 머리를 대고 눕는다.
+    const ang = this.motionDir(S, em, 1.3, 0);
+    const dir = ang ?? Math.atan2(P.y - S.y, P.x - S.x);
+    const [ux, uy] = [Math.cos(dir), Math.sin(dir)];
+    if (mine) return body(S.x, S.y, dir, "floor", { bubble: el > 1500 && el % 3200 < 1300 ? "heart" : null });
+    const feet = { x: S.x + ux * 1.25, y: S.y + uy * 1.25 };
+    const walkIn = 900;
+    if (el < walkIn) return approach(feet, walkIn);
+    const [fx, fy] = proj(feet.x, feet.y, 0);
+    const [hx, hy] = proj(S.x + ux * 0.32, S.y + uy * 0.32, 0.18);
+    return body(feet.x, feet.y, dir + Math.PI, "lie", { lie: (Math.atan2(hy - fy, hx - fx) * 180) / Math.PI, bubble: el % 4000 < 1600 ? "zz" : null });
   }
 
   /** 600ms 안에 끝난 몸짓 */

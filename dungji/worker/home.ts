@@ -1,7 +1,7 @@
 // 둥지 하나의 상태: 시간을 흘려 먼지·화분·어항을 지금 값으로 맞추고, 화면에 보낼 모양을 만든다.
 
 import { fishDef, itemDef, plantDef, tankDef } from "../shared/catalog";
-import type { FishItem, HomeView, ItemView, Member, Privacy, Trace, Visitor } from "../shared/api";
+import type { Engrave, FishItem, HomeView, ItemView, Member, PassView, PeddlerView, PetView, PresentView, Privacy, Trace, Visitor } from "../shared/api";
 import { beauty } from "../shared/beauty";
 import { anniversaryOn, nextAnniversary, togetherDays } from "../shared/growth";
 import { placeDef, type Weather } from "../shared/places";
@@ -63,6 +63,11 @@ export interface ItemRow {
   created_at: number;
   /** 받은 물건: 팔아도 깃털이 없다 */
   gift: number;
+  /** 꼬리표: 준 사람(우리 둥지의 상대), 그날 */
+  from_id: string | null;
+  occasion: string | null;
+  /** 각인(JSON, shared/api.ts 의 Engrave) */
+  engrave: string | null;
 }
 
 export interface FishRow {
@@ -188,7 +193,22 @@ export const fishState = (f: FishRow): FishState => ({
   t: f.t,
 });
 
-function itemView(item: ItemRow, fish: FishRow[], now: number): ItemView {
+/** 각인 JSON 을 읽는다(모르는 값은 버린다) */
+export function readEngrave(raw: string | null): Engrave | undefined {
+  if (!raw) return undefined;
+  try {
+    const v = JSON.parse(raw) as Engrave;
+    const out: Engrave = {};
+    if (typeof v.text === "string") out.text = v.text;
+    if (typeof v.date === "string") out.date = v.date;
+    if (typeof v.label === "string") out.label = v.label;
+    return out;
+  } catch {
+    return undefined;
+  }
+}
+
+function itemView(item: ItemRow, fish: FishRow[], now: number, names: Record<string, string>): ItemView {
   const def = itemDef(item.key);
   const view: ItemView = {
     id: item.id,
@@ -199,6 +219,9 @@ function itemView(item: ItemRow, fish: FishRow[], now: number): ItemView {
     turn: item.flip,
     wall: item.wall,
   };
+  if (item.from_id) view.tag = { from: names[item.from_id] ?? "상대", occasion: item.occasion };
+  const engrave = readEngrave(item.engrave);
+  if (engrave) view.engrave = engrave;
   if (def?.kind === "plant") {
     // 창고에 든 화분은 멈춘 그대로 보인다.
     const s = parse<PlantState>(item.state);
@@ -235,6 +258,13 @@ export interface ViewExtras {
   photos: { item_id: string; at: number }[];
   /** 주인에게만: 열지 않은 선물 */
   gifts?: number;
+  presents: PresentView[];
+  pets: PetView[];
+  stars?: number;
+  unlocks?: string[];
+  pass?: PassView;
+  peddler?: PeddlerView | null;
+  birthdays?: Record<string, string | null>;
 }
 
 /** 저장해 둔 날씨: 동네가 바뀌었으면 버린다. */
@@ -253,7 +283,7 @@ export function homeView(couple: CoupleRow, state: HomeState, now: number, extra
   const items = state.items
     .filter((i) => extra.owner || i.place === "room")
     .sort((a, b) => (a.stored_at ?? 0) - (b.stored_at ?? 0))
-    .map((i) => itemView(i, state.fish, now));
+    .map((i) => itemView(i, state.fish, now, Object.fromEntries(extra.members.map((m) => [m.id, m.name]))));
   const today = new Date(now + 9 * 3_600_000).toISOString().slice(0, 10);
   const anniv = anniversaryOn(couple.since, today);
   const next = nextAnniversary(couple.since, today);
@@ -282,6 +312,8 @@ export function homeView(couple: CoupleRow, state: HomeState, now: number, extra
     items,
     visits: { today: extra.visits.today, total: couple.visits_total, recent: extra.visits.recent },
     owner: extra.owner,
+    presents: extra.presents,
+    pets: extra.pets,
   };
   if (extra.owner) {
     view.coins = couple.coins;
@@ -292,6 +324,11 @@ export function homeView(couple: CoupleRow, state: HomeState, now: number, extra
     view.privacy = couple.privacy;
     view.place = couple.place;
     view.gifts = extra.gifts ?? 0;
+    view.stars = extra.stars ?? 0;
+    view.unlocks = extra.unlocks ?? [];
+    if (extra.pass) view.pass = extra.pass;
+    view.peddler = extra.peddler ?? null;
+    view.birthdays = extra.birthdays ?? {};
   } else {
     view.helpLeft = extra.helpLeft ?? 0;
   }

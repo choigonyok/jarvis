@@ -1,5 +1,6 @@
 // 서버가 화면에 돌려주는 모양. 화면과 서버가 같이 읽는다.
 
+import type { PetKind, StarPack } from "./goods";
 import type { Look } from "./look";
 import type { Act } from "./news";
 import type { Sky } from "./places";
@@ -15,6 +16,8 @@ export interface Me {
   named: boolean;
   /** jarvis 로 들어온 사람(비밀번호 없음, 나가기는 jarvis 에서) */
   via: "jarvis" | null;
+  /** 생일(MM-DD): 상대가 찜 알림을 받는다 */
+  birthday: string | null;
 }
 
 export interface FishItem {
@@ -38,6 +41,107 @@ export interface ItemView {
   wall: "left" | "right" | null;
   plant?: PlantView;
   tank?: { clarity: number; capacity: number; fish: FishItem[] };
+  /** 받은 물건의 꼬리표: 누가 무슨 날에 줬나 */
+  tag?: { from: string; occasion: string | null };
+  /** 새긴 글자·날짜 */
+  engrave?: Engrave;
+}
+
+/** 각인: 글자 네온의 글자, 기념일 달력의 날짜(YYYY-MM-DD)와 이름 */
+export interface Engrave {
+  text?: string;
+  date?: string;
+  label?: string;
+}
+
+/** 방 바닥에 놓인 포장 선물(받은 사람이 눌러 푼다). 무엇인지는 풀어야 안다. */
+export interface PresentView {
+  id: string;
+  x: number;
+  y: number;
+  /** 보는 사람이 받는 사람이다(풀 수 있다) */
+  toMe: boolean;
+  from: string;
+  occasion: string | null;
+}
+
+/** 함께 키우는 동물 */
+export interface PetView {
+  id: string;
+  kind: PetKind;
+  name: string;
+  wear: string | null;
+}
+
+/** 오늘 찾아온 날씨 장수(비·눈 오는 날) */
+export interface PeddlerView {
+  stock: string[];
+  sky: "rain" | "snow";
+  firstSnow: boolean;
+}
+
+/** 이달의 시즌 패스 */
+export interface PassView {
+  season: string;
+  xp: number;
+  level: number;
+  premium: boolean;
+  /** 받은 칸(f3, p3) */
+  claimed: string[];
+}
+
+export interface Wishes {
+  mine: string[];
+  partner: string[];
+  partnerName: string | null;
+}
+
+export interface RoomSet {
+  id: string;
+  name: string;
+  at: number;
+  room: RoomSnapshot;
+  /** 저장한 뒤 팔거나 선물해 이제 없는 물건 수 */
+  missing: number;
+}
+
+export interface StarsView {
+  stars: number;
+  packs: StarPack[];
+  history: { delta: number; reason: string; at: number }[];
+  /** 결제를 받을 수 있나(결제 대행사가 붙었나) */
+  payments: boolean;
+}
+
+export interface ContestEntryView {
+  id: string;
+  title: string;
+  home: string;
+  slug: string;
+  room: RoomSnapshot;
+  score: number;
+  wins: number;
+  shown: number;
+  place: number | null;
+  mine: boolean;
+}
+
+export interface ContestView {
+  week: string;
+  theme: string;
+  /** 투표가 끝나는 날(일요일) */
+  until: string;
+  mine: ContestEntryView | null;
+  top: ContestEntryView[];
+  entries: number;
+  last: { week: string; theme: string; top: ContestEntryView[] } | null;
+  /** 오늘 깃털을 받은 투표 수 */
+  paidVotes: number;
+}
+
+export interface WidgetView {
+  token: string | null;
+  imageAt: number | null;
 }
 
 export interface Member {
@@ -70,7 +174,7 @@ export interface RoomSnapshot {
   size: number;
   wallpaper: string;
   floor: string;
-  items: { key: string; x: number; y: number; turn: number; wall: "left" | "right" | null }[];
+  items: { key: string; x: number; y: number; turn: number; wall: "left" | "right" | null; engrave?: Engrave }[];
 }
 
 export interface ChronicleEntry {
@@ -167,6 +271,16 @@ export interface HomeView {
   place?: string | null;
   /** 주인에게만: 열지 않은 선물 수 */
   gifts?: number;
+  /** 방 바닥의 포장 선물 */
+  presents: PresentView[];
+  /** 함께 키우는 동물 */
+  pets: PetView[];
+  /** 주인에게만: 보는 사람의 별, 둥지가 가진 것(몸짓·네컷·동물 옷), 이달의 패스, 오늘의 날씨 장수, 둘의 생일 */
+  stars?: number;
+  unlocks?: string[];
+  pass?: PassView;
+  peddler?: PeddlerView | null;
+  birthdays?: Record<string, string | null>;
 }
 
 export interface Reward {
@@ -281,7 +395,7 @@ export interface Plan {
   until: number;
 }
 
-export type Emote = "wave" | "hug" | "five" | "poke" | "heart" | "dance";
+export type Emote = "wave" | "hug" | "five" | "poke" | "heart" | "dance" | "hands" | "piggyback" | "lap";
 
 /** 실시간 통로(웹소켓)로 오가는 말 */
 export type LiveMessage =

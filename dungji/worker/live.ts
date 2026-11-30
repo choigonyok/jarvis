@@ -35,7 +35,9 @@ interface Attachment {
   said?: number;
 }
 
-const EMOTES = new Set<Emote>(["wave", "hug", "five", "poke", "heart", "dance"]);
+const EMOTES = new Set<Emote>(["wave", "hug", "five", "poke", "heart", "dance", "hands", "piggyback", "lap"]);
+/** 사야 쓰는 몸짓과 그 키(shared/goods.ts 의 MOTIONS) */
+const PAID_EMOTES: Partial<Record<Emote, string>> = { hands: "motion_hands", piggyback: "motion_piggyback", lap: "motion_lap" };
 /** 계획이 저절로 끝나는 때의 한도: 손으로 시킨 것은 길어야 10분 */
 const PLAN_MAX = 10 * 60_000;
 /** 한 창이 움직임·몸짓을 보내는 가장 짧은 간격 */
@@ -151,6 +153,14 @@ export class HomeLive extends DurableObject<Env> {
         out = { type: "plan", plan };
       } else {
         if (!EMOTES.has(msg.e)) return;
+        // 커플 몸짓은 그 몸짓을 산 둥지의 둘만
+        if (PAID_EMOTES[msg.e]) {
+          if (me.role === "guest") return;
+          const owned = await this.env.DB.prepare("SELECT 1 FROM unlocks u JOIN users x ON x.couple_id = u.couple_id WHERE x.id = ? AND u.key = ?")
+            .bind(me.userId, PAID_EMOTES[msg.e])
+            .first();
+          if (!owned) return;
+        }
         ws.serializeAttachment({ ...me, said: t } satisfies Attachment);
         out = { type: "emote", from: me.userId, e: msg.e, at: t, ...(typeof msg.to === "string" && msg.to.length <= 40 ? { to: msg.to } : {}) };
       }
