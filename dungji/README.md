@@ -129,8 +129,8 @@ node --experimental-sqlite e2e/life.mjs    # 둘이 사는 둥지의 API 104가�
 # 네이버·Google 로 들어오기: 시험이 가짜 네이버·Google(8796)을 띄운다. Worker 는 위 값으로 npx wrangler dev --port 8795 --persist-to .wrangler-test
 node --experimental-sqlite e2e/oauth.mjs http://localhost:8795 .wrangler-test [chromium|webkit]   # 90가지(돌려보내기·state·서명·한 번 쓰는 주소, 가입·초대·잇기·끊기, 10분 지난 화면, 다른 공급자로 잇기, 현관과 설정 화면)
 node --experimental-sqlite e2e/more.mjs    # 76가지(별, 생일·찜, 시즌, 포장 선물·꼬리표, 각인, 몸짓·네컷, 짝 옷·상황복, 패스, 방 저장, 날씨 장수, 동물, 위젯, 집들이 투표·정산)
-# 사람 그림 점검: vite 개발 서버의 /chars.html?poses=stand,walk,sit&looks=0,1(몸짓마다 여덟 방향, &hat=hat_santa 면 모두 그 모자)
-# 잠든 사람 점검: /bedsheet.html(침대·싱글 침대·요를 네 방향으로, 자리마다 눕힌다. &hat=hat_santa, &night=1, &chars=classic)
+# 사람 그림 점검: vite 개발 서버의 /chars.html?poses=stand,walk,sit&looks=0,1(몸짓마다 여덟 방향, &hat=hat_santa·&cape=·&glasses=glasses_alien 면 모두 그것을)
+# 잠든 사람 점검: /bedsheet.html(침대·싱글 침대·요를 네 방향으로, 자리마다 눕힌다. &hat=hat_santa, &glasses=glasses_alien, &night=1, &chars=classic)
 # 캐릭터 그림 만들기: PSD 의 5시·뒷모습·"눈" 레이어에서 방향·색마다 그림을 뽑는다(세 캐릭터 모두 같은 비율)
 # 앞모습 걷기도 함께: WALK=<걷기.psd>(프레임 애니메이션, 프레임마다 켜진 레이어만 본다. 고양이로 그린 걷는 그림의 몸·다리에 곰·토끼는 제 머리를 얹는다)
 WALK=<걷기.psd> node --experimental-strip-types scripts/char-sprites.mjs <고양이.psd> public/chars/cat
@@ -140,7 +140,11 @@ WALK=<걷기.psd> node --experimental-strip-types scripts/char-sprites.mjs <곰�
 node --experimental-strip-types scripts/char-poses.mjs lie <누워용.psd>
 node --experimental-strip-types scripts/char-poses.mjs ears <모자위귀.psd>   # 곰귀·토끼귀·고양귀 → public/chars/*/ears-se-<색>.png, meta.json 의 ears
 node --experimental-strip-types scripts/char-poses.mjs wear <산타.psd> hats/santa se=stand ne=stand2 lie-face=sleep2 lie-back=sleep1
-node --experimental-strip-types scripts/char-poses.mjs wear <산타망토.psd> capes/santa "se=망또 앞" "ne=망또 뒤"
+node --experimental-strip-types scripts/char-poses.mjs wear <산타망토.psd> capes/santa --no-ink "se=망또 앞" "ne=망또 뒤"
+# 생일 고깔모자·외계인 선글라스(한 PSD, stand22 가 둘이라 아래에서 몇 번째인지 #n). 고깔은 기준 캐릭터(앞모습 고양이, 그 밖은 곰)의 귀에 맞춰
+# 파여 있어 --fit 이 귀가 다른 캐릭터(토끼)의 뒷모습·누운 얼굴을 그 귀 모양대로 판다(char-poses.mjs 의 FRONT_EARS). 앞모습은 화면이 모자 위 귀를 얹는다
+node --experimental-strip-types scripts/char-poses.mjs wear <왹져썬구리랑생일꼬깔콘.psd> hats/party --fit=<곰토끼.psd>,<누워용.psd> "se=stand22#2" ne=stand1 lie-face=sleep2 lie-back=sleep1
+node --experimental-strip-types scripts/char-poses.mjs wear <왹져썬구리랑생일꼬깔콘.psd> glasses/alien --dot=lie-back:503,352,10 "se=stand22#1" ne=stand11 lie-face=sleep11 lie-back=sleep22
 # 그림을 다시 뽑으면 meta.json 의 크기·기준점을 src/life/sprite.tsx 의 META·WEAR_ART 에 옮긴다(tests/sprite.test.tsx 가 둘을 견준다). 걷기 프레임(WALK=)은 뽑아 두지만 화면은 쓰지 않는다 - 걸으면 서 있는 그림이 통통 튄다
 # 현관의 큰 그림: 같은 그림을 두 배로, 서 있는 둘의 색만(SIZE=600 ONLY=color_palesky … public/entry/bear 곰5 곰2, 토끼는 color_palepink)
 # 링크 카드 그림(public/og.png): 현관을 띄워 두고 찍는다

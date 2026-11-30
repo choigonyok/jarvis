@@ -1,5 +1,5 @@
 // 잠든 사람 점검 화면(개발용: vite dev 의 /bedsheet.html, 빌드에는 들어가지 않는다).
-//   /bedsheet.html?hat=hat_santa&night=1&chars=classic
+//   /bedsheet.html?hat=hat_santa&glasses=glasses_alien&night=1&chars=classic
 // 침대·싱글 침대·요를 네 방향으로 돌려 놓고, 자리마다 곰·토끼·고양이를 눕힌다(누운 그림의 머리·모자·이불 겹침을 본다).
 
 import { createRoot } from "react-dom/client";
@@ -14,6 +14,7 @@ import "../styles.css";
 const q = new URLSearchParams(location.search);
 const night = q.get("night") === "1";
 const hat = q.get("hat") ?? null;
+const glasses = q.get("glasses") ?? null;
 const now = new Date(2026, 11, 1, night ? 23 : 14, 10);
 const CHARS = ["char_bear", "char_rabbit", "char_cat"];
 const COLORS = ["color_palesky", "color_palepink", "color_lemon"];
@@ -65,7 +66,7 @@ function Panel({ bed, turn, seed }: { bed: [string, number, number]; turn: numbe
     const spots = world.spots.filter((sp) => sp.act === "sleep");
     s.setActors(
       spots.map((_, k) => {
-        const look: Look = { char: CHARS[(seed + k) % 3], hood: "hood_bear", color: COLORS[(seed + k) % 3], hat, glasses: null, outfits: { ...DEFAULT_OUTFITS } };
+        const look: Look = { char: CHARS[(seed + k) % 3], hood: "hood_bear", color: COLORS[(seed + k) % 3], hat, glasses, outfits: { ...DEFAULT_OUTFITS } };
         return { id: `p${k}`, name: `사람${k}`, look, guest: false, waiting: false };
       }),
     );

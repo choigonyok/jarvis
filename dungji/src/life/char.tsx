@@ -471,6 +471,13 @@ function faceMarks(pose: Pose, blink: boolean, glasses: string | null): ReactNod
           <path d="M -0.12 -0.08 L 0.12 -0.08" fill="none" stroke="#C9657A" strokeWidth={0.05} />
         </g>
       )}
+      {glasses === "glasses_alien" && (
+        <g fill="#151515" stroke="#2EE31A" strokeWidth={0.07}>
+          <ellipse cx={-0.36} cy={-0.03} rx={0.25} ry={0.13} transform="rotate(22 -0.36 -0.03)" />
+          <ellipse cx={0.36} cy={-0.03} rx={0.25} ry={0.13} transform="rotate(-22 0.36 -0.03)" />
+          <path d="M -0.13 0.02 Q 0 -0.04 0.13 0.02" fill="none" />
+        </g>
+      )}
     </>
   );
 }

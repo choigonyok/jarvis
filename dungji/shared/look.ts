@@ -88,6 +88,7 @@ export const WEARS: WearDef[] = [
   { key: "color_charcoal", name: "먹색", slot: "color", price: 60, blurb: "밤처럼 짙은 회색" },
   // 모자
   { key: "hat_santa", name: "산타 모자", slot: "hat", price: 50, blurb: "하얀 털을 두른 빨간 모자" },
+  { key: "hat_party", name: "생일 고깔모자", slot: "hat", price: 50, blurb: "빨강·노랑 줄무늬 고깔" },
   { key: "hat_beret", name: "베레모", slot: "hat", price: 60, blurb: "비스듬히 얹은 둥근 모자" },
   { key: "hat_cap", name: "야구 모자", slot: "hat", price: 50, blurb: "챙이 앞을 본다" },
   { key: "hat_ribbon", name: "리본", slot: "hat", price: 40, blurb: "머리 옆에 큰 리본" },
@@ -96,6 +97,7 @@ export const WEARS: WearDef[] = [
   // 망토
   { key: "cape_santa", name: "산타 망토", slot: "cape", price: 50, blurb: "흰 털과 리본을 단 빨간 망토" },
   // 안경
+  { key: "glasses_alien", name: "외계인 선글라스", slot: "glasses", price: 60, blurb: "초록 테에 눈꼬리 올라간 까만 알" },
   { key: "glasses_round", name: "동그란 안경", slot: "glasses", price: 50, blurb: "얇은 금테" },
   { key: "glasses_sun", name: "선글라스", slot: "glasses", price: 60, blurb: "까만 알" },
   { key: "glasses_heart", name: "하트 안경", slot: "glasses", price: 70, blurb: "분홍 하트 알" },

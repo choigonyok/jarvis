@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { PNG } from "pngjs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { COLORS, DEFAULT_OUTFITS, lookProblem, OUTFIT_FILLS, wearDef, type Look } from "../shared/look";
@@ -12,7 +13,7 @@ type CharMeta = {
   lie: Record<"face" | "back", { w: number; h: number; head: Pt; anchor: Pt }>;
   ears: { se: { w: number; h: number; anchor: Pt } };
 };
-type HatMeta = Record<"se" | "ne" | "lie-face" | "lie-back", { w: number; h: number; anchor: Pt }>;
+type HatMeta = Record<"se" | "ne" | "lie-face" | "lie-back", { w: number; h: number; anchor: Pt; byChar?: boolean }>;
 type CapeMeta = Record<"se" | "ne", { w: number; h: number; anchor: Pt }>;
 
 const CHARS = ["bear", "rabbit", "cat"] as const;
@@ -153,5 +154,93 @@ describe("손으로 그린 사람: 누운 그림과 모자", () => {
     const base = { hood: "hood_bear", color: "color_cream", glasses: null };
     expect(lookProblem({ ...base, hat: "hat_santa" }, new Set())).toBe("그 모자는 아직 없어요.");
     expect(lookProblem({ ...base, hat: "hat_santa" }, new Set(["hat_santa"]))).toBeNull();
+  });
+});
+
+describe("생일 고깔모자와 외계인 선글라스", () => {
+  const party = JSON.parse(readFileSync("public/hats/party/meta.json", "utf8")) as HatMeta;
+  const alien = JSON.parse(readFileSync("public/glasses/alien/meta.json", "utf8")) as HatMeta;
+  const wearing = (c: string, pose: Pose, face: number, hat: string | null, glasses: string | null): CharView => ({ ...view(c, pose, face, hat), look: { ...look(c, hat), glasses } });
+  const STAND = [
+    ["se", 0],
+    ["ne", -Math.PI / 2],
+  ] as const;
+  const SLEEP = [
+    ["face", Math.PI / 2],
+    ["back", -Math.PI / 2],
+  ] as const;
+  /** 캐릭터마다 판 그림이 있는 방향은 <방향>-<캐릭터>.png */
+  const file = (dir: string, meta: HatMeta, v: keyof HatMeta, c: string) => `${dir}/${v}${meta[v].byChar ? `-${c}` : ""}.png`;
+
+  it("네 방향 그림이 있고, 뒷모습·누운 얼굴 고깔은 캐릭터마다 따로다", () => {
+    for (const v of ["se", "ne", "lie-face", "lie-back"] as const) {
+      for (const c of CHARS) expect(existsSync(`public${file("/hats/party", party, v, c)}`), `${v} ${c}`).toBe(true);
+      expect(existsSync(`public/glasses/alien/${v}.png`), v).toBe(true);
+    }
+    expect(party.ne.byChar && party["lie-face"].byChar).toBe(true);
+  });
+
+  it("토끼는 긴 귀가 모자 앞에 와서 뒷모습·누운 얼굴 고깔이 귀 모양대로 파여 있다(곰·고양이는 사용자가 그린 그대로)", () => {
+    /** 보이는 화소 수 */
+    const opaque = (path: string) => {
+      const { data } = PNG.sync.read(readFileSync(path));
+      let n = 0;
+      for (let i = 3; i < data.length; i += 4) if (data[i] > 20) n++;
+      return n;
+    };
+    for (const v of ["ne", "lie-face"]) {
+      const bear = readFileSync(`public/hats/party/${v}-bear.png`);
+      expect(bear.equals(readFileSync(`public/hats/party/${v}-cat.png`)), v).toBe(true);
+      expect(opaque(`public/hats/party/${v}-rabbit.png`), v).toBeLessThan(opaque(`public/hats/party/${v}-bear.png`) * 0.95);
+    }
+  });
+
+  it("서 있으면 선글라스는 눈 위·모자 아래, 고깔은 기준점에 맞춰 얹고 앞모습에서는 가까운 귀를 그 위에 얹는다", () => {
+    for (const c of CHARS) {
+      const m = metaOf(c);
+      for (const [dir, face] of STAND) {
+        const svg = markup(wearing(c, "stand", face, "hat_party", "glasses_alien"));
+        expect(image(svg, `/glasses/alien/${dir}.png`), `${c} ${dir}`).toEqual({ x: m[dir].anchor[0] - alien[dir].anchor[0], y: m[dir].anchor[1] - alien[dir].anchor[1], w: alien[dir].w, h: alien[dir].h });
+        const hat = file("/hats/party", party, dir, c);
+        expect(image(svg, hat), `${c} ${dir}`).toEqual({ x: m[dir].anchor[0] - party[dir].anchor[0], y: m[dir].anchor[1] - party[dir].anchor[1], w: party[dir].w, h: party[dir].h });
+        const at = (path: string) => svg.indexOf(path);
+        expect(at(`/chars/${c}/${dir}-color_palesky.png`)).toBeLessThan(at("/glasses/alien/"));
+        expect(at("/glasses/alien/")).toBeLessThan(at(hat));
+        if (dir === "se") {
+          expect(at(`/chars/${c}/se-eyes-`)).toBeLessThan(at("/glasses/alien/"));
+          expect(at(hat)).toBeLessThan(at(`/chars/${c}/ears-se-`));
+        } else expect(svg).not.toContain("/ears-se-");
+      }
+    }
+  });
+
+  it("자면 누운 그림의 기준점에 선글라스와 고깔을 얹는다(얼굴은 이마에 올린 선글라스, 뒤통수는 코가 보이는 선글라스)", () => {
+    for (const c of CHARS) {
+      const m = metaOf(c);
+      for (const [side, face] of SLEEP) {
+        const svg = markup(wearing(c, "sleep", face, "hat_party", "glasses_alien"));
+        const v = `lie-${side}` as const;
+        expect(image(svg, `/glasses/alien/${v}.png`), `${c} ${side}`).toEqual({ x: m.lie[side].anchor[0] - alien[v].anchor[0], y: m.lie[side].anchor[1] - alien[v].anchor[1], w: alien[v].w, h: alien[v].h });
+        const hat = file("/hats/party", party, v, c);
+        expect(image(svg, hat), `${c} ${side}`).toEqual({ x: m.lie[side].anchor[0] - party[v].anchor[0], y: m.lie[side].anchor[1] - party[v].anchor[1], w: party[v].w, h: party[v].h });
+        expect(svg.indexOf("/glasses/alien/")).toBeLessThan(svg.indexOf(hat));
+        expect(svg).not.toContain("/ears-se-");
+      }
+    }
+  });
+
+  it("그림이 없는 안경과 안경을 안 쓴 사람에게는 안경 그림이 없다", () => {
+    for (const glasses of ["glasses_sun", null])
+      for (const pose of ["stand", "sleep"] as Pose[]) expect(markup(wearing("bear", pose, 0, null, glasses))).not.toContain("/glasses/");
+  });
+
+  it("고깔모자는 모자 칸, 외계인 선글라스는 안경 칸의 옷이라 사야 쓴다", () => {
+    expect(wearDef("hat_party")?.slot).toBe("hat");
+    expect(wearDef("glasses_alien")?.slot).toBe("glasses");
+    const base = { hood: "hood_bear", color: "color_cream" };
+    expect(lookProblem({ ...base, hat: "hat_party", glasses: null }, new Set())).toBe("그 모자는 아직 없어요.");
+    expect(lookProblem({ ...base, hat: null, glasses: "glasses_alien" }, new Set())).toBe("그 안경은 아직 없어요.");
+    expect(lookProblem({ ...base, hat: "glasses_alien", glasses: null }, new Set(["glasses_alien"]))).toBe("그 모자는 아직 없어요.");
+    expect(lookProblem({ ...base, hat: "hat_party", glasses: "glasses_alien" }, new Set(["hat_party", "glasses_alien"]))).toBeNull();
   });
 });

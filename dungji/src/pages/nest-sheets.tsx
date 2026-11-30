@@ -187,7 +187,7 @@ export function WardrobeSheet({ home, me, onClose, onSaved }: { home: HomeView; 
           </p>
         </div>
       </div>
-      {DRAWN && <p className="mt-3 rounded-lg bg-glass px-3 py-2 text-aside text-dim">그림에는 캐릭터·색·옷과 산타 모자·산타 망토가 보여요. 옷은 상황마다 골라 두면 밤·비·눈에 알아서 갈아입어요. 후드·다른 모자·안경 그림은 곧 더해요.</p>}
+      {DRAWN && <p className="mt-3 rounded-lg bg-glass px-3 py-2 text-aside text-dim">그림에는 캐릭터·색·옷과 산타 모자·생일 고깔모자·산타 망토·외계인 선글라스가 보여요. 옷은 상황마다 골라 두면 밤·비·눈에 알아서 갈아입어요. 후드·다른 모자·안경 그림은 곧 더해요.</p>}
       <div className="scroll-row -mx-5 mt-4 flex gap-1.5 overflow-x-auto px-5 pb-1" role="tablist" aria-label="옷 종류">
         {SLOT_NAMES.map(([k, name]) => (
           <button key={k} type="button" role="tab" aria-selected={slot === k} onClick={() => setSlot(k)} className={`focus-ring h-11 shrink-0 rounded-full border px-4 text-ui ${slot === k ? "border-edge bg-glass-raised font-medium text-foreground" : "border-transparent text-dim"}`}>

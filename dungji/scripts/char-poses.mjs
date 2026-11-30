@@ -8,12 +8,19 @@
 //   모자 위 귀: node --experimental-strip-types scripts/char-poses.mjs ears <모자위귀.psd>
 //     레이어 "곰귀·토끼귀·고양귀"(앞모습에서 모자에 가려지는 쪽 귀를 모자 위로 다시 그린 것)
 //     → public/chars/{bear,rabbit,cat}/ears-se-<색>.png, 각 폴더 meta.json 의 ears(크기·기준점)
-//   쓰는 것: node --experimental-strip-types scripts/char-poses.mjs wear <그림.psd> <폴더> [--no-ink] <방향>=<레이어> …
+//   쓰는 것: node --experimental-strip-types scripts/char-poses.mjs wear <그림.psd> <폴더> [옵션] <방향>=<레이어> …
 //     방향은 se(앞모습)·ne(뒷모습)·lie-face(누운 얼굴)·lie-back(누운 뒤통수), 그린 방향만 준다.
+//     같은 이름의 레이어가 여럿이면 "이름#n"(아래 곧 배경 쪽에서 n번째)으로 고른다.
 //     --no-ink: 그림의 검은 선이 캐릭터 몸의 선을 따라 그린 것이면 빼서, 아래 몸 그림의 선(몸 색의 어두운 색)이 보이게 한다.
+//     --fit=<몸.psd>,…: 귀 사이에 얹는 모자. FRONT_EARS 에 적은 방향은 캐릭터마다 그 캐릭터의 가까운 귀 모양대로 판 그림
+//       <방향>-<캐릭터>.png 를 따로 만든다(몸 레이어는 준 PSD 들에서 찾는다).
+//     --dot=<방향>:<x>,<y>,<r>: 그 방향 그림의 PSD 점 (x,y) 에 반지름 r 의 눈 색 점(코)을 더한다.
 //     산타 모자: … wear <산타.psd> hats/santa se=stand ne=stand2 lie-face=sleep2 lie-back=sleep1
 //     산타 망토: … wear <산타망토.psd> capes/santa --no-ink "se=망또 앞" "ne=망또 뒤"
-//     → public/<폴더>/<방향>.png, meta.json(방향마다 크기·기준점)
+//     생일 고깔모자: … wear <왹져썬구리랑생일꼬깔콘.psd> hats/party --fit=<곰토끼.psd>,<누워용.psd> "se=stand22#2" ne=stand1 lie-face=sleep2 lie-back=sleep1
+//     외계인 선글라스: … wear <왹져썬구리랑생일꼬깔콘.psd> glasses/alien --dot=lie-back:503,352,10 "se=stand22#1" ne=stand11 lie-face=sleep11 lie-back=sleep22
+//       (선글라스를 쓴 누운 뒤통수에는 다리 위로 코가 보인다: 사용자가 그린 참고 그림)
+//     → public/<폴더>/<방향>.png(캐릭터마다 판 방향은 <방향>-<캐릭터>.png), meta.json(방향마다 크기·기준점, 판 방향은 byChar)
 //
 // 기준점(anchor): 이름이 head_anchor 로 시작하는 점 레이어의 가운데. 캐릭터 PSD 에 하나(head_anchor_1), 쓰는 것의 PSD 에는
 // 서 있는 모습용(head_anchor_stand… 또는 head_anchor_1)과 누운 모습용(head_anchor_sleep…)이 있다. 화면은 캐릭터 그림의 기준점에
@@ -39,6 +46,20 @@ const FACE = { x0: 430, y0: 290, x1: 600, y1: 420 };
 const HEAD = { face: [500, 517], back: [475, 508] };
 /** 누운 머리의 반지름(PSD px): 말풍선을 머리 위에 띄운다 */
 const HEAD_R = 280;
+/**
+ * 모자 앞에 오는 가까운 귀(--fit). 사용자가 그린 모자는 기준 캐릭터의 귀에 맞춰 파여 있다: 앞모습은 고양이(그 위에 화면이
+ * 모자 위 귀 그림을 얹어 곰·토끼도 맞는다), 뒷모습·누운 모습은 곰. 귀가 다르게 생겨 모자 밑으로 들어가는 캐릭터만 적는다:
+ * 귀 안의 한 점(seed)에서 선으로 막힌 곳까지 채운 영역과 그 둘레의 선만큼 모자를 판다. box 는 채우기가 넘지 않는 상자로,
+ * 귀 윤곽이 끊긴 곳(뒷모습 귀 아래, 누운 얼굴 귀 밑동 아래)으로 머리까지 번지지 않게 막는다. 고양이 귀는 곰 귀와 같은
+ * 자리라 두지 않고, 누운 뒤통수는 곰도 모자가 귀 아래를 덮어 두지 않는다. 모두 PSD px.
+ */
+const FRONT_EARS = {
+  ne: { rabbit: { layer: "토끼2", seed: [610, 300], box: [430, 90, 780, 430] } },
+  "lie-face": { rabbit: { layer: "토끼눕2", seed: [760, 400], box: [640, 280, 940, 430] } },
+};
+/** 귀 윤곽의 점선 틈을 닫는 반지름(원본 px) */
+const EAR_CLOSE = 12;
+const FIT_CHARS = ["bear", "rabbit", "cat"];
 
 const darken = (rgb, k) => rgb.map((v) => Math.round(v * (1 - k)));
 const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -59,9 +80,18 @@ function open(file) {
       if (l.children) walk(l.children);
     }
   })(psd.children);
+  /** 이름으로 레이어 하나. 같은 이름이 여럿이면 "이름#n" 으로 아래(배경 쪽)에서 n번째를 고른다(번호 없이 주면 멈춘다). */
+  const find = (name) => {
+    if (typeof name !== "string") return all.find((a) => name.test(a.name ?? ""));
+    const same = all.filter((a) => a.name === name);
+    if (same.length > 1) throw new Error(`레이어 ${name} 가 ${same.length}개예요: ${name}#1 처럼 아래에서 몇 번째인지 붙여 주세요`);
+    if (same.length) return same[0];
+    const m = name.match(/^(.*)#(\d+)$/);
+    return m ? all.filter((a) => a.name === m[1])[Number(m[2]) - 1] : undefined;
+  };
   /** 레이어를 PSD 캔버스 크기의 RGBA 로(레이어의 자리·불투명도 반영) */
   const canvas = (name) => {
-    const l = typeof name === "string" ? all.find((a) => a.name === name) : all.find((a) => name.test(a.name ?? ""));
+    const l = find(name);
     if (!l?.imageData) throw new Error(`레이어 ${name} 가 없어요`);
     const out = new Uint8ClampedArray(psd.width * psd.height * 4);
     const { width: w, height: h, data } = l.imageData;
@@ -119,6 +149,106 @@ function dilate(mask, W, H, r) {
       }
     }
   return out;
+}
+
+/** mask 가 1 인 곳까지의 제곱 거리(Felzenszwalb 거리 변환): 큰 반지름으로 넓히고 줄이는 데 쓴다 */
+function distance(mask, W, H) {
+  const INF = 1e12;
+  const g = new Float64Array(W * H);
+  for (let i = 0; i < W * H; i++) g[i] = mask[i] ? 0 : INF;
+  const n = Math.max(W, H);
+  const f = new Float64Array(n);
+  const d = new Float64Array(n);
+  const v = new Int32Array(n);
+  const z = new Float64Array(n + 1);
+  const pass = (len) => {
+    let k = 0;
+    v[0] = 0;
+    z[0] = -INF;
+    z[1] = INF;
+    for (let q = 1; q < len; q++) {
+      let s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+      while (s <= z[k]) {
+        k--;
+        s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+      }
+      k++;
+      v[k] = q;
+      z[k] = s;
+      z[k + 1] = INF;
+    }
+    k = 0;
+    for (let q = 0; q < len; q++) {
+      while (z[k + 1] < q) k++;
+      d[q] = (q - v[k]) * (q - v[k]) + f[v[k]];
+    }
+  };
+  for (let x = 0; x < W; x++) {
+    for (let y = 0; y < H; y++) f[y] = g[y * W + x];
+    pass(H);
+    for (let y = 0; y < H; y++) g[y * W + x] = d[y];
+  }
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) f[x] = g[y * W + x];
+    pass(W);
+    for (let x = 0; x < W; x++) g[y * W + x] = d[x];
+  }
+  return g;
+}
+const grow = (mask, W, H, r) => distance(mask, W, H).map((v) => (v <= r * r ? 1 : 0));
+const shrinkMask = (mask, W, H, r) => distance(mask.map((v) => (v ? 0 : 1)), W, H).map((v) => (v > r * r ? 1 : 0));
+
+/** 4방향으로 이어진 곳을 채운다: ok(i) 인 곳만, 시작점들에서 */
+function flood(starts, ok, W, H) {
+  const out = new Uint8Array(W * H);
+  const stack = starts.filter((i) => ok(i));
+  for (const i of stack) out[i] = 1;
+  while (stack.length) {
+    const i = stack.pop();
+    const x = i % W;
+    for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) {
+      if (j < 0 || j >= W * H || out[j] || !ok(j)) continue;
+      out[j] = 1;
+      stack.push(j);
+    }
+  }
+  return out;
+}
+
+/**
+ * 모자 앞에 오는 귀(FRONT_EARS 하나)의 영역: 점선 틈을 닫은 선으로 막힌 귀 안을 씨앗에서 채우고, 그 안에 갇힌 칸(귀 안쪽 선)과
+ * 둘레의 선까지. 몸 레이어(PSD 캔버스 RGBA)에서.
+ */
+function frontEar(rgba, W, H, { seed, box }) {
+  const n = W * H;
+  const ink = inkOf(rgba, n);
+  const wall = shrinkMask(grow(ink, W, H, EAR_CLOSE), W, H, EAR_CLOSE);
+  const [x0, y0, x1, y1] = box;
+  const inBox = (i) => {
+    const x = i % W;
+    const y = (i - x) / W;
+    return x >= x0 && x <= x1 && y >= y0 && y <= y1;
+  };
+  const start = seed[1] * W + seed[0];
+  const inside = flood([start], (i) => inBox(i) && rgba[i * 4 + 3] > 20 && !wall[i], W, H);
+  if (!inside[start]) throw new Error(`귀 씨앗 ${seed} 가 선 위나 상자 밖이에요`);
+  // 귀 안에 갇힌 칸(귀 안쪽 선이 두른 곳): 상자 가장자리·몸 밖에서 선과 귀 안을 지나지 않고는 닿지 못하는, 귀 바로 옆의 빈 곳
+  const edge = [];
+  for (let i = 0; i < n; i++) {
+    if (!inBox(i)) continue;
+    const x = i % W;
+    const y = (i - x) / W;
+    if (x === x0 || x === x1 || y === y0 || y === y1 || rgba[i * 4 + 3] <= 20) edge.push(i);
+  }
+  const reach = flood(edge, (i) => inBox(i) && !wall[i] && !inside[i], W, H);
+  const beside = grow(inside, W, H, 2 * EAR_CLOSE);
+  const ear = new Uint8Array(n);
+  for (let i = 0; i < n; i++) ear[i] = inside[i] || (beside[i] && inBox(i) && !wall[i] && !reach[i]) ? 1 : 0;
+  // 둘레의 선(점선 틈을 닫은 선과 원래 선의 번진 가장자리)까지
+  const rim = grow(ear, W, H, EAR_CLOSE + 2);
+  const line = grow(ink, W, H, 1);
+  for (let i = 0; i < n; i++) if (rim[i] && (wall[i] || line[i])) ear[i] = 1;
+  return ear;
 }
 
 /** crop 을 비율 k 로 줄인다(넓이 평균, 투명도를 곱해 섞기) */
@@ -293,9 +423,25 @@ const ANCHORS = {
   "lie-back": [/^head_anchor_sleep/],
 };
 
-/** 쓰는 것(모자·망토): 그린 색 그대로, 방향마다 한 장과 기준점. noInk 면 검은 선(과 그 가장자리 1px)을 비운다. */
-function wear(file, folder, pairs, noInk) {
+/**
+ * 쓰는 것(모자·망토·안경): 그린 색 그대로, 방향마다 한 장과 기준점. noInk 면 검은 선(과 그 가장자리 1px)을 비운다.
+ * fit(몸 PSD 들)을 주면 FRONT_EARS 에 적은 방향은 캐릭터마다 가까운 귀만큼 판 그림을 따로(크기·기준점은 같게) 만든다.
+ * dots 는 [방향, x, y, r]: 그 방향 그림에 눈 색 점을 더한다.
+ */
+function wear(file, folder, pairs, { noInk = false, fit = [], dots = [] } = {}) {
   const { W, H, canvas } = open(file);
+  const bodies = fit.map(open);
+  for (const b of bodies) if (b.W !== W || b.H !== H) throw new Error("--fit 의 PSD 는 그림 PSD 와 캔버스 크기가 같아야 해요");
+  const bodyLayer = (name) => {
+    for (const b of bodies) {
+      try {
+        return b.canvas(name);
+      } catch {
+        // 다음 PSD 에서
+      }
+    }
+    throw new Error(`몸 레이어 ${name} 가 --fit 의 PSD 에 없어요`);
+  };
   const outDir = join("public", folder);
   mkdirSync(outDir, { recursive: true });
   const meta = {};
@@ -306,10 +452,26 @@ function wear(file, folder, pairs, noInk) {
       const edge = dilate(inkOf(rgba, W * H), W, H, 1);
       for (let i = 0; i < W * H; i++) if (edge[i]) rgba[i * 4 + 3] = 0;
     }
+    for (const [v, cx, cy, r] of dots) {
+      if (v !== view) continue;
+      for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++)
+        for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++)
+          if ((x - cx) ** 2 + (y - cy) ** 2 <= r * r && x >= 0 && y >= 0 && x < W && y < H) rgba.set([...EYE, 255], (y * W + x) * 4);
+    }
     const b = bbox(rgba, W, H);
     const pad = 4;
     const crop = { x0: b.x0 - pad, y0: b.y0 - pad, x1: b.x1 + pad, y1: b.y1 + pad };
-    writeFileSync(join(outDir, `${view}.png`), PNG.sync.write(shrink(rgba, W, crop, K)));
+    const ears = bodies.length ? FRONT_EARS[view] : undefined;
+    if (ears)
+      for (const char of FIT_CHARS) {
+        const out = rgba.slice();
+        if (ears[char]) {
+          const cut = frontEar(bodyLayer(ears[char].layer), W, H, ears[char]);
+          for (let i = 0; i < W * H; i++) if (cut[i]) out[i * 4 + 3] = 0;
+        }
+        writeFileSync(join(outDir, `${view}-${char}.png`), PNG.sync.write(shrink(out, W, crop, K)));
+      }
+    else writeFileSync(join(outDir, `${view}.png`), PNG.sync.write(shrink(rgba, W, crop, K)));
     let point = null;
     for (const re of ANCHORS[view]) {
       try {
@@ -320,7 +482,7 @@ function wear(file, folder, pairs, noInk) {
       }
     }
     if (!point) throw new Error(`${view} 의 기준점 레이어가 없어요`);
-    meta[view] = { w: Math.round((crop.x1 - crop.x0) * K), h: Math.round((crop.y1 - crop.y0) * K), anchor: toSprite(point, crop) };
+    meta[view] = { w: Math.round((crop.x1 - crop.x0) * K), h: Math.round((crop.y1 - crop.y0) * K), anchor: toSprite(point, crop), ...(ears ? { byChar: true } : {}) };
   }
   writeFileSync(join(outDir, "meta.json"), JSON.stringify(meta, null, 2));
   console.log(folder, JSON.stringify(meta));
@@ -328,10 +490,18 @@ function wear(file, folder, pairs, noInk) {
 
 const [mode, file, folder, ...rest] = process.argv.slice(2);
 const pairs = rest.filter((r) => !r.startsWith("--")).map((r) => [r.slice(0, r.indexOf("=")), r.slice(r.indexOf("=") + 1)]);
+const option = (name) => rest.filter((r) => r.startsWith(`--${name}=`)).map((r) => r.slice(name.length + 3));
+const fit = option("fit").flatMap((v) => v.split(","));
+const dots = option("dot").map((v) => {
+  const [view, at] = v.split(":");
+  const [x, y, r] = at.split(",").map(Number);
+  if (![x, y, r].every(Number.isFinite)) throw new Error(`--dot=${v} 는 <방향>:<x>,<y>,<r> 이어야 해요`);
+  return [view, x, y, r];
+});
 if (mode === "lie" && file) lie(file);
 else if (mode === "ears" && file) ears(file);
-else if (mode === "wear" && file && folder && pairs.length) wear(file, folder, pairs, rest.includes("--no-ink"));
+else if (mode === "wear" && file && folder && pairs.length) wear(file, folder, pairs, { noInk: rest.includes("--no-ink"), fit, dots });
 else {
-  console.error("node scripts/char-poses.mjs lie <누워용.psd>\nnode scripts/char-poses.mjs ears <모자위귀.psd>\nnode scripts/char-poses.mjs wear <그림.psd> <폴더> [--no-ink] <방향>=<레이어> …");
+  console.error("node scripts/char-poses.mjs lie <누워용.psd>\nnode scripts/char-poses.mjs ears <모자위귀.psd>\nnode scripts/char-poses.mjs wear <그림.psd> <폴더> [--no-ink] [--fit=<몸.psd>,…] [--dot=<방향>:<x>,<y>,<r>] <방향>=<레이어> …");
   process.exit(1);
 }
