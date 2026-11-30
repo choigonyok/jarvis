@@ -2,6 +2,7 @@
 // 그림은 서 있는 모습과 누운 모습이고 몸짓은 그림을 움직여 낸다: 걸으면 통통 튀고 기울고, 기쁘면 폴짝, 앉으면 그 판 위에,
 // 자면 누운 그림의 머리를 베개 위에. 방향은 네 대각선: 5시(오른쪽 아래)와 1시(오른쪽 위, 뒷모습) 그림을 쓰고 7시·11시는 좌우로
 // 뒤집는다. 모자·망토는 캐릭터 그림의 기준점(anchor)에 그 그림의 기준점을 겹쳐 얹는다(몸·옷·눈 위에 망토, 그 위에 모자).
+// 귀가 모자를 뚫고 나오는 모자면 그 위에 귀 그림(scripts/char-ears.mjs, 몸 그림과 같은 자리·크기)을 한 장 더 얹는다.
 
 import { proj } from "../../shared/iso";
 import { COLORS, OUTFIT_FILLS, outfitNow, situationOf, SITUATIONS, type Look, type Situation } from "../../shared/look";
@@ -37,10 +38,12 @@ const WEAR_VIEWS: WearView[] = ["se", "ne", "lie-face", "lie-back"];
 /**
  * 그림이 있는 쓰는 것(모자·망토): 그린 방향마다 크기와 기준점(public/<dir>/meta.json, scripts/char-poses.mjs wear).
  * 그리지 않은 방향(망토의 누운 모습)과 그림이 없는 것은 그림에 보이지 않는다.
+ * ears: 귀가 모자를 뚫고 나온다(모자 위에 귀 그림을 얹는다). 모자는 머리를 다 덮어 귀까지 가리기 때문이다.
  */
-const WEAR_ART: Record<string, { dir: string } & Partial<Record<WearView, WearPart>>> = {
+const WEAR_ART: Record<string, { dir: string; ears?: boolean } & Partial<Record<WearView, WearPart>>> = {
   hat_santa: {
     dir: "/hats/santa",
+    ears: true,
     se: { w: 184, h: 152, anchor: [107, 224] },
     ne: { w: 187, h: 141, anchor: [98, 186] },
     "lie-face": { w: 131, h: 174, anchor: [-50, 126] },
@@ -95,6 +98,8 @@ export function preloadSprites(looks: Pick<Look, "char" | "color" | "outfits" | 
       const art = key ? WEAR_ART[key] : undefined;
       if (art) urls.push(...WEAR_VIEWS.filter((k) => art[k]).map((k) => `${art.dir}/${k}.png`));
     }
+    const hatArt = l.hat ? WEAR_ART[l.hat] : undefined;
+    if (hatArt?.ears && COLORS[l.color]) urls.push(...WEAR_VIEWS.map((k) => `${dir}/${k}-ears-${l.color}.png`));
   }
   for (const u of urls) {
     if (loaded.has(u)) continue;
@@ -123,6 +128,12 @@ function wearImage(key: string | null | undefined, view: WearView, at: Pt) {
   const p = art?.[view];
   if (!art || !p) return null;
   return <image href={`${art.dir}/${view}.png`} x={at[0] - p.anchor[0]} y={at[1] - p.anchor[1]} width={p.w} height={p.h} />;
+}
+
+/** 모자를 뚫고 나온 귀: 귀가 나오는 모자를 쓰면 모자 위에 귀 그림(몸 그림과 같은 자리·크기)을 얹는다 */
+function earsImage(key: string | null | undefined, dirPath: string, view: WearView, color: string, size: { w: number; h: number }) {
+  if (!key || !WEAR_ART[key]?.ears) return null;
+  return <image href={`${dirPath}/${view}-ears-${color}.png`} width={size.w} height={size.h} />;
 }
 
 export function SpriteCharacter({ v }: { v: CharView }) {
@@ -182,6 +193,7 @@ export function SpriteCharacter({ v }: { v: CharView }) {
           {eyes && <image href={`${dirPath}/se-eyes-${eyes}.png`} width={m.w} height={m.h} />}
           {wearImage(v.look.cape, front ? "se" : "ne", m.anchor)}
           {wearImage(v.look.hat, front ? "se" : "ne", m.anchor)}
+          {earsImage(v.look.hat, dirPath, img, color, m)}
         </g>
       </g>
       {v.bubble && bubbleNode(v.bubble, fx, top, t)}
@@ -208,6 +220,7 @@ function SleepingSprite({ v }: { v: CharView }) {
         <image href={`${charDir(v.look.char)}/lie-${side}-${color}.png`} width={m.w} height={m.h} />
         {wearImage(v.look.cape, `lie-${side}`, m.anchor)}
         {wearImage(v.look.hat, `lie-${side}`, m.anchor)}
+        {earsImage(v.look.hat, charDir(v.look.char), `lie-${side}`, color, m)}
       </g>
       {v.bubble && bubbleNode(v.bubble, hx, hy - m.headR * S, v.t)}
     </g>
