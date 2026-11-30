@@ -1,0 +1,436 @@
+// 방을 크게·작게 보는 틀. 가장 작게(1배)는 방 전체가 한 눈에 들어오는 크기이고, 처음에는 그 두 배로 연다.
+// 틀은 하늘(부모)을 꽉 채우는 스크롤 칸이고, 그 안에서 방 그림이 배율만큼 커진다. 넘기기는 브라우저 스크롤 그대로
+// (손가락·트랙패드), 마우스는 끌어서 넘긴다. 확대는 두 손가락 벌리기, 트랙패드 꼬집기(ctrl+휠·사파리 gesture), 단추.
+// 손짓 중에는 React 를 다시 그리지 않고 크기와 스크롤만 직접 바꾼다(방 그림은 다시 그려지지 않는다).
+
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Icon } from "../ui/icons";
+
+export const MIN_ZOOM = 1;
+export const MAX_ZOOM = 4;
+export const START_ZOOM = 2;
+/** 단추로 오가는 배율 */
+const STEPS = [1, 1.5, 2, 3, 4];
+const SLOP = 6; // 마우스가 이만큼(px) 움직이면 끌어 넘기기
+const HOLD_MS = 450; // 방의 길게 눌러 들어 올리기(src/room/Room.tsx)와 같은 값
+const EDGE = 40; // 물건을 끌며 틀 가장자리에서 이만큼(px) 안으로 오면 방이 그쪽으로 넘어간다
+const EDGE_SPEED = 14; // 가장자리(또는 그 밖)에서 한 프레임에 넘어가는 px
+
+type Frame = { W: number; H: number; pl: number; pr: number; pt: number; pb: number; fw: number; fh: number };
+/** 방 그림 위의 한 점(그림 너비·높이에 대한 비율)을 틀 안의 한 자리(px)에 둔다 */
+type Anchor = { fx: number; fy: number; vx: number; vy: number };
+
+const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
+
+/** 배율 z 일 때 안쪽 판의 크기와 방 그림의 자리. 그림이 틀보다 작은 쪽은 여백 안에서 가운데에 둔다. */
+function layout(f: Frame, z: number) {
+  const cw = f.fw * z;
+  const ch = f.fh * z;
+  const needW = cw + f.pl + f.pr;
+  const needH = ch + f.pt + f.pb;
+  return {
+    cw,
+    ch,
+    Wc: needW <= f.W + 0.5 ? f.W : needW,
+    Hc: needH <= f.H + 0.5 ? f.H : needH,
+    ox: f.pl + Math.max(0, (f.W - f.pl - f.pr - cw) / 2),
+    oy: f.pt + Math.max(0, (f.H - f.pt - f.pb - ch) / 2),
+  };
+}
+
+type Props = {
+  /** 방 그림의 viewBox */
+  box: readonly [number, number, number, number];
+  /** 처음 열 때 가운데에 둘 그림 좌표 */
+  focus: readonly [number, number];
+  /** 넘기거나 배율이 바뀌었다(방 위에 띄운 판을 닫는 데 쓴다) */
+  onMove?: () => void;
+  children: ReactNode;
+};
+
+/**
+ * 하늘(부모, position: relative·padding 이 방 둘레 여백) 안에 둔다. 폰처럼 부모 높이가 정해지지 않은 곳에서는
+ * 숨은 받침이 방 비율만큼 높이를 잡는다(넓은 화면은 부모가 높이를 정하고 받침은 숨는다).
+ */
+export function RoomZoom({ box, focus, onMove, children }: Props) {
+  const portRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const artRef = useRef<HTMLDivElement>(null);
+  const frame = useRef<Frame | null>(null);
+  const zoom = useRef(START_ZOOM);
+  /** 사람이 넘기거나 배율을 바꿨나. 그 전에는 잴 때마다 처음 자리(focus)로 맞춘다 - 웹킷은 스타일이 다 붙기 전에 한 번 재서
+      그때 맞춘 스크롤이 0 으로 떨어진다. */
+  const touched = useRef(false);
+  /** 마지막으로 스크립트가 둔 스크롤(이와 다르면 사람이 넘긴 것) */
+  const placed = useRef<[number, number]>([0, 0]);
+  const anim = useRef(0);
+  /** 단추로 가는 중인 배율(움직이는 중에 또 누르면 여기서 다음 단계로) */
+  const goal = useRef<number | null>(null);
+  const moveRef = useRef(onMove);
+  moveRef.current = onMove;
+  const [level, setLevel] = useState(START_ZOOM);
+  const [panning, setPanning] = useState(false);
+  const aspect = box[2] / box[3];
+  const focusFx = (focus[0] - box[0]) / box[2];
+  const focusFy = (focus[1] - box[1]) / box[3];
+
+  /** 틀 안의 한 자리(px)에 지금 보이는 그림 점 */
+  function anchorAt(vx: number, vy: number): Anchor | null {
+    const port = portRef.current;
+    const f = frame.current;
+    if (!port || !f) return null;
+    const L = layout(f, zoom.current);
+    return { fx: (port.scrollLeft + vx - L.ox) / L.cw, fy: (port.scrollTop + vy - L.oy) / L.ch, vx, vy };
+  }
+
+  /** 여백 안쪽 가운데(넓은 화면에서 위·아래에 뜬 판에 가리지 않는 곳) */
+  function middle(): [number, number] {
+    const f = frame.current!;
+    return [f.pl + (f.W - f.pl - f.pr) / 2, f.pt + (f.H - f.pt - f.pb) / 2];
+  }
+
+  /** 배율을 z 로 바꾸고 a 가 가리킨 그림 점을 그 자리에 둔다 */
+  function apply(z: number, a: Anchor | null) {
+    const port = portRef.current;
+    const stage = stageRef.current;
+    const art = artRef.current;
+    const f = frame.current;
+    if (!port || !stage || !art || !f) return;
+    zoom.current = clampZoom(z);
+    const L = layout(f, zoom.current);
+    stage.style.width = `${L.Wc}px`;
+    stage.style.height = `${L.Hc}px`;
+    art.style.left = `${L.ox}px`;
+    art.style.top = `${L.oy}px`;
+    art.style.width = `${L.cw}px`;
+    art.style.height = `${L.ch}px`;
+    port.dataset.zoomed = zoom.current > MIN_ZOOM + 0.001 ? "1" : "";
+    if (a) {
+      port.scrollLeft = L.ox + a.fx * L.cw - a.vx;
+      port.scrollTop = L.oy + a.fy * L.ch - a.vy;
+    }
+    placed.current = [port.scrollLeft, port.scrollTop];
+  }
+
+  /** 손짓이 끝났을 때: 단추의 켜짐·꺼짐을 맞춘다 */
+  const settle = () => setLevel(zoom.current);
+  /** 손짓이 단추의 움직임을 끊는다 */
+  const halt = () => {
+    cancelAnimationFrame(anim.current);
+    goal.current = null;
+  };
+
+  /** 단추: 다음 배율로 부드럽게(틀 가운데를 지키며) */
+  function step(dir: 1 | -1) {
+    if (!frame.current) return;
+    touched.current = true;
+    const now = zoom.current;
+    const base = goal.current ?? now;
+    const to = dir > 0 ? (STEPS.find((s) => s > base + 0.01) ?? MAX_ZOOM) : ([...STEPS].reverse().find((s) => s < base - 0.01) ?? MIN_ZOOM);
+    const [vx, vy] = middle();
+    const a = anchorAt(vx, vy);
+    halt();
+    moveRef.current?.();
+    setLevel(to);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      apply(to, a);
+      return;
+    }
+    goal.current = to;
+    const t0 = performance.now();
+    const tick = (t: number) => {
+      const k = Math.min(1, (t - t0) / 200);
+      const e = 1 - (1 - k) ** 3;
+      apply(now * (to / now) ** e, a);
+      if (k < 1) anim.current = requestAnimationFrame(tick);
+      else goal.current = null;
+    };
+    anim.current = requestAnimationFrame(tick);
+  }
+
+  // 틀의 크기를 재고(처음·창 크기·방이 넓어질 때), 보던 가운데를 지킨다. 숨어 있으면(다른 칸) 그대로 둔다.
+  useLayoutEffect(() => {
+    const port = portRef.current;
+    const sky = port?.parentElement;
+    if (!port || !sky) return;
+    const measure = () => {
+      const W = port.clientWidth;
+      const H = port.clientHeight;
+      if (!W || !H) return;
+      const cs = getComputedStyle(sky);
+      const pl = parseFloat(cs.paddingLeft) || 0;
+      const pr = parseFloat(cs.paddingRight) || 0;
+      const pt = parseFloat(cs.paddingTop) || 0;
+      const pb = parseFloat(cs.paddingBottom) || 0;
+      const fw = Math.max(1, Math.min(W - pl - pr, (H - pt - pb) * aspect));
+      const before = touched.current && frame.current ? anchorAt(...middle()) : null;
+      frame.current = { W, H, pl, pr, pt, pb, fw, fh: fw / aspect };
+      const [vx, vy] = middle();
+      apply(zoom.current, before ? { ...before, vx, vy } : { fx: focusFx, fy: focusFy, vx, vy });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(port);
+    return () => ro.disconnect();
+    // anchorAt·apply·middle 은 ref 만 읽는다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aspect, focusFx, focusFy]);
+
+  // 손짓: 두 손가락 벌리기(터치), ctrl+휠(크롬·파이어폭스의 트랙패드 꼬집기와 ctrl+마우스 휠), 사파리 gesture.
+  // 모두 브라우저의 페이지 확대 대신 방만 키운다.
+  useEffect(() => {
+    const port = portRef.current;
+    if (!port) return;
+    let pinch: { d0: number; z0: number; a: Anchor } | null = null;
+    let gesture: { z0: number } | null = null;
+    let touching = 0;
+    let raf = 0;
+    let want: { z: number; a: Anchor } | null = null;
+    const local = (x: number, y: number): [number, number] => {
+      const r = port.getBoundingClientRect();
+      return [x - r.left, y - r.top];
+    };
+    const later = (z: number, a: Anchor) => {
+      want = { z, a };
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        if (want) apply(want.z, want.a);
+        want = null;
+      });
+    };
+    const two = (e: TouchEvent) => {
+      const [p, q] = [e.touches[0], e.touches[1]];
+      return { d: Math.hypot(p.clientX - q.clientX, p.clientY - q.clientY), mx: (p.clientX + q.clientX) / 2, my: (p.clientY + q.clientY) / 2 };
+    };
+    const tstart = (e: TouchEvent) => {
+      touching = e.touches.length;
+      touched.current = true;
+      if (e.touches.length !== 2) return;
+      const t = two(e);
+      const a = anchorAt(...local(t.mx, t.my));
+      if (!a) return;
+      halt();
+      pinch = { d0: Math.max(1, t.d), z0: zoom.current, a };
+      moveRef.current?.();
+    };
+    const tmove = (e: TouchEvent) => {
+      if (!pinch || e.touches.length < 2) return;
+      if (e.cancelable) e.preventDefault();
+      const t = two(e);
+      const [vx, vy] = local(t.mx, t.my);
+      // 두 손가락 사이에 잡은 그림 점을 손가락 가운데에 붙여 둔다(벌리며 옮기기도 된다)
+      later(pinch.z0 * (t.d / pinch.d0), { fx: pinch.a.fx, fy: pinch.a.fy, vx, vy });
+    };
+    const tend = (e: TouchEvent) => {
+      touching = e.touches.length;
+      if (pinch && e.touches.length < 2) {
+        pinch = null;
+        settle();
+      }
+    };
+    const wheel = (e: WheelEvent) => {
+      touched.current = true;
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      const a = anchorAt(...local(e.clientX, e.clientY));
+      if (!a) return;
+      halt();
+      const d = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
+      const z = clampZoom(zoom.current * Math.exp(-Math.max(-50, Math.min(50, d)) * 0.006));
+      apply(z, a);
+      moveRef.current?.();
+      clearTimeout(wheelDone);
+      wheelDone = setTimeout(settle, 120);
+    };
+    let wheelDone: ReturnType<typeof setTimeout> | undefined;
+    // 사파리: 손가락 꼬집기는 터치로 처리하니 페이지 확대만 막고, 터치가 없는 트랙패드 꼬집기는 여기서 키운다
+    type GestureEvent = Event & { scale: number; clientX: number; clientY: number };
+    const gstart = (e: Event) => {
+      e.preventDefault();
+      touched.current = true;
+      if (touching) return;
+      halt();
+      gesture = { z0: zoom.current };
+    };
+    const gchange = (e: Event) => {
+      e.preventDefault();
+      if (touching || !gesture) return;
+      const g = e as GestureEvent;
+      const a = anchorAt(...local(g.clientX, g.clientY));
+      if (a) later(gesture.z0 * g.scale, a);
+      moveRef.current?.();
+    };
+    const gend = (e: Event) => {
+      e.preventDefault();
+      if (gesture) {
+        gesture = null;
+        settle();
+      }
+    };
+    // 물건을 끄는 중(방이 손가락·마우스를 붙잡았을 때 - Room 의 setPointerCapture) 가장자리에 닿으면 방을 그쪽으로 넘긴다.
+    // 손가락이 멈춰 있어도 그 밑의 칸이 바뀌므로, 넘긴 뒤 같은 자리의 pointermove 를 방에 다시 보낸다.
+    let edge: { id: number; x0: number; y0: number; x: number; y: number; type: string; live: boolean } | null = null;
+    let edgeRaf = 0;
+    let echo = false;
+    const svgOf = () => port.querySelector<SVGSVGElement>("svg.room-svg");
+    const edgeTick = () => {
+      edgeRaf = 0;
+      const svg = svgOf();
+      const f = frame.current;
+      if (!edge || !svg || !f || !svg.hasPointerCapture(edge.id)) return;
+      const r = port.getBoundingClientRect();
+      const L = Math.max(r.left + f.pl, 0);
+      const R = Math.min(r.right - f.pr, window.innerWidth);
+      const T = Math.max(r.top + f.pt, 0);
+      const B = Math.min(r.bottom - f.pb, window.innerHeight);
+      const push = (v: number, lo: number, hi: number) => (v < lo + EDGE ? -Math.min(1, (lo + EDGE - v) / EDGE) : v > hi - EDGE ? Math.min(1, (v - hi + EDGE) / EDGE) : 0);
+      const dx = push(edge.x, L, R);
+      const dy = push(edge.y, T, B);
+      if (!dx && !dy) return;
+      const [sl, st] = [port.scrollLeft, port.scrollTop];
+      port.scrollLeft = sl + dx * EDGE_SPEED;
+      port.scrollTop = st + dy * EDGE_SPEED;
+      if (port.scrollLeft === sl && port.scrollTop === st) return;
+      echo = true;
+      svg.dispatchEvent(new PointerEvent("pointermove", { pointerId: edge.id, clientX: edge.x, clientY: edge.y, pointerType: edge.type, isPrimary: true, bubbles: true }));
+      echo = false;
+      edgeRaf = requestAnimationFrame(edgeTick);
+    };
+    const pdown = (e: PointerEvent) => {
+      if (e.isPrimary) edge = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, type: e.pointerType, live: false };
+    };
+    const pmove = (e: PointerEvent) => {
+      if (echo || !edge || e.pointerId !== edge.id) return;
+      edge.x = e.clientX;
+      edge.y = e.clientY;
+      if (!edge.live && Math.hypot(edge.x - edge.x0, edge.y - edge.y0) < SLOP) return;
+      edge.live = true;
+      if (!edgeRaf && svgOf()?.hasPointerCapture(edge.id)) edgeRaf = requestAnimationFrame(edgeTick);
+    };
+    const pup = (e: PointerEvent) => {
+      if (edge && e.pointerId === edge.id) edge = null;
+    };
+    port.addEventListener("pointerdown", pdown, true);
+    port.addEventListener("pointermove", pmove);
+    port.addEventListener("pointerup", pup);
+    port.addEventListener("pointercancel", pup);
+    port.addEventListener("touchstart", tstart, { passive: true });
+    port.addEventListener("touchmove", tmove, { passive: false });
+    port.addEventListener("touchend", tend);
+    port.addEventListener("touchcancel", tend);
+    port.addEventListener("wheel", wheel, { passive: false });
+    port.addEventListener("gesturestart", gstart);
+    port.addEventListener("gesturechange", gchange);
+    port.addEventListener("gestureend", gend);
+    return () => {
+      cancelAnimationFrame(edgeRaf);
+      port.removeEventListener("pointerdown", pdown, true);
+      port.removeEventListener("pointermove", pmove);
+      port.removeEventListener("pointerup", pup);
+      port.removeEventListener("pointercancel", pup);
+      cancelAnimationFrame(raf);
+      cancelAnimationFrame(anim.current);
+      clearTimeout(wheelDone);
+      port.removeEventListener("touchstart", tstart);
+      port.removeEventListener("touchmove", tmove);
+      port.removeEventListener("touchend", tend);
+      port.removeEventListener("touchcancel", tend);
+      port.removeEventListener("wheel", wheel);
+      port.removeEventListener("gesturestart", gstart);
+      port.removeEventListener("gesturechange", gchange);
+      port.removeEventListener("gestureend", gend);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 마우스로 끌어 넘기기. 꾸미기 중 물건을 잡은 누르기는 방이 먼저 받아(전파를 멈춰) 여기 오지 않는다.
+  // 꾸미기 밖의 물건은 길게 누르면 들어 올리므로, 그 전에 움직이기 시작한 것만 넘기기다.
+  // 끌어 넘긴 뒤의 클릭(바닥 누르면 걸어가기 등)은 버린다.
+  const drag = useRef<{ x: number; y: number; sl: number; st: number; t: number; onItem: boolean; live: boolean } | null>(null);
+  const swallow = useRef(false);
+  function onPointerDown(e: React.PointerEvent) {
+    touched.current = true;
+    if (e.pointerType !== "mouse" || e.button !== 0 || zoom.current <= MIN_ZOOM + 0.001) return;
+    const port = portRef.current!;
+    const onItem = Boolean((e.target as Element).closest?.("[data-item],[data-grab]"));
+    drag.current = { x: e.clientX, y: e.clientY, sl: port.scrollLeft, st: port.scrollTop, t: performance.now(), onItem, live: false };
+    const move = (ev: PointerEvent) => {
+      const d = drag.current;
+      if (!d) return;
+      if (!d.live) {
+        if (Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < SLOP) return;
+        if (d.onItem && performance.now() - d.t >= HOLD_MS) return stop();
+        d.live = true;
+        setPanning(true);
+        moveRef.current?.();
+      }
+      port.scrollLeft = d.sl - (ev.clientX - d.x);
+      port.scrollTop = d.st - (ev.clientY - d.y);
+    };
+    const stop = () => {
+      const d = drag.current;
+      drag.current = null;
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+      if (d?.live) {
+        setPanning(false);
+        swallow.current = true;
+        setTimeout(() => (swallow.current = false), 0);
+      }
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+  }
+
+  const canOut = level > MIN_ZOOM + 0.01;
+  const canIn = level < MAX_ZOOM - 0.01;
+  const pct = Math.round(level * 100);
+
+  return (
+    <>
+      {/* 폰·패드의 방 높이: 방 비율대로, 다만 가로로 눕힌 폰에서도 머리 줄 아래 한 화면을 넘지 않게(그러면 방이 높이에 맞춰 가운데에 선다) */}
+      <div aria-hidden className="pointer-events-none max-h-[calc(100dvh-6.5rem)] lg:hidden" style={{ aspectRatio: `${box[2]} / ${box[3]}` }} />
+      <div
+        ref={portRef}
+        className="room-view"
+        data-panning={panning ? "1" : undefined}
+        onPointerDown={onPointerDown}
+        onClickCapture={(e) => {
+          if (!swallow.current) return;
+          swallow.current = false;
+          e.stopPropagation();
+          e.preventDefault();
+        }}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          if (Math.abs(el.scrollLeft - placed.current[0]) > 1 || Math.abs(el.scrollTop - placed.current[1]) > 1) touched.current = true;
+          moveRef.current?.();
+        }}
+      >
+        <div ref={stageRef} className="room-view-stage">
+          <div ref={artRef} className="room-view-art">
+            {children}
+          </div>
+        </div>
+      </div>
+      <div
+        role="group"
+        aria-label={`방 보기 배율 ${pct}%`}
+        className="hud-lg absolute right-2 bottom-2 z-10 flex items-center rounded-full bg-[rgba(255,255,255,.92)] p-0.5 text-[#2E3438] shadow-[0_1px_3px_rgba(0,0,0,.18)] lg:right-auto lg:bottom-5 lg:left-6 lg:z-20 lg:p-1 lg:text-foreground"
+      >
+        <button type="button" className="focus-ring grid size-11 place-items-center rounded-full disabled:opacity-35" disabled={!canOut} aria-label="방 작게 보기" onClick={() => step(-1)}>
+          <Icon name="zoomOut" className="size-[18px]" />
+        </button>
+        <span className="tnum hidden w-11 text-center text-aside font-medium lg:block" aria-hidden>
+          {pct}%
+        </span>
+        <button type="button" className="focus-ring grid size-11 place-items-center rounded-full disabled:opacity-35" disabled={!canIn} aria-label="방 크게 보기" onClick={() => step(1)}>
+          <Icon name="zoomIn" className="size-[18px]" />
+        </button>
+      </div>
+    </>
+  );
+}

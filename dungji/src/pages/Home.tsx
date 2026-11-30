@@ -15,6 +15,8 @@ import { daysSince, phaseOf, todayKey } from "../lib/time";
 import { useToast } from "../lib/toast";
 import { josa } from "../lib/josa";
 import { Room, SKY, type MoveTo } from "../room/Room";
+import { proj, roomBox } from "../room/iso";
+import { RoomZoom } from "../room/zoom";
 import { useLife } from "../life/useLife";
 import { SKY_NAME } from "../../shared/places";
 import { ActorMenu, NestPanel, VisitActions, type MenuAction } from "./life";
@@ -125,10 +127,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
   const barRef = useRef<HTMLDivElement>(null);
   const [framing, setFraming] = useState(0);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
-  /** 넓은 방을 폰에서 크게 보기(옆으로 넘겨 본다) */
-  const [zoom, setZoom] = useState(false);
   const [trial, setTrial] = useState<Trial | null>(null);
-  const zoomRef = useRef<HTMLDivElement>(null);
   const life = useLife(home, me);
 
   // 꾸미기를 시작하면 방과 그 아래 옮기기 줄이 한 화면에 들어오게 옮긴다(이미 보이면 그대로).
@@ -664,64 +663,46 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
           </div>
           <div
             ref={roomRef}
-            className="sky relative mt-4 overflow-hidden rounded-2xl px-2 pt-5 pb-3 lg:mt-0 lg:flex lg:h-[max(720px,calc(100dvh-3rem))] lg:items-center lg:justify-center lg:rounded-none lg:px-32 lg:pt-40 lg:pb-32"
+            className="sky relative mt-4 overflow-hidden rounded-2xl px-2 pt-5 pb-3 lg:mt-0 lg:h-[max(720px,calc(100dvh-3rem))] lg:rounded-none lg:px-32 lg:pt-40 lg:pb-32"
             style={{ background: SKY[phase] }}
           >
             {phase === "night" && <Stars />}
-            {home.size >= 9 && (
-              <button
-                type="button"
-                className="focus-ring absolute top-2 right-2 z-10 grid size-11 place-items-center rounded-full bg-[rgba(255,255,255,.92)] text-[#2E3438] shadow-[0_1px_3px_rgba(0,0,0,.18)] sm:hidden"
-                aria-pressed={zoom}
-                aria-label={zoom ? "방 작게 보기" : "방 크게 보기"}
-                onClick={() => {
-                  const next = !zoom;
-                  setZoom(next);
-                  // 크게 보면 방 가운데부터
-                  if (next) requestAnimationFrame(() => zoomRef.current && (zoomRef.current.scrollLeft = (zoomRef.current.scrollWidth - zoomRef.current.clientWidth) / 2));
+            <RoomZoom box={roomBox(home.size)} focus={proj(home.size / 2, home.size / 2, 0.8)} onMove={() => setMenu(null)}>
+              <Room
+                home={view}
+                phase={phase}
+                now={now}
+                editing={editing}
+                selected={selected}
+                onSelect={setSelected}
+                onMove={move}
+                onDirt={clean}
+                onItem={tapItem}
+                onBlocked={() => toast.show("다른 물건이 있는 자리라 놓지 못했어요")}
+                onLift={
+                  owner
+                    ? (id) => {
+                        setEditing(true);
+                        setSelected(id);
+                      }
+                    : undefined
+                }
+                poofs={poofs}
+                showNeeds={owner}
+                label={`${home.name}의 방. 청결 ${home.cleanliness}퍼센트, 먼지 ${home.dirt.length}개`}
+                stage={life?.stage}
+                people={life?.people}
+                onActor={(id, at) => setMenu({ id, ...at })}
+                onFloor={(x, y) => void life?.walk(x, y)}
+                mailFlag={owner && ((home.gifts ?? 0) > 0 || fresh("guestbook"))}
+                onTrace={(id) => {
+                  const tr = home.traces.find((t) => t.id === id);
+                  if (tr) toast.show(`${tr.home}의 ${tr.name}님이 두고 간 꽃이에요`);
                 }}
-              >
-                <Icon name={zoom ? "zoomOut" : "zoomIn"} className="size-[18px]" />
-              </button>
-            )}
-            <div ref={zoomRef} className={`room-fit${zoom && home.size >= 9 ? " room-zoom -mx-2 px-2" : ""}`}>
-            <div style={zoom && home.size >= 9 ? { width: "170%" } : undefined}>
-            <Room
-              home={view}
-              phase={phase}
-              now={now}
-              editing={editing}
-              selected={selected}
-              onSelect={setSelected}
-              onMove={move}
-              onDirt={clean}
-              onItem={tapItem}
-              onBlocked={() => toast.show("다른 물건이 있는 자리라 놓지 못했어요")}
-              onLift={
-                owner
-                  ? (id) => {
-                      setEditing(true);
-                      setSelected(id);
-                    }
-                  : undefined
-              }
-              poofs={poofs}
-              showNeeds={owner}
-              label={`${home.name}의 방. 청결 ${home.cleanliness}퍼센트, 먼지 ${home.dirt.length}개`}
-              stage={life?.stage}
-              people={life?.people}
-              onActor={(id, at) => setMenu({ id, ...at })}
-              onFloor={(x, y) => void life?.walk(x, y)}
-              mailFlag={owner && ((home.gifts ?? 0) > 0 || fresh("guestbook"))}
-              onTrace={(id) => {
-                const tr = home.traces.find((t) => t.id === id);
-                if (tr) toast.show(`${tr.home}의 ${tr.name}님이 두고 간 꽃이에요`);
-              }}
-              onPresent={(id) => void openPresent(id)}
-              onPeddler={owner ? () => setSheet({ kind: "peddler" }) : undefined}
-            />
-            </div>
-            </div>
+                onPresent={(id) => void openPresent(id)}
+                onPeddler={owner ? () => setSheet({ kind: "peddler" }) : undefined}
+              />
+            </RoomZoom>
             {menu &&
               (() => {
                 const m = actorMenu(menu.id);

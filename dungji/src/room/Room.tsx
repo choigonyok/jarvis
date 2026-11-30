@@ -369,7 +369,15 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
     const svg = svgRef.current;
     if (!svg) return;
     const start = (e: TouchEvent) => {
-      if (editingRef.current && e.touches.length === 1 && (e.target as Element | null)?.closest?.("[data-item],[data-grab]")) e.preventDefault();
+      // 두 번째 손가락이 닿으면 방을 키우는 손짓이다(src/room/zoom.tsx): 기다리던 길게 누르기와 끌던 물건을 놓는다
+      if (e.touches.length >= 2) {
+        const pr = press.current;
+        if (pr?.hold) clearTimeout(pr.hold);
+        press.current = null;
+        setDrag(null);
+        return;
+      }
+      if (editingRef.current && (e.target as Element | null)?.closest?.("[data-item],[data-grab]")) e.preventDefault();
     };
     const move = (e: TouchEvent) => {
       const pr = press.current;

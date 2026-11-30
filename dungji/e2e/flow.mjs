@@ -134,6 +134,11 @@ await a.setViewportSize({ width: 390, height: 844 });
 await a.waitForTimeout(200);
 
 // ── 꾸미기: 끌어서, 화살표 버튼으로, 키보드로 ──
+// 아래는 방 칸의 화면 좌표를 바로 누른다: 방을 가장 작게(100%, 방 전체가 보이게) 줄이고 한다. 확대는 e2e/zoom.mjs.
+for (let k = 0; k < 4 && !(await a.getByRole("button", { name: "방 작게 보기" }).isDisabled()); k++) {
+  await a.getByRole("button", { name: "방 작게 보기" }).click();
+  await a.waitForTimeout(350);
+}
 const target = { x: 2, y: 5 };
 const free = !state.items.some((i) => i.place === "room" && i.x === target.x && i.y === target.y);
 const pt = (gx, gy) =>
