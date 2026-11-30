@@ -1,0 +1,173 @@
+// PSD 의 캐릭터 그림을 둥지 사람 그림(스프라이트)으로 만든다: 방향마다 후드 색 아홉 가지로 칠한 그림, 눈(뜬 눈·감은 눈), 기준점.
+//   node scripts/char-sprites.mjs <캐릭터.psd> [public/chars/cat]
+// 쓰는 레이어: "…5시"(오른쪽 아래를 봄), "…1시"(오른쪽 위, 뒷모습), "눈"(5시의 뜬 눈·감은 눈). 7시·11시는 화면이 좌우로 뒤집어 쓴다.
+// 화면에서는 작게 쓰므로 선을 두껍게 하고(선과 색은 색으로 가른다), 그림 높이를 H 로 줄인다.
+
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { initializeCanvas, readPsd } from "ag-psd";
+import { PNG } from "pngjs";
+import { COLORS } from "../shared/look.ts";
+
+const [file, outDir = "public/chars/cat"] = process.argv.slice(2);
+if (!file) {
+  console.error("node scripts/char-sprites.mjs <캐릭터.psd> [출력 폴더]");
+  process.exit(1);
+}
+/** 줄인 그림의 높이(px), 선을 두껍게 하는 반지름(원본 px), 잉크 색 */
+const H = 300;
+const THICK = 6;
+const INK = [0x2c, 0x25, 0x22];
+
+initializeCanvas(
+  () => {
+    throw new Error("캔버스는 쓰지 않는다");
+  },
+  (width, height) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) }),
+);
+const psd = readPsd(readFileSync(file), { useImageData: true });
+const W = psd.width;
+const layers = psd.children ?? [];
+const pick = (test) => layers.find((l) => test(l.name ?? ""));
+const se = pick((n) => /5시/.test(n));
+const ne = pick((n) => /1시/.test(n));
+const eyes = layers.filter((l) => l.name === "눈");
+if (!se || !ne) throw new Error("5시·1시 그림 레이어를 찾지 못했어요");
+
+const alpha = (l, i) => l.imageData.data[i * 4 + 3];
+const isInk = (l, i) => {
+  const d = l.imageData.data;
+  return d[i * 4 + 3] > 40 && d[i * 4] < 90 && d[i * 4 + 1] < 90 && d[i * 4 + 2] < 90;
+};
+
+/** 레이어 그림의 그려진 범위 */
+function bbox(l) {
+  let x0 = W, y0 = W, x1 = 0, y1 = 0;
+  for (let y = 0; y < l.imageData.height; y++)
+    for (let x = 0; x < l.imageData.width; x++)
+      if (alpha(l, y * l.imageData.width + x) > 20) {
+        x0 = Math.min(x0, x);
+        y0 = Math.min(y0, y);
+        x1 = Math.max(x1, x);
+        y1 = Math.max(y1, y);
+      }
+  return { x0, y0, x1, y1 };
+}
+
+/** 원 모양으로 넓힌 마스크(선을 두껍게) */
+function dilate(mask, w, h, r) {
+  const out = new Uint8Array(mask.length);
+  const offs = [];
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (dx * dx + dy * dy <= r * r) offs.push([dx, dy]);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      if (!mask[y * w + x]) continue;
+      for (const [dx, dy] of offs) {
+        const X = x + dx;
+        const Y = y + dy;
+        if (X >= 0 && Y >= 0 && X < w && Y < h) out[Y * w + X] = 1;
+      }
+    }
+  return out;
+}
+
+const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+
+/** 원본 크기의 RGBA 를 crop 해 넓이 배율 k 로 줄인다(넓이 평균, 투명도 곱해 섞기) */
+function shrink(rgba, w, crop, k) {
+  const ow = Math.round((crop.x1 - crop.x0) * k);
+  const oh = Math.round((crop.y1 - crop.y0) * k);
+  const out = new PNG({ width: ow, height: oh });
+  const step = 1 / k;
+  for (let oy = 0; oy < oh; oy++)
+    for (let ox = 0; ox < ow; ox++) {
+      let r = 0, g = 0, b = 0, a = 0, n = 0;
+      const sx0 = crop.x0 + ox * step;
+      const sy0 = crop.y0 + oy * step;
+      for (let sy = Math.floor(sy0); sy < Math.ceil(sy0 + step); sy++)
+        for (let sx = Math.floor(sx0); sx < Math.ceil(sx0 + step); sx++) {
+          const i = (sy * w + sx) * 4;
+          const al = rgba[i + 3] / 255;
+          r += rgba[i] * al;
+          g += rgba[i + 1] * al;
+          b += rgba[i + 2] * al;
+          a += al;
+          n++;
+        }
+      const o = (oy * ow + ox) * 4;
+      out.data[o] = a ? Math.round(r / a) : 0;
+      out.data[o + 1] = a ? Math.round(g / a) : 0;
+      out.data[o + 2] = a ? Math.round(b / a) : 0;
+      out.data[o + 3] = Math.round((a / n) * 255);
+    }
+  return out;
+}
+
+const thickOf = new Map();
+/** 몸 그림 하나를 색마다: 몸(선이 아닌 곳)은 그 색, 두껍게 한 선은 잉크 */
+function body(l, color) {
+  const n = W * W;
+  let thick = thickOf.get(l);
+  if (!thick) {
+    const ink = new Uint8Array(n);
+    for (let i = 0; i < n; i++) ink[i] = isInk(l, i) ? 1 : 0;
+    thick = dilate(ink, W, W, THICK);
+    thickOf.set(l, thick);
+  }
+  const rgba = new Uint8ClampedArray(n * 4);
+  const c = hex(color);
+  for (let i = 0; i < n; i++) {
+    const a = alpha(l, i);
+    if (thick[i]) {
+      rgba.set([...INK, 255], i * 4);
+    } else if (a > 0) {
+      rgba.set([...c, a], i * 4);
+    }
+  }
+  return rgba;
+}
+
+/** 눈 레이어: 잉크로, 조금 두껍게 */
+function eyesOf(l) {
+  const n = W * W;
+  const ink = new Uint8Array(n);
+  for (let i = 0; i < n; i++) ink[i] = alpha(l, i) > 60 ? 1 : 0;
+  const thick = dilate(ink, W, W, 3);
+  const rgba = new Uint8ClampedArray(n * 4);
+  for (let i = 0; i < n; i++) if (thick[i]) rgba.set([...INK, 255], i * 4);
+  return rgba;
+}
+
+mkdirSync(outDir, { recursive: true });
+const meta = {};
+for (const [dir, layer] of [
+  ["se", se],
+  ["ne", ne],
+]) {
+  const b = bbox(layer);
+  const pad = THICK + 4;
+  const crop = { x0: b.x0 - pad, y0: b.y0 - pad, x1: b.x1 + pad, y1: b.y1 + pad };
+  const k = H / (crop.y1 - crop.y0);
+  for (const [key, col] of Object.entries(COLORS)) {
+    const png = shrink(body(layer, col.base), W, crop, k);
+    writeFileSync(join(outDir, `${dir}-${key}.png`), PNG.sync.write(png));
+  }
+  // 발: 그림 맨 아래의 가운데, 머리: 그림 위쪽 넓은 덩어리의 가운데(잘 때 이불 밖으로 보이는 부분)
+  meta[dir] = {
+    w: Math.round((crop.x1 - crop.x0) * k),
+    h: Math.round((crop.y1 - crop.y0) * k),
+    feet: [Math.round(((b.x0 + b.x1) / 2 - crop.x0) * k), Math.round((b.y1 - 8 - crop.y0) * k)],
+    headCut: Math.round((b.y0 + (b.y1 - b.y0) * 0.62 - crop.y0) * k),
+  };
+  if (dir === "se") {
+    // 눈: 점(뜬 눈)과 곡선(감은 눈)을 화소 수로 가른다(곡선이 가늘다)
+    const byInk = eyes.map((l) => ({ l, n: [...Array(W * W).keys()].reduce((s, i) => s + (alpha(l, i) > 60 ? 1 : 0), 0) }));
+    const front = byInk.filter(({ l }) => bbox(l).x0 > (b.x0 + b.x1) / 2 - 80); // 5시 얼굴 자리의 눈
+    front.sort((a, b2) => b2.n - a.n);
+    const [open, closed] = front;
+    if (open) writeFileSync(join(outDir, "se-eyes-open.png"), PNG.sync.write(shrink(eyesOf(open.l), W, crop, k)));
+    if (closed) writeFileSync(join(outDir, "se-eyes-closed.png"), PNG.sync.write(shrink(eyesOf(closed.l), W, crop, k)));
+  }
+}
+writeFileSync(join(outDir, "meta.json"), JSON.stringify(meta, null, 2));
+console.log(JSON.stringify(meta));

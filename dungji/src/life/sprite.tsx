@@ -1,0 +1,87 @@
+// 손으로 그린 캐릭터(PSD 에서 뽑은 그림, scripts/char-sprites.mjs)로 사람을 그린다. 아직 서 있는 모습 한 가지라
+// 몸짓은 그림을 움직여 낸다: 걸으면 통통 튀고 기울고, 기쁘면 폴짝, 앉으면 그 판 위에, 자면 머리만 베개 위에.
+// 방향은 네 대각선: 5시(오른쪽 아래)와 1시(오른쪽 위, 뒷모습) 그림을 쓰고 7시·11시는 좌우로 뒤집는다.
+
+import { proj } from "../../shared/iso";
+import { COLORS } from "../../shared/look";
+import { bubbleNode, type CharView } from "./char";
+
+/** 그림마다: 크기, 발이 닿는 점, 잘 때 이불 밖으로 보이는 머리의 아래 끝(모두 그림의 px) */
+const META = {
+  se: { w: 192, h: 300, feet: [96, 294], headCut: 185 },
+  ne: { w: 193, h: 300, feet: [96, 294], headCut: 185 },
+} as const;
+/** 그림 1px 의 방 화면 길이: 그림 높이 300px 가 방에서 38 */
+const S = 38 / 300;
+const BASE = "/chars/cat";
+
+type Dir = "se" | "sw" | "ne" | "nw";
+
+/** 보는 방향(바닥 위 각도) → 네 대각선. 0 은 +x(오른쪽 아래), π/2 는 +y(왼쪽 아래). */
+export function dirOf(face: number): Dir {
+  const a = Math.atan2(Math.sin(face), Math.cos(face));
+  if (a > -Math.PI / 4 && a <= Math.PI / 4) return "se";
+  if (a > Math.PI / 4 && a <= (3 * Math.PI) / 4) return "sw";
+  if (a > -(3 * Math.PI) / 4 && a <= -Math.PI / 4) return "ne";
+  return "nw";
+}
+
+const SEATED = new Set(["sit", "eat", "read", "floor", "wait"]);
+const SMILE = new Set(["happy", "hug", "five", "dance", "dress"]);
+
+export function SpriteCharacter({ v, id }: { v: CharView; id: string }) {
+  const dir = dirOf(v.face);
+  const front = dir === "se" || dir === "sw";
+  const m = META[front ? "se" : "ne"];
+  const mirror = dir === "sw" || dir === "nw";
+  const color = COLORS[v.look.color] ? v.look.color : "color_cream";
+  const t = v.t;
+  const sleep = v.pose === "sleep";
+
+  // 몸짓: 위로 뜨는 높이(방 단위), 기울기(도), 세로 눌림
+  let lift = 0;
+  let tilt = 0;
+  let squash = 1;
+  if (v.pose === "walk") {
+    const ph = (t / 1000) * Math.PI * 2 * 1.9;
+    lift = Math.abs(Math.sin(ph)) * 0.09;
+    tilt = Math.sin(ph) * 5;
+    squash = 1 - 0.05 * (1 - Math.abs(Math.sin(ph)));
+  } else if (v.pose === "happy" || v.pose === "five") lift = Math.abs(Math.sin(t / 260)) * 0.2;
+  else if (v.pose === "poked") lift = Math.max(0, Math.sin(Math.min(t, 500) / 160)) * 0.16;
+  else if (v.pose === "dance") {
+    lift = Math.abs(Math.sin(t / 300)) * 0.08;
+    tilt = Math.sin(t / 600) * 8;
+  } else if (v.pose === "wave" || v.pose === "hug") tilt = Math.sin(t / 220) * 4;
+  else if (v.pose === "dress") tilt = Math.sin(t / 120) * 10;
+  else if (!SEATED.has(v.pose) && !sleep) squash = 1 + Math.sin(t / 700) * 0.012;
+
+  // 앉으면 판 위에 조금 묻히고, 자면 머리만 베개 위에(이불이 몸을 덮는다)
+  const sink = SEATED.has(v.pose) ? 0.12 : 0;
+  const [fx, fy] = proj(v.x, v.y, v.z + lift - sink);
+  const eyes = front ? (v.blink || sleep || SMILE.has(v.pose) ? "closed" : "open") : null;
+  const ax = m.feet[0] * S;
+  const ay = (sleep ? m.headCut : m.feet[1]) * S;
+  const place = `translate(${fx.toFixed(2)} ${fy.toFixed(2)}) rotate(${(sleep ? (mirror ? 14 : -14) : tilt).toFixed(1)}) scale(${mirror ? -1 : 1} ${squash.toFixed(3)}) translate(${(-ax).toFixed(2)} ${(-ay).toFixed(2)})`;
+  const clip = sleep ? `sp-${id}` : undefined;
+  const [bx, by] = proj(v.x, v.y, v.z + lift - sink);
+  const top = by - (sleep ? m.headCut * S * 0.9 : (m.feet[1] - 8) * S);
+
+  return (
+    <g opacity={v.fade ?? 1}>
+      {!sleep && <ellipse cx={fx} cy={proj(v.x, v.y, v.z - sink)[1]} rx={11 - lift * 18} ry={5 - lift * 8} fill="rgba(40,30,20,0.2)" />}
+      {clip && (
+        <clipPath id={clip}>
+          <rect x={0} y={0} width={m.w} height={m.headCut} />
+        </clipPath>
+      )}
+      <g transform={place}>
+        <g transform={`scale(${S})`} clipPath={clip ? `url(#${clip})` : undefined}>
+          <image href={`${BASE}/${front ? "se" : "ne"}-${color}.png`} width={m.w} height={m.h} />
+          {eyes && <image href={`${BASE}/se-eyes-${eyes}.png`} width={m.w} height={m.h} />}
+        </g>
+      </g>
+      {v.bubble && bubbleNode(v.bubble, bx, top, t)}
+    </g>
+  );
+}

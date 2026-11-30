@@ -9,7 +9,7 @@ import { api, ApiError, get, post, put } from "../lib/api";
 import { stamp } from "../lib/time";
 import { useToast } from "../lib/toast";
 import { josa } from "../lib/josa";
-import { Character } from "../life/char";
+import { Character, DRAWN } from "../life/char";
 import { ItemThumb } from "../room/Thumb";
 import { Room } from "../room/Room";
 import { useConfirm } from "../ui/confirm";
@@ -133,6 +133,7 @@ export function WardrobeSheet({ home, me, onClose, onSaved }: { home: HomeView; 
           </p>
         </div>
       </div>
+      {DRAWN && <p className="mt-3 rounded-lg bg-glass px-3 py-2 text-aside text-dim">지금 캐릭터 그림에는 색만 보여요. 후드·모자·안경 그림은 곧 더해요.</p>}
       <div className="mt-4 flex gap-1 rounded-xl bg-well p-1" role="tablist" aria-label="옷 종류">
         {SLOT_NAMES.map(([k, name]) => (
           <button key={k} type="button" role="tab" aria-selected={slot === k} onClick={() => setSlot(k)} className={`btn h-10 min-h-0 flex-1 text-ui ${slot === k ? "btn-raised" : "text-dim"}`}>

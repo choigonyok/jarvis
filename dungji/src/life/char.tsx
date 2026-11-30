@@ -10,6 +10,10 @@
 import type { ReactNode } from "react";
 import { COLORS, type Look } from "../../shared/look";
 import { proj } from "../../shared/iso";
+import { SpriteCharacter } from "./sprite";
+
+/** 손으로 그린 캐릭터 그림(src/life/sprite.tsx)을 쓴다. 주소의 ?chars=classic 이면 코드로 그린 사람(이 파일). */
+export const DRAWN = typeof location === "undefined" || new URLSearchParams(location.search).get("chars") !== "classic";
 
 export type Pose =
   | "stand"
@@ -444,7 +448,7 @@ function faceMarks(pose: Pose, blink: boolean, glasses: string | null): ReactNod
   );
 }
 
-function bubbleNode(kind: Bubble, x: number, y: number, t: number): ReactNode {
+export function bubbleNode(kind: Bubble, x: number, y: number, t: number): ReactNode {
   const bob = Math.sin(t / 260) * 0.8;
   if (kind === "heart") {
     return (
@@ -496,6 +500,12 @@ const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
 /** 사람 하나를 그린다. 돌려주는 것은 방 화면 좌표의 그림 한 덩어리다. */
 export function Character({ v, id }: { v: CharView; id: string }) {
+  if (DRAWN) return <SpriteCharacter v={v} id={id} />;
+  return <ShapeCharacter v={v} id={id} />;
+}
+
+/** 코드로 그린 사람(입체 조각): 손그림이 없는 몸짓·옷을 시험할 때 */
+function ShapeCharacter({ v, id }: { v: CharView; id: string }) {
   const col = COLORS[v.look.color] ?? COLORS.color_cream;
   const pose = v.pose;
   const t = v.t;
