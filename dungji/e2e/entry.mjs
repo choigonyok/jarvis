@@ -1,6 +1,8 @@
-// 현관(로그인·가입) 화면을 실제로 눌러 보는 시험: 그림이 서는지, 틀린 로그인, 가입해서 들어가기, 나갔다가 다시 들어가기,
-// 초대 링크, jarvis 로 들어온 사람이 아이디·비밀번호를 정해 밖에서 들어오기, 폰·패드·컴퓨터 크기에서 넘치지 않는지.
+// 현관(들어가기·가입) 화면을 실제로 열어 보는 시험: 그림이 서는지, 카드에 네이버·Google 단추만 있는지(아이디·비밀번호 없이),
+// 가입 주소와 초대 링크, 이웃 둥지 주소로 온 사람, 다녀온 까닭, jarvis 안(프레임)에서 열렸을 때, 나가기, jarvis 사람의 설정,
+// 폰·패드·컴퓨터 크기에서 넘치지 않는지, 밤. 단추를 눌러 들어가는 길은 e2e/oauth.mjs 가 가짜 네이버·Google 로 본다.
 //
+//   .dev.vars 에 네이버·Google 값과 TEST_PASSWORD_AUTH=1(README 의 '시험')을 두고 wrangler dev 를 띄운 뒤
 //   node --experimental-sqlite e2e/entry.mjs [http://127.0.0.1:8788] [.wrangler-test] [chromium|webkit]
 
 import { chromium, webkit } from "playwright-core";
@@ -33,6 +35,11 @@ async function ticket(who) {
   const sig = [...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`dungji:${who}:${exp}:${nonce}`)))].map((b) => b.toString(16).padStart(2, "0")).join("");
   return `v1.${who}.${exp}.${nonce}.${sig}`;
 }
+async function pbkdf2(login, pw) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode(`dungji:v1:${login}`), iterations: 600_000 }, key, 256);
+  return [...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 const engine = ENGINE === "webkit" ? webkit : chromium;
 const browser = await engine.launch(ENGINE === "webkit" ? {} : { channel: "chrome" });
@@ -50,8 +57,8 @@ async function entry(page, path = "/") {
   await page.locator(".entry-scene.is-ready").waitFor({ timeout: 8000 });
   await page.waitForTimeout(800);
 }
+const hrefOf = async (page, name) => new URL((await page.getByRole("link", { name }).getAttribute("href")) ?? "", BASE);
 const tag = Date.now().toString(36).slice(-5);
-const PW = "password-1";
 
 // ── 그림 ──
 const a = await fresh();
@@ -62,129 +69,104 @@ check(
   (await a.locator(".entry-ribbon").count()) === 1 && (await a.locator(".entry-ribbon").textContent())?.trim() === "블라썸" && (await a.locator(".entry-wall .entry-ribbon").count()) === 0,
 );
 const art = await a.evaluate(() => [...document.querySelectorAll(".entry-char img")].map((i) => i.complete && i.naturalWidth > 0));
-check("곰과 토끼 그림(앞·눈 둘·뒤)이 다 받아졌다", art.length === 8 && art.every(Boolean), art);
+check("곰과 토끼 그림(앞·눈 둘)이 다 받아졌다", art.length === 6 && art.every(Boolean), art);
 check("그림은 화면 읽기에서 뺀다", (await a.locator(".entry-scene").getAttribute("aria-hidden")) === "true");
 check("둥근 글자를 받았다", await a.evaluate(() => document.fonts.check("1em Jua", "블라썸")));
-check("처음에는 들어가기", (await a.getByRole("tab", { name: "들어가기" }).getAttribute("aria-selected")) === "true");
-check("둘은 앞을 보고 서 있다", (await a.locator(".entry-char.is-away").count()) === 0);
 check("주소창 색이 현관의 색", (await a.locator('meta[name="theme-color"]').getAttribute("content")) === "#E6E3EE");
 
-// ── 틀린 로그인 ──
-await a.getByLabel("아이디").fill("nobody_here");
-await a.getByLabel("비밀번호", { exact: true }).click();
-check("비밀번호 칸에서는 둘이 뒤돌아 있다", (await a.locator(".entry-char.is-away").count()) === 2);
-await a.getByLabel("비밀번호", { exact: true }).fill("wrong-pass-1");
-await a.getByRole("button", { name: "비밀번호 보기" }).click();
+// ── 처음 카드: 네이버·Google 만 ──
+check("카드 제목은 둥지로 들어가기", await visible(a.getByRole("heading", { name: "둥지로 들어가기" })));
 check(
-  "보기를 누르면 적은 것이 보이고, 커서는 그 칸에 남고, 둘은 그대로 뒤돌아 있다",
-  (await a.getByLabel("비밀번호", { exact: true }).getAttribute("type")) === "text" && (await a.getByLabel("비밀번호", { exact: true }).evaluate((el) => document.activeElement === el)) && (await a.locator(".entry-char.is-away").count()) === 2,
+  "단추는 네이버로 로그인, Google 계정으로 로그인 차례",
+  (await a.locator(".entry-card a").allInnerTexts()).map((t) => t.trim()).join("|") === "네이버로 로그인|Google 계정으로 로그인",
+  await a.locator(".entry-card a").allInnerTexts(),
 );
-await a.getByRole("button", { name: "비밀번호 숨기기" }).click();
-const busy = a.locator(".entry-scene.is-busy").waitFor({ timeout: 4000 }).then(() => true, () => false);
-await a.getByRole("button", { name: "둥지로 들어가기" }).click();
-check("확인하는 동안 둘이 뛴다", await busy);
-check("틀리면 까닭을 그 칸 아래에", await visible(a.getByRole("alert").filter({ hasText: "아이디나 비밀번호가 맞지 않아요." })));
-const pwBox = a.getByLabel("비밀번호", { exact: true });
-check("틀리면 비밀번호 칸으로", (await pwBox.evaluate((el) => document.activeElement === el)) && (await pwBox.getAttribute("aria-invalid")) === "true");
-check("틀리면 둘이 고개를 젓는다", (await a.locator(".entry-scene.is-oops-a, .entry-scene.is-oops-b").count()) === 1);
+check("단추는 각 공급자의 시작 주소", (await hrefOf(a, "네이버로 로그인")).pathname === "/api/auth/naver/start" && (await hrefOf(a, "Google 계정으로 로그인")).pathname === "/api/auth/google/start");
+check(
+  "아이디·비밀번호 칸도, 칸 바꾸기도 없다",
+  (await a.locator(".entry-main input").count()) === 0 && (await a.getByRole("tab").count()) === 0 && (await a.getByLabel("아이디").count()) === 0,
+);
+check("방침과 약관 링크", (await hrefOf(a, "개인정보처리방침")).pathname === "/privacy" && (await hrefOf(a, "이용약관")).pathname === "/terms");
+check("둘은 서서 맞이한다(통통 뛰지 않는다)", (await a.locator(".entry-scene.is-busy").count()) === 0);
 
-// ── 가입해서 들어가기 ──
-await a.getByRole("tab", { name: "들어가기" }).focus();
-await a.keyboard.press("ArrowRight");
-check("화살표로 칸을 바꾼다", (await a.getByRole("tab", { name: "처음이에요" }).getAttribute("aria-selected")) === "true" && new URL(a.url()).pathname === "/signup");
-check("새 둥지 만들기가 골라져 있다", await a.getByRole("radio", { name: /새 둥지 만들기/ }).isChecked());
-await a.getByLabel("둥지 이름").fill(`현관 둥지 ${tag}`);
-await a.getByLabel("내 이름").fill("하늘");
-await a.getByLabel("아이디").fill(`ent_${tag}`);
-await a.getByLabel("비밀번호", { exact: true }).fill(PW);
-await a.getByLabel("비밀번호 한 번 더").fill("password-2");
-await a.getByRole("button", { name: "둥지 만들기" }).click();
-check("두 비밀번호가 다르면 그 칸에 말한다", (await visible(a.getByRole("alert").filter({ hasText: "두 비밀번호가 달라요." }))) && (await a.getByLabel("비밀번호 한 번 더").evaluate((el) => document.activeElement === el)));
-await a.getByLabel("비밀번호 한 번 더").fill(PW);
-await a.getByRole("button", { name: "둥지 만들기" }).click();
-await a.waitForURL(/\/h\//, { timeout: 15000 });
-const slug = decodeURIComponent(new URL(a.url()).pathname.slice(3));
-check("가입하면 내 둥지로", await visible(a.getByRole("heading", { name: `현관 둥지 ${tag}` })));
-check("둥지에서는 주소창 색이 앱의 바탕색", (await a.locator('meta[name="theme-color"]').getAttribute("content")) === "#f9fafb");
+// ── 가입 주소, 초대 링크, 이웃 둥지 주소 ──
+await entry(a, "/signup");
+check(
+  "가입 주소는 반가워요, 단추는 시작하기",
+  (await visible(a.getByRole("heading", { name: "반가워요" }))) && (await visible(a.getByRole("link", { name: "네이버로 시작하기" }))) && (await visible(a.getByRole("link", { name: "Google 계정으로 계속하기" }))),
+);
+await entry(a, "/signup?invite=ABC234");
+const invited = await hrefOf(a, "네이버로 시작하기");
+check(
+  "초대 링크는 초대받았어요, 단추가 초대 코드를 들고 간다",
+  (await visible(a.getByRole("heading", { name: "초대받았어요" }))) && invited.searchParams.get("invite") === "ABC234" && (await hrefOf(a, "Google 계정으로 계속하기")).searchParams.get("invite") === "ABC234",
+  invited.href,
+);
+await entry(a, "/h/abc234");
+check("이웃 둥지 주소로 온 사람: 들어간 뒤 그 둥지로 가게 단추가 주소를 들고 간다", (await hrefOf(a, "네이버로 로그인")).searchParams.get("next") === "/h/abc234");
 
-// ── 나갔다가 다시 들어가기 ──
-await a.getByRole("button", { name: "둥지 설정" }).click();
-await a.getByRole("button", { name: "나가기" }).click();
+// ── 다녀온 까닭 ──
+await entry(a, "/?oauth=fail&via=naver");
+check("네이버에서 확인하지 못하면 카드에 까닭, 주소의 표시는 지운다", (await visible(a.getByRole("alert").filter({ hasText: "네이버에서 확인하지 못했어요." }))) && !new URL(a.url()).searchParams.has("oauth"), a.url());
+await entry(a, "/?oauth=cancel&via=google");
+check("그만두고 돌아오면 말없이", (await a.getByRole("alert").count()) === 0);
+
+// ── jarvis 안(프레임)에서 열린 현관 ──
+await a.route(`${BASE}/frame-test`, (route) => route.fulfill({ contentType: "text/html", body: `<!doctype html><iframe src="/" style="width:390px;height:844px;border:0"></iframe>` }));
+await a.goto(`${BASE}/frame-test`);
+const framed = a.frameLocator("iframe");
+check(
+  "프레임 안에서는 단추 대신 jarvis 에서 다시 열라고 한다",
+  (await visible(framed.getByText("jarvis 에서 블라썸을 다시 열어 주세요."))) && (await framed.locator(".entry-oauth").count()) === 0,
+);
+await a.context().close();
+
+// ── 들어갔다가 나가기 ──
+const o = await fresh();
+const login = `ent_${tag}`;
+const made = await o.request.post(`${BASE}/api/auth/signup`, {
+  headers: { "x-dungji": "1" },
+  data: { login, name: "하늘", pw: await pbkdf2(login, "password-1"), mode: "create", homeName: `현관 둥지 ${tag}` },
+});
+check("시험 계정을 만든다(TEST_PASSWORD_AUTH)", made.status() === 200, await made.text());
+await o.goto(BASE + "/");
+await o.waitForURL(/\/h\//, { timeout: 15000 });
+check("들어와 있으면 첫 주소가 내 둥지", await visible(o.getByRole("heading", { name: `현관 둥지 ${tag}` })));
+check("둥지에서는 주소창 색이 앱의 바탕색", (await o.locator('meta[name="theme-color"]').getAttribute("content")) === "#f9fafb");
+await o.getByRole("button", { name: "둥지 설정" }).click();
+const oset = o.getByRole("dialog", { name: "둥지 설정" });
+check(
+  "밖에서 들어온 설정: 네이버·Google 잇기 줄과 나가기, 아이디·비밀번호는 없다",
+  (await visible(oset.getByText("네이버로 들어오기"))) && (await visible(oset.getByText("Google 계정으로 들어오기"))) && (await visible(oset.getByRole("button", { name: "나가기" }))) && (await oset.getByText(/아이디|비밀번호/).count()) === 0,
+);
+await oset.getByRole("button", { name: "나가기" }).click();
 // 나가면 현관이 바로 서고, 이어서 첫 주소로 다시 연다: 다시 열린 뒤의 현관을 기다린다.
-await a.locator(".entry-scene.is-ready").waitFor({ timeout: 8000 });
-await a.waitForTimeout(700);
-await a.locator(".entry-scene.is-ready").waitFor({ timeout: 8000 });
-check("나가면 현관으로", await visible(a.getByRole("button", { name: "둥지로 들어가기" })));
-await a.getByLabel("아이디").fill(`ENT_${tag}`);
-await a.getByLabel("비밀번호", { exact: true }).fill(PW);
-await a.getByLabel("비밀번호", { exact: true }).press("Enter");
-await a.waitForURL(/\/h\//, { timeout: 15000 });
-check("아이디·비밀번호로 다시 들어간다(큰 글자로 적어도)", decodeURIComponent(new URL(a.url()).pathname.slice(3)) === slug);
+await o.locator(".entry-scene.is-ready").waitFor({ timeout: 8000 });
+await o.waitForTimeout(700);
+await o.locator(".entry-scene.is-ready").waitFor({ timeout: 8000 });
+check("나가면 현관으로", (await visible(o.getByRole("link", { name: "네이버로 로그인" }))) && (await o.request.get(`${BASE}/api/me`).then((r) => r.json())).me === null);
+await o.context().close();
 
-// ── 초대 링크 ──
-await a.getByRole("button", { name: "둥지 설정" }).click();
-const code = (await a.locator('[aria-label^="초대 코드"]').innerText()).trim();
-const b = await fresh();
-await entry(b, `/signup?invite=${code}`);
-check("초대 링크는 처음이에요·초대받았어요·코드가 적힌 채로", (await b.getByRole("tab", { name: "처음이에요" }).getAttribute("aria-selected")) === "true" && (await b.getByRole("radio", { name: /초대받았어요/ }).isChecked()) && (await b.getByLabel("초대 코드").inputValue()) === code, code);
-await b.getByLabel("초대 코드").fill("ZZZZZZ");
-await b.getByLabel("내 이름").fill("바다");
-await b.getByLabel("아이디").fill(`enb_${tag}`);
-await b.getByLabel("비밀번호", { exact: true }).fill(PW);
-await b.getByLabel("비밀번호 한 번 더").fill(PW);
-await b.getByRole("button", { name: "둥지에 들어가기" }).click();
-check("틀린 초대 코드는 그 칸에 말한다", (await visible(b.getByRole("alert").filter({ hasText: "초대 코드를 찾지 못했어요" }))) && (await b.getByLabel("초대 코드").evaluate((el) => document.activeElement === el)));
-await b.getByLabel("초대 코드").fill(code.toLowerCase());
-await b.getByRole("button", { name: "둥지에 들어가기" }).click();
-await b.waitForURL(/\/h\//, { timeout: 15000 });
-check("초대받은 사람은 같은 둥지로", decodeURIComponent(new URL(b.url()).pathname.slice(3)) === slug);
-
-// ── jarvis 로 들어온 사람이 밖에서 들어올 아이디·비밀번호를 정한다 ──
+// ── jarvis 사람의 설정: 네이버·Google 을 이으면 밖에서도 ──
 const j = await fresh();
 await j.goto(`${BASE}/api/sso/jarvis?ticket=${encodeURIComponent(await ticket("owner"))}`);
 await j.waitForURL(/\/h\//, { timeout: 15000 });
-const jSlug = decodeURIComponent(new URL(j.url()).pathname.slice(3));
 const nameSheet = j.getByRole("dialog", { name: "블라썸에 처음 왔어요" });
 await nameSheet.waitFor();
 await nameSheet.locator("input").first().fill("하늘");
 await nameSheet.getByRole("button").last().click();
 await nameSheet.waitFor({ state: "hidden" });
 await j.getByRole("button", { name: "둥지 설정" }).click();
-const settings = j.getByRole("dialog", { name: "둥지 설정" });
-check("jarvis 안에서는 나가기 대신 밖에서 들어오기", (await visible(settings.getByRole("button", { name: "아이디·비밀번호 정하기" }))) && (await settings.getByRole("button", { name: "나가기" }).count()) === 0);
-await settings.getByRole("button", { name: "아이디·비밀번호 정하기" }).click();
-const outside = j.getByRole("dialog", { name: "jarvis 밖에서 들어오기" });
-await outside.getByLabel("아이디").fill(`ent_${tag}`);
-await outside.getByLabel("비밀번호", { exact: true }).fill(PW);
-await outside.getByLabel("비밀번호 한 번 더").fill(PW);
-await outside.getByRole("button", { name: "정하기" }).click();
-check("남이 쓰는 아이디는 그 자리에서 말한다", await visible(outside.getByRole("alert").filter({ hasText: "이미 누가 쓰는 아이디예요." })));
-await outside.getByLabel("아이디").fill(`enj_${tag}`);
-await outside.getByRole("button", { name: "정하기" }).click();
-await outside.waitFor({ state: "hidden" });
-await j.getByRole("button", { name: "둥지 설정" }).click();
-check("정한 뒤에는 그 아이디와 다시 정하기", (await visible(settings.getByText(`아이디 enj_${tag} 로`))) && (await visible(settings.getByRole("button", { name: "아이디·비밀번호 다시 정하기" }))));
-const o = await fresh();
-await entry(o);
-await o.getByLabel("아이디").fill(`enj_${tag}`);
-await o.getByLabel("비밀번호", { exact: true }).fill(PW);
-await o.getByRole("button", { name: "둥지로 들어가기" }).click();
-await o.waitForURL(/\/h\//, { timeout: 15000 });
-check("정한 아이디로 밖에서 같은 둥지에 들어온다", decodeURIComponent(new URL(o.url()).pathname.slice(3)) === jSlug);
-await o.getByRole("button", { name: "둥지 설정" }).click();
-check("밖에서 들어온 화면에는 나가기", (await visible(o.getByRole("dialog", { name: "둥지 설정" }).getByRole("button", { name: "나가기" }))) && (await o.getByRole("button", { name: /아이디·비밀번호/ }).count()) === 0);
-
-// ── 이웃 둥지의 주소로 온 사람은 들어간 뒤 그 둥지를 본다 ──
-const d = await fresh();
-await entry(d, `/h/${encodeURIComponent(slug)}`);
-await d.getByRole("tab", { name: "처음이에요" }).click();
-await d.getByRole("tab", { name: "들어가기" }).click();
-check("칸을 바꿔도 온 주소는 그대로", decodeURIComponent(new URL(d.url()).pathname.slice(3)) === slug);
-await d.getByLabel("아이디").fill(`enj_${tag}`);
-await d.getByLabel("비밀번호", { exact: true }).fill(PW);
-await d.getByRole("button", { name: "둥지로 들어가기" }).click();
-const landed = await visible(d.locator("h1", { hasText: `현관 둥지 ${tag}` }));
-check("들어가면 그 둥지", landed && decodeURIComponent(new URL(d.url()).pathname.slice(3)) === slug, { url: d.url(), h1: await d.locator("h1").allInnerTexts() });
+const jset = j.getByRole("dialog", { name: "둥지 설정" });
+await jset.getByRole("link", { name: "잇기" }).nth(1).waitFor({ timeout: 8000 }).catch(() => undefined);
+check(
+  "jarvis 안: 밖에서 들어오기는 네이버·Google 잇기(새 창), 나가기와 아이디·비밀번호는 없다",
+  (await visible(jset.getByText("네이버나 Google 계정을 이으면 jarvis 없이"))) &&
+    (await jset.getByRole("link", { name: "잇기" }).count()) === 2 &&
+    (await jset.getByRole("button", { name: "나가기" }).count()) === 0 &&
+    (await jset.getByText(/아이디|비밀번호/).count()) === 0,
+);
+await j.context().close();
 
 // ── 크기마다 ──
 for (const [name, size, things] of [
@@ -199,19 +181,27 @@ for (const [name, size, things] of [
     await entry(p, path);
     const m = await p.evaluate(() => {
       const box = (sel) => document.querySelector(sel).getBoundingClientRect();
-      const small = [...document.querySelectorAll(".entry-main button, .entry-main input:not(.sr-only), .entry-choice")].filter((el) => el.getBoundingClientRect().height < 44).map((el) => el.className || el.tagName);
+      const small = [...document.querySelectorAll(".entry-main button, .entry-main a, .entry-main input:not(.sr-only)")].filter((el) => el.getBoundingClientRect().height < 44).map((el) => el.className || el.tagName);
       const feet = Math.max(...[...document.querySelectorAll(".entry-char")].map((el) => el.getBoundingClientRect().bottom));
+      const card = box(".entry-card");
+      const widths = [...document.querySelectorAll(".entry-oauth")].map((el) => el.getBoundingClientRect().width);
+      const wide = widths.length === 2 && widths.every((w) => Math.abs(w - widths[0]) < 1 && w > card.width * 0.8);
       return {
         over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         small,
-        gap: box(".entry-card").top - feet,
+        wide,
+        gap: card.top - feet,
         things: getComputedStyle(document.querySelector(".entry-thing")).display !== "none",
         ribbon: ((r) => r.left >= 0 && r.right <= innerWidth && r.top >= 0)(box(".entry-ribbon")),
         // 리본 아래 끝(가운데)이 둘의 머리 위에 있다
         above: box(".entry-ribbon").bottom - Math.min(...[...document.querySelectorAll(".entry-char")].map((el) => el.getBoundingClientRect().top)),
       };
     });
-    check(`${name} ${path}: 옆으로 넘치지 않고, 누르는 것은 44px, 카드는 둘의 발 아래, 리본은 화면 안·둘의 머리 위`, m.over <= 0 && m.small.length === 0 && m.gap >= 0 && m.ribbon && m.above <= 0 && m.things === things, m);
+    check(
+      `${name} ${path}: 옆으로 넘치지 않고, 누르는 것은 44px, 단추는 카드 너비, 카드는 둘의 발 아래, 리본은 화면 안·둘의 머리 위`,
+      m.over <= 0 && m.small.length === 0 && m.wide && m.gap >= 0 && m.ribbon && m.above <= 0 && m.things === things,
+      m,
+    );
     await p.context().close();
   }
 }

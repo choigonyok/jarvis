@@ -796,13 +796,10 @@ body.sheet-open {
     border-radius: 50%;
     background: var(--e-shadow);
   }
-  .entry-char-body,
-  .entry-char-turn {
+  .entry-char-body {
     position: absolute;
     inset: 0;
     transform-origin: 50% 100%;
-  }
-  .entry-char-body {
     animation: entry-breathe 2.9s ease-in-out infinite alternate;
   }
   .entry-char.is-rabbit .entry-char-body {
@@ -821,20 +818,6 @@ body.sheet-open {
   /* 토끼는 곰 쪽을 본다(같은 그림을 좌우로 뒤집는다) */
   .entry-char.is-rabbit img {
     scale: -1 1;
-  }
-  .entry-char-rear,
-  .entry-char.is-away .entry-char-front,
-  .entry-char.is-away .entry-char-eyes {
-    visibility: hidden;
-  }
-  .entry-char.is-away .entry-char-rear {
-    visibility: visible;
-  }
-  .entry-char.is-away .entry-char-turn {
-    animation: entry-turn-away 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.25);
-  }
-  .entry-char.is-back .entry-char-turn {
-    animation: entry-turn-back 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.25);
   }
   .entry-scene.is-oops-a .entry-char-body {
     animation:
@@ -878,31 +861,27 @@ body.sheet-open {
     border-radius: 28px;
     background: var(--e-card);
   }
-  .entry-tabs {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 4px;
-    padding: 4px;
-    border-radius: 18px;
-    background: var(--e-well);
+  /* 처음 카드: 제목, 한 줄 안내, 다른 계정 단추들 */
+  .entry-start {
+    padding: 10px 8px 4px;
   }
-  .entry-tab {
-    min-height: 44px;
-    border: 1.5px solid transparent;
-    border-radius: 14px;
-    color: var(--e-dim);
-    font-family: var(--font-soft);
-    font-size: 17px;
-    outline: none;
-    transition:
-      color 0.15s ease,
-      background-color 0.15s ease,
-      border-color 0.15s ease;
-  }
-  .entry-tab[aria-selected="true"] {
-    border-color: var(--e-well-line);
-    background: var(--e-card);
+  .entry-title {
+    margin: 0;
     color: var(--e-ink);
+    font-family: var(--font-soft);
+    font-size: 19px;
+    font-weight: 400;
+    line-height: 1.3;
+  }
+  .entry-start > .entry-hint {
+    margin-top: 4px;
+    text-wrap: pretty;
+  }
+  .entry-start > .entry-note {
+    margin: 14px 0 0;
+  }
+  .entry-start > .entry-oauths {
+    margin-top: 18px;
   }
   .entry-form {
     display: grid;
@@ -917,9 +896,6 @@ body.sheet-open {
     font-size: 13.5px;
     font-weight: 600;
   }
-  .entry-control {
-    position: relative;
-  }
   .entry-input {
     width: 100%;
     min-height: 50px;
@@ -933,9 +909,6 @@ body.sheet-open {
     transition:
       border-color 0.15s ease,
       box-shadow 0.15s ease;
-  }
-  .entry-control[data-secret] .entry-input {
-    padding-right: 70px;
   }
   .entry-input::placeholder {
     color: var(--e-faint);
@@ -961,19 +934,6 @@ body.sheet-open {
     box-shadow:
       0 0 0 100px var(--e-well) inset,
       0 0 0 3px color-mix(in oklab, var(--e-ring) 45%, transparent);
-  }
-  .entry-peek {
-    position: absolute;
-    top: 3px;
-    right: 3px;
-    bottom: 3px;
-    min-width: 58px;
-    padding: 0 12px;
-    border-radius: 11px;
-    color: var(--e-dim);
-    font-size: 13px;
-    font-weight: 600;
-    outline: none;
   }
   .entry-hint,
   .entry-error {
@@ -1002,8 +962,6 @@ body.sheet-open {
   .entry-go:active:not(:disabled) {
     transform: translateY(1px);
   }
-  .entry-tab:active,
-  .entry-peek:active,
   .entry-choice:active {
     opacity: 0.7;
   }
@@ -1011,8 +969,6 @@ body.sheet-open {
     opacity: 0.6;
     cursor: default;
   }
-  .entry-tab:focus-visible,
-  .entry-peek:focus-visible,
   .entry-go:focus-visible,
   .entry-choice:has(input:focus-visible) {
     box-shadow:
@@ -1082,22 +1038,6 @@ body.sheet-open {
   }
   /* 다른 계정으로 들어오기: 단추의 색과 표시는 두 회사의 단추 안내를 따른다. 네이버는 초록 바탕에 흰 N(밤에도 같다),
      Google 은 밤에 짙은 바탕(#131314)·낮에 흰 바탕에 네 색 G 와 가는 테두리. 크기·모서리·자리는 현관의 것 */
-  .entry-or {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin: 2px 4px -2px;
-    color: var(--e-faint);
-    font-size: 12.5px;
-  }
-  .entry-or::before,
-  .entry-or::after {
-    content: "";
-    flex: 1;
-    height: 1.5px;
-    border-radius: 1px;
-    background: var(--e-well-line);
-  }
   .entry-oauths {
     display: grid;
     gap: 10px;
@@ -1187,13 +1127,8 @@ body.sheet-open {
     width: 20px;
     height: 20px;
   }
-  .entry-oauth-title {
-    margin: 1px 0 0;
-    color: var(--e-ink);
-    font-family: var(--font-soft);
-    font-size: 19px;
-    font-weight: 400;
-    line-height: 1.3;
+  .entry-oauth-head .entry-title {
+    margin-top: 1px;
   }
   .entry-oauth-head .entry-hint {
     margin-top: 2px;
@@ -1230,10 +1165,6 @@ body.sheet-open {
     opacity: 0.7;
   }
   @media (hover: hover) {
-    .entry-tab:hover,
-    .entry-peek:hover {
-      color: var(--e-ink);
-    }
     .entry-go:hover:not(:disabled),
     .entry-oauth:hover {
       opacity: 0.88;
@@ -1261,16 +1192,6 @@ html[data-entry] body {
 @keyframes entry-hop {
   45% {
     transform: translateY(calc(var(--u) * -0.9)) scaleY(1.03);
-  }
-}
-@keyframes entry-turn-away {
-  from {
-    transform: scaleX(0.1);
-  }
-}
-@keyframes entry-turn-back {
-  from {
-    transform: scaleX(0.1);
   }
 }
 @keyframes entry-nope-a {

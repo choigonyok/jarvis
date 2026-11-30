@@ -54,7 +54,6 @@ import {
   type TankState,
 } from "../shared/rules";
 import {
-  AUTO_LOGIN_RE,
   autoLogin,
   checkClientHash,
   checkPassword,
@@ -63,7 +62,6 @@ import {
   hashForStore,
   insideJarvis,
   LOGIN_RE,
-  OAUTH_LOGIN_RE,
   noteFail,
   sessionUser,
   startSession,
@@ -83,7 +81,7 @@ import {
   type ItemRow,
 } from "./home";
 import { mountMore, starStmts, tellWishes, settleContests } from "./more";
-import { linkPending, mountOauth, oauthOn, oauthPending } from "./oauth";
+import { mountOauth, oauthOn } from "./oauth";
 import type { PassView, PeddlerView, PetView, PresentView } from "../shared/api";
 import { UNNAMED, type Act } from "../shared/news";
 import { HomeLive } from "./live";
@@ -228,7 +226,7 @@ async function claim(db: D1Database, userId: string, day: string, kind: string, 
 
 /**
  * 쓸 데가 끝난 기록을 지운다(개인정보처리방침의 보유 기간): 하루 횟수(가입 시도의 IP 포함)는 7일 지난 날,
- * 로그인은 끝난 것, 로그인 실패는 하루 지난 것. 하루 횟수는 그날의 몫을 세는 데만 쓴다.
+ * 로그인은 끝난 것, 로그인 실패(시험용 아이디·비밀번호 길에만 생긴다)는 하루 지난 것. 하루 횟수는 그날의 몫을 세는 데만 쓴다.
  */
 export async function sweep(db: D1Database, t: number) {
   await db.batch([
@@ -513,7 +511,16 @@ async function guardSignup(c: C) {
     fail(429, "too_many", "오늘은 이 인터넷에서 가입을 너무 많이 시도했어요. 내일 다시 해 주세요.");
 }
 
+/**
+ * 블라썸에는 네이버·Google(그리고 jarvis 입장권)로만 들어온다. 아이디·비밀번호 가입·로그인은 로컬 시험이 시험 계정을 만들고
+ * 들어가는 데만 쓴다(.dev.vars 의 TEST_PASSWORD_AUTH=1). 운영에는 그 값이 없어 이 길이 닫혀 있다.
+ */
+function passwordAuth(c: C) {
+  if ((c.env as { TEST_PASSWORD_AUTH?: string }).TEST_PASSWORD_AUTH !== "1") fail(404, "no_password", "블라썸에는 네이버나 Google 로 들어와요.");
+}
+
 app.post("/auth/signup", async (c) => {
+  passwordAuth(c);
   const b = await body<{ login: string; name: string; pw: string; mode: "create" | "join"; homeName: string; invite: string }>(c);
   const db = c.env.DB;
   await guardSignup(c);
@@ -535,10 +542,9 @@ app.post("/auth/signup", async (c) => {
 });
 
 app.post("/auth/login", async (c) => {
-  const b = await body<{ login: string; pw: string; link: boolean }>(c);
+  passwordAuth(c);
+  const b = await body<{ login: string; pw: string }>(c);
   const db = c.env.DB;
-  // link: 방금 네이버·Google 에서 확인한 처음 보는 계정을 이 아이디에 잇는다(worker/oauth.ts). 확인이 지났으면 들어가기 전에 멈춘다.
-  const pending = b.link === true ? await oauthPending(c) : null;
   const login = String(b.login ?? "").trim().toLowerCase();
   if (!LOGIN_RE.test(login)) fail(401, "bad_login", "아이디나 비밀번호가 맞지 않아요.");
   const pw = checkClientHash(b.pw);
@@ -549,7 +555,6 @@ app.post("/auth/login", async (c) => {
     fail(401, "bad_login", "아이디나 비밀번호가 맞지 않아요.");
   }
   await db.prepare("DELETE FROM login_fails WHERE login = ?").bind(login).run();
-  if (pending) await linkPending(c, userId, pending);
   await startSession(c, userId);
   return c.json({ me: await meOf(db, userId) });
 });
@@ -560,9 +565,8 @@ app.post("/auth/logout", async (c) => {
 });
 
 /**
- * inside: 이 로그인이 jarvis 입장권으로 생겼나(방금 아이디·비밀번호나 네이버로 들어온 사람은 아니다).
- * 아이디·비밀번호도 네이버·Google 도 없는 jarvis 계정은 입장권 말고는 들어올 길이 없으니, 쿠키에 표시가 없어도 안이다(ticketOnly).
- * hasLogin: 비밀번호가 있나. jarvis 계정의 임시 아이디(j_…)와 네이버·Google 로 가입한 아이디(n_…, g_…)에는 없다.
+ * inside: 이 로그인이 jarvis 입장권으로 생겼나(네이버·Google 로 밖에서 들어온 사람은 아니다).
+ * 네이버·Google 을 잇지 않은 jarvis 계정은 입장권 말고는 들어올 길이 없으니, 쿠키에 표시가 없어도 안이다(ticketOnly).
  */
 async function meOf(db: D1Database, userId: string, inside = false) {
   const me = await db
@@ -582,8 +586,7 @@ async function meOf(db: D1Database, userId: string, inside = false) {
   const jarvis = links.includes("jarvis");
   const naver = links.includes("naver");
   const google = links.includes("google");
-  const noPassword = (jarvis && AUTO_LOGIN_RE.test(me.login)) || ((naver || google) && OAUTH_LOGIN_RE.test(me.login));
-  const ticketOnly = jarvis && AUTO_LOGIN_RE.test(me.login) && !naver && !google;
+  const ticketOnly = jarvis && !naver && !google;
   return {
     id: me.id,
     login: me.login,
@@ -594,7 +597,6 @@ async function meOf(db: D1Database, userId: string, inside = false) {
     via: jarvis ? ("jarvis" as const) : null,
     birthday: me.birthday,
     inside: inside || ticketOnly,
-    hasLogin: !noPassword,
     naver,
     google,
   };
@@ -704,45 +706,15 @@ app.patch("/me", async (c) => {
 });
 
 /**
- * 이 로그인이 jarvis 입장권으로 생겼나. 아이디·비밀번호도 네이버·Google 도 없는 jarvis 계정의 로그인은 쿠키에 표시가 없어도
- * 그렇다(다른 길이 없다). 네이버·Google 을 이은 뒤로는 그걸로 밖에서 들어온 로그인일 수 있어 쿠키의 표시로만 안다.
+ * 이 로그인이 jarvis 입장권으로 생겼나. 네이버·Google 을 잇지 않은 jarvis 계정은 입장권 말고는 들어올 길이 없어 쿠키에 표시가
+ * 없어도 그렇다. 네이버·Google 을 이은 뒤로는 그걸로 밖에서 들어온 로그인일 수 있어 쿠키의 표시로만 안다.
  */
 async function ticketed(c: C, user: UserRow) {
   if (insideJarvis(c)) return true;
-  if (!AUTO_LOGIN_RE.test(user.login)) return false;
   const links = await c.env.DB.prepare("SELECT provider FROM sso_links WHERE user_id = ?").bind(user.id).all<{ provider: string }>();
   const has = (p: string) => links.results.some((l) => l.provider === p);
   return has("jarvis") && !has("naver") && !has("google");
 }
-
-// jarvis 로 들어온 사람은 비밀번호가 없다. jarvis 안의 둥지에서 아이디와 비밀번호를 정하면 jarvis 밖(둥지 주소를 직접 연 화면)
-// 에서도 같은 둥지로 들어온다. 잊으면 jarvis 안에서 다시 정하면 되니 지금 비밀번호를 묻지 않는다. 그래서 jarvis 입장권으로
-// 생긴 로그인에서만 받는다: 밖에서 아이디·비밀번호로 들어온 화면은 이 길로 비밀번호를 바꾸지 못한다.
-// 아이디·비밀번호가 아직 없는 jarvis 계정의 로그인은 쿠키에 표시가 없어도 입장권으로 생긴 것이다(다른 길이 없다).
-app.put("/me/login", async (c) => {
-  const user = requireUser(c);
-  const db = c.env.DB;
-  const marked = insideJarvis(c);
-  if (!(await ticketed(c, user))) fail(403, "forbidden", "jarvis 안의 블라썸에서만 정할 수 있어요.");
-  const b = await body<{ login: string; pw: string }>(c);
-  const login = String(b.login ?? "").trim().toLowerCase();
-  if (!LOGIN_RE.test(login)) fail(400, "bad_login", "아이디는 영어 소문자, 숫자, 밑줄(_)로 3~20자예요.");
-  if (autoLogin(login)) fail(400, "bad_login", "다른 아이디를 골라 주세요.");
-  const pw = checkClientHash(b.pw);
-  if (await db.prepare("SELECT 1 FROM users WHERE login = ? AND id <> ?").bind(login, user.id).first())
-    fail(409, "login_taken", "이미 누가 쓰는 아이디예요.");
-  const salt = newId(16);
-  await db.batch([
-    db.prepare("UPDATE users SET login = ?, pass_hash = ?, pass_salt = ? WHERE id = ?").bind(login, await hashForStore(pw, salt), salt, user.id),
-    db.prepare("DELETE FROM login_fails WHERE login IN (?, ?)").bind(login, user.login),
-  ]);
-  // 표시 없는 쿠키였다면 표시 있는 새 로그인으로 바꿔 준다: 아이디가 생긴 뒤에도 이 화면은 jarvis 안으로 남는다.
-  if (!marked) {
-    await endSession(c, true);
-    await startSession(c, user.id, "jarvis");
-  }
-  return c.json({ me: await meOf(db, user.id, true) });
-});
 
 // ── 둥지 ────────────────────────────────────────────────────────
 

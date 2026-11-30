@@ -2,7 +2,7 @@
 
 커플 둘이 함께 꾸미고 돌보는 작은 방이에요. 여러 커플이 가입해서 서로의 방에 놀러 가요. 한 Cloudflare Worker 가 화면과 API 를 함께 내고, 무료 플랜 하나로 돌아가요. 코드와 저장소 안의 이름은 둥지(`dungji`)이고, 앱 안에서 둘이 사는 집도 '둥지'라고 불러요.
 
-문은 둘이에요. `blossome.choigonyok.com` 은 혼자 여는 문이에요: 현관(로그인·가입 화면)에서 아이디와 비밀번호, 네이버, Google 계정으로 들어와요. `dungji.choigonyok.com` 은 jarvis 콘솔이 프레임으로 띄우는 문이에요. 같은 Worker, 같은 데이터예요.
+문은 둘이에요. `blossome.choigonyok.com` 은 혼자 여는 문이에요: 현관(로그인·가입 화면)에서 네이버나 Google 계정으로 들어와요. 블라썸에는 아이디·비밀번호가 없어요. `dungji.choigonyok.com` 은 jarvis 콘솔이 프레임으로 띄우는 문이에요. 같은 Worker, 같은 데이터예요.
 
 jarvis 콘솔의 일정 칸에 있는 `블라썸` 화면이 이 서비스를 프레임으로 띄워요. 콘솔의 운영자와 손님은 비밀번호 없이 들어와요.
 
@@ -13,19 +13,19 @@ jarvis 콘솔의 일정 칸에 있는 `블라썸` 화면이 이 서비스를 프
 
 입장권은 한 번만 쓰여요. 프레임은 콘솔의 루트 레이아웃에 살아 있어서 다른 탭에 다녀와도 통화가 이어져요(`web/src/components/nest/host.tsx`).
 
-jarvis 로 들어온 사람도 jarvis 없이 들어올 수 있어요. 콘솔 안의 둥지 설정 `jarvis 밖에서 들어오기`에서 아이디와 비밀번호를 정하면(`PUT /api/me/login`) 혼자 여는 문에서 같은 둥지로 들어와요. 잊으면 콘솔 안에서 다시 정해요. 그래서 이 길은 입장권으로 생긴 로그인에서만 열려요: 쿠키 값의 앞머리(`j.`)로 알아보고, 밖에서 아이디·비밀번호로 들어온 화면은 이 길로 비밀번호를 바꾸지 못해요. 아이디·비밀번호가 아직 없는 jarvis 계정은 입장권 말고는 들어올 길이 없으니 앞머리가 없어도 입장권 로그인으로 보고, 정하는 순간 앞머리 있는 새 로그인으로 바꿔 줘요.
+jarvis 로 들어온 사람도 jarvis 없이 들어올 수 있어요. 콘솔 안의 둥지 설정 `jarvis 밖에서 들어오기`에서 네이버나 Google 계정을 이으면 혼자 여는 문에서 그 계정으로 같은 둥지에 들어와요. 입장권으로 생긴 로그인은 쿠키 값의 앞머리(`j.`)로 알아봐요. 네이버·Google 을 잇지 않은 jarvis 계정은 입장권 말고는 들어올 길이 없으니 앞머리가 없어도 입장권 로그인으로 봐요.
 
 ### 개인정보처리방침·이용약관
 
-누구나 로그인 없이 여는 문서예요: `/privacy`, `/terms`(`public/privacy.html`·`terms.html`, 모양은 `public/legal.css`, 앱 묶음 없이 정적 파일). 현관 아래에 두 링크가 있고, Google·네이버 로그인의 동의 화면에 이 주소를 적어요. 받는 정보·보관 기간·쿠키·맡기는 회사가 바뀌면 두 문서를 시행일과 함께 고쳐요. 방침에 적은 보관 기간대로 매일 아침 cron(`sweep`)이 7일 지난 하루 횟수(가입 시도 IP 포함), 끝난 로그인, 하루 지난 로그인 실패를 지워요.
+누구나 로그인 없이 여는 문서예요: `/privacy`, `/terms`(`public/privacy.html`·`terms.html`, 모양은 `public/legal.css`, 앱 묶음 없이 정적 파일). 현관 아래에 두 링크가 있고, Google·네이버 로그인의 동의 화면에 이 주소를 적어요. 받는 정보·보관 기간·쿠키·맡기는 회사가 바뀌면 두 문서를 시행일과 함께 고쳐요. 방침에 적은 보관 기간대로 매일 아침 cron(`sweep`)이 7일 지난 하루 횟수(가입 시도 IP 포함), 끝난 로그인, 하루 지난 로그인 실패(시험용 길에만 생겨요)를 지워요.
 
 ### 네이버·Google 로 들어오기
 
 현관의 `네이버로 로그인`·`Google 계정으로 로그인`은 OAuth 2.0 인가 코드 방식이에요(`worker/oauth.ts`, 공급자마다 같은 길). 돌아온 계정 번호(네이버는 앱마다 다른 일련번호, Google 은 `sub`)가 `sso_links` 에 (`naver`·`google`, 번호)로 이어져 있으면 그 사람으로 들어가요. 받는 정보는 이름뿐이에요(네이버 별명, Google `openid profile`).
 
-- **처음 보는 계정:** 현관의 가입 칸이 둥지를 물어요. 새 둥지를 만들거나 초대 코드로 들어가면 아이디·비밀번호 없는 계정이 생겨요(아이디 `n_…`·`g_…`, 이름 칸엔 그쪽 이름). `이미 계정이 있어요`를 고르면 쓰던 아이디·비밀번호로 들어가거나, 이미 이어 둔 다른 공급자로 들어가면서(`start?keep=1`) 그 계정에 이어요 - 그쪽으로 다시 들어오는 것이 본인 확인이라 비밀번호 없는 계정도 공급자를 더해요. 확인한 계정은 서명한 쿠키에 15분만 남아요.
-- **이미 들어와 있는 사람:** 둥지 설정의 `… 들어오기 · 잇기`(공급자마다 한 줄). 한 번만 쓰는 5분짜리 주소로 다녀오면 그 계정에 이어요. jarvis 안의 둥지는 프레임이라 로그인 화면이 뜨지 않아서 새 창으로 다녀와요. jarvis 밖에서 아이디·비밀번호로 들어온 화면은 지금 비밀번호를 한 번 더 받아요(남의 화면에서 몰래 잇지 못하게). 다른 들어올 길(비밀번호, jarvis, 다른 공급자)이 있으면 끊을 수도 있어요.
-- 돌려보내는 주소는 공급자마다 하나(`NAVER_CALLBACK`·`GOOGLE_CALLBACK`, 혼자 여는 문)라 다른 주소에서 누르면 그 주소로 한 번 옮겨 시작해요. 네이버·Google 을 이은 jarvis 계정이 그걸로 밖에서 들어온 화면은 jarvis 안이 아니에요: 아이디·비밀번호를 정하는 길이 열리지 않아요.
+- **처음 보는 계정:** 현관의 카드가 둥지를 물어요. 새 둥지를 만들거나 초대 코드로 들어가면 계정이 생겨요(둥지가 붙이는 아이디 `n_…`·`g_…`, 이름 칸엔 그쪽 이름). 다른 공급자가 켜져 있으면 `이미 계정이 있어요`에서 이미 이어 둔 다른 공급자로 들어가면서(`start?keep=1`) 그 계정에 이어요 - 그쪽으로 다시 들어오는 것이 본인 확인이에요. 확인한 계정은 서명한 쿠키에 15분만 남아요.
+- **이미 들어와 있는 사람:** 둥지 설정의 `… 들어오기 · 잇기`(공급자마다 한 줄). 한 번만 쓰는 5분짜리 주소로 다녀오면 그 계정에 이어요. jarvis 안의 둥지는 프레임이라 로그인 화면이 뜨지 않아서 새 창으로 다녀와요. jarvis 밖에서 들어온 화면은 로그인한 지 10분 안에만 주소를 받아요(`freshSession`, 남의 화면에서 몰래 잇지 못하게). 지났으면 나갔다가 다시 들어와서 이어요. 다른 들어올 길(jarvis, 다른 공급자)이 있으면 끊을 수도 있어요.
+- 돌려보내는 주소는 공급자마다 하나(`NAVER_CALLBACK`·`GOOGLE_CALLBACK`, 혼자 여는 문)라 다른 주소에서 누르면 그 주소로 한 번 옮겨 시작해요. 네이버·Google 을 이은 jarvis 계정이 그걸로 밖에서 들어온 화면은 jarvis 안이 아니에요.
 - 쿠키(`djn`·`djg` 다녀오는 동안 10분, `djp` 확인한 계정 15분 - 값 앞머리가 공급자)와 잇기 주소는 그 공급자의 Client Secret 에서 갈라 낸 열쇠로 서명해요. 받은 토큰은 계정 번호와 이름만 읽고 버려요.
 
 ## 할 수 있는 것
@@ -76,7 +76,7 @@ jarvis 로 들어온 사람도 jarvis 없이 들어올 수 있어요. 콘솔 안
 
 화면은 jarvis 콘솔의 디자인을 그대로 입어요. 색 토큰(밤·낮), 글자 단계, 글꼴, 아이콘, 버튼, 유리 탭 바가 같아요(`src/styles.css`, 근거는 [web/DESIGN.md](../web/DESIGN.md) '블라썸'). 색이 있는 것은 방 그림뿐이에요. 테마는 콘솔 안에서는 콘솔의 버튼을 따르고, 혼자 열면 기기 설정을 따라요(`src/lib/theme.ts`).
 
-현관(로그인·가입, `src/pages/Auth.tsx`)만은 블라썸의 것을 입어요. jarvis 밖에서 오는 사람이 처음 보는 화면이라서예요. 화면 전체가 방의 안쪽 모서리예요: 왼쪽 벽은 곰의 연하늘, 오른쪽 벽은 토끼의 연분홍이고, 두 벽 사이에 `블라썸`이 적힌 리본 한 장이 걸려 있어요(한 끝은 곰의 벽에, 다른 끝은 토끼의 벽에 꽃핀으로 꽂혀 있어요). 그 아래 둘이 서서 맞이하고, 비밀번호를 적는 동안에는 뒤돌아 벽을 봐요. 넓은 화면의 벽에는 처음 둥지에 걸려 있는 시계(지금 시각)와 창문(지금 하늘)이 걸려요. 근거는 [web/DESIGN.md](../web/DESIGN.md) '블라썸의 현관'.
+현관(로그인·가입, `src/pages/Auth.tsx`)만은 블라썸의 것을 입어요. jarvis 밖에서 오는 사람이 처음 보는 화면이라서예요. 화면 전체가 방의 안쪽 모서리예요: 왼쪽 벽은 곰의 연하늘, 오른쪽 벽은 토끼의 연분홍이고, 두 벽 사이에 `블라썸`이 적힌 리본 한 장이 걸려 있어요(한 끝은 곰의 벽에, 다른 끝은 토끼의 벽에 꽃핀으로 꽂혀 있어요). 그 아래 둘이 서서 맞이해요. 넓은 화면의 벽에는 처음 둥지에 걸려 있는 시계(지금 시각)와 창문(지금 하늘)이 걸려요. 근거는 [web/DESIGN.md](../web/DESIGN.md) '블라썸의 현관'.
 
 ## 구조
 
@@ -91,7 +91,7 @@ e2e/       로컬 Worker 를 상대로 한 API 시험, 화면 조작 시험, 화
 
 - **시간이 흐르는 값:** 먼지, 물, 배부름, 맑기를 매번 저장하지 않아요. 마지막으로 잰 값과 그 시각을 두고, 둥지를 읽을 때 지금까지 흐른 만큼 계산해요(`tick`). 쓰기는 조건부(`WHERE state = 이전 값`)라 동시에 들어온 요청이 서로 덮지 않아요. 먼지는 '세 시간 칸'마다 자리가 정해져 있어 두 요청이 동시에 계산해도 하나만 생겨요.
 - **깃털과 창고 칸:** D1 이 막아요. `coins >= 0` CHECK 와 창고 칸 수 트리거가 있어서, 모자라면 같이 묶인 쓰기 전체가 취소돼요. 한 둥지에 셋째가 들어오는 것도 트리거가 막아요.
-- **로그인:** 비밀번호는 브라우저가 PBKDF2-SHA256 60만 번으로 먼저 다진 값만 보내요. 서버는 거기에 사람마다 다른 소금을 쳐 SHA-256 으로 한 번 더 다져 둬요. 무거운 계산은 폰이 하고 Worker(무료 플랜 CPU 10ms)는 비교만 해요. 같은 아이디로 15분에 열 번 틀리면 잠시 막아요. 한 주소에서 하루 스무 번 넘게 가입을 시도하면 막아요(초대 코드 맞히기 방지). 세션은 HttpOnly 쿠키이고 주소(문)마다 따로예요. 쓰기 요청은 우리 화면만 붙이는 `x-dungji` 머리글이 있어야 받아요.
+- **로그인:** 네이버·Google(OAuth)과 jarvis 입장권으로만 들어와요. 아이디·비밀번호 가입·로그인(`/api/auth/signup`·`/api/auth/login`)은 로컬 시험이 시험 계정을 만들고 들어가는 데만 열려요(`.dev.vars` 의 `TEST_PASSWORD_AUTH=1`, 운영에는 없어서 404). 그 비밀번호는 시험이 PBKDF2-SHA256 60만 번으로 다진 값만 보내고, 서버는 소금을 쳐 한 번 더 다져 둬요. 한 주소에서 하루 스무 번 넘게 가입을 시도하면 막아요(초대 코드 맞히기 방지). 세션은 HttpOnly 쿠키(90일)이고 주소(문)마다 따로예요. 쓰기 요청은 우리 화면만 붙이는 `x-dungji` 머리글이 있어야 받아요.
 - **통화가 안 이어지는 망:** 두 폰 중 한쪽이 대칭 NAT(일부 회사·학교 와이파이, 일부 LTE)면 STUN 만으로는 안 이어질 수 있어요. 그럴 때는 TURN 을 붙여요. Cloudflare Realtime TURN 키(`CF_TURN_KEY_ID`, `CF_TURN_KEY_TOKEN`)를 넣거나, 직접 띄운 오픈소스 coturn(`TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL`)을 넣으면 `/api/call/ice` 가 함께 내줘요.
 - **돌려 그리기:** 바닥 물건의 그림은 돌리지 않은 방향의 모형 좌표에 상자·원기둥·면 무늬를 쌓아 만들어요(`src/room/model.tsx`, 물건마다 `src/room/art.tsx`·`src/room/items/`). 그릴 때 바닥 좌표를 돌린 방향(`turn`, 0~3)으로 옮기고, 도형들을 화면에서 겹치는 것끼리 견주어 뒤에서 앞으로 다시 줄 세워요. 상자와 원기둥은 입체라서 돌리면 뒷모습이 나오고, 앞면에 그린 무늬(책 등, 화면, 서랍)는 그 면이 보일 때만 그려요. 돌린 정도는 `items.flip` 칸에 0~3 으로 둬요(좌우 뒤집기만 있던 때의 0·1 이 지금의 0·1 과 같은 방향). 90도·270도는 가로와 세로가 바뀌어요.
 - **상대에게 알리기:** 쓰기마다 무엇을 했는지(`shared/news.ts` 의 `Act`)를 둥지의 Durable Object 에 넘겨요. Durable Object 는 들어와 있는 창에 바로 알리고(`changed`), 상대의 jarvis 로 갈 것은 그 사람이 둥지에 머무는 동안 모아요(`worker/tell.ts`). 둥지를 떠나고 30초, 아무것도 안 하고 5분, 처음 한 일에서 30분 중 먼저 오는 때에 한 통으로 보내요. 그때 상대가 둥지를 보고 있으면 보내지 않아요. 창마다 지금 보이는지를 알려요(`seen`: 화면이 켜져 있고, 콘솔 안이면 둥지 칸이 열려 있다 - 콘솔이 `dungji:shown` 으로 알려 줘요). 25초마다 오는 ping 이 75초 넘게 없으면 잠든 창으로 봐요. 보내는 곳은 jarvis 게이트웨이의 `Nest` 문(서비스 바인딩 `JARVIS`, RPC `tell`)이에요. 게이트웨이가 입구(input-svc)에 `nest.partner` 알림 기록 하나를 남기고, output-svc 가 받는 사람(운영자·손님)의 설정대로 푸시해요(분류 `둥지`는 각자 끌 수 있어요). 받는 사람은 상대의 `sso_links` 자리(owner·guest)로 정해요. 게이트웨이에 닿지 못하면 1분, 5분, 15분 뒤 다시 보내고 그다음엔 버려요.
@@ -112,21 +112,21 @@ npm run dev                   # 화면만 고칠 때: http://localhost:5180 (API
 ## 시험
 
 ```sh
-# .dev.vars 에 JARVIS_SSO_SECRET=local-test-secret-for-dungji (시험이 쓰는 값)
-# 네이버·Google 시험은 더해서 NAVER_CLIENT_ID=local-naver-id, NAVER_CLIENT_SECRET=local-naver-secret,
+# .dev.vars 에 JARVIS_SSO_SECRET=local-test-secret-for-dungji (시험이 쓰는 값), TEST_PASSWORD_AUTH=1 (시험 계정을 아이디·비밀번호로 만든다),
+#   NAVER_CLIENT_ID=local-naver-id, NAVER_CLIENT_SECRET=local-naver-secret,
 #   NAVER_CALLBACK=http://localhost:8795/api/auth/naver/callback, NAVER_TEST_ORIGIN=http://localhost:8796,
 #   GOOGLE_CLIENT_ID=local-google-id, GOOGLE_CLIENT_SECRET=local-google-secret,
-#   GOOGLE_CALLBACK=http://localhost:8795/api/auth/google/callback, GOOGLE_TEST_ORIGIN=http://localhost:8796
+#   GOOGLE_CALLBACK=http://localhost:8795/api/auth/google/callback, GOOGLE_TEST_ORIGIN=http://localhost:8796 (현관 단추와 네이버·Google 시험)
 npm test                                   # 규칙 단위 시험
 npm run check                              # 타입
 # 아래는 wrangler dev 를 --persist-to .wrangler-test 로 띄운 뒤
-node --experimental-sqlite e2e/api.mjs     # API 119가지(jarvis 입장권, jarvis 밖에서 들어올 아이디 정하기 포함)
-node --experimental-sqlite e2e/entry.mjs   # 현관 43가지(틀린 로그인, 가입, 초대 링크, jarvis 계정으로 밖에서 들어오기, 크기마다 넘침·44px). 끝에 webkit 을 주면 사파리 엔진으로
-node --experimental-sqlite e2e/flow.mjs    # 화면 조작 42가지(통화 포함, 크롬). 끝에 webkit 을 주면 사파리 엔진으로(통화 빼고 33가지)
+node --experimental-sqlite e2e/api.mjs     # API 105가지(jarvis 입장권, 아이디·비밀번호를 정하는 길이 없는지 포함)
+node --experimental-sqlite e2e/entry.mjs   # 현관 36가지(네이버·Google 단추만, 가입 주소·초대 링크, 다녀온 까닭, 프레임 안, 나가기, 크기마다 넘침·44px). 끝에 webkit 을 주면 사파리 엔진으로
+node --experimental-sqlite e2e/flow.mjs    # 화면 조작 45가지(통화 포함, 크롬). 끝에 webkit 을 주면 사파리 엔진으로(통화 빼고 33가지)
 node --experimental-sqlite e2e/ui.mjs      # 폰·패드·컴퓨터, 낮·밤, 밝은·어두운 화면 촬영 → e2e/shots
-node --experimental-sqlite e2e/life.mjs    # 둘이 사는 둥지의 API 97가지(옷장, 콕, 방 넓히기, 용돈·세트, 기념일, 연대기, 하트·꽃, 방문 설정, 막기·신고, 선물, 사진, 날씨, 떠나기, 손님 통로)
+node --experimental-sqlite e2e/life.mjs    # 둘이 사는 둥지의 API 104가지(옷장, 콕, 방 넓히기, 용돈·세트, 기념일, 연대기, 하트·꽃, 방문 설정, 막기·신고, 선물, 사진, 날씨, 떠나기, 손님 통로)
 # 네이버·Google 로 들어오기: 시험이 가짜 네이버·Google(8796)을 띄운다. Worker 는 위 값으로 npx wrangler dev --port 8795 --persist-to .wrangler-test
-node --experimental-sqlite e2e/oauth.mjs http://localhost:8795 .wrangler-test [chromium|webkit]   # 97가지(돌려보내기·state·서명·한 번 쓰는 주소, 가입·초대·잇기·끊기, 다른 공급자로 잇기, 현관과 설정 화면)
+node --experimental-sqlite e2e/oauth.mjs http://localhost:8795 .wrangler-test [chromium|webkit]   # 90가지(돌려보내기·state·서명·한 번 쓰는 주소, 가입·초대·잇기·끊기, 10분 지난 화면, 다른 공급자로 잇기, 현관과 설정 화면)
 node --experimental-sqlite e2e/more.mjs    # 76가지(별, 생일·찜, 시즌, 포장 선물·꼬리표, 각인, 몸짓·네컷, 짝 옷·상황복, 패스, 방 저장, 날씨 장수, 동물, 위젯, 집들이 투표·정산)
 # 사람 그림 점검: vite 개발 서버의 /chars.html?poses=stand,walk,sit&looks=0,1(몸짓마다 여덟 방향, &hat=hat_santa 면 모두 그 모자)
 # 잠든 사람 점검: /bedsheet.html(침대·싱글 침대·요를 네 방향으로, 자리마다 눕힌다. &hat=hat_santa, &night=1, &chars=classic)

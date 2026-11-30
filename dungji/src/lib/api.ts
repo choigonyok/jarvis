@@ -32,17 +32,3 @@ export const post = <T>(path: string, body: unknown = {}) => api<T>("POST", path
 export const put = <T>(path: string, body: unknown = {}) => api<T>("PUT", path, body);
 export const patch = <T>(path: string, body: unknown = {}) => api<T>("PATCH", path, body);
 export const del = <T>(path: string) => api<T>("DELETE", path);
-
-/**
- * 비밀번호는 이 브라우저에서 PBKDF2-SHA256 60만 번으로 다진 값만 보낸다.
- * 소금은 아이디에서 만들어 로그인 전에 서버에 묻지 않아도 된다(서버는 한 번 더 다진다).
- */
-export async function hashPassword(login: string, password: string) {
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode(`dungji:v1:${login}`), iterations: 600_000 },
-    key,
-    256,
-  );
-  return [...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}

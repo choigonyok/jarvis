@@ -18,7 +18,7 @@ import { Room, SKY, type MoveTo } from "../room/Room";
 import { useLife } from "../life/useLife";
 import { SKY_NAME } from "../../shared/places";
 import { ActorMenu, NestPanel, VisitActions, type MenuAction } from "./life";
-import { ChronicleSheet, CollectionSheet, GiftsSheet, LeaveSheet, OutsideSheet, PhotoSheet, SendGiftSheet, WardrobeSheet } from "./nest-sheets";
+import { ChronicleSheet, CollectionSheet, GiftsSheet, LeaveSheet, PhotoSheet, SendGiftSheet, WardrobeSheet } from "./nest-sheets";
 import { Feathers, Icon, Stars as StarCount } from "../ui/icons";
 import { setRoomSky, situationNow } from "../life/sprite";
 import { uploadRoomImage } from "../lib/snap";
@@ -59,8 +59,7 @@ type SheetState =
   | { kind: "booth" }
   | { kind: "contest" }
   | { kind: "inspect"; keys: string[]; title: string; tag?: string | null }
-  | { kind: "opened"; opened: Opened }
-  | { kind: "outside" };
+  | { kind: "opened"; opened: Opened };
 
 export interface HomeActions {
   /** 서버에 쓰고 돌아온 둥지로 화면을 바꾼다. 실패하면 이유를 알리고 null. */
@@ -1019,7 +1018,6 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
       {sheet?.kind === "contest" && <ContestSheet home={home} onClose={() => setSheet(null)} />}
       {sheet?.kind === "inspect" && <InspectSheet keys={sheet.keys} title={sheet.title} tag={sheet.tag} onClose={() => setSheet(null)} />}
       {sheet?.kind === "opened" && <OpenedSheet opened={sheet.opened} onClose={() => setSheet(null)} />}
-      {sheet?.kind === "outside" && <OutsideSheet me={me} onMe={onMe} onClose={() => setSheet(null)} />}
       {owner && !me.named && <NameSheet home={home} onSaved={() => void load()} onMe={onMe} />}
     </div>
   );

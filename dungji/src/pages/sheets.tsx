@@ -688,24 +688,19 @@ export function SettingsSheet({
           <div className="border-t border-edge pt-4">
             <p className="text-body font-semibold">jarvis 밖에서 들어오기</p>
             <p className="mt-1 text-ui text-dim">
-              {me.hasLogin
-                ? `${OUTSIDE_HOST} 에서 아이디 ${me.login} 로 들어와요. 비밀번호를 잊었으면 여기서 다시 정해요.`
-                : linkedBy
-                  ? `${OUTSIDE_HOST} 에서 ${linkedBy} 들어와요. 아이디와 비밀번호도 정할 수 있어요.`
-                  : `네이버·Google 을 잇거나 아이디와 비밀번호를 정하면 jarvis 없이 ${OUTSIDE_HOST} 에서도 이 둥지로 들어와요.`}
+              {linkedBy
+                ? `${OUTSIDE_HOST} 에서 ${linkedBy} 들어와요.`
+                : `네이버나 Google 계정을 이으면 jarvis 없이 ${OUTSIDE_HOST} 에서도 이 둥지로 들어와요.`}
             </p>
-            <div className="mt-3 space-y-2">
+            <div className="mt-3">
               <OauthLinkRows me={me} onMe={onMe} />
-              <button type="button" className="btn btn-raised h-11 w-full" onClick={() => actions.openSheet({ kind: "outside" })}>
-                {me.hasLogin ? "아이디·비밀번호 다시 정하기" : "아이디·비밀번호 정하기"}
-              </button>
             </div>
           </div>
         ) : (
         <div className="space-y-3 border-t border-edge pt-4">
         <OauthLinkRows me={me} onMe={onMe} />
         <div className="flex items-center justify-between gap-3">
-          <p className="text-ui text-dim">{me.hasLogin ? `아이디 ${me.login}` : linkedBy ? `${linkedBy} 들어왔어요` : `아이디 ${me.login}`}</p>
+          <p className="text-ui text-dim">{linkedBy ? `${linkedBy} 들어왔어요` : ""}</p>
           <button
             type="button"
             className="btn btn-pill h-10 min-h-0 text-ui"

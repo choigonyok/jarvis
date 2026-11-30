@@ -2,22 +2,22 @@
 //
 // jarvis 안의 둥지는 프레임이라 로그인 화면을 띄우지 못한다: 미리 받아 둔 주소(한 번만, 5분)를 새 창으로 열고,
 // 그 창에서 다녀오면 서버가 잇는다. 이 화면으로 돌아오면(창이 다시 보이면) 내 정보를 다시 읽는다.
-// jarvis 밖에서 아이디·비밀번호로 들어온 화면은 지금 비밀번호를 한 번 더 받고 이 화면째로 다녀온다.
+// jarvis 밖에서 들어온 화면은 이 화면째로 다녀온다(들어온 지 10분 안에만: 서버가 본인 확인으로 본다).
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import type { Me } from "../../shared/api";
 import { PROVIDER_TEXT, type Provider } from "../../shared/oauth";
-import { ApiError, del, get, hashPassword, post } from "../lib/api";
+import { ApiError, del, get, post } from "../lib/api";
 import { oauthReady } from "../lib/oauth";
 import { useToast } from "../lib/toast";
 import { ProviderMark } from "../ui/oauth-marks";
 
 type Link = { url: string; expiresAt: number };
 
-/** 켜져 있는 공급자마다 한 줄. 이을 길이 없는 줄(밖에서 다른 계정으로만 들어온 화면의 아직 안 이은 줄)은 서지 않는다. */
+/** 켜져 있는 공급자마다 한 줄: 이었으면 끊기, 아직이면 잇기(jarvis 안은 새 창, 밖은 이 화면째로) */
 export function OauthLinkRows({ me, onMe }: { me: Me; onMe: (m: Me) => void }) {
   const rows = oauthReady()
-    .map((p) => (me[p] ? <Linked key={p} p={p} me={me} onMe={onMe} /> : me.inside ? <LinkInWindow key={p} p={p} onMe={onMe} /> : me.hasLogin ? <LinkWithPassword key={p} p={p} me={me} /> : null))
+    .map((p) => (me[p] ? <Linked key={p} p={p} me={me} onMe={onMe} /> : me.inside ? <LinkInWindow key={p} p={p} onMe={onMe} /> : <LinkHere key={p} p={p} />))
     .filter(Boolean);
   return rows.length ? <div className="space-y-2">{rows}</div> : null;
 }
@@ -38,7 +38,7 @@ function Linked({ p, me, onMe }: { p: Provider; me: Me; onMe: (m: Me) => void })
   const [busy, setBusy] = useState(false);
   const t = PROVIDER_TEXT[p];
   // 이것으로만 들어오는 계정은 끊으면 들어올 길이 없다.
-  const canCut = me.hasLogin || me.via === "jarvis" || (["naver", "google"] as const).some((o) => o !== p && me[o]);
+  const canCut = me.via === "jarvis" || (["naver", "google"] as const).some((o) => o !== p && me[o]);
   return (
     <div className="flex min-h-[52px] items-center gap-3 rounded-xl bg-glass px-3">
       <Mark p={p} />
@@ -117,7 +117,7 @@ function LinkInWindow({ p, onMe }: { p: Provider; onMe: (m: Me) => void }) {
         <Mark p={p} />
         <p className="min-w-0 flex-1 text-ui">
           <span className="block font-semibold">{t.by} 들어오기</span>
-          <span className="block text-aside text-dim">이으면 비밀번호 없이 {t.by} 들어와요</span>
+          <span className="block text-aside text-dim">이으면 현관에서 {t.by} 들어와요</span>
         </p>
         {link ? (
           <a
@@ -149,22 +149,18 @@ function LinkInWindow({ p, onMe }: { p: Provider; onMe: (m: Me) => void }) {
   );
 }
 
-/** jarvis 밖에서 아이디·비밀번호로 들어온 화면: 지금 비밀번호를 확인하고 이 화면째로 다녀온다. */
-function LinkWithPassword({ p, me }: { p: Provider; me: Me }) {
+/** jarvis 밖에서 들어온 화면: 이 화면째로 다녀온다. 들어온 지 오래되면 서버가 다시 들어와 달라고 한다. */
+function LinkHere({ p }: { p: Provider }) {
   const t = PROVIDER_TEXT[p];
-  const id = useId();
-  const [open, setOpen] = useState(false);
-  const [pw, setPw] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  async function go(e: React.FormEvent) {
-    e.preventDefault();
+  async function go() {
     if (busy) return;
     setBusy(true);
     setError("");
     try {
-      const r = await post<Link>(`/me/${p}`, { pw: await hashPassword(me.login, pw) });
+      const r = await post<Link>(`/me/${p}`);
       location.assign(r.url);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : `지금은 ${t.obj} 이을 수 없어요`);
@@ -178,29 +174,16 @@ function LinkWithPassword({ p, me }: { p: Provider; me: Me }) {
         <Mark p={p} />
         <p className="min-w-0 flex-1 text-ui">
           <span className="block font-semibold">{t.by} 들어오기</span>
-          <span className="block text-aside text-dim">이으면 비밀번호 없이 {t.by} 들어와요</span>
+          <span className="block text-aside text-dim">이으면 현관에서 {t.by} 들어와요</span>
         </p>
-        {!open && (
-          <button type="button" className="btn btn-raised h-10 min-h-0 shrink-0 px-4 text-ui" onClick={() => setOpen(true)}>
-            잇기
-          </button>
-        )}
+        <button type="button" className="btn btn-raised h-10 min-h-0 shrink-0 px-4 text-ui" disabled={busy} onClick={go}>
+          {busy ? "가는 중" : "잇기"}
+        </button>
       </div>
-      {open && (
-        <form onSubmit={go} className="mt-3 space-y-2">
-          <label htmlFor={`${id}-pw`} className="block text-ui font-semibold">
-            지금 비밀번호
-          </label>
-          <input id={`${id}-pw`} className="field" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" required autoFocus />
-          {error && (
-            <p className="text-aside text-reject" role="alert">
-              {error}
-            </p>
-          )}
-          <button type="submit" className="btn btn-approve h-11 w-full" disabled={busy}>
-            {busy ? "확인하는 중" : `${t.name}에 가서 잇기`}
-          </button>
-        </form>
+      {error && (
+        <p className="mt-2 text-aside text-reject" role="alert">
+          {error}
+        </p>
       )}
     </div>
   );

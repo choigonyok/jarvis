@@ -1,4 +1,4 @@
-// 둘이 사는 둥지에 더한 판들: 옷장, 선물함, 선물 보내기, 사진 액자, 도감, 연대기, 둥지 떠나기, jarvis 밖에서 들어오기.
+// 둘이 사는 둥지에 더한 판들: 옷장, 선물함, 선물 보내기, 사진 액자, 도감, 연대기, 둥지 떠나기.
 
 import { useEffect, useId, useMemo, useState } from "react";
 import { ITEMS, itemDef } from "../../shared/catalog";
@@ -7,8 +7,7 @@ import { SETS } from "../../shared/beauty";
 import { COLORS, WEARS, coupleLook, outfitNow, SITUATION_NAMES, SITUATIONS, wearDef, type Look, type Situation, type WearSlot } from "../../shared/look";
 import { monthOf, onSale } from "../../shared/goods";
 import { situationNow } from "../life/sprite";
-import { api, ApiError, get, hashPassword, post, put } from "../lib/api";
-import { OUTSIDE_HOST } from "../lib/site";
+import { api, ApiError, get, post, put } from "../lib/api";
 import { stamp } from "../lib/time";
 import { useToast } from "../lib/toast";
 import { josa } from "../lib/josa";
@@ -664,98 +663,6 @@ export function LeaveSheet({ home, me, onMe, onClose }: { home: HomeView; me: Me
           <input className="field" value={name} maxLength={16} onChange={(e) => setName(e.target.value)} />
         </label>
       </div>
-    </Sheet>
-  );
-}
-
-// ── jarvis 밖에서 들어오기 ───────────────────────────────────────
-
-/** jarvis 로 들어온 사람이 아이디와 비밀번호를 정한다(다시 정할 때도 같다). 정하면 jarvis 없이 둥지 주소에서 들어온다. */
-export function OutsideSheet({ me, onMe, onClose }: { me: Me; onMe: (m: Me | null) => void; onClose: () => void }) {
-  const toast = useToast();
-  const form = useId();
-  const [login, setLogin] = useState(me.hasLogin ? me.login : "");
-  const [pw, setPw] = useState("");
-  const [pw2, setPw2] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    if (saving) return;
-    setError("");
-    if (pw.length < 8) return setError("비밀번호는 8자 이상으로 정해 주세요.");
-    if (pw !== pw2) return setError("두 비밀번호가 달라요.");
-    setSaving(true);
-    try {
-      const id = login.trim().toLowerCase();
-      const r = await put<{ me: Me }>("/me/login", { login: id, pw: await hashPassword(id, pw) });
-      onMe(r.me);
-      toast.show(`정했어요. ${OUTSIDE_HOST} 에서 들어와요`);
-      onClose();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "정하지 못했어요. 다시 해 주세요.");
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Sheet
-      open
-      onClose={onClose}
-      title="jarvis 밖에서 들어오기"
-      footer={
-        <button type="submit" form={form} className="btn btn-approve h-12 w-full" disabled={saving}>
-          {saving ? "정하는 중" : "정하기"}
-        </button>
-      }
-    >
-      <form id={form} onSubmit={save} className="space-y-4">
-        <p className="text-ui text-dim">
-          여기서 정한 아이디와 비밀번호로 {OUTSIDE_HOST} 에서 이 둥지에 들어와요. jarvis 에서는 지금처럼 바로 열려요.
-        </p>
-        <div>
-          <label htmlFor={`${form}-id`} className="mb-1.5 block text-ui font-semibold">
-            아이디
-          </label>
-          <input
-            id={`${form}-id`}
-            className="field"
-            value={login}
-            onChange={(e) => setLogin(e.target.value)}
-            aria-describedby={`${form}-id-hint`}
-            autoComplete="username"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            pattern="[a-zA-Z0-9_]{3,20}"
-            required
-          />
-          <p id={`${form}-id-hint`} className="mt-1 text-aside text-dim">
-            영어 소문자, 숫자, 밑줄(_)로 3~20자
-          </p>
-        </div>
-        <div>
-          <label htmlFor={`${form}-pw`} className="mb-1.5 block text-ui font-semibold">
-            비밀번호
-          </label>
-          <input id={`${form}-pw`} className="field" type="password" value={pw} onChange={(e) => setPw(e.target.value)} aria-describedby={`${form}-pw-hint`} autoComplete="new-password" required />
-          <p id={`${form}-pw-hint`} className="mt-1 text-aside text-dim">
-            8자 이상
-          </p>
-        </div>
-        <div>
-          <label htmlFor={`${form}-pw2`} className="mb-1.5 block text-ui font-semibold">
-            비밀번호 한 번 더
-          </label>
-          <input id={`${form}-pw2`} className="field" type="password" value={pw2} onChange={(e) => setPw2(e.target.value)} autoComplete="new-password" required />
-        </div>
-        {error && (
-          <p className="text-ui text-reject" role="alert">
-            {error}
-          </p>
-        )}
-      </form>
     </Sheet>
   );
 }

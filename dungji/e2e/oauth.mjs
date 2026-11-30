@@ -5,7 +5,8 @@
 //   .dev.vars 에 NAVER_CLIENT_ID=local-naver-id, NAVER_CLIENT_SECRET=local-naver-secret,
 //   NAVER_CALLBACK=http://localhost:8795/api/auth/naver/callback, NAVER_TEST_ORIGIN=http://localhost:8796,
 //   GOOGLE_CLIENT_ID=local-google-id, GOOGLE_CLIENT_SECRET=local-google-secret,
-//   GOOGLE_CALLBACK=http://localhost:8795/api/auth/google/callback, GOOGLE_TEST_ORIGIN=http://localhost:8796 을 두고
+//   GOOGLE_CALLBACK=http://localhost:8795/api/auth/google/callback, GOOGLE_TEST_ORIGIN=http://localhost:8796,
+//   TEST_PASSWORD_AUTH=1(시험 계정을 아이디·비밀번호로 만든다. 운영에는 없는 길) 을 두고
 //   npx wrangler dev --port 8795 --persist-to .wrangler-test 뒤에
 //   node --experimental-sqlite e2e/oauth.mjs [http://localhost:8795] [.wrangler-test] [chromium|webkit] [8796]
 //
@@ -240,7 +241,7 @@ check("확인 없이 가입하지 못한다", (await new Jar().api("POST", "/aut
 
 r = await sky.api("POST", "/auth/pending/signup", { name: "하늘", mode: "create", homeName: `네이버 둥지 ${tag}` });
 const skyMe = r.me;
-check("네이버로 새 둥지를 짓는다(아이디·비밀번호 없이, 밖에서 들어온 것)", r.status === 200 && skyMe?.naver === true && skyMe.hasLogin === false && skyMe.inside === false && skyMe.via === null && /^n_[a-z0-9]{10}$/.test(skyMe.login), r);
+check("네이버로 새 둥지를 짓는다(밖에서 들어온 것, 아이디는 둥지가 붙인다)", r.status === 200 && skyMe?.naver === true && skyMe.inside === false && skyMe.via === null && /^n_[a-z0-9]{10}$/.test(skyMe.login), r);
 check("가입하면 확인 쿠키는 지운다", !sky.cookies.has("djp") && (await sky.api("GET", "/auth/pending")).status === 401);
 check("가입한 로그인이 남는다", (await sky.api("GET", "/me")).me?.id === skyMe.id);
 check("같은 네이버로 또 가입하지 못한다", (await sky.api("POST", "/auth/pending/signup", { name: "하늘", mode: "create", homeName: "또" })).status === 401);
@@ -262,52 +263,42 @@ check("틀린 초대 코드는 막는다", (await sea.api("POST", "/auth/pending
 r = await sea.api("POST", "/auth/pending/signup", { name: "바다", mode: "join", invite });
 check("초대 코드로 같은 둥지에 들어간다", r.me?.home === skyMe.home && r.me?.partner?.id === skyMe.id, r);
 
-// 아이디·비밀번호 사람이 현관에서 네이버를 잇는다
+// 밖에서 들어온 화면이 설정에서 네이버를 잇는다: 들어온 지 10분 안에만 주소를 준다(남의 화면에서 몰래 잇지 못하게).
+// 시험 계정은 아이디·비밀번호로 만든다(TEST_PASSWORD_AUTH=1, 운영에는 없는 길).
 const pwUser = new Jar();
 const login = `nv_${tag}`;
 r = await pwUser.api("POST", "/auth/signup", { login, name: "달님", pw: await pbkdf2(login, PW), mode: "create", homeName: `달 둥지 ${tag}` });
 const moonId = r.me?.id;
-check("비밀번호 사람의 me 에 네이버 없음", r.me?.naver === false && r.me?.hasLogin === true, r);
+check("시험 계정은 밖에서 들어왔고 네이버 없음", r.me?.naver === false && r.me?.inside === false && !("hasLogin" in r.me), r);
 check("둥지가 붙이는 아이디 꼴로는 가입하지 못한다", (await new Jar().api("POST", "/auth/signup", { login: "n_abcdefghij", name: "x", pw: await pbkdf2("n_abcdefghij", PW), mode: "create", homeName: "x" })).error === "bad_login");
-const moon = new Jar();
-r = await moon.naver({ id: `moon-${tag}`, nickname: "달" });
-check("처음 보는 네이버(달님)", where(r)?.searchParams.get("oauth") === "new");
-r = await moon.api("POST", "/auth/login", { login, pw: await pbkdf2(login, "wrong-pw-1"), link: true });
-check("비밀번호가 틀리면 잇지 않는다", r.status === 401 && moon.cookies.has("djp"));
-r = await moon.api("POST", "/auth/login", { login, pw: await pbkdf2(login, PW), link: true });
-check("아이디로 들어가면서 네이버를 잇는다", r.me?.id === moonId && r.me?.naver === true && !moon.cookies.has("djp"), r);
-const moon2 = new Jar();
-await moon2.naver({ id: `moon-${tag}` });
-check("이은 네이버로 그 계정에 들어간다", (await moon2.api("GET", "/me")).me?.id === moonId);
-check("다른 길이 있으면 끊는다", (await moon2.api("DELETE", "/me/naver")).me?.naver === false);
-const moon3 = new Jar();
-r = await moon3.naver({ id: `moon-${tag}` });
-check("끊은 뒤에는 처음 보는 네이버", where(r)?.searchParams.get("oauth") === "new");
-r = await moon3.api("POST", "/auth/login", { login, pw: await pbkdf2(login, PW) });
-check("naver 표시 없이 들어가면 잇지 않는다", r.me?.naver === false && moon3.cookies.has("djp"));
-
-// 밖에서 아이디·비밀번호로 들어온 화면: 설정에서 비밀번호를 한 번 더 받고 이 화면째로
-check("밖의 화면은 비밀번호 없이 잇지 못한다", (await pwUser.api("POST", "/me/naver")).error === "bad_input");
-check("틀린 비밀번호로는 잇지 못한다", (await pwUser.api("POST", "/me/naver", { pw: await pbkdf2(login, "wrong-pw-1") })).error === "bad_password");
-let link = await pwUser.api("POST", "/me/naver", { pw: await pbkdf2(login, PW) });
-check("맞으면 한 번 쓰는 주소를 준다", link.status === 200 && link.url?.startsWith(`${BASE}/api/auth/naver/start?link=`) && link.expiresAt > Date.now(), link);
+const age = (ms) => db.prepare("UPDATE sessions SET expires_at = expires_at + ? WHERE user_id = ?").run(ms, moonId);
+age(-11 * 60_000);
+r = await pwUser.api("POST", "/me/naver");
+check("들어온 지 10분이 지난 화면은 다시 들어와야 잇는다", r.status === 401 && r.error === "stale_login", r);
+age(11 * 60_000);
+let link = await pwUser.api("POST", "/me/naver");
+check("막 들어온 화면은 한 번 쓰는 주소를 받는다", link.status === 200 && link.url?.startsWith(`${BASE}/api/auth/naver/start?link=`) && link.expiresAt > Date.now(), link);
 r = await pwUser.naver({ id: `sky-${tag}`, start: link.url });
 check("남에게 이어진 네이버는 잇지 않는다(이 화면으로 돌아와 알린다)", where(r)?.pathname === "/" && where(r)?.searchParams.get("oauth") === "taken", where(r)?.href);
-link = await pwUser.api("POST", "/me/naver", { pw: await pbkdf2(login, PW) });
+link = await pwUser.api("POST", "/me/naver");
 r = await pwUser.naver({ id: `moon-${tag}`, start: link.url });
 check("이으면 둥지로 돌아와 이었다고 알린다", where(r)?.searchParams.get("oauth") === "linked" && (await pwUser.api("GET", "/me")).me?.naver === true, where(r)?.href);
 r = await new Jar().start(link.url);
 check("쓴 주소는 다시 못 쓴다", r.status === 401 && (await r.text()).includes("이미 쓴 주소예요"));
 r = await new Jar().start(link.url.replace(/link=([^.]+)\.([0-9a-f])/, (_, b, h) => `link=${b}.${h === "0" ? "1" : "0"}`));
 check("꾸민 주소는 못 쓴다", r.status === 401 && (await r.text()).includes("시간이 지났어요"));
+const moon2 = new Jar();
+await moon2.naver({ id: `moon-${tag}` });
+check("이은 네이버로 그 계정에 들어간다", (await moon2.api("GET", "/me")).me?.id === moonId);
+check("네이버가 유일한 길이면 끊지 못한다", (await moon2.api("DELETE", "/me/naver")).error === "only_way");
 
 // jarvis 안: 새 창으로 다녀온다
 const jar = new Jar();
 r = await jar.go(`/api/sso/jarvis?ticket=${encodeURIComponent(await ticket("owner"))}`);
 const jarMe = (await jar.api("GET", "/me")).me;
-check("jarvis 사람은 안이고 네이버 없음", jarMe?.inside === true && jarMe?.naver === false && jarMe?.hasLogin === false, jarMe);
+check("jarvis 사람은 안이고 네이버 없음", jarMe?.inside === true && jarMe?.naver === false, jarMe);
 link = await jar.api("POST", "/me/naver");
-check("jarvis 안에서는 비밀번호 없이 주소를 준다", link.status === 200 && Boolean(link.url), link);
+check("jarvis 안에서는 언제 들어왔든 주소를 준다(새 창으로 다녀온다)", link.status === 200 && Boolean(link.url), link);
 const popup = new Jar();
 r = await popup.naver({ id: `jar-${tag}`, start: link.url });
 const body = await r.text();
@@ -318,7 +309,6 @@ const outsideJar = new Jar();
 await outsideJar.naver({ id: `jar-${tag}` });
 const outMe = (await outsideJar.api("GET", "/me")).me;
 check("네이버로 밖에서 같은 jarvis 계정에 들어오고, 그 화면은 밖이다", outMe?.id === jarMe.id && outMe.inside === false && outMe.via === "jarvis", outMe);
-check("밖에서 네이버로 들어온 화면은 아이디·비밀번호를 정하지 못한다", (await outsideJar.api("PUT", "/me/login", { login: `zz_${tag}`, pw: await pbkdf2(`zz_${tag}`, PW) })).status === 403);
 check("jarvis 사람이 바깥에서 네이버만 있어도 끊을 수 있다(jarvis 로 들어오니)", (await jar.api("DELETE", "/me/naver")).me?.naver === false);
 
 // ── Google ──
@@ -340,7 +330,7 @@ swap.cookies.set("djp", { name: "djp", value: gsky.cookies.get("djp").value.repl
 check("공급자 앞머리를 바꾼 확인 쿠키는 못 쓴다", (await swap.api("GET", "/auth/pending")).status === 401);
 r = await gsky.api("POST", "/auth/pending/signup", { name: "구름", mode: "create", homeName: `구글 둥지 ${tag}` });
 const gMe = r.me;
-check("Google 로 새 둥지(아이디 g_…, 비밀번호 없음)", r.status === 200 && gMe?.google === true && gMe.naver === false && gMe.hasLogin === false && /^g_[a-z0-9]{10}$/.test(gMe.login), r);
+check("Google 로 새 둥지(아이디 g_…)", r.status === 200 && gMe?.google === true && gMe.naver === false && /^g_[a-z0-9]{10}$/.test(gMe.login), r);
 const gAgain = new Jar();
 await gAgain.naver({ start: "/api/auth/google/start", id: skyId });
 check("Google 로 다시 들어오면 그 계정(같은 번호의 네이버 하늘이 아니다)", (await gAgain.api("GET", "/me")).me?.id === gMe.id && gMe.id !== skyMe.id);
@@ -354,7 +344,7 @@ check("하늘의 Google 은 처음 보는 계정", where(r)?.searchParams.get("o
 r = await addG.naver({ start: "/api/auth/naver/start?keep=1", id: skyId });
 check("이미 이어 둔 네이버로 들어가면 그 사람에게 Google 을 잇는다", where(r)?.pathname === "/" && where(r)?.searchParams.get("oauth") === "linked" && where(r)?.searchParams.get("via") === "google" && !addG.cookies.has("djp"), where(r)?.href);
 const skyNow = (await addG.api("GET", "/me")).me;
-check("하늘은 이제 네이버·Google 둘 다(비밀번호는 여전히 없음)", skyNow?.id === skyMe.id && skyNow.naver && skyNow.google && !skyNow.hasLogin, skyNow);
+check("하늘은 이제 네이버·Google 둘 다", skyNow?.id === skyMe.id && skyNow.naver && skyNow.google, skyNow);
 check("다른 공급자가 있으면 네이버로만 가입한 사람도 네이버를 끊는다", (await addG.api("DELETE", "/me/naver")).me?.naver === false);
 check("마지막 하나는 끊지 못한다", (await addG.api("DELETE", "/me/google")).error === "only_way");
 const nobody = new Jar();
@@ -390,12 +380,16 @@ async function consent(page, id, nickname, go = "동의하기") {
 const b = await fresh();
 await entry(b);
 const nbtn = b.getByRole("link", { name: "네이버로 로그인" });
-check("현관 들어가기 칸에 네이버로 로그인", await visible(nbtn));
+check("현관 카드: 둥지로 들어가기 제목 아래 네이버로 로그인", (await visible(b.getByRole("heading", { name: "둥지로 들어가기" }))) && (await visible(nbtn)));
+check(
+  "아이디·비밀번호 칸도 칸 바꾸기도 없다",
+  (await b.getByLabel("아이디").count()) === 0 && (await b.locator("input[type=password]").count()) === 0 && (await b.getByRole("tab").count()) === 0 && (await b.locator(".entry-main input").count()) === 0,
+);
 const box = await nbtn.boundingBox();
-const go = await b.getByRole("button", { name: "둥지로 들어가기" }).boundingBox();
-check("네이버 단추는 들어가기 단추 아래, 같은 너비, 44px 넘게", box && go && box.y > go.y + go.height && Math.abs(box.width - go.width) < 1 && box.height >= 44, { box, go });
-await b.getByRole("tab", { name: "처음이에요" }).click();
-check("처음이에요 칸에는 네이버로 시작하기", await visible(b.getByRole("link", { name: "네이버로 시작하기" })));
+const card = await b.locator(".entry-card").boundingBox();
+check("네이버 단추는 카드 안쪽 너비 그대로, 44px 넘게", box && card && box.width > card.width - 48 && box.height >= 44, { box, card });
+await entry(b, "/signup");
+check("가입 주소에서는 반가워요, 네이버로 시작하기", (await visible(b.getByRole("heading", { name: "반가워요" }))) && (await visible(b.getByRole("link", { name: "네이버로 시작하기" }))));
 await b.getByRole("link", { name: "네이버로 시작하기" }).click();
 await consent(b, `river-${tag}`, "냇물", "취소");
 await b.locator(".entry-scene.is-ready").waitFor({ timeout: 8000 });
@@ -427,36 +421,24 @@ await consent(b, `river-${tag}`, "냇물");
 await b.waitForURL(/\/h\//, { timeout: 15000 });
 check("나갔다가 네이버로 바로 다시 들어온다", await visible(b.getByRole("heading", { name: `냇물 둥지 ${tag}` })));
 
-// 이미 있는 아이디에 잇기
-const c = await fresh();
-await entry(c);
-await c.getByRole("link", { name: "네이버로 로그인" }).click();
-await consent(c, `stone-${tag}`, "돌");
-await c.getByRole("region", { name: "네이버로 확인했어요" }).waitFor();
-await c.getByRole("button", { name: "이미 계정이 있어요" }).click();
-check("이미 계정이 있어요: 아이디·비밀번호 칸과 잇기 단추", (await visible(c.getByLabel("아이디"))) && (await visible(c.getByRole("button", { name: "들어가서 네이버 잇기" }))));
-await c.getByLabel("아이디").fill(login);
-await c.getByLabel("비밀번호", { exact: true }).fill("wrong-pass-1");
-await c.getByRole("button", { name: "들어가서 네이버 잇기" }).click();
-check("틀리면 그 자리에 말한다", await visible(c.getByRole("alert").filter({ hasText: "아이디나 비밀번호가 맞지 않아요." })));
-await c.getByLabel("비밀번호", { exact: true }).fill(PW);
-await c.getByRole("button", { name: "들어가서 네이버 잇기" }).click();
-await c.waitForURL(/\/h\//, { timeout: 15000 });
-check("들어가면 그 계정 둥지", await visible(c.getByRole("heading", { name: `달 둥지 ${tag}` })));
-// 다른 네이버(stone)로 바꿔 이었다(달님은 moon 을 이었었다)
-check("이은 네이버가 그 계정에 붙었다", db.prepare("SELECT subject FROM sso_links WHERE provider = 'naver' AND user_id = ?").get(moonId)?.subject === `stone-${tag}`);
-await c.getByRole("button", { name: "둥지 설정" }).click();
-const cset = c.getByRole("dialog", { name: "둥지 설정" });
-check("비밀번호도 있는 사람은 끊기가 있다", (await visible(cset.getByText("네이버 이어짐"))) && (await visible(cset.getByRole("button", { name: "끊기" }))));
-await cset.getByRole("button", { name: "끊기" }).click();
-const naverRow = cset.locator("div.rounded-xl", { hasText: "네이버로 들어오기" });
-check("끊으면 잇기가 다시 보인다", await visible(naverRow.getByRole("button", { name: "잇기" })));
-await naverRow.getByRole("button", { name: "잇기" }).click();
-await cset.getByLabel("지금 비밀번호").fill(PW);
-await cset.getByRole("button", { name: "네이버에 가서 잇기" }).click();
-await consent(c, `stone-${tag}`, "돌");
-await c.waitForURL(/\/h\//, { timeout: 15000 });
-check("설정에서 이으면 둥지로 돌아와 알린다", await visible(c.getByText("네이버를 이었어요. 다음부터 네이버로 들어와요")));
+// 밖에서 들어온 화면의 설정에서 Google 을 잇고 끊는다. 들어온 지 오래되면 다시 들어와 달라고 한다.
+const riverId = db.prepare("SELECT user_id FROM sso_links WHERE provider = 'naver' AND subject = ?").get(`river-${tag}`)?.user_id;
+await b.getByRole("button", { name: "둥지 설정" }).click();
+const gRow = set.locator("div.rounded-xl", { hasText: "Google 계정으로 들어오기" });
+check("네이버로 들어온 화면의 설정: Google 잇기 단추가 이 화면에서", await visible(gRow.getByRole("button", { name: "잇기" })));
+await gRow.getByRole("button", { name: "잇기" }).click();
+await consent(b, `stone-${tag}`, "돌");
+await b.waitForURL(/\/h\//, { timeout: 15000 });
+check("설정에서 이으면 둥지로 돌아와 알린다", await visible(b.getByText("Google 계정을 이었어요. 다음부터 Google 계정으로 들어와요")));
+check("이은 Google 이 그 계정에 붙었다", db.prepare("SELECT user_id FROM sso_links WHERE provider = 'google' AND subject = ?").get(`stone-${tag}`)?.user_id === riverId);
+await b.getByRole("button", { name: "둥지 설정" }).click();
+check("둘 다 이으면 두 줄 다 끊기가 있다", (await visible(set.getByText("Google 이어짐"))) && (await set.getByRole("button", { name: "끊기" }).count()) === 2);
+await set.locator("div.rounded-xl", { hasText: "Google 이어짐" }).getByRole("button", { name: "끊기" }).click();
+check("끊으면 잇기가 다시 보인다", await visible(gRow.getByRole("button", { name: "잇기" })));
+db.prepare("UPDATE sessions SET expires_at = expires_at - ? WHERE user_id = ?").run(11 * 60_000, riverId);
+await gRow.getByRole("button", { name: "잇기" }).click();
+check("들어온 지 오래된 화면은 그 줄에서 다시 들어와 달라고 한다", await visible(gRow.getByRole("alert").filter({ hasText: "나갔다가 다시 들어와서" })));
+await b.context().close();
 
 // 다른 방법으로
 const e = await fresh();
@@ -465,7 +447,7 @@ await e.getByRole("link", { name: "네이버로 로그인" }).click();
 await consent(e, `leaf-${tag}`, "잎");
 await e.getByRole("region", { name: "네이버로 확인했어요" }).waitFor();
 await e.getByRole("button", { name: "네이버 말고 다른 방법으로" }).click();
-check("다른 방법으로: 원래 현관 칸으로", await visible(e.getByRole("tab", { name: "들어가기" })));
+check("다른 방법으로: 처음 카드로(가입 주소라 시작하기 단추)", (await visible(e.getByRole("heading", { name: "반가워요" }))) && (await visible(e.getByRole("link", { name: "네이버로 시작하기" }))));
 check("확인한 네이버는 잊는다", (await e.evaluate(() => fetch("/api/auth/pending").then((r) => r.status))) === 401);
 
 // jarvis 안: 새 창으로 잇는다
@@ -498,14 +480,14 @@ const gbtn = g.getByRole("link", { name: "Google 계정으로 로그인" });
 const nbox = await g.getByRole("link", { name: "네이버로 로그인" }).boundingBox();
 const gbox = await gbtn.boundingBox();
 check("Google 단추는 네이버 단추 아래, 같은 너비", gbox && nbox && gbox.y > nbox.y + nbox.height && Math.abs(gbox.width - nbox.width) < 1 && gbox.height >= 44, { gbox, nbox });
-await g.getByRole("tab", { name: "처음이에요" }).click();
-check("처음이에요 칸에는 Google 계정으로 계속하기", await visible(g.getByRole("link", { name: "Google 계정으로 계속하기" })));
+await entry(g, "/signup");
+check("가입 주소에는 Google 계정으로 계속하기", await visible(g.getByRole("link", { name: "Google 계정으로 계속하기" })));
 await g.getByRole("link", { name: "Google 계정으로 계속하기" }).click();
 await consent(g, `cloud-${tag}`, "구름");
 const gpanel = g.getByRole("region", { name: "Google 계정으로 확인했어요" });
 check("처음 보는 Google 은 둥지 고르기 칸, 이름은 Google 이름", (await visible(gpanel)) && (await g.getByLabel("내 이름").inputValue()) === "구름");
 await gpanel.getByRole("button", { name: "이미 계정이 있어요" }).click();
-check("이미 계정이 있어요: 아이디로 잇기와 네이버로 들어가서 잇기", (await visible(g.getByRole("button", { name: "들어가서 Google 잇기" }))) && (await visible(g.getByRole("link", { name: "네이버로 들어가서 잇기" }))));
+check("이미 계정이 있어요: 네이버로 들어가서 잇기(아이디 칸은 없다)", (await visible(g.getByRole("link", { name: "네이버로 들어가서 잇기" }))) && (await g.getByLabel("아이디").count()) === 0);
 await g.getByRole("link", { name: "네이버로 들어가서 잇기" }).click();
 await consent(g, `river-${tag}`, "냇물");
 await g.waitForURL(/\/h\//, { timeout: 15000 });

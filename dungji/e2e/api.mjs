@@ -388,40 +388,15 @@ check("다시 들어와도 같은 사람", (await again.get("/me")).me.id === jm
 r = await new Client("x").post("/auth/login", { login: jm.login, pw: "0".repeat(64) });
 check("jarvis 계정은 비밀번호로 못 들어온다", r.status === 401, r);
 
-// ── jarvis 밖에서 들어오기(아이디·비밀번호 정하기) ──
-check("jarvis 로 들어온 사람: 안에서 열려 있고 아이디·비밀번호는 아직", jm.inside === true && jm.hasLogin === false, jm);
+// ── jarvis 밖에서 들어오기 ──
+// 블라썸에는 아이디·비밀번호가 없다(이 시험이 쓰는 가입·로그인은 .dev.vars 의 TEST_PASSWORD_AUTH=1 일 때만 열린다).
+// jarvis 사람은 네이버·Google 을 이어야 밖에서 들어온다(e2e/oauth.mjs).
+check("jarvis 로 들어온 사람: 안에서 열려 있고 비밀번호 칸은 없다", jm.inside === true && !("hasLogin" in jm), jm);
 r = (await a.get("/me")).me;
-check("가입한 사람: jarvis 밖, 아이디·비밀번호 있음", r.inside === false && r.hasLogin === true && r.via === null, r);
-r = await a.put("/me/login", { login: `x_${stamp}`, pw: await pbkdf2(`x_${stamp}`, "pw-out-123") });
-check("가입한 사람은 이 길로 아이디·비밀번호를 바꾸지 못한다", r.status === 403, r);
-r = await jOwner.put("/me/login", { login: `yun_${stamp}`, pw: await pbkdf2(`yun_${stamp}`, "pw-out-123") });
-check("남이 쓰는 아이디로는 못 정한다", r.status === 409 && r.error === "login_taken", r);
-r = await jOwner.put("/me/login", { login: "j_owner_abc234", pw: await pbkdf2("j_owner_abc234", "pw-out-123") });
-check("임시 아이디 모양은 고를 수 없다", r.status === 400 && r.error === "bad_login", r);
-r = await jOwner.put("/me/login", { login: "한글", pw: await pbkdf2("한글", "pw-out-123") });
-check("아이디 모양이 틀리면 못 정한다", r.status === 400 && r.error === "bad_login", r);
-const outLogin = `out_${stamp}`;
-r = await jOwner.put("/me/login", { login: outLogin.toUpperCase(), pw: await pbkdf2(outLogin, "pw-out-123") });
-check("jarvis 안에서 아이디·비밀번호를 정한다", r.status === 200 && r.me.login === outLogin && r.me.hasLogin === true && r.me.inside === true, r);
-const outside = new Client("out");
-r = await outside.post("/auth/login", { login: outLogin, pw: await pbkdf2(outLogin, "pw-out-123") });
-check("밖에서 그 아이디로 들어오면 같은 사람, 같은 둥지", r.status === 200 && r.me.id === jm.id && r.me.home === jm.home && r.me.inside === false && r.me.via === "jarvis" && r.me.hasLogin === true, r.me);
-r = await outside.put("/me/login", { login: outLogin, pw: await pbkdf2(outLogin, "other-pw-1") });
-check("밖에서 들어온 화면은 비밀번호를 바꾸지 못한다", r.status === 403, r);
-r = await jOwner.put("/me/login", { login: outLogin, pw: await pbkdf2(outLogin, "pw-out-456") });
-check("jarvis 안에서는 다시 정할 수 있다", r.status === 200 && r.me.login === outLogin, r);
-r = await new Client("x").post("/auth/login", { login: outLogin, pw: await pbkdf2(outLogin, "pw-out-123") });
-check("전 비밀번호로는 못 들어온다", r.status === 401, r);
-r = await new Client("x").post("/auth/login", { login: outLogin, pw: await pbkdf2(outLogin, "pw-out-456") });
-check("새 비밀번호로 들어온다", r.status === 200 && r.me.id === jm.id, r);
-const owner3 = await enter(await ticket("owner"));
-const again3 = new Client("jo3");
-again3.cookie = owner3.cookie;
-r = (await again3.get("/me")).me;
-check("아이디를 정한 뒤에도 jarvis 입장권은 같은 사람에게 간다", r.id === jm.id && r.inside === true && r.login === outLogin, r);
-await outside.post("/auth/logout");
-check("밖에서 나가도 jarvis 안의 둥지는 그대로 열려 있다", (await jOwner.get("/me")).me?.id === jm.id && (await outside.get("/me")).me === null);
-// 쿠키에 표시가 없는 로그인: 아이디가 아직 없는 jarvis 계정이면 안으로 본다(입장권 말고는 들어올 길이 없다)
+check("가입한 사람: jarvis 밖", r.inside === false && r.via === null && !("hasLogin" in r), r);
+r = await jOwner.put("/me/login", { login: `out_${stamp}`, pw: await pbkdf2(`out_${stamp}`, "pw-out-123") });
+check("아이디·비밀번호를 정하는 길은 없다", r.status === 404, r);
+// 쿠키에 표시가 없는 로그인: 네이버·Google 을 잇지 않은 jarvis 계정이면 안으로 본다(입장권 말고는 들어올 길이 없다)
 const sha = async (t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const plain = `plain${stamp}${"x".repeat(20)}`;
 const guestRow = one("SELECT u.id, u.login FROM sso_links l JOIN users u ON u.id = l.user_id WHERE l.subject = 'guest'");
@@ -429,16 +404,11 @@ sql("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)", a
 const unmarked = new Client("um");
 unmarked.cookie = `dj=${plain}`;
 r = (await unmarked.get("/me")).me;
-check("표시 없는 쿠키여도 아이디가 없는 jarvis 계정은 안", r?.id === guestRow.id && r.inside === true && r.hasLogin === false, r);
-const guestLogin = `outg_${stamp}`;
-r = await unmarked.put("/me/login", { login: guestLogin, pw: await pbkdf2(guestLogin, "pw-guest-1") });
-check("그 로그인에서 아이디·비밀번호를 정한다", r.status === 200 && r.me.login === guestLogin && r.me.inside === true && r.me.hasLogin === true, r);
-check("정하면 표시 있는 새 로그인으로 바뀐다", unmarked.cookie.startsWith("dj=j.") && (await unmarked.get("/me")).me?.inside === true, unmarked.cookie.slice(0, 6));
-const stale = new Client("st");
-stale.cookie = `dj=${plain}`;
-check("바뀌기 전 쿠키는 더 쓸 수 없다", (await stale.get("/me")).me === null);
-r = await new Client("x").post("/auth/login", { login: guestLogin, pw: await pbkdf2(guestLogin, "pw-guest-1") });
-check("손님도 밖에서 같은 둥지로", r.status === 200 && r.me.id === guestRow.id && r.me.home === jm.home && r.me.inside === false, r.me);
+check("표시 없는 쿠키여도 다른 계정을 잇지 않은 jarvis 계정은 안", r?.id === guestRow.id && r.inside === true, r);
+sql("INSERT INTO sso_links (provider, subject, user_id) VALUES ('naver', ?, ?)", `nv-guest-${stamp}`, guestRow.id);
+r = (await unmarked.get("/me")).me;
+check("네이버를 이은 뒤로는 표시 없는 쿠키를 밖으로 본다(네이버로 밖에서 들어온 로그인일 수 있다)", r?.id === guestRow.id && r.inside === false && r.naver === true, r);
+sql("DELETE FROM sso_links WHERE provider = 'naver' AND user_id = ?", guestRow.id);
 
 // ── 가입 시도 제한 ──
 db.prepare("DELETE FROM claims WHERE kind = 'signup'").run();

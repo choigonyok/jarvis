@@ -8,16 +8,15 @@ import { phaseOf } from "../lib/time";
 import { drawWall } from "../room/art";
 import { SKY } from "../room/Room";
 
-/** 둘의 몸짓: 서 있기, 뒤돌아 벽 보기(비밀번호를 적는 동안), 통통 뛰기(확인하는 동안) */
-export type Mood = "idle" | "away" | "busy";
+/** 둘의 몸짓: 서 있기, 통통 뛰기(확인하는 동안) */
+export type Mood = "idle" | "busy";
 
-/** 그림의 크기(px): 앞모습과 뒷모습은 발끝과 가운데가 같은 자리에 오게 맞춘다. */
 const ART = {
-  bear: { dir: "/entry/bear", color: "color_palesky", front: [382, 560], rear: [379, 552] },
-  rabbit: { dir: "/entry/rabbit", color: "color_palepink", front: [382, 650], rear: [379, 641] },
+  bear: { dir: "/entry/bear", color: "color_palesky" },
+  rabbit: { dir: "/entry/rabbit", color: "color_palepink" },
 } as const;
 
-/** 처음 보이는 그림(둘의 앞모습과 눈)을 받아 둔다: 받기 전에 들어서면 둘이 뒤늦게 툭 나타난다. */
+/** 둘의 그림(앞모습과 눈)을 받아 둔다: 받기 전에 들어서면 둘이 뒤늦게 툭 나타난다. */
 export function loadEntryArt(): Promise<void> {
   const urls = Object.values(ART).flatMap((a) => [`${a.dir}/se-${a.color}.png`, `${a.dir}/se-eyes-open.png`]);
   return Promise.all(
@@ -29,18 +28,11 @@ export function loadEntryArt(): Promise<void> {
   ).then(() => undefined);
 }
 
-function Greeter({ who, away }: { who: keyof typeof ART; away: boolean }) {
+function Greeter({ who }: { who: keyof typeof ART }) {
   const art = ART[who];
   const [blink, setBlink] = useState(false);
-  /** 한 번이라도 돌아섰나: 처음 서 있을 때는 돌아서는 몸짓을 하지 않는다. */
-  const [turned, setTurned] = useState(false);
 
   useEffect(() => {
-    if (away) setTurned(true);
-  }, [away]);
-
-  useEffect(() => {
-    if (away) return;
     let timer = 0;
     const wait = () => {
       timer = window.setTimeout(
@@ -56,17 +48,14 @@ function Greeter({ who, away }: { who: keyof typeof ART; away: boolean }) {
     };
     wait();
     return () => window.clearTimeout(timer);
-  }, [away]);
+  }, []);
 
   return (
-    <div className={`entry-char is-${who}${away ? " is-away" : turned ? " is-back" : ""}`}>
+    <div className={`entry-char is-${who}`}>
       <div className="entry-char-body">
-        <div className="entry-char-turn">
-          <img className="entry-char-front" src={`${art.dir}/se-${art.color}.png`} alt="" draggable={false} />
-          <img className="entry-char-eyes" src={`${art.dir}/se-eyes-open.png`} alt="" draggable={false} hidden={blink} />
-          <img className="entry-char-eyes" src={`${art.dir}/se-eyes-closed.png`} alt="" draggable={false} hidden={!blink} />
-          <img className="entry-char-rear" src={`${art.dir}/ne-${art.color}.png`} alt="" draggable={false} style={{ height: `${(art.rear[1] / art.front[1]) * 100}%` }} />
-        </div>
+        <img className="entry-char-front" src={`${art.dir}/se-${art.color}.png`} alt="" draggable={false} />
+        <img className="entry-char-eyes" src={`${art.dir}/se-eyes-open.png`} alt="" draggable={false} hidden={blink} />
+        <img className="entry-char-eyes" src={`${art.dir}/se-eyes-closed.png`} alt="" draggable={false} hidden={!blink} />
       </div>
     </div>
   );
@@ -157,8 +146,8 @@ export function EntryScene({ mood, oops, ready }: { mood: Mood; oops: number; re
       </div>
       <div className="entry-seam" />
       <Ribbon name="블라썸" />
-      <Greeter who="bear" away={mood === "away"} />
-      <Greeter who="rabbit" away={mood === "away"} />
+      <Greeter who="bear" />
+      <Greeter who="rabbit" />
     </div>
   );
 }

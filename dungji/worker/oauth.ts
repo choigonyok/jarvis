@@ -4,21 +4,21 @@
 //
 // 돌아온 계정 번호(네이버는 앱마다 다른 일련번호, Google 은 sub)가 sso_links 에 (공급자, 번호)로 이어져 있으면 그 사람으로
 // 들어간다. 처음 보는 계정이면 '확인한 계정' 쿠키를 남기고 현관의 가입 칸으로 보낸다. 거기서 새 둥지를 만들거나, 초대 코드로
-// 들어가거나(POST /api/auth/pending/signup), 이미 있는 아이디·비밀번호로 들어가 그 계정에 잇는다(POST /api/auth/login 의 link).
+// 들어간다(POST /api/auth/pending/signup). 블라썸에는 아이디·비밀번호가 없다(index.ts 의 passwordAuth).
 //
 // 처음 보는 계정 칸에서 이미 이어 둔 다른 공급자로 들어가면(start?keep=1) 그 사람에게 방금 확인한 계정을 잇는다: 그쪽으로
-// 다시 들어오는 것이 본인 확인이라, 비밀번호가 없는 계정(네이버·Google 로만 가입)도 다른 공급자를 더한다.
+// 다시 들어오는 것이 본인 확인이다.
 //
 // 이미 들어와 있는 사람은 둥지 설정에서 잇는다(POST /api/me/<공급자>): 한 번만 쓰는 5분짜리 표가 담긴 주소를 받아 그 주소로
 // 다녀오면 그 계정에 잇는다. jarvis 안의 둥지는 프레임이라 로그인 화면을 띄우지 못해 새 창으로 다녀온다.
-// jarvis 밖에서 아이디·비밀번호로 들어온 화면은 비밀번호를 한 번 더 받는다(남의 화면에서 몰래 잇지 못하게).
+// jarvis 밖에서 들어온 화면은 들어온 지 10분 안에만 잇는다(auth.ts 의 freshSession, 남의 화면에서 몰래 잇지 못하게).
 //
 // 공급자가 돌려보내는 주소는 앱에 적은 하나(<공급자>_CALLBACK)라, 다른 주소에서 시작하면 그 주소로 옮겨서 시작한다.
 // 쿠키와 표는 그 공급자의 Client Secret 에서 갈라 낸 열쇠로 서명해 꾸며 낼 수 없다. 받은 토큰은 계정 번호와 이름만 읽고 버린다.
 
 import type { Context, Hono } from "hono";
 import { isProvider, PROVIDERS, PROVIDER_TEXT, type Provider } from "../shared/oauth";
-import { checkClientHash, checkPassword, guardLogin, hashForStore, noteFail, readCookie, setCookie, startSession, type UserRow } from "./auth";
+import { freshSession, hashForStore, readCookie, setCookie, startSession } from "./auth";
 import type { AppEnv, Env, Helpers } from "./index";
 import { fail, hmacHex, newId, sameText } from "./util";
 
@@ -226,12 +226,6 @@ export async function oauthPending(c: C): Promise<Pending> {
   return pending;
 }
 
-/** 아이디·비밀번호로 들어온 사람에게 확인한 계정을 잇는다(POST /api/auth/login 의 link). */
-export async function linkPending(c: C, userId: string, p: Pending) {
-  await attach(c.env.DB, userId, p.p, p.s);
-  setCookie(c, PENDING, "", PENDING_PATH, 0);
-}
-
 // ── 창으로 다녀올 때의 한 장짜리 화면 ───────────────────────────
 
 const esc = (v: string) => v.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
@@ -398,30 +392,20 @@ function mountProvider(app: Hono<AppEnv>, H: Helpers, p: Provider) {
     const user = H.requireUser(c);
     if (!spec.creds(c.env)) fail(503, "oauth_off", `${t.by} 들어오기는 아직 준비 중이에요.`);
     const inside = await H.ticketed(c, user);
-    if (!inside) await recheck(c, user, (await H.body<{ pw: string }>(c)).pw);
+    if (!inside && !(await freshSession(c))) fail(401, "stale_login", "본인을 확인하려고 해요. 나갔다가 다시 들어와서 바로 이어 주세요.");
     const ticket = await seal<LinkTicket>(c.env, p, "link", { u: user.id, n: newId(16), w: inside ? "window" : "page", e: H.now() + LINK_MS });
     return c.json({ url: `${callbackOf(c, p).origin}/api/auth/${p}/start?link=${encodeURIComponent(ticket)}`, expiresAt: H.now() + LINK_MS });
   });
 
-  /** 끊기: 다른 들어올 길(아이디·비밀번호, jarvis, 다른 공급자)이 있을 때만 */
+  /** 끊기: 다른 들어올 길(jarvis, 다른 공급자)이 있을 때만 */
   app.delete(`/me/${p}`, async (c) => {
     const user = H.requireUser(c);
     const db = c.env.DB;
     const me = await H.meOf(db, user.id);
     const others = PROVIDERS.some((o) => o !== p && me?.[o]);
-    if (me && !me.hasLogin && !me.via && !others) fail(409, "only_way", `${t.by}만 들어오는 계정이라 끊을 수 없어요.`);
+    if (me && !me.via && !others) fail(409, "only_way", `${t.by}만 들어오는 계정이라 끊을 수 없어요.`);
     await db.prepare("DELETE FROM sso_links WHERE provider = ? AND user_id = ?").bind(p, user.id).run();
     return c.json({ me: await H.meOf(db, user.id, await H.ticketed(c, user)) });
   });
 }
 
-/** 밖에서 들어온 화면이 계정을 이을 때 지금 비밀번호를 한 번 더 확인한다(틀리는 횟수는 로그인과 같이 센다). */
-async function recheck(c: C, user: UserRow, pw: unknown) {
-  const db = c.env.DB;
-  const hash = checkClientHash(pw);
-  await guardLogin(db, user.login);
-  if ((await checkPassword(db, user.login, hash)) !== user.id) {
-    await noteFail(db, user.login);
-    fail(401, "bad_password", "비밀번호가 맞지 않아요.");
-  }
-}
