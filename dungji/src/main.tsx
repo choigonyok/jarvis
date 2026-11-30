@@ -4,9 +4,11 @@ import "./styles.css";
 import { App } from "./app";
 import { initEmbed } from "./lib/embed";
 import { initTheme } from "./lib/theme";
+import { initPush } from "./lib/push";
 
 initTheme();
 initEmbed();
+initPush();
 // 앱이 떴다: 배포 사이에 한 번 새로 연 표시를 지운다(다음 배포 때 다시 쓸 수 있게)
 window.setTimeout(() => {
   try {

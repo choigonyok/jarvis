@@ -4,16 +4,19 @@
 // 연결을 맺는 데 필요한 말(SDP·ICE)만 상대에게 건넨다.
 //
 // 둘 중 한 사람이 우리 둥지에서 무언가 하면(worker/index.ts 의 notify) 들어와 있는 창에 바로 알리고
-// (changed - 상대의 창은 한 줄로 띄운다), 상대의 jarvis 로 갈 것은 장부(worker/tell.ts)에 모았다가
+// (changed - 상대의 창은 한 줄로 띄운다), 상대의 기기나 jarvis 로 갈 것은 장부(worker/tell.ts)에 모았다가
 // 한 통으로 보낸다. 보낼 때 상대가 둥지를 보고 있으면 보내지 않는다: 이미 눈앞에서 봤다.
-// 상대가 jarvis 에서 들어온 사람이 아니면(다른 커플) 보낼 곳이 없다.
+// 상대가 이 기기로 알림 받기를 켰으면 웹 푸시로(worker/push.ts), 아니면 jarvis 에서 들어온 사람만 jarvis 알림으로 받는다.
+// 둘 다 아니면 보낼 곳이 없다.
 
 import { DurableObject } from "cloudflare:workers";
 import type { Emote, Guest, LiveMessage, Plan } from "../shared/api";
 import { readLook, type Look } from "../shared/look";
 import { notice, UNNAMED, type Act } from "../shared/news";
 import { dayKey } from "../shared/rules";
-import { add, again, GRACE, nextWake, take, type Book, type JarvisDoor, type Pending } from "./tell";
+import { tellOne } from "./push";
+import { add, again, GRACE, nextWake, take, type Book, type Pending } from "./tell";
+import { channelOf } from "./webpush";
 
 interface Attachment {
   userId: string;
@@ -251,27 +254,38 @@ export class HomeLive extends DurableObject<Env> {
     await this.wake(book);
   }
 
-  /** 상대에게 한 통. 보낼 곳이 없거나 보낼 필요가 없으면 보낸 것으로 친다(다시 보내지 않는다). */
+  /**
+   * 상대에게 한 통: 이 기기로 알림 받기를 켠 상대는 웹 푸시로, 아니면 jarvis 에서 들어온 상대만 jarvis 알림으로
+   * (worker/push.ts 의 tellOne). 기기의 알림은 둥지마다 한 장으로 바뀌며 다시 울리고, 누르면 그 둥지가 열린다.
+   * 보낼 곳이 없거나 보낼 필요가 없으면 보낸 것으로 친다(다시 보내지 않는다).
+   */
   private async tell(couple: string | undefined, by: string, p: Pending, now: number): Promise<boolean> {
-    // 생성된 Env 는 서비스 바인딩을 fetch 로만 안다: Nest 문은 RPC 메서드 tell 이다.
-    const door = (this.env as unknown as { JARVIS?: JarvisDoor }).JARVIS;
-    if (!couple || !door) return true;
+    if (!couple) return true;
     const rows = await this.env.DB.prepare(
-      `SELECT u.id, u.name, u.named, l.subject FROM users u
+      `SELECT u.id, u.name, u.named, l.subject, c.slug,
+              EXISTS (SELECT 1 FROM push_subs s WHERE s.user_id = u.id) AS push
+       FROM users u
        LEFT JOIN sso_links l ON l.user_id = u.id AND l.provider = 'jarvis'
+       LEFT JOIN couples c ON c.id = u.couple_id
        WHERE u.couple_id = ?`,
     )
       .bind(couple)
-      .all<{ id: string; name: string; named: number; subject: string | null }>();
+      .all<{ id: string; name: string; named: number; subject: string | null; slug: string | null; push: number }>();
     const actor = rows.results.find((r) => r.id === by);
     const partner = rows.results.find((r) => r.id !== by);
-    if (!actor || !partner || (partner.subject !== "owner" && partner.subject !== "guest")) return true;
+    if (!actor || !partner || !channelOf(partner)) return true;
     if (this.looking(partner.id, now)) return true;
     const words = notice(actor.named ? actor.name : UNNAMED, p.acts, dayKey(now));
     if (!words) return true;
-    const r = await door.tell({ to: partner.subject, title: words.title, body: words.body, key: `${by}:${p.first}` });
-    // 거절(4xx)은 다시 보내도 같다.
-    return r.ok || (r.status >= 400 && r.status < 500);
+    const r = await tellOne(this.env, partner, {
+      ...words,
+      key: `${by}:${p.first}`,
+      url: partner.slug ? `/h/${partner.slug}` : "/",
+      tag: `news:${couple}`,
+      renotify: true,
+      urgent: p.acts.some((a) => a.k === "poke"),
+    });
+    return !r.retry;
   }
 
   private async book(): Promise<Book> {

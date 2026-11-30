@@ -71,10 +71,19 @@ export function setCookie(c: Context<AppEnv>, name: string, value: string, path:
   c.header("Set-Cookie", `${name}=${value}; Path=${path}; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`, { append: true });
 }
 
-/** 이 로그인을 끝낸다. keepCookie: 곧 새 로그인을 줄 때(쿠키는 새 값이 덮는다) */
+/**
+ * 이 로그인을 끝낸다. 이 로그인으로 켠 기기 알림(웹 푸시 구독, worker/push.ts)도 지운다: 나간 기기로는 알림이 가지 않는다.
+ * keepCookie: 곧 새 로그인을 줄 때(쿠키는 새 값이 덮는다)
+ */
 export async function endSession(c: Context<AppEnv>, keepCookie = false) {
   const token = readCookie(c.req.header("Cookie"));
-  if (token) await c.env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(await sha256hex(token)).run();
+  if (token) {
+    const hash = await sha256hex(token);
+    await c.env.DB.batch([
+      c.env.DB.prepare("DELETE FROM push_subs WHERE session_hash = ?").bind(hash),
+      c.env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(hash),
+    ]);
+  }
   if (!keepCookie) setCookie(c, COOKIE, "", "/", 0);
 }
 

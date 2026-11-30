@@ -41,8 +41,9 @@ import { dayKey, findSpot, fitsFloor, newPlant, type TankState } from "../shared
 import { getCouple, placed, tick, type CoupleRow, type ItemRow } from "./home";
 import { insideJarvis } from "./auth";
 import type { AppEnv, Env, Helpers } from "./index";
-import type { JarvisDoor } from "./tell";
+import { tellOne } from "./push";
 import { fail, josa, newId, text } from "./util";
+import { channelOf } from "./webpush";
 
 type C = Context<AppEnv>;
 
@@ -718,24 +719,37 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
 // ── 아침 9시 ────────────────────────────────────────────────────
 
 /**
- * 찜 알림: 상대의 생일이나 둘의 기념일이 사흘 남았으면, jarvis 에서 들어온 사람에게 상대가 찜한 것을 한 통 알린다.
- * 같은 날 같은 사람에게는 한 번(key).
+ * 찜 알림: 상대의 생일이나 둘의 기념일이 사흘 남았으면 상대가 찜한 것을 한 통 알린다. 이 기기로 알림 받기를 켠 사람은
+ * 웹 푸시로, 아니면 jarvis 에서 들어온 사람만 jarvis 알림으로 받는다(worker/push.ts 의 tellOne).
+ * 같은 날 같은 사람에게는 한 번(jarvis 는 key, 기기는 같은 꼬리표).
  */
 export async function tellWishes(env: Env, t: number) {
-  const door = (env as unknown as { JARVIS?: JarvisDoor }).JARVIS;
-  if (!door) return 0;
   const rows = await env.DB.prepare(
-    `SELECT u.id, u.couple_id, u.name, u.birthday, l.subject, c.since,
+    `SELECT u.id, u.couple_id, u.name, u.birthday, l.subject, c.since, c.slug,
+            EXISTS (SELECT 1 FROM push_subs s WHERE s.user_id = u.id) AS push,
             p.id AS pid, p.name AS pname, p.birthday AS pbirthday
-     FROM users u JOIN sso_links l ON l.user_id = u.id AND l.provider = 'jarvis'
+     FROM users u LEFT JOIN sso_links l ON l.user_id = u.id AND l.provider = 'jarvis'
      JOIN couples c ON c.id = u.couple_id
-     JOIN users p ON p.couple_id = u.couple_id AND p.id <> u.id`,
-  ).all<{ id: string; couple_id: string; name: string; birthday: string | null; subject: string; since: string | null; pid: string; pname: string; pbirthday: string | null }>();
+     JOIN users p ON p.couple_id = u.couple_id AND p.id <> u.id
+     WHERE l.subject IS NOT NULL OR EXISTS (SELECT 1 FROM push_subs s WHERE s.user_id = u.id)`,
+  ).all<{
+    id: string;
+    couple_id: string;
+    name: string;
+    birthday: string | null;
+    subject: string | null;
+    since: string | null;
+    slug: string;
+    push: number;
+    pid: string;
+    pname: string;
+    pbirthday: string | null;
+  }>();
   const today = dayKey(t);
   const in3 = dayKey(t + 3 * 86_400_000);
   let sent = 0;
   for (const r of rows.results) {
-    if (r.subject !== "owner" && r.subject !== "guest") continue;
+    if (!channelOf(r)) continue;
     const anniv = anniversaryOn(r.since, in3);
     const birthday = r.pbirthday && daysToBirthday(r.pbirthday, today) === 3;
     if (!anniv && !birthday) continue;
@@ -743,9 +757,10 @@ export async function tellWishes(env: Env, t: number) {
     const names = wished.results.map((w) => goodOf(w.key)?.name).filter(Boolean) as string[];
     const what = birthday ? `${r.pname}님의 생일` : `둘의 ${anniv!.label}`;
     const body = names.length ? `${r.pname}님이 찜한 것: ${names[0]}${names.length > 1 ? ` 외 ${names.length - 1}개` : ""}` : `${r.pname}님에게 줄 선물을 골라 볼까요?`;
+    const once = `wish:${r.couple_id}:${birthday ? "bday" : anniv!.day}:${in3}`;
     try {
-      const res = await door.tell({ to: r.subject, title: `${what}이 사흘 남았어요`, body: `블라썸 · ${body}`, key: `wish:${r.couple_id}:${birthday ? "bday" : anniv!.day}:${in3}:${r.subject}` });
-      if (res.ok) sent++;
+      const res = await tellOne(env, r, { title: `${what}이 사흘 남았어요`, body: `블라썸 · ${body}`, key: `${once}:${r.subject}`, url: `/h/${r.slug}`, tag: once });
+      if (res.sent) sent++;
     } catch (err) {
       console.warn("찜 알림을 보내지 못했습니다", { err: String(err) });
     }

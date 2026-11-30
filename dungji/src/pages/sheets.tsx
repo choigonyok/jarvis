@@ -19,6 +19,7 @@ import { Feathers, Icon, Price as Cost, Stars } from "../ui/icons";
 import { BirthdayInput, GiftNote, GoodThumb, WishButton, buyGood } from "./more";
 import { inviteHow, useInviteShare } from "./invite";
 import { OauthLinkRows } from "./oauth-link";
+import { PushSetting } from "./push-setting";
 import { PROVIDERS, PROVIDER_TEXT } from "../../shared/oauth";
 import { useConfirm } from "../ui/confirm";
 import { Sheet } from "../ui/sheet";
@@ -837,6 +838,7 @@ export function SettingsSheet({
               </div>
               <p className="mt-1.5 text-aside text-dim">고르는 대로 바로 바뀌고, 이 기기에만 남아요.</p>
             </fieldset>
+            <PushSetting />
           </Group>
         )}
 

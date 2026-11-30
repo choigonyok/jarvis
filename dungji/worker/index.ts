@@ -82,11 +82,13 @@ import {
 } from "./home";
 import { mountMore, starStmts, tellWishes, settleContests } from "./more";
 import { mountOauth, oauthOn } from "./oauth";
+import { mountPush, tellOne } from "./push";
 import type { HomeView, PassView, PeddlerView, PetView, PresentView } from "../shared/api";
 import { UNNAMED, UNSET_HOME_NAMES, type Act } from "../shared/news";
 import { HomeLive } from "./live";
 import type { JarvisDoor } from "./tell";
 import { fail, hmacHex, HttpError, inviteCode, isDay, josa, newId, sameText, text } from "./util";
+import { channelOf } from "./webpush";
 
 export { HomeLive };
 
@@ -128,6 +130,14 @@ export interface Env {
   GOOGLE_CALLBACK?: string;
   /** 시험용: accounts.google.com·oauth2.googleapis.com·openidconnect.googleapis.com 대신 부르는 가짜 Google */
   GOOGLE_TEST_ORIGIN?: string;
+  /**
+   * 이 기기로 알림 받기(웹 푸시, worker/push.ts)의 서버 열쇠(VAPID): 압축하지 않은 P-256 공개 열쇠(65바이트)와 비밀 수 d(32바이트),
+   * 둘 다 base64url(scripts/vapid-keys.mjs 가 만든다). 둘 다 있어야 켜진다.
+   */
+  VAPID_PUBLIC?: string;
+  VAPID_PRIVATE?: string;
+  /** 푸시 서비스가 문제를 알릴 곳(https: 나 mailto:). 없으면 https://blossome.choigonyok.com */
+  VAPID_SUBJECT?: string;
 }
 
 export type AppEnv = { Bindings: Env; Variables: { user: UserRow | null } };
@@ -2205,33 +2215,37 @@ const H = {
 export type Helpers = typeof H;
 mountMore(app, H);
 mountOauth(app, H);
+mountPush(app, H);
 
 /**
- * 아침 9시(한국 시각): 오늘이나 내일이 기념일인 둥지의 둘에게 jarvis 알림 한 통씩. jarvis 에서 들어온 사람만 받는다.
- * 같은 날 같은 사람에게는 한 번(key)이라, 다시 돌아도 두 통이 되지 않는다.
+ * 아침 9시(한국 시각): 오늘이나 내일이 기념일인 둥지의 둘에게 한 통씩. 이 기기로 알림 받기를 켠 사람은 웹 푸시로, 아니면
+ * jarvis 에서 들어온 사람만 jarvis 알림으로 받는다(worker/push.ts 의 tellOne). 같은 날 같은 사람에게는 한 번이라
+ * (jarvis 는 key, 기기는 같은 꼬리표의 알림을 한 장으로 바꾼다) 다시 돌아도 두 통이 되지 않는다.
  */
 export async function tellAnniversaries(env: Env, t: number) {
-  const door = (env as unknown as { JARVIS?: JarvisDoor }).JARVIS;
-  if (!door) return 0;
   const rows = await env.DB.prepare(
-    `SELECT c.id, c.name, c.since, l.subject FROM couples c
-     JOIN users u ON u.couple_id = c.id JOIN sso_links l ON l.user_id = u.id AND l.provider = 'jarvis'
-     WHERE c.since IS NOT NULL AND c.paired_at IS NOT NULL`,
-  ).all<{ id: string; name: string; since: string; subject: string }>();
+    `SELECT c.id, c.name, c.since, c.slug, u.id AS uid, l.subject,
+            EXISTS (SELECT 1 FROM push_subs s WHERE s.user_id = u.id) AS push
+     FROM couples c JOIN users u ON u.couple_id = c.id
+     LEFT JOIN sso_links l ON l.user_id = u.id AND l.provider = 'jarvis'
+     WHERE c.since IS NOT NULL AND c.paired_at IS NOT NULL
+       AND (l.subject IS NOT NULL OR EXISTS (SELECT 1 FROM push_subs s WHERE s.user_id = u.id))`,
+  ).all<{ id: string; name: string; since: string; slug: string; uid: string; subject: string | null; push: number }>();
   const today = dayKey(t);
   const tomorrow = dayKey(t + 86_400_000);
   let sent = 0;
   for (const r of rows.results) {
-    if (r.subject !== "owner" && r.subject !== "guest") continue;
+    if (!channelOf(r)) continue;
     const now = anniversaryOn(r.since, today);
     const soon = now ? null : anniversaryOn(r.since, tomorrow);
     const a = now ?? soon;
     if (!a) continue;
     const title = now ? `오늘은 둘의 ${a.label}이에요` : `내일은 둘의 ${a.label}이에요`;
     const body = now ? `블라썸 · ${r.name}에 기념 선물이 와 있어요` : `블라썸 · ${r.name}`;
+    const once = `anniv:${r.id}:${a.day}:${now ? "day" : "eve"}`;
     try {
-      const res = await door.tell({ to: r.subject, title, body, key: `anniv:${r.id}:${a.day}:${now ? "day" : "eve"}:${r.subject}` });
-      if (res.ok) sent++;
+      const res = await tellOne(env, { id: r.uid, subject: r.subject, push: r.push }, { title, body, key: `${once}:${r.subject}`, url: `/h/${r.slug}`, tag: once });
+      if (res.sent) sent++;
     } catch (err) {
       console.warn("기념일 알림을 보내지 못했습니다", { err: String(err) });
     }
