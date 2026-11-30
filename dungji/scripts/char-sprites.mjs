@@ -14,10 +14,13 @@ if (!file) {
   console.error("node scripts/char-sprites.mjs <캐릭터.psd> [출력 폴더]");
   process.exit(1);
 }
-/** 줄인 그림의 높이(px), 선을 두껍게 하는 반지름(원본 px), 선 색(원본 그림처럼 검정에 가깝게, INK=rrggbb 로 바꾼다) */
+/** 줄인 그림의 높이(px), 선을 두껍게 하는 반지름(원본 px) */
 const H = 300;
 const THICK = 2;
-const INK = (process.env.INK ?? "141211").match(/../g).map((h) => parseInt(h, 16));
+/** 선 색: 몸 색을 LINE 만큼 어둡게(물건 테두리처럼 제 색의 어두운 색, 어느 색이든 같은 비율). 눈은 짙은 갈색. */
+const LINE = Number(process.env.LINE ?? 0.35);
+const EYE = [0x3a, 0x2e, 0x2a];
+const darken = (rgb, k) => rgb.map((v) => Math.round(v * (1 - k)));
 
 initializeCanvas(
   () => {
@@ -104,7 +107,7 @@ function shrink(rgba, w, crop, k) {
 }
 
 const thickOf = new Map();
-/** 몸 그림 하나를 색마다: 몸(선이 아닌 곳)은 그 색, 두껍게 한 선은 잉크 */
+/** 몸 그림 하나를 색마다: 몸(선이 아닌 곳)은 그 색, 두껍게 한 선은 그 색을 어둡게 한 색 */
 function body(l, color) {
   const n = W * W;
   let thick = thickOf.get(l);
@@ -116,10 +119,11 @@ function body(l, color) {
   }
   const rgba = new Uint8ClampedArray(n * 4);
   const c = hex(color);
+  const ink = darken(c, LINE);
   for (let i = 0; i < n; i++) {
     const a = alpha(l, i);
     if (thick[i]) {
-      rgba.set([...INK, 255], i * 4);
+      rgba.set([...ink, 255], i * 4);
     } else if (a > 0) {
       rgba.set([...c, a], i * 4);
     }
@@ -134,7 +138,7 @@ function eyesOf(l) {
   for (let i = 0; i < n; i++) ink[i] = alpha(l, i) > 60 ? 1 : 0;
   const thick = dilate(ink, W, W, 1);
   const rgba = new Uint8ClampedArray(n * 4);
-  for (let i = 0; i < n; i++) if (thick[i]) rgba.set([...INK, 255], i * 4);
+  for (let i = 0; i < n; i++) if (thick[i]) rgba.set([...EYE, 255], i * 4);
   return rgba;
 }
 

@@ -8,8 +8,8 @@ import { bubbleNode, type CharView } from "./char";
 
 /** 그림마다: 크기, 발이 닿는 점, 잘 때 이불 밖으로 보이는 머리의 아래 끝(모두 그림의 px) */
 const META = {
-  se: { w: 192, h: 300, feet: [96, 294], headCut: 185 },
-  ne: { w: 193, h: 300, feet: [96, 294], headCut: 185 },
+  se: { w: 191, h: 300, feet: [96, 295], headCut: 186 },
+  ne: { w: 192, h: 300, feet: [96, 295], headCut: 186 },
 } as const;
 /** 그림 1px 의 방 화면 길이: 그림 높이 300px 가 방에서 38 */
 const S = 38 / 300;
