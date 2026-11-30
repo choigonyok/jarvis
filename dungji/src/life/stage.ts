@@ -15,6 +15,7 @@ import { Brain, SLOT, standOf, type Mind } from "./brain";
 import type { Bubble, CharView, Pose } from "./char";
 import { along, lengthOf, route, type Pt } from "./path";
 import { spotKey, type Spot, type World } from "./spots";
+import { preloadSprites } from "./sprite";
 
 export interface ActorSpec {
   id: string;
@@ -141,6 +142,7 @@ export class Stage {
 
   /** 방에 있는 사람들(둘과 놀러 온 이웃). 새로 온 이웃은 나타나고, 떠난 이웃은 흐려지며 사라진다. */
   setActors(specs: ActorSpec[]) {
+    preloadSprites(specs.map((s) => s.look.color));
     const t = this.now();
     const ids = new Set(specs.map((s) => s.id));
     for (const s of specs) {

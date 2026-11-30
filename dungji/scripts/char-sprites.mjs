@@ -14,10 +14,10 @@ if (!file) {
   console.error("node scripts/char-sprites.mjs <캐릭터.psd> [출력 폴더]");
   process.exit(1);
 }
-/** 줄인 그림의 높이(px), 선을 두껍게 하는 반지름(원본 px), 잉크 색 */
+/** 줄인 그림의 높이(px), 선을 두껍게 하는 반지름(원본 px), 선 색(원본 그림처럼 검정에 가깝게, INK=rrggbb 로 바꾼다) */
 const H = 300;
-const THICK = 6;
-const INK = [0x2c, 0x25, 0x22];
+const THICK = 2;
+const INK = (process.env.INK ?? "141211").match(/../g).map((h) => parseInt(h, 16));
 
 initializeCanvas(
   () => {
@@ -132,7 +132,7 @@ function eyesOf(l) {
   const n = W * W;
   const ink = new Uint8Array(n);
   for (let i = 0; i < n; i++) ink[i] = alpha(l, i) > 60 ? 1 : 0;
-  const thick = dilate(ink, W, W, 3);
+  const thick = dilate(ink, W, W, 1);
   const rgba = new Uint8ClampedArray(n * 4);
   for (let i = 0; i < n; i++) if (thick[i]) rgba.set([...INK, 255], i * 4);
   return rgba;

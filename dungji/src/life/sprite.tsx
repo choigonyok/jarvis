@@ -17,6 +17,21 @@ const BASE = "/chars/cat";
 
 type Dir = "se" | "sw" | "ne" | "nw";
 
+const loaded = new Set<string>();
+/** 방에 있는 사람들의 색으로 쓸 그림을 미리 받아 둔다(처음 그릴 때 그림 없이 그림자만 보이지 않게). */
+export function preloadSprites(colors: string[]) {
+  if (typeof Image === "undefined") return;
+  const urls = [`${BASE}/se-eyes-open.png`, `${BASE}/se-eyes-closed.png`];
+  for (const c of colors) if (COLORS[c]) urls.push(`${BASE}/se-${c}.png`, `${BASE}/ne-${c}.png`);
+  for (const u of urls) {
+    if (loaded.has(u)) continue;
+    loaded.add(u);
+    const img = new Image();
+    img.decoding = "async";
+    img.src = u;
+  }
+}
+
 /** 보는 방향(바닥 위 각도) → 네 대각선. 0 은 +x(오른쪽 아래), π/2 는 +y(왼쪽 아래). */
 export function dirOf(face: number): Dir {
   const a = Math.atan2(Math.sin(face), Math.cos(face));
