@@ -10,6 +10,7 @@ type CharMeta = {
   se: { w: number; h: number; anchor: Pt; walk: { img: string; ms: number; head: number; eyes: number }[] };
   ne: { w: number; h: number; anchor: Pt };
   lie: Record<"face" | "back", { w: number; h: number; head: Pt; anchor: Pt }>;
+  ears: { se: { w: number; h: number; anchor: Pt } };
 };
 type HatMeta = Record<"se" | "ne" | "lie-face" | "lie-back", { w: number; h: number; anchor: Pt }>;
 type CapeMeta = Record<"se" | "ne", { w: number; h: number; anchor: Pt }>;
@@ -37,6 +38,24 @@ describe("손으로 그린 사람: 누운 그림과 모자", () => {
         for (const side of ["lie-face", "lie-back", "se", "ne"]) expect(existsSync(`public/chars/${c}/${side}-${color}.png`), `${c} ${side} ${color}`).toBe(true);
     for (const k of ["se", "ne", "lie-face", "lie-back"]) expect(existsSync(`public/hats/santa/${k}.png`), k).toBe(true);
     for (const k of ["se", "ne"]) expect(existsSync(`public/capes/santa/${k}.png`), k).toBe(true);
+    for (const c of CHARS) for (const color of Object.keys(COLORS)) expect(existsSync(`public/chars/${c}/ears-se-${color}.png`), `${c} ears ${color}`).toBe(true);
+  });
+
+  it("산타 모자를 쓰면 앞모습에서 가까운 귀를 기준점에 맞춰 모자 위에 얹는다(뒷모습·잘 때·모자 없을 때는 없다)", () => {
+    for (const c of CHARS) {
+      const m = metaOf(c);
+      for (const face of [0, Math.PI / 2]) {
+        const svg = markup(view(c, "stand", face));
+        const ears = image(svg, `/chars/${c}/ears-se-color_palesky.png`);
+        expect(ears, `${c} ${face}`).toEqual({ x: m.se.anchor[0] - m.ears.se.anchor[0], y: m.se.anchor[1] - m.ears.se.anchor[1], w: m.ears.se.w, h: m.ears.se.h });
+        expect(svg.indexOf("/hats/santa/se.png")).toBeLessThan(svg.indexOf("/ears-se-"));
+      }
+      for (const face of [-Math.PI / 2, Math.PI]) expect(markup(view(c, "stand", face))).not.toContain("/ears-se-");
+      for (const face of [0, Math.PI / 2, -Math.PI / 2, Math.PI]) expect(markup(view(c, "sleep", face))).not.toContain("/ears-se-");
+      expect(markup(view(c, "stand", 0, null))).not.toContain("/ears-se-");
+      expect(markup(view(c, "stand", 0, "hat_beret"))).not.toContain("/ears-se-");
+      expect(markup(view(c, "stand", 0, null, "cape_santa"))).not.toContain("/ears-se-");
+    }
   });
 
   it("걸으면 어느 방향이든 서 있는 그림 그대로 통통 튄다(뜨는 높이가 박자마다 바뀐다)", () => {

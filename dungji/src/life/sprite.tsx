@@ -2,6 +2,7 @@
 // 그림은 서 있는 모습과 누운 모습이고 몸짓은 그림을 움직여 낸다: 걸으면 통통 튀고 기울고, 기쁘면 폴짝, 앉으면 그 판 위에,
 // 자면 누운 그림의 머리를 베개 위에. 방향은 네 대각선: 5시(오른쪽 아래)와 1시(오른쪽 위, 뒷모습) 그림을 쓰고 7시·11시는 좌우로
 // 뒤집는다. 모자·망토는 캐릭터 그림의 기준점(anchor)에 그 그림의 기준점을 겹쳐 얹는다(몸·옷·눈 위에 망토, 그 위에 모자).
+// 귀를 덮는 모자를 쓰면 앞모습에서 모자에 가려진 가까운 귀(사용자가 그린 모자 위 귀)를 같은 방식으로 모자 위에 얹는다.
 
 import { proj } from "../../shared/iso";
 import { COLORS, OUTFIT_FILLS, outfitNow, situationOf, SITUATIONS, type Look, type Situation } from "../../shared/look";
@@ -10,37 +11,44 @@ import { bubbleNode, type CharView } from "./char";
 type Pt = readonly [number, number];
 type Meta = { w: number; h: number; feet: Pt; anchor: Pt };
 type LieMeta = { w: number; h: number; head: Pt; headR: number; anchor: Pt };
+type Part = { w: number; h: number; anchor: Pt };
 /**
  * 캐릭터의 그림마다(모두 그림의 px, 그림 폴더의 meta.json): 서 있는 그림은 크기·발이 닿는 점·기준점,
- * 누운 그림(face: 얼굴이 보임, 머리가 오른쪽 위 / back: 뒤통수가 보임, 머리가 왼쪽 아래)은 크기·머리 가운데·머리 반지름·기준점
+ * 누운 그림(face: 얼굴이 보임, 머리가 오른쪽 위 / back: 뒤통수가 보임, 머리가 왼쪽 아래)은 크기·머리 가운데·머리 반지름·기준점,
+ * 모자 위 귀(ears.se: 앞모습)는 크기·기준점
  */
-const META: Record<string, { se: Meta; ne: Meta; lie: { face: LieMeta; back: LieMeta } }> = {
+const META: Record<string, { se: Meta; ne: Meta; lie: { face: LieMeta; back: LieMeta }; ears: { se: Part } }> = {
   cat: {
     se: { w: 191, h: 300, feet: [96, 295], anchor: [103, 213] },
     ne: { w: 190, h: 297, feet: [95, 292], anchor: [92, 213] },
     lie: { face: { w: 297, h: 219, head: [151, 107], headR: 95, anchor: [73, 130] }, back: { w: 296, h: 221, head: [137, 116], headR: 95, anchor: [68, 142] } },
+    ears: { se: { w: 51, h: 48, anchor: [80, 148] } },
   },
   bear: {
     se: { w: 191, h: 280, feet: [96, 275], anchor: [103, 193] },
     ne: { w: 190, h: 276, feet: [95, 271], anchor: [92, 192] },
     lie: { face: { w: 274, h: 204, head: [151, 93], headR: 95, anchor: [73, 116] }, back: { w: 274, h: 214, head: [115, 116], headR: 95, anchor: [46, 143] } },
+    ears: { se: { w: 70, h: 51, anchor: [80, 152] } },
   },
   rabbit: {
     se: { w: 191, h: 325, feet: [96, 320], anchor: [103, 238] },
     ne: { w: 190, h: 320, feet: [95, 316], anchor: [92, 236] },
     lie: { face: { w: 305, h: 231, head: [151, 119], headR: 95, anchor: [73, 143] }, back: { w: 307, h: 235, head: [148, 116], headR: 95, anchor: [79, 142] } },
+    ears: { se: { w: 70, h: 98, anchor: [78, 199] } },
   },
 };
 type WearView = "se" | "ne" | "lie-face" | "lie-back";
-type WearPart = { w: number; h: number; anchor: Pt };
+type WearPart = Part;
 const WEAR_VIEWS: WearView[] = ["se", "ne", "lie-face", "lie-back"];
 /**
  * 그림이 있는 쓰는 것(모자·망토): 그린 방향마다 크기와 기준점(public/<dir>/meta.json, scripts/char-poses.mjs wear).
- * 그리지 않은 방향(망토의 누운 모습)과 그림이 없는 것은 그림에 보이지 않는다.
+ * 그리지 않은 방향(망토의 누운 모습)과 그림이 없는 것은 그림에 보이지 않는다. ears: 머리를 덮어 귀까지 가리는 모자라
+ * 앞모습에서는 모자 위에 귀 그림을 얹는다.
  */
-const WEAR_ART: Record<string, { dir: string } & Partial<Record<WearView, WearPart>>> = {
+const WEAR_ART: Record<string, { dir: string; ears?: boolean } & Partial<Record<WearView, WearPart>>> = {
   hat_santa: {
     dir: "/hats/santa",
+    ears: true,
     se: { w: 184, h: 152, anchor: [107, 224] },
     ne: { w: 187, h: 141, anchor: [98, 186] },
     "lie-face": { w: 131, h: 174, anchor: [-50, 126] },
@@ -95,6 +103,7 @@ export function preloadSprites(looks: Pick<Look, "char" | "color" | "outfits" | 
       const art = key ? WEAR_ART[key] : undefined;
       if (art) urls.push(...WEAR_VIEWS.filter((k) => art[k]).map((k) => `${art.dir}/${k}.png`));
     }
+    if (l.hat && WEAR_ART[l.hat]?.ears && COLORS[l.color]) urls.push(`${dir}/ears-se-${l.color}.png`);
   }
   for (const u of urls) {
     if (loaded.has(u)) continue;
@@ -123,6 +132,12 @@ function wearImage(key: string | null | undefined, view: WearView, at: Pt) {
   const p = art?.[view];
   if (!art || !p) return null;
   return <image href={`${art.dir}/${view}.png`} x={at[0] - p.anchor[0]} y={at[1] - p.anchor[1]} width={p.w} height={p.h} />;
+}
+
+/** 모자 위 귀(앞모습): 귀를 덮는 모자를 쓰면 가까운 귀 그림을 캐릭터 그림의 기준점에 겹쳐 모자 위에 얹는다 */
+function earsImage(hat: string | null | undefined, ears: Part | undefined, dirPath: string, color: string, at: Pt) {
+  if (!hat || !WEAR_ART[hat]?.ears || !ears) return null;
+  return <image href={`${dirPath}/ears-se-${color}.png`} x={at[0] - ears.anchor[0]} y={at[1] - ears.anchor[1]} width={ears.w} height={ears.h} />;
 }
 
 export function SpriteCharacter({ v }: { v: CharView }) {
@@ -182,6 +197,7 @@ export function SpriteCharacter({ v }: { v: CharView }) {
           {eyes && <image href={`${dirPath}/se-eyes-${eyes}.png`} width={m.w} height={m.h} />}
           {wearImage(v.look.cape, front ? "se" : "ne", m.anchor)}
           {wearImage(v.look.hat, front ? "se" : "ne", m.anchor)}
+          {front && earsImage(v.look.hat, metaOf(v.look.char).ears?.se, dirPath, color, m.anchor)}
         </g>
       </g>
       {v.bubble && bubbleNode(v.bubble, fx, top, t)}

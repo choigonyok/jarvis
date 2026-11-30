@@ -5,6 +5,9 @@
 //     레이어 "곰눕2·토끼눕2·고냥눕2"(얼굴이 보임: 머리가 오른쪽 위, 발이 왼쪽 아래)와
 //     "곰눕·토끼눕·고냥눕"(뒤통수가 보임: 머리가 왼쪽 아래, 발이 오른쪽 위)
 //     → public/chars/{bear,rabbit,cat}/lie-{face,back}-<색>.png, 각 폴더 meta.json 의 lie
+//   모자 위 귀: node --experimental-strip-types scripts/char-poses.mjs ears <모자위귀.psd>
+//     레이어 "곰귀·토끼귀·고양귀"(앞모습에서 모자에 가려지는 쪽 귀를 모자 위로 다시 그린 것)
+//     → public/chars/{bear,rabbit,cat}/ears-se-<색>.png, 각 폴더 meta.json 의 ears(크기·기준점)
 //   쓰는 것: node --experimental-strip-types scripts/char-poses.mjs wear <그림.psd> <폴더> [--no-ink] <방향>=<레이어> …
 //     방향은 se(앞모습)·ne(뒷모습)·lie-face(누운 얼굴)·lie-back(누운 뒤통수), 그린 방향만 준다.
 //     --no-ink: 그림의 검은 선이 캐릭터 몸의 선을 따라 그린 것이면 빼서, 아래 몸 그림의 선(몸 색의 어두운 색)이 보이게 한다.
@@ -202,6 +205,19 @@ function mergeMeta(path, add) {
   return next;
 }
 
+/** 몸처럼 칠한다: 두껍게 한 선은 몸 색을 LINE 만큼 어둡게, 그 밖의 그린 곳은 몸 색(eyes 가 있으면 그곳은 눈 색) */
+function paint(rgba, thick, c, eyes) {
+  const n = thick.length;
+  const dark = darken(c, LINE);
+  const out = new Uint8ClampedArray(n * 4);
+  for (let i = 0; i < n; i++) {
+    if (eyes?.[i]) out.set([...EYE, 255], i * 4);
+    else if (thick[i]) out.set([...dark, 255], i * 4);
+    else if (rgba[i * 4 + 3] > 0) out.set([...c, rgba[i * 4 + 3]], i * 4);
+  }
+  return out;
+}
+
 const LIE_CHARS = [
   ["bear", "곰"],
   ["rabbit", "토끼"],
@@ -231,17 +247,8 @@ function lie(file) {
       const b = bbox(rgba, W, H);
       const pad = THICK + 4;
       const crop = { x0: b.x0 - pad, y0: b.y0 - pad, x1: b.x1 + pad, y1: b.y1 + pad };
-      for (const [key, col] of Object.entries(COLORS)) {
-        const c = hex(col.base);
-        const dark = darken(c, LINE);
-        const out = new Uint8ClampedArray(n * 4);
-        for (let i = 0; i < n; i++) {
-          if (eyeThick[i]) out.set([...EYE, 255], i * 4);
-          else if (thick[i]) out.set([...dark, 255], i * 4);
-          else if (rgba[i * 4 + 3] > 0) out.set([...c, rgba[i * 4 + 3]], i * 4);
-        }
-        writeFileSync(join(outDir, `lie-${pose}-${key}.png`), PNG.sync.write(shrink(out, W, crop, K)));
-      }
+      for (const [key, col] of Object.entries(COLORS))
+        writeFileSync(join(outDir, `lie-${pose}-${key}.png`), PNG.sync.write(shrink(paint(rgba, thick, hex(col.base), eyeThick), W, crop, K)));
       const w = Math.round((crop.x1 - crop.x0) * K);
       const h = Math.round((crop.y1 - crop.y0) * K);
       const head = toSprite(HEAD[pose], crop);
@@ -249,6 +256,31 @@ function lie(file) {
     }
     const meta = mergeMeta(join(outDir, "meta.json"), { lie: lieMeta });
     console.log(char, JSON.stringify(meta.lie));
+  }
+}
+
+const EAR_LAYERS = [
+  ["bear", "곰귀"],
+  ["rabbit", "토끼귀"],
+  ["cat", "고양귀"],
+];
+
+/** 모자 위 귀: 캐릭터마다 앞모습의 가까운 귀를 몸처럼 옷장의 색으로 칠하고, 기준점과 함께 */
+function ears(file) {
+  const { W, H, canvas } = open(file);
+  const anchor = anchorOf(canvas(/^head_anchor/), W, H);
+  for (const [char, layer] of EAR_LAYERS) {
+    const rgba = canvas(layer);
+    const thick = dilate(inkOf(rgba, W * H), W, H, THICK);
+    const b = bbox(rgba, W, H);
+    const pad = THICK + 4;
+    const crop = { x0: b.x0 - pad, y0: b.y0 - pad, x1: b.x1 + pad, y1: b.y1 + pad };
+    const outDir = join("public/chars", char);
+    for (const [key, col] of Object.entries(COLORS))
+      writeFileSync(join(outDir, `ears-se-${key}.png`), PNG.sync.write(shrink(paint(rgba, thick, hex(col.base)), W, crop, K)));
+    const se = { w: Math.round((crop.x1 - crop.x0) * K), h: Math.round((crop.y1 - crop.y0) * K), anchor: toSprite(anchor, crop) };
+    mergeMeta(join(outDir, "meta.json"), { ears: { se } });
+    console.log(char, JSON.stringify(se));
   }
 }
 
@@ -297,8 +329,9 @@ function wear(file, folder, pairs, noInk) {
 const [mode, file, folder, ...rest] = process.argv.slice(2);
 const pairs = rest.filter((r) => !r.startsWith("--")).map((r) => [r.slice(0, r.indexOf("=")), r.slice(r.indexOf("=") + 1)]);
 if (mode === "lie" && file) lie(file);
+else if (mode === "ears" && file) ears(file);
 else if (mode === "wear" && file && folder && pairs.length) wear(file, folder, pairs, rest.includes("--no-ink"));
 else {
-  console.error("node scripts/char-poses.mjs lie <누워용.psd>\nnode scripts/char-poses.mjs wear <그림.psd> <폴더> [--no-ink] <방향>=<레이어> …");
+  console.error("node scripts/char-poses.mjs lie <누워용.psd>\nnode scripts/char-poses.mjs ears <모자위귀.psd>\nnode scripts/char-poses.mjs wear <그림.psd> <폴더> [--no-ink] <방향>=<레이어> …");
   process.exit(1);
 }
