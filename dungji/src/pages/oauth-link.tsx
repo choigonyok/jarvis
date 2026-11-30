@@ -1,46 +1,50 @@
-// 둥지 설정의 '네이버' 줄: 이미 들어와 있는 사람이 네이버를 잇거나 끊는다(worker/naver.ts 의 /me/naver).
+// 둥지 설정의 '네이버'·'Google' 줄: 이미 들어와 있는 사람이 그 계정을 잇거나 끊는다(worker/oauth.ts 의 /me/<공급자>).
 //
-// jarvis 안의 둥지는 프레임이라 네이버 화면을 띄우지 못한다: 미리 받아 둔 주소(한 번만, 5분)를 새 창으로 열고,
-// 그 창에서 네이버를 다녀오면 서버가 잇는다. 이 화면으로 돌아오면(창이 다시 보이면) 내 정보를 다시 읽는다.
+// jarvis 안의 둥지는 프레임이라 로그인 화면을 띄우지 못한다: 미리 받아 둔 주소(한 번만, 5분)를 새 창으로 열고,
+// 그 창에서 다녀오면 서버가 잇는다. 이 화면으로 돌아오면(창이 다시 보이면) 내 정보를 다시 읽는다.
 // jarvis 밖에서 아이디·비밀번호로 들어온 화면은 지금 비밀번호를 한 번 더 받고 이 화면째로 다녀온다.
 
 import { useEffect, useId, useState } from "react";
 import type { Me } from "../../shared/api";
+import { PROVIDER_TEXT, type Provider } from "../../shared/oauth";
 import { ApiError, del, get, hashPassword, post } from "../lib/api";
-import { naverReady } from "../lib/naver";
+import { oauthReady } from "../lib/oauth";
 import { useToast } from "../lib/toast";
+import { ProviderMark } from "../ui/oauth-marks";
 
 type Link = { url: string; expiresAt: number };
 
-export function NaverLinkRow({ me, onMe }: { me: Me; onMe: (m: Me) => void }) {
-  if (!naverReady()) return null;
-  if (me.naver) return <Linked me={me} onMe={onMe} />;
-  if (me.inside) return <LinkInWindow onMe={onMe} />;
-  if (me.hasLogin) return <LinkWithPassword me={me} />;
-  return null;
+/** 켜져 있는 공급자마다 한 줄. 이을 길이 없는 줄(밖에서 다른 계정으로만 들어온 화면의 아직 안 이은 줄)은 서지 않는다. */
+export function OauthLinkRows({ me, onMe }: { me: Me; onMe: (m: Me) => void }) {
+  const rows = oauthReady()
+    .map((p) => (me[p] ? <Linked key={p} p={p} me={me} onMe={onMe} /> : me.inside ? <LinkInWindow key={p} p={p} onMe={onMe} /> : me.hasLogin ? <LinkWithPassword key={p} p={p} me={me} /> : null))
+    .filter(Boolean);
+  return rows.length ? <div className="space-y-2">{rows}</div> : null;
 }
 
-function Mark() {
+function Mark({ p }: { p: Provider }) {
   return (
-    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#03C75A] text-white" aria-hidden="true">
-      <svg viewBox="0 0 20 20" className="size-3.5">
-        <path d="M3.5 2.5h4.3l4.4 6.6V2.5h4.3v15h-4.3L7.8 10.9v6.6H3.5z" fill="currentColor" />
-      </svg>
+    <span
+      className={`grid size-9 shrink-0 place-items-center rounded-full ${p === "naver" ? "bg-[#03C75A] text-white" : "border border-[#747775] bg-white"}`}
+      aria-hidden="true"
+    >
+      <ProviderMark provider={p} className={p === "naver" ? "size-3.5" : "size-[18px]"} />
     </span>
   );
 }
 
-function Linked({ me, onMe }: { me: Me; onMe: (m: Me) => void }) {
+function Linked({ p, me, onMe }: { p: Provider; me: Me; onMe: (m: Me) => void }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  // 네이버로만 들어오는 계정은 끊으면 들어올 길이 없다.
-  const canCut = me.hasLogin || me.via === "jarvis";
+  const t = PROVIDER_TEXT[p];
+  // 이것으로만 들어오는 계정은 끊으면 들어올 길이 없다.
+  const canCut = me.hasLogin || me.via === "jarvis" || (["naver", "google"] as const).some((o) => o !== p && me[o]);
   return (
     <div className="flex min-h-[52px] items-center gap-3 rounded-xl bg-glass px-3">
-      <Mark />
+      <Mark p={p} />
       <p className="min-w-0 flex-1 text-ui">
-        <span className="block font-semibold">네이버 이어짐</span>
-        <span className="block text-aside text-dim">현관의 &lsquo;네이버로 로그인&rsquo;으로 들어와요</span>
+        <span className="block font-semibold">{t.name} 이어짐</span>
+        <span className="block text-aside text-dim">현관의 &lsquo;{t.login}&rsquo;으로 들어와요</span>
       </p>
       {canCut && (
         <button
@@ -50,9 +54,9 @@ function Linked({ me, onMe }: { me: Me; onMe: (m: Me) => void }) {
           onClick={async () => {
             setBusy(true);
             try {
-              const r = await del<{ me: Me }>("/me/naver");
+              const r = await del<{ me: Me }>(`/me/${p}`);
               onMe(r.me);
-              toast.show("네이버를 끊었어요");
+              toast.show(`${t.obj} 끊었어요`);
             } catch (err) {
               toast.show(err instanceof ApiError ? err.message : "끊지 못했어요. 다시 해 주세요");
               setBusy(false);
@@ -66,8 +70,9 @@ function Linked({ me, onMe }: { me: Me; onMe: (m: Me) => void }) {
   );
 }
 
-/** jarvis 안: 새 창으로 네이버를 다녀온다. 주소는 미리 받아 두어 누르는 즉시 열린다(늦게 열면 팝업 막기에 걸린다). */
-function LinkInWindow({ onMe }: { onMe: (m: Me) => void }) {
+/** jarvis 안: 새 창으로 다녀온다. 주소는 미리 받아 두어 누르는 즉시 열린다(늦게 열면 팝업 막기에 걸린다). */
+function LinkInWindow({ p, onMe }: { p: Provider; onMe: (m: Me) => void }) {
+  const t = PROVIDER_TEXT[p];
   const [link, setLink] = useState<Link | null>(null);
   const [error, setError] = useState("");
   const [round, setRound] = useState(0);
@@ -75,14 +80,14 @@ function LinkInWindow({ onMe }: { onMe: (m: Me) => void }) {
 
   useEffect(() => {
     let on = true;
-    post<Link>("/me/naver").then(
+    post<Link>(`/me/${p}`).then(
       (r) => on && (setLink(r), setError("")),
-      (err) => on && setError(err instanceof ApiError ? err.message : "지금은 네이버를 이을 수 없어요"),
+      (err) => on && setError(err instanceof ApiError ? err.message : `지금은 ${t.obj} 이을 수 없어요`),
     );
     return () => {
       on = false;
     };
-  }, [round]);
+  }, [round, p, t.obj]);
 
   // 주소는 5분이 지나면 못 쓴다: 그 전에 새로 받는다.
   useEffect(() => {
@@ -91,7 +96,7 @@ function LinkInWindow({ onMe }: { onMe: (m: Me) => void }) {
     return () => clearTimeout(timer);
   }, [link]);
 
-  // 네이버 창을 닫고 돌아오면 이어졌는지 다시 읽는다.
+  // 로그인 창을 닫고 돌아오면 이어졌는지 다시 읽는다.
   useEffect(() => {
     if (!away) return;
     const back = () => {
@@ -109,10 +114,10 @@ function LinkInWindow({ onMe }: { onMe: (m: Me) => void }) {
   return (
     <div className="rounded-xl bg-glass p-3">
       <div className="flex items-center gap-3">
-        <Mark />
+        <Mark p={p} />
         <p className="min-w-0 flex-1 text-ui">
-          <span className="block font-semibold">네이버로 들어오기</span>
-          <span className="block text-aside text-dim">이으면 비밀번호 없이 네이버로 들어와요</span>
+          <span className="block font-semibold">{t.by} 들어오기</span>
+          <span className="block text-aside text-dim">이으면 비밀번호 없이 {t.by} 들어와요</span>
         </p>
         {link ? (
           <a
@@ -134,7 +139,7 @@ function LinkInWindow({ onMe }: { onMe: (m: Me) => void }) {
           </span>
         )}
       </div>
-      {away && <p className="mt-2 text-aside text-dim">새 창에서 네이버에 들어간 뒤 그 창을 닫고 돌아오세요.</p>}
+      {away && <p className="mt-2 text-aside text-dim">새 창에서 {t.name}에 들어간 뒤 그 창을 닫고 돌아오세요.</p>}
       {error && (
         <p className="mt-2 text-aside text-reject" role="alert">
           {error}
@@ -144,8 +149,9 @@ function LinkInWindow({ onMe }: { onMe: (m: Me) => void }) {
   );
 }
 
-/** jarvis 밖에서 아이디·비밀번호로 들어온 화면: 지금 비밀번호를 확인하고 이 화면째로 네이버를 다녀온다. */
-function LinkWithPassword({ me }: { me: Me }) {
+/** jarvis 밖에서 아이디·비밀번호로 들어온 화면: 지금 비밀번호를 확인하고 이 화면째로 다녀온다. */
+function LinkWithPassword({ p, me }: { p: Provider; me: Me }) {
+  const t = PROVIDER_TEXT[p];
   const id = useId();
   const [open, setOpen] = useState(false);
   const [pw, setPw] = useState("");
@@ -158,10 +164,10 @@ function LinkWithPassword({ me }: { me: Me }) {
     setBusy(true);
     setError("");
     try {
-      const r = await post<Link>("/me/naver", { pw: await hashPassword(me.login, pw) });
+      const r = await post<Link>(`/me/${p}`, { pw: await hashPassword(me.login, pw) });
       location.assign(r.url);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "지금은 네이버를 이을 수 없어요");
+      setError(err instanceof ApiError ? err.message : `지금은 ${t.obj} 이을 수 없어요`);
       setBusy(false);
     }
   }
@@ -169,10 +175,10 @@ function LinkWithPassword({ me }: { me: Me }) {
   return (
     <div className="rounded-xl bg-glass p-3">
       <div className="flex items-center gap-3">
-        <Mark />
+        <Mark p={p} />
         <p className="min-w-0 flex-1 text-ui">
-          <span className="block font-semibold">네이버로 들어오기</span>
-          <span className="block text-aside text-dim">이으면 비밀번호 없이 네이버로 들어와요</span>
+          <span className="block font-semibold">{t.by} 들어오기</span>
+          <span className="block text-aside text-dim">이으면 비밀번호 없이 {t.by} 들어와요</span>
         </p>
         {!open && (
           <button type="button" className="btn btn-raised h-10 min-h-0 shrink-0 px-4 text-ui" onClick={() => setOpen(true)}>
@@ -192,7 +198,7 @@ function LinkWithPassword({ me }: { me: Me }) {
             </p>
           )}
           <button type="submit" className="btn btn-approve h-11 w-full" disabled={busy}>
-            {busy ? "확인하는 중" : "네이버로 가서 잇기"}
+            {busy ? "확인하는 중" : `${t.name}에 가서 잇기`}
           </button>
         </form>
       )}

@@ -236,6 +236,11 @@ Open-Meteo(키 없음)에서 30분마다 받는다.
 둥지 Worker 의 비밀로 넣고(`npx wrangler secret put NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`), 둘 다 있어야 현관에
 단추가 보인다. 앱이 '개발 중'인 동안은 앱의 멤버(관리자·테스터)로 등록한 네이버 아이디만 들어온다 - 다른 커플이
 쓰려면 네이버의 검수를 받아 '서비스 적용'으로 바꾼다. 표는 바뀌지 않는다(`sso_links` 에 `naver` 줄).
+Google 로 들어오기는 Google Cloud 프로젝트의 OAuth 클라이언트(웹 애플리케이션) 하나로 돈다. 승인된 리디렉션 URI 는
+`https://blossome.choigonyok.com/api/auth/google/callback`(vars `GOOGLE_CALLBACK` 과 같게), 범위는 `openid`·`profile`
+뿐이라 앱 게시(프로덕션)에 Google 의 검증이 필요 없다 - '테스트' 상태로 두면 테스트 사용자로 넣은 계정만 들어온다.
+비밀은 `GOOGLE_CLIENT_ID`·`GOOGLE_CLIENT_SECRET`. `wrangler secret put` 은 값을 묻는 칸이 있어야 하니, Claude Code 의
+`!` 셸이 아니라 터미널에서 치거나 클립보드·대화 창으로 파이프한다.
 대칭 NAT 망에서도 통화가 이어지게 하려면 Cloudflare Realtime TURN 키(`CF_TURN_KEY_ID`,
 `CF_TURN_KEY_TOKEN`)나 직접 띄운 coturn(`TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL`)을 블라썸
 Worker 의 비밀로 넣는다(없으면 STUN 만 쓴다).

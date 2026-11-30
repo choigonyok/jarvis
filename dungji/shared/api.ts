@@ -20,10 +20,11 @@ export interface Me {
   birthday: string | null;
   /** 지금 jarvis 안에서 열려 있나: 이 로그인이 jarvis 입장권으로 생겼다(나가기는 jarvis 가 맡는다). */
   inside: boolean;
-  /** 아이디와 비밀번호가 있나. jarvis 나 네이버로만 들어온 사람은 없다. jarvis 사람은 정하면 jarvis 밖에서도 들어온다(PUT /me/login). */
+  /** 아이디와 비밀번호가 있나. jarvis 나 네이버·Google 로만 들어온 사람은 없다. jarvis 사람은 정하면 jarvis 밖에서도 들어온다(PUT /me/login). */
   hasLogin: boolean;
-  /** 네이버가 이어져 있나: 현관의 '네이버로 로그인'으로 들어온다(worker/naver.ts) */
+  /** 네이버·Google 이 이어져 있나: 현관의 그 단추로 들어온다(worker/oauth.ts) */
   naver: boolean;
+  google: boolean;
 }
 
 export interface FishItem {

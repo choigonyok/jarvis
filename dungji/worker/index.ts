@@ -62,7 +62,7 @@ import {
   hashForStore,
   insideJarvis,
   LOGIN_RE,
-  NAVER_LOGIN_RE,
+  OAUTH_LOGIN_RE,
   noteFail,
   sessionUser,
   startSession,
@@ -82,7 +82,7 @@ import {
   type ItemRow,
 } from "./home";
 import { mountMore, starStmts, tellWishes, settleContests } from "./more";
-import { linkNaver, mountNaver, naverOn, naverPending } from "./naver";
+import { linkPending, mountOauth, oauthOn, oauthPending } from "./oauth";
 import type { PassView, PeddlerView, PetView, PresentView } from "../shared/api";
 import { UNNAMED, type Act } from "../shared/news";
 import { HomeLive } from "./live";
@@ -115,13 +115,20 @@ export interface Env {
   PAY_PROVIDER?: string;
   /** 운영자가 별을 넣어 주는 비밀(머리글 x-admin). 없으면 그 길이 닫혀 있다. */
   ADMIN_SECRET?: string;
-  /** 네이버 로그인 앱(developers.naver.com)의 Client ID·Secret. 둘 다 있어야 네이버로 들어오기가 켜진다(worker/naver.ts). */
+  /** 네이버 로그인 앱(developers.naver.com)의 Client ID·Secret. 둘 다 있어야 네이버로 들어오기가 켜진다(worker/oauth.ts). */
   NAVER_CLIENT_ID?: string;
   NAVER_CLIENT_SECRET?: string;
   /** 네이버가 돌려보내는 주소(앱에 적은 Callback URL). 없으면 요청이 온 주소의 /api/auth/naver/callback */
   NAVER_CALLBACK?: string;
   /** 시험용: nid.naver.com·openapi.naver.com 대신 부르는 가짜 네이버 */
   NAVER_TEST_ORIGIN?: string;
+  /** Google 로그인(Google Cloud 의 OAuth 클라이언트, 웹 애플리케이션)의 Client ID·Secret. 둘 다 있어야 켜진다. */
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  /** Google 이 돌려보내는 주소(클라이언트에 적은 승인된 리디렉션 URI). 없으면 요청이 온 주소의 /api/auth/google/callback */
+  GOOGLE_CALLBACK?: string;
+  /** 시험용: accounts.google.com·oauth2.googleapis.com·openidconnect.googleapis.com 대신 부르는 가짜 Google */
+  GOOGLE_TEST_ORIGIN?: string;
 }
 
 export type AppEnv = { Bindings: Env; Variables: { user: UserRow | null } };
@@ -452,7 +459,7 @@ function starterRows(db: D1Database, coupleId: string, t: number) {
 
 /**
  * 새 사람 한 명을 넣는 쓰기들: 새 둥지를 짓거나(create) 초대 코드로 상대의 둥지에 들어간다(join).
- * 아이디·비밀번호로 가입할 때와 네이버로 처음 들어올 때(worker/naver.ts) 같이 쓴다.
+ * 아이디·비밀번호로 가입할 때와 네이버·Google 로 처음 들어올 때(worker/oauth.ts) 같이 쓴다.
  */
 async function memberStmts(
   db: D1Database,
@@ -515,10 +522,10 @@ app.post("/auth/signup", async (c) => {
 });
 
 app.post("/auth/login", async (c) => {
-  const b = await body<{ login: string; pw: string; naver: boolean }>(c);
+  const b = await body<{ login: string; pw: string; link: boolean }>(c);
   const db = c.env.DB;
-  // naver: 방금 네이버에서 확인한 처음 보는 계정을 이 아이디에 잇는다(worker/naver.ts). 확인이 지났으면 들어가기 전에 멈춘다.
-  const naver = b.naver === true ? await naverPending(c) : null;
+  // link: 방금 네이버·Google 에서 확인한 처음 보는 계정을 이 아이디에 잇는다(worker/oauth.ts). 확인이 지났으면 들어가기 전에 멈춘다.
+  const pending = b.link === true ? await oauthPending(c) : null;
   const login = String(b.login ?? "").trim().toLowerCase();
   if (!LOGIN_RE.test(login)) fail(401, "bad_login", "아이디나 비밀번호가 맞지 않아요.");
   const pw = checkClientHash(b.pw);
@@ -529,7 +536,7 @@ app.post("/auth/login", async (c) => {
     fail(401, "bad_login", "아이디나 비밀번호가 맞지 않아요.");
   }
   await db.prepare("DELETE FROM login_fails WHERE login = ?").bind(login).run();
-  if (naver) await linkNaver(c, userId, naver);
+  if (pending) await linkPending(c, userId, pending);
   await startSession(c, userId);
   return c.json({ me: await meOf(db, userId) });
 });
@@ -541,26 +548,29 @@ app.post("/auth/logout", async (c) => {
 
 /**
  * inside: 이 로그인이 jarvis 입장권으로 생겼나(방금 아이디·비밀번호나 네이버로 들어온 사람은 아니다).
- * 아이디·비밀번호도 네이버도 없는 jarvis 계정은 입장권 말고는 들어올 길이 없으니, 쿠키에 표시가 없어도 안이다(ticketOnly).
- * hasLogin: 비밀번호가 있나. jarvis 계정의 임시 아이디(j_…)와 네이버로 가입한 아이디(n_…)에는 없다.
+ * 아이디·비밀번호도 네이버·Google 도 없는 jarvis 계정은 입장권 말고는 들어올 길이 없으니, 쿠키에 표시가 없어도 안이다(ticketOnly).
+ * hasLogin: 비밀번호가 있나. jarvis 계정의 임시 아이디(j_…)와 네이버·Google 로 가입한 아이디(n_…, g_…)에는 없다.
  */
 async function meOf(db: D1Database, userId: string, inside = false) {
   const me = await db
     .prepare(
       `SELECT u.id, u.login, u.name, u.named, u.couple_id, u.birthday, c.slug AS home,
-              EXISTS (SELECT 1 FROM sso_links l WHERE l.user_id = u.id AND l.provider = 'jarvis') AS linked,
-              EXISTS (SELECT 1 FROM sso_links l WHERE l.user_id = u.id AND l.provider = 'naver') AS naver
+              (SELECT group_concat(l.provider) FROM sso_links l WHERE l.user_id = u.id) AS links
        FROM users u JOIN couples c ON c.id = u.couple_id WHERE u.id = ?`,
     )
     .bind(userId)
-    .first<{ id: string; login: string; name: string; named: number; couple_id: string; birthday: string | null; home: string; linked: number; naver: number }>();
+    .first<{ id: string; login: string; name: string; named: number; couple_id: string; birthday: string | null; home: string; links: string | null }>();
   if (!me) return null;
   const partner = await db
     .prepare("SELECT id, name FROM users WHERE couple_id = ? AND id <> ?")
     .bind(me.couple_id, me.id)
     .first<{ id: string; name: string }>();
-  const noPassword = (Boolean(me.linked) && AUTO_LOGIN_RE.test(me.login)) || (Boolean(me.naver) && NAVER_LOGIN_RE.test(me.login));
-  const ticketOnly = Boolean(me.linked) && AUTO_LOGIN_RE.test(me.login) && !me.naver;
+  const links = (me.links ?? "").split(",");
+  const jarvis = links.includes("jarvis");
+  const naver = links.includes("naver");
+  const google = links.includes("google");
+  const noPassword = (jarvis && AUTO_LOGIN_RE.test(me.login)) || ((naver || google) && OAUTH_LOGIN_RE.test(me.login));
+  const ticketOnly = jarvis && AUTO_LOGIN_RE.test(me.login) && !naver && !google;
   return {
     id: me.id,
     login: me.login,
@@ -568,11 +578,12 @@ async function meOf(db: D1Database, userId: string, inside = false) {
     home: me.home,
     partner: partner ?? null,
     named: Boolean(me.named),
-    via: me.linked ? ("jarvis" as const) : null,
+    via: jarvis ? ("jarvis" as const) : null,
     birthday: me.birthday,
     inside: inside || ticketOnly,
     hasLogin: !noPassword,
-    naver: Boolean(me.naver),
+    naver,
+    google,
   };
 }
 
@@ -666,8 +677,8 @@ app.get("/sso/jarvis", async (c) => {
 
 app.get("/me", async (c) => {
   const user = c.get("user");
-  // naver: 현관에 '네이버로 로그인'을 보일까(네이버 앱 정보가 있나)
-  return c.json({ me: user ? await meOf(c.env.DB, user.id, insideJarvis(c)) : null, naver: naverOn(c.env) });
+  // oauth: 현관에 단추를 세울 공급자(앱 정보가 있는 것)
+  return c.json({ me: user ? await meOf(c.env.DB, user.id, insideJarvis(c)) : null, oauth: oauthOn(c.env) });
 });
 
 app.patch("/me", async (c) => {
@@ -680,15 +691,15 @@ app.patch("/me", async (c) => {
 });
 
 /**
- * 이 로그인이 jarvis 입장권으로 생겼나. 아이디·비밀번호도 네이버도 없는 jarvis 계정의 로그인은 쿠키에 표시가 없어도 그렇다
- * (다른 길이 없다). 네이버를 이은 뒤로는 네이버로 밖에서 들어온 로그인일 수 있어 쿠키의 표시로만 안다.
+ * 이 로그인이 jarvis 입장권으로 생겼나. 아이디·비밀번호도 네이버·Google 도 없는 jarvis 계정의 로그인은 쿠키에 표시가 없어도
+ * 그렇다(다른 길이 없다). 네이버·Google 을 이은 뒤로는 그걸로 밖에서 들어온 로그인일 수 있어 쿠키의 표시로만 안다.
  */
 async function ticketed(c: C, user: UserRow) {
   if (insideJarvis(c)) return true;
   if (!AUTO_LOGIN_RE.test(user.login)) return false;
   const links = await c.env.DB.prepare("SELECT provider FROM sso_links WHERE user_id = ?").bind(user.id).all<{ provider: string }>();
   const has = (p: string) => links.results.some((l) => l.provider === p);
-  return has("jarvis") && !has("naver");
+  return has("jarvis") && !has("naver") && !has("google");
 }
 
 // jarvis 로 들어온 사람은 비밀번호가 없다. jarvis 안의 둥지에서 아이디와 비밀번호를 정하면 jarvis 밖(둥지 주소를 직접 연 화면)
@@ -2135,7 +2146,7 @@ const H = {
 };
 export type Helpers = typeof H;
 mountMore(app, H);
-mountNaver(app, H);
+mountOauth(app, H);
 
 /**
  * 아침 9시(한국 시각): 오늘이나 내일이 기념일인 둥지의 둘에게 jarvis 알림 한 통씩. jarvis 에서 들어온 사람만 받는다.

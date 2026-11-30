@@ -3,9 +3,12 @@
 
 import { useEffect, useId, useRef, useState, type FocusEvent, type FormEvent, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import type { Me } from "../../shared/api";
+import { isProvider, PROVIDER_TEXT, type Provider } from "../../shared/oauth";
 import { ApiError, del, get, hashPassword, post } from "../lib/api";
+import { takeOauthMark } from "../lib/oauth";
 import { loadSoftFont } from "../lib/softfont";
 import { setBar } from "../lib/theme";
+import { ProviderMark } from "../ui/oauth-marks";
 import { EntryScene, loadEntryArt, type Mood } from "./entry-scene";
 
 /** 둥근 글자(lib/softfont)로 쓰는 말. 여기 적힌 글자만 담은 글꼴 조각을 받으니, 둥근 글자로 보일 말은 모두 여기에 둔다. */
@@ -22,34 +25,36 @@ const SOFT = {
   joinGo: "둥지에 들어가기",
   joining: "들어가는 중",
   naverHi: "네이버로 확인했어요",
-  linkGo: "들어가서 네이버 잇기",
+  googleHi: "Google 계정으로 확인했어요",
+  naverLink: "들어가서 네이버 잇기",
+  googleLink: "들어가서 Google 잇기",
 } as const;
 
-/** 네이버에 다녀온 뒤 서버가 주소에 붙여 보내는 까닭(worker/naver.ts 의 back). cancel 은 말없이 돌아온다. */
-const NAVER_NOTES: Record<string, string> = {
-  off: "네이버로 들어오기는 아직 준비 중이에요.",
-  expired: "네이버에 다녀오는 사이 시간이 지났어요. 한 번 더 눌러 주세요.",
-  fail: "네이버에서 확인하지 못했어요. 잠시 뒤에 다시 해 주세요.",
-  taken: "이 네이버 계정은 이미 다른 블라썸 계정에 이어져 있어요.",
-};
+/** 처음 보는 계정이 돌아왔을 때 카드의 제목, 쓰던 아이디에 잇는 단추 */
+const HI: Record<Provider, string> = { naver: SOFT.naverHi, google: SOFT.googleHi };
+const LINK_GO: Record<Provider, string> = { naver: SOFT.naverLink, google: SOFT.googleLink };
 
-/** 네이버 로그인을 시작하는 주소: 들어간 뒤 볼 이웃 둥지와 초대 코드를 들고 간다. */
-function naverStart(invite: string) {
-  const q = new URLSearchParams();
-  if (location.pathname.startsWith("/h/")) q.set("next", location.pathname);
-  if (invite) q.set("invite", invite);
-  return `/api/auth/naver/start${q.size ? `?${q}` : ""}`;
+/** 네이버·Google 에 다녀온 뒤 서버가 주소에 붙여 보내는 까닭(worker/oauth.ts 의 back). cancel 은 말없이 돌아온다. */
+function noteOf(why: string, via: Provider | null) {
+  if (!via) return "";
+  const t = PROVIDER_TEXT[via];
+  const notes: Record<string, string> = {
+    off: `${t.by} 들어오기는 아직 준비 중이에요.`,
+    expired: `${t.name}에 다녀오는 사이 시간이 지났어요. 한 번 더 눌러 주세요.`,
+    fail: `${t.name}에서 확인하지 못했어요. 잠시 뒤에 다시 해 주세요.`,
+    taken: `이 ${t.name} 계정은 이미 다른 블라썸 계정에 이어져 있어요.`,
+    nobody: `이 ${t.name} 계정으로 들어오는 블라썸 계정이 없어요. 다른 방법으로 들어가 주세요.`,
+  };
+  return notes[why] ?? "";
 }
 
-/** 주소에서 네이버가 남긴 표시(naver)를 읽고 지운다. 다시 그려도 같은 값. */
-function takeNaverMark() {
-  const q = new URLSearchParams(location.search);
-  const mark = q.get("naver") ?? "";
-  if (mark) {
-    q.delete("naver");
-    history.replaceState(history.state, "", location.pathname + (q.size ? `?${q}` : ""));
-  }
-  return mark;
+/** 로그인을 시작하는 주소: 들어간 뒤 볼 이웃 둥지와 초대 코드를 들고 간다. */
+function oauthStart(p: Provider, invite: string, keep = false) {
+  const q = new URLSearchParams();
+  if (keep) q.set("keep", "1");
+  if (location.pathname.startsWith("/h/")) q.set("next", location.pathname);
+  if (invite) q.set("invite", invite);
+  return `/api/auth/${p}/start${q.size ? `?${q}` : ""}`;
 }
 
 /** 주소창의 색: 두 벽의 가운데 색(styles.css 의 --e-sky 와 --e-pink 사이) */
@@ -69,13 +74,13 @@ interface FormProps {
   onOops: () => void;
 }
 
-export function AuthPage({ onDone, naver = false }: { onDone: (me: Me) => void; /** 네이버로 들어오기가 켜져 있나 */ naver?: boolean }) {
+export function AuthPage({ onDone, providers = [] }: { onDone: (me: Me) => void; /** 단추를 세울 다른 계정 로그인(켜져 있는 것) */ providers?: readonly Provider[] }) {
   const invited = new URLSearchParams(location.search).get("invite") ?? "";
-  const [mark] = useState(takeNaverMark);
+  const [mark] = useState(takeOauthMark);
   const [mode, setMode] = useState<Mode>(invited || location.pathname === "/signup" ? "signup" : "login");
-  /** 네이버에서 방금 확인한 처음 보는 계정(별명). undefined 면 묻는 중. */
-  const [pending, setPending] = useState<{ nickname: string } | null | undefined>(mark === "new" ? undefined : null);
-  const [note, setNote] = useState(NAVER_NOTES[mark] ?? "");
+  /** 네이버·Google 에서 방금 확인한 처음 보는 계정(별명). undefined 면 묻는 중. */
+  const [pending, setPending] = useState<{ provider: Provider; nickname: string } | null | undefined>(mark.why === "new" ? undefined : null);
+  const [note, setNote] = useState(noteOf(mark.why, mark.via));
   const [ready, setReady] = useState(false);
   /** 비밀번호 칸에 커서가 있다(둘이 뒤돌아 벽을 본다) */
   const [secret, setSecret] = useState(false);
@@ -105,14 +110,14 @@ export function AuthPage({ onDone, naver = false }: { onDone: (me: Me) => void; 
 
   useEffect(() => {
     if (pending !== undefined) return;
-    get<{ nickname: string }>("/auth/naver/pending").then(
-      (r) => setPending(r),
+    get<{ provider: string; nickname: string }>("/auth/pending").then(
+      (r) => setPending(isProvider(r.provider) ? { provider: r.provider, nickname: r.nickname } : null),
       () => {
         setPending(null);
-        setNote(NAVER_NOTES.expired);
+        setNote(noteOf("expired", mark.via));
       },
     );
-  }, [pending]);
+  }, [pending, mark.via]);
 
   const watch = (e: FocusEvent<HTMLElement>) => setSecret(e.type === "focus" && Boolean((e.target as HTMLElement).closest("[data-secret]")));
 
@@ -132,12 +137,12 @@ export function AuthPage({ onDone, naver = false }: { onDone: (me: Me) => void; 
 
   const mood: Mood = busy ? "busy" : secret ? "away" : "idle";
   const form: FormProps = { onDone, onBusy: setBusy, onOops: () => setOops((n) => n + 1) };
-  // 프레임(jarvis 안) 속에서는 네이버 화면이 뜨지 않는다. jarvis 사람은 둥지 설정에서 새 창으로 잇는다.
-  const naverHere = naver && window.top === window.self;
-  const naverButton = naverHere ? <NaverButton href={naverStart(invited)} label={mode === "signup" ? "네이버로 시작하기" : "네이버로 로그인"} /> : null;
+  // 프레임(jarvis 안) 속에서는 네이버·Google 화면이 뜨지 않는다. jarvis 사람은 둥지 설정에서 새 창으로 잇는다.
+  const shown = window.top === window.self ? providers : [];
+  const oauthButtons = shown.length ? <OauthButtons providers={shown} signup={mode === "signup"} invite={invited} /> : null;
 
   function leavePending() {
-    void del("/auth/naver/pending").catch(() => undefined);
+    void del("/auth/pending").catch(() => undefined);
     setPending(null);
   }
 
@@ -150,7 +155,7 @@ export function AuthPage({ onDone, naver = false }: { onDone: (me: Me) => void; 
           {pending === undefined ? (
             <div className="entry-wait" />
           ) : pending ? (
-            <NaverSignupForm {...form} invited={invited} nickname={pending.nickname} onLeave={leavePending} />
+            <OauthSignupForm {...form} invited={invited} provider={pending.provider} others={shown.filter((p) => p !== pending.provider)} nickname={pending.nickname} onLeave={leavePending} />
           ) : (
             <>
               <div className="entry-tabs" role="tablist" aria-label="들어가기 또는 처음 시작하기" onKeyDown={onTabsKey}>
@@ -166,7 +171,7 @@ export function AuthPage({ onDone, naver = false }: { onDone: (me: Me) => void; 
                 </p>
               )}
               <div role="tabpanel" id={`${tabs}-panel`} aria-labelledby={`${tabs}-${mode}`}>
-                {mode === "login" ? <LoginForm {...form} extra={naverButton} /> : <SignupForm {...form} invited={invited} extra={naverButton} />}
+                {mode === "login" ? <LoginForm {...form} extra={oauthButtons} /> : <SignupForm {...form} invited={invited} extra={oauthButtons} />}
               </div>
             </>
           )}
@@ -231,24 +236,29 @@ function TextField({
   );
 }
 
-/** 네이버 로그인 단추(네이버의 단추 안내: 초록 바탕에 흰 N). 페이지를 통째로 네이버로 옮긴다. */
-function NaverButton({ href, label }: { href: string; label: string }) {
+/**
+ * 다른 계정 로그인 단추들. 페이지를 통째로 그쪽 로그인 화면으로 옮긴다. 색과 표시는 두 회사의 단추 안내를 따른다:
+ * 네이버는 초록 바탕에 흰 N, Google 은 흰 바탕(밤에는 짙은 바탕)에 네 색 G 와 가는 테두리.
+ */
+function OauthButtons({ providers, signup, invite }: { providers: readonly Provider[]; signup: boolean; invite: string }) {
   return (
     <>
       <p className="entry-or" aria-hidden="true">
         또는
       </p>
-      <a className="entry-naver" href={href}>
-        <svg viewBox="0 0 20 20" aria-hidden="true" className="entry-naver-mark">
-          <path d="M3.5 2.5h4.3l4.4 6.6V2.5h4.3v15h-4.3L7.8 10.9v6.6H3.5z" fill="currentColor" />
-        </svg>
-        {label}
-      </a>
+      <div className="entry-oauths">
+        {providers.map((p) => (
+          <a key={p} className={`entry-oauth is-${p}`} href={oauthStart(p, invite)}>
+            <ProviderMark provider={p} className="entry-oauth-mark" />
+            {signup ? PROVIDER_TEXT[p].start : PROVIDER_TEXT[p].login}
+          </a>
+        ))}
+      </div>
     </>
   );
 }
 
-function LoginForm({ onDone, onBusy, onOops, extra, naver = false }: FormProps & { extra?: ReactNode; /** 들어가면서 확인한 네이버를 잇는다 */ naver?: boolean }) {
+function LoginForm({ onDone, onBusy, onOops, extra, link }: FormProps & { extra?: ReactNode; /** 들어가면서 방금 확인한 이 공급자의 계정을 잇는다 */ link?: Provider }) {
   const [login, setLogin] = useState("");
   const [pw, setPw] = useState("");
   const [shown, setShown] = useState(false);
@@ -264,7 +274,7 @@ function LoginForm({ onDone, onBusy, onOops, extra, naver = false }: FormProps &
     setError("");
     try {
       const id = login.trim().toLowerCase();
-      const r = await post<{ me: Me }>("/auth/login", { login: id, pw: await hashPassword(id, pw), ...(naver ? { naver: true } : null) });
+      const r = await post<{ me: Me }>("/auth/login", { login: id, pw: await hashPassword(id, pw), ...(link ? { link: true } : null) });
       onDone(r.me);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "들어가지 못했어요. 다시 해 주세요.");
@@ -291,7 +301,7 @@ function LoginForm({ onDone, onBusy, onOops, extra, naver = false }: FormProps &
         required
       />
       <button className="entry-go" disabled={busy}>
-        {busy ? SOFT.checking : naver ? SOFT.linkGo : SOFT.enter}
+        {busy ? SOFT.checking : link ? LINK_GO[link] : SOFT.enter}
       </button>
       {extra}
     </form>
@@ -425,10 +435,20 @@ function SignupForm({ onDone, onBusy, onOops, invited, extra }: FormProps & { in
 }
 
 /**
- * 네이버에서 처음 보는 계정이 돌아왔다: 새 둥지를 만들거나, 초대 코드로 들어가거나, 이미 있는 아이디로 들어가 네이버를 잇는다.
- * 아이디·비밀번호는 묻지 않는다(네이버로 들어온다). 이름 칸에는 네이버 별명을 먼저 채운다.
+ * 네이버·Google 에서 처음 보는 계정이 돌아왔다: 새 둥지를 만들거나, 초대 코드로 들어가거나, 이미 있는 아이디로 들어가 그 계정을 잇는다.
+ * 아이디·비밀번호는 묻지 않는다(그 계정으로 들어온다). 이름 칸에는 그쪽의 별명·이름을 먼저 채운다.
  */
-function NaverSignupForm({ onDone, onBusy, onOops, invited, nickname, onLeave }: FormProps & { invited: string; nickname: string; onLeave: () => void }) {
+function OauthSignupForm({
+  onDone,
+  onBusy,
+  onOops,
+  invited,
+  provider,
+  others,
+  nickname,
+  onLeave,
+}: FormProps & { invited: string; provider: Provider; /** 이미 이어 둔 계정으로 들어가 잇는 길(켜져 있는 다른 공급자) */ others: readonly Provider[]; nickname: string; onLeave: () => void }) {
+  const t = PROVIDER_TEXT[provider];
   const [how, setHow] = useState<"create" | "join" | "have">(invited ? "join" : "create");
   const [name, setName] = useState(nickname);
   const [homeName, setHomeName] = useState("");
@@ -445,7 +465,7 @@ function NaverSignupForm({ onDone, onBusy, onOops, invited, nickname, onLeave }:
     setBusy(true);
     onBusy(true);
     try {
-      const r = await post<{ me: Me }>("/auth/naver/signup", { name, mode: how, homeName, invite: code });
+      const r = await post<{ me: Me }>("/auth/pending/signup", { name, mode: how, homeName, invite: code });
       history.replaceState(null, "", `/h/${r.me.home}`);
       onDone(r.me);
     } catch (err) {
@@ -467,23 +487,31 @@ function NaverSignupForm({ onDone, onBusy, onOops, invited, nickname, onLeave }:
 
   return (
     <section aria-labelledby={title}>
-      <div className="entry-naver-head">
-        <span className="entry-naver-badge" aria-hidden="true">
-          <svg viewBox="0 0 20 20" className="entry-naver-mark">
-            <path d="M3.5 2.5h4.3l4.4 6.6V2.5h4.3v15h-4.3L7.8 10.9v6.6H3.5z" fill="currentColor" />
-          </svg>
+      <div className="entry-oauth-head">
+        <span className={`entry-oauth-badge is-${provider}`} aria-hidden="true">
+          <ProviderMark provider={provider} className="entry-oauth-mark" />
         </span>
         <div className="min-w-0">
-          <h2 id={title} className="entry-naver-title">
-            {SOFT.naverHi}
+          <h2 id={title} className="entry-oauth-title">
+            {HI[provider]}
           </h2>
-          <p className="entry-hint">둥지를 어떻게 시작할까요? 다음부터는 네이버로 바로 들어와요.</p>
+          <p className="entry-hint">둥지를 어떻게 시작할까요? 다음부터는 {t.by} 바로 들어와요.</p>
         </div>
       </div>
       {how === "have" ? (
         <div>
-          <p className="entry-hint entry-have-note">쓰던 아이디로 들어가면 그 계정에 이 네이버를 이어요.</p>
-          <LoginForm onDone={onDone} onBusy={onBusy} onOops={onOops} naver />
+          <p className="entry-hint entry-have-note">쓰던 아이디로 들어가면 그 계정에 이 {t.name} 계정을 이어요.</p>
+          <LoginForm onDone={onDone} onBusy={onBusy} onOops={onOops} link={provider} />
+          {others.length > 0 && (
+            <div className="entry-oauths entry-have-others">
+              {others.map((o) => (
+                <a key={o} className={`entry-oauth is-${o}`} href={oauthStart(o, "", true)}>
+                  <ProviderMark provider={o} className="entry-oauth-mark" />
+                  {PROVIDER_TEXT[o].by} 들어가서 잇기
+                </a>
+              ))}
+            </div>
+          )}
           <button type="button" className="entry-link" onClick={() => setHow("create")}>
             새로 시작할래요
           </button>
@@ -498,10 +526,10 @@ function NaverSignupForm({ onDone, onBusy, onOops, invited, nickname, onLeave }:
                   ["create", SOFT.create, "내가 먼저 만들고 상대를 불러요"],
                   ["join", SOFT.join, "상대가 준 코드로 들어가요"],
                 ] as const
-              ).map(([v, t, sub]) => (
+              ).map(([v, label, sub]) => (
                 <label key={v} className="entry-choice">
-                  <input type="radio" name="naver-how" value={v} checked={how === v} onChange={() => setHow(v)} className="sr-only" />
-                  <span className="entry-choice-title">{t}</span>
+                  <input type="radio" name="oauth-how" value={v} checked={how === v} onChange={() => setHow(v)} className="sr-only" />
+                  <span className="entry-choice-title">{label}</span>
                   <span className="entry-choice-sub">{sub}</span>
                 </label>
               ))}
@@ -541,7 +569,7 @@ function NaverSignupForm({ onDone, onBusy, onOops, invited, nickname, onLeave }:
         </form>
       )}
       <button type="button" className="entry-link is-quiet" onClick={onLeave}>
-        네이버 말고 다른 방법으로
+        {t.name} 말고 다른 방법으로
       </button>
     </section>
   );

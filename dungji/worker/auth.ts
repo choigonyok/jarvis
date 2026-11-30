@@ -28,10 +28,10 @@ const FAIL_WINDOW = 15 * 60_000;
 export const LOGIN_RE = /^[a-z0-9_]{3,20}$/;
 /** jarvis 로 처음 들어올 때 붙는 임시 아이디(j_owner_xxxxxx). 이 아이디인 동안은 비밀번호가 없다. */
 export const AUTO_LOGIN_RE = /^j_(owner|guest)_[a-z0-9]{6}$/;
-/** 네이버로 처음 들어와 가입한 사람의 아이디(n_xxxxxxxxxx). 이 아이디인 동안은 비밀번호가 없다(worker/naver.ts). */
-export const NAVER_LOGIN_RE = /^n_[a-z0-9]{10}$/;
+/** 네이버(n_)나 Google(g_)로 처음 들어와 가입한 사람의 아이디. 이 아이디인 동안은 비밀번호가 없다(worker/oauth.ts). */
+export const OAUTH_LOGIN_RE = /^[ng]_[a-z0-9]{10}$/;
 /** 둥지가 붙이는 임시 아이디 꼴인가: 사람이 이 꼴의 아이디를 고르지 못하게 한다. */
-export const autoLogin = (login: string) => AUTO_LOGIN_RE.test(login) || NAVER_LOGIN_RE.test(login);
+export const autoLogin = (login: string) => AUTO_LOGIN_RE.test(login) || OAUTH_LOGIN_RE.test(login);
 /** jarvis 입장권으로 생긴 로그인의 표시. 쿠키 값의 앞머리이고, 다른 로그인의 값(newId)에는 점이 없어 꾸며 낼 수 없다. */
 const JARVIS_DOOR = "j.";
 const CLIENT_HASH_RE = /^[0-9a-f]{64}$/;

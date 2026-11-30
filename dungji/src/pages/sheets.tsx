@@ -12,7 +12,8 @@ import { useToast } from "../lib/toast";
 import { FishThumb, ItemThumb, ThemeThumb } from "../room/Thumb";
 import { Feathers, Icon, Price as Cost, Stars } from "../ui/icons";
 import { BirthdayField, GiftNote, GoodThumb, WishButton, buyGood } from "./more";
-import { NaverLinkRow } from "./naver-link";
+import { OauthLinkRows } from "./oauth-link";
+import { PROVIDERS, PROVIDER_TEXT } from "../../shared/oauth";
 import { useConfirm } from "../ui/confirm";
 import { Sheet } from "../ui/sheet";
 import { stageName, type HomeActions } from "./Home";
@@ -515,6 +516,9 @@ export function SettingsSheet({
   const [place, setPlace] = useState(home.place ?? "");
   const [blocks, setBlocks] = useState<{ slug: string; name: string }[] | null>(null);
   const [myName, setMyName] = useState(me.name);
+  /** 이어 둔 다른 계정으로 들어오는 말(네이버로, Google 계정으로, 둘 다면 네이버나 Google 계정으로) */
+  const linked = PROVIDERS.filter((p) => me[p]);
+  const linkedBy = linked.length > 1 ? "네이버나 Google 계정으로" : linked.length ? PROVIDER_TEXT[linked[0]].by : "";
   const [saving, setSaving] = useState(false);
   const link = home.invite ? `${OUTSIDE}/signup?invite=${home.invite}` : "";
 
@@ -686,12 +690,12 @@ export function SettingsSheet({
             <p className="mt-1 text-ui text-dim">
               {me.hasLogin
                 ? `${OUTSIDE_HOST} 에서 아이디 ${me.login} 로 들어와요. 비밀번호를 잊었으면 여기서 다시 정해요.`
-                : me.naver
-                  ? `${OUTSIDE_HOST} 에서 네이버로 들어와요. 아이디와 비밀번호도 정할 수 있어요.`
-                  : `네이버를 잇거나 아이디와 비밀번호를 정하면 jarvis 없이 ${OUTSIDE_HOST} 에서도 이 둥지로 들어와요.`}
+                : linkedBy
+                  ? `${OUTSIDE_HOST} 에서 ${linkedBy} 들어와요. 아이디와 비밀번호도 정할 수 있어요.`
+                  : `네이버·Google 을 잇거나 아이디와 비밀번호를 정하면 jarvis 없이 ${OUTSIDE_HOST} 에서도 이 둥지로 들어와요.`}
             </p>
             <div className="mt-3 space-y-2">
-              <NaverLinkRow me={me} onMe={onMe} />
+              <OauthLinkRows me={me} onMe={onMe} />
               <button type="button" className="btn btn-raised h-11 w-full" onClick={() => actions.openSheet({ kind: "outside" })}>
                 {me.hasLogin ? "아이디·비밀번호 다시 정하기" : "아이디·비밀번호 정하기"}
               </button>
@@ -699,9 +703,9 @@ export function SettingsSheet({
           </div>
         ) : (
         <div className="space-y-3 border-t border-edge pt-4">
-        <NaverLinkRow me={me} onMe={onMe} />
+        <OauthLinkRows me={me} onMe={onMe} />
         <div className="flex items-center justify-between gap-3">
-          <p className="text-ui text-dim">{me.hasLogin ? `아이디 ${me.login}` : me.naver ? "네이버로 들어왔어요" : `아이디 ${me.login}`}</p>
+          <p className="text-ui text-dim">{me.hasLogin ? `아이디 ${me.login}` : linkedBy ? `${linkedBy} 들어왔어요` : `아이디 ${me.login}`}</p>
           <button
             type="button"
             className="btn btn-pill h-10 min-h-0 text-ui"
