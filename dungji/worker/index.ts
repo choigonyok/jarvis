@@ -1437,7 +1437,8 @@ app.put("/me/look", async (c) => {
   );
   const problem = lookProblem(look, owned);
   if (problem) fail(409, "not_owned", problem);
-  const clean: Look = { hood: look.hood!, color: look.color!, hat: look.hat ?? null, glasses: look.glasses ?? null };
+  const char = look.char ?? readLook(user.look, await memberIndex(db, user), user.id).char;
+  const clean: Look = { char, hood: look.hood!, color: look.color!, hat: look.hat ?? null, glasses: look.glasses ?? null };
   await db.prepare("UPDATE users SET look = ? WHERE id = ?").bind(JSON.stringify(clean), user.id).run();
   notify(c, user.couple_id, "home", [{ k: "wear" }]);
   return c.json({ wardrobe: await wardrobeOf(db, { ...user, look: JSON.stringify(clean) }) });

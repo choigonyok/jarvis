@@ -1,28 +1,39 @@
-// 손으로 그린 캐릭터(PSD 에서 뽑은 그림, scripts/char-sprites.mjs)로 사람을 그린다. 아직 서 있는 모습 한 가지라
+// 손으로 그린 캐릭터(곰·토끼·고양이, PSD 에서 뽑은 그림, scripts/char-sprites.mjs)로 사람을 그린다. 아직 서 있는 모습 한 가지라
 // 몸짓은 그림을 움직여 낸다: 걸으면 통통 튀고 기울고, 기쁘면 폴짝, 앉으면 그 판 위에, 자면 머리만 베개 위에.
 // 방향은 네 대각선: 5시(오른쪽 아래)와 1시(오른쪽 위, 뒷모습) 그림을 쓰고 7시·11시는 좌우로 뒤집는다.
 
 import { proj } from "../../shared/iso";
-import { COLORS } from "../../shared/look";
+import { COLORS, type Look } from "../../shared/look";
 import { bubbleNode, type CharView } from "./char";
 
-/** 그림마다: 크기, 발이 닿는 점, 잘 때 이불 밖으로 보이는 머리의 아래 끝(모두 그림의 px) */
-const META = {
-  se: { w: 191, h: 300, feet: [96, 295], headCut: 186 },
-  ne: { w: 192, h: 300, feet: [96, 295], headCut: 186 },
-} as const;
-/** 그림 1px 의 방 화면 길이: 그림 높이 300px 가 방에서 38 */
+type Meta = { w: number; h: number; feet: readonly [number, number]; headCut: number };
+/** 캐릭터의 그림마다: 크기, 발이 닿는 점, 잘 때 이불 밖으로 보이는 머리의 아래 끝(모두 그림의 px, 그림 폴더의 meta.json) */
+const META: Record<string, { se: Meta; ne: Meta }> = {
+  cat: { se: { w: 191, h: 300, feet: [96, 295], headCut: 186 }, ne: { w: 190, h: 297, feet: [95, 292], headCut: 183 } },
+  bear: { se: { w: 191, h: 280, feet: [96, 275], headCut: 166 }, ne: { w: 190, h: 276, feet: [95, 271], headCut: 162 } },
+  rabbit: { se: { w: 191, h: 325, feet: [96, 320], headCut: 211 }, ne: { w: 190, h: 320, feet: [95, 316], headCut: 206 } },
+};
+/** 그림 1px 의 방 화면 길이: 모든 캐릭터가 한 비율로 줄어 있어 하나다(고양이 앞모습 300px 가 방에서 38) */
 const S = 38 / 300;
-const BASE = "/chars/cat";
+/** 캐릭터(char_bear) → 그림 폴더(/chars/bear). 모르는 캐릭터는 고양이. */
+function charDir(key: string | undefined) {
+  const d = (key ?? "").replace(/^char_/, "");
+  return `/chars/${META[d] ? d : "cat"}`;
+}
+const metaOf = (key: string | undefined) => META[charDir(key).slice("/chars/".length)];
 
 type Dir = "se" | "sw" | "ne" | "nw";
 
 const loaded = new Set<string>();
-/** 방에 있는 사람들의 색으로 쓸 그림을 미리 받아 둔다(처음 그릴 때 그림 없이 그림자만 보이지 않게). */
-export function preloadSprites(colors: string[]) {
+/** 방에 있는 사람들의 캐릭터·색으로 쓸 그림을 미리 받아 둔다(처음 그릴 때 그림 없이 그림자만 보이지 않게). */
+export function preloadSprites(looks: Pick<Look, "char" | "color">[]) {
   if (typeof Image === "undefined") return;
-  const urls = [`${BASE}/se-eyes-open.png`, `${BASE}/se-eyes-closed.png`];
-  for (const c of colors) if (COLORS[c]) urls.push(`${BASE}/se-${c}.png`, `${BASE}/ne-${c}.png`);
+  const urls: string[] = [];
+  for (const l of looks) {
+    const dir = charDir(l.char);
+    urls.push(`${dir}/se-eyes-open.png`, `${dir}/se-eyes-closed.png`);
+    if (COLORS[l.color]) urls.push(`${dir}/se-${l.color}.png`, `${dir}/ne-${l.color}.png`);
+  }
   for (const u of urls) {
     if (loaded.has(u)) continue;
     loaded.add(u);
@@ -47,7 +58,8 @@ const SMILE = new Set(["happy", "hug", "five", "dance", "dress"]);
 export function SpriteCharacter({ v, id }: { v: CharView; id: string }) {
   const dir = dirOf(v.face);
   const front = dir === "se" || dir === "sw";
-  const m = META[front ? "se" : "ne"];
+  const dirPath = charDir(v.look.char);
+  const m = metaOf(v.look.char)[front ? "se" : "ne"];
   const mirror = dir === "sw" || dir === "nw";
   const color = COLORS[v.look.color] ? v.look.color : "color_cream";
   const t = v.t;
@@ -92,8 +104,8 @@ export function SpriteCharacter({ v, id }: { v: CharView; id: string }) {
       )}
       <g transform={place}>
         <g transform={`scale(${S})`} clipPath={clip ? `url(#${clip})` : undefined}>
-          <image href={`${BASE}/${front ? "se" : "ne"}-${color}.png`} width={m.w} height={m.h} />
-          {eyes && <image href={`${BASE}/se-eyes-${eyes}.png`} width={m.w} height={m.h} />}
+          <image href={`${dirPath}/${front ? "se" : "ne"}-${color}.png`} width={m.w} height={m.h} />
+          {eyes && <image href={`${dirPath}/se-eyes-${eyes}.png`} width={m.w} height={m.h} />}
         </g>
       </g>
       {v.bubble && bubbleNode(v.bubble, bx, top, t)}

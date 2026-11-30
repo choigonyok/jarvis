@@ -102,6 +102,12 @@ check("상대의 옷장에 선물이 들어온다(준 사람 이름과 함께)",
 r = await sky.put("/me/look", { look: { hood: "hood_rabbit", color: "color_pink", hat: null, glasses: null } });
 check("산 후드와 누구나 가진 색을 입는다", r.status === 200 && r.wardrobe.look.hood === "hood_rabbit" && r.wardrobe.look.color === "color_pink", r);
 check("입은 모습이 둥지에 보인다", (await sea.get(`/homes/${slug}`)).home.members.find((m) => m.id === meSky.id).look.hood === "hood_rabbit");
+const firstChars = (await sea.get(`/homes/${slug}`)).home.members.map((m) => [m.id === meSky.id, m.look.char]);
+check("처음 캐릭터: 먼저 온 사람은 곰, 나중에 온 사람은 토끼", firstChars.every(([isSky, ch]) => ch === (isSky ? "char_bear" : "char_rabbit")), firstChars);
+r = await sky.put("/me/look", { look: { char: "char_cat", hood: "hood_rabbit", color: "color_pink", hat: null, glasses: null } });
+check("캐릭터는 깃털 없이 바꾼다", r.status === 200 && r.wardrobe.look.char === "char_cat", r);
+r = await sky.put("/me/look", { look: { hood: "hood_rabbit", color: "color_palesky", hat: null, glasses: null } });
+check("캐릭터 없이 보낸 모습은 지금 캐릭터를 둔다", r.status === 200 && r.wardrobe.look.char === "char_cat" && r.wardrobe.look.color === "color_palesky", r);
 
 // ── 콕 찌르기 ──
 check("상대를 콕 찌른다", (await sky.post("/poke")).ok === true);

@@ -279,8 +279,8 @@ export function useDemoLife(home: HomeView) {
     const placed = home.items.filter((i) => i.place === "room").map((i) => ({ id: i.id, key: i.key, x: i.x, y: i.y, turn: i.turn, wall: i.wall }));
     const s = new Stage(home.id, buildWorld(home.size, placed), new Set());
     s.setActors([
-      { id: "demo-a", name: "하늘", look: { hood: "hood_bear", color: "color_cream", hat: null, glasses: null }, guest: false, waiting: false },
-      { id: "demo-b", name: "바다", look: { hood: "hood_cat", color: "color_mint", hat: "hat_beret", glasses: null }, guest: false, waiting: false },
+      { id: "demo-a", name: "하늘", look: { char: "char_bear", hood: "hood_bear", color: "color_cream", hat: null, glasses: null }, guest: false, waiting: false },
+      { id: "demo-b", name: "바다", look: { char: "char_rabbit", hood: "hood_cat", color: "color_mint", hat: "hat_beret", glasses: null }, guest: false, waiting: false },
     ]);
     return s;
   }, [home]);

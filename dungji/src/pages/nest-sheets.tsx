@@ -19,12 +19,14 @@ import type { HomeActions } from "./Home";
 
 // ── 옷장 ────────────────────────────────────────────────────────
 
-const SLOT_NAMES: [WearSlot, string][] = [
+/** 옷장의 칸. 캐릭터 칸은 손으로 그린 캐릭터 화면에서만(코드로 그린 사람에게는 캐릭터가 없다). */
+const SLOT_NAMES = ([
+  ["char", "캐릭터"],
   ["hood", "후드"],
   ["color", "색"],
   ["hat", "모자"],
   ["glasses", "안경"],
-];
+] as [WearSlot, string][]).filter(([k]) => DRAWN || k !== "char");
 
 /** 사람 하나를 크게(옷장·떠나기) */
 export function Portrait({ look, spin = 0, className = "h-36 w-32", pose = "stand" }: { look: Look; spin?: number; className?: string; pose?: "stand" | "wave" | "happy" }) {
@@ -52,7 +54,7 @@ export function WardrobeSheet({ home, me, onClose, onSaved }: { home: HomeView; 
   const toast = useToast();
   const [ward, setWard] = useState<Wardrobe | null>(null);
   const [look, setLook] = useState<Look | null>(null);
-  const [slot, setSlot] = useState<WearSlot>("hood");
+  const [slot, setSlot] = useState<WearSlot>(SLOT_NAMES[0][0]);
   const [coins, setCoins] = useState(home.coins ?? 0);
   const [busy, setBusy] = useState(false);
   const partner = home.members.find((m) => m.id !== me.id);
@@ -123,7 +125,7 @@ export function WardrobeSheet({ home, me, onClose, onSaved }: { home: HomeView; 
         <div className="min-w-0 flex-1">
           <p className="text-body font-semibold">{me.name}</p>
           <p className="mt-1 text-ui text-dim">
-            {[wearDef(look.hood)?.name, wearDef(look.color)?.name, look.hat && wearDef(look.hat)?.name, look.glasses && wearDef(look.glasses)?.name].filter(Boolean).join(", ")}
+            {[DRAWN && wearDef(look.char)?.name, wearDef(look.hood)?.name, wearDef(look.color)?.name, look.hat && wearDef(look.hat)?.name, look.glasses && wearDef(look.glasses)?.name].filter(Boolean).join(", ")}
           </p>
           {partner && (
             <p className="mt-2 text-aside text-dim">{together ? `${partner.name}님과 커플룩이에요. 둘이 가까이 서면 하트를 띄워요.` : `${partner.name}님과 같은 후드·같은 색을 입으면 커플룩이 돼요.`}</p>
@@ -133,7 +135,7 @@ export function WardrobeSheet({ home, me, onClose, onSaved }: { home: HomeView; 
           </p>
         </div>
       </div>
-      {DRAWN && <p className="mt-3 rounded-lg bg-glass px-3 py-2 text-aside text-dim">지금 캐릭터 그림에는 색만 보여요. 후드·모자·안경 그림은 곧 더해요.</p>}
+      {DRAWN && <p className="mt-3 rounded-lg bg-glass px-3 py-2 text-aside text-dim">그림에는 캐릭터와 색이 보여요. 캐릭터는 언제든 무료로 바꿀 수 있어요. 후드·모자·안경 그림은 곧 더해요.</p>}
       <div className="mt-4 flex gap-1 rounded-xl bg-well p-1" role="tablist" aria-label="옷 종류">
         {SLOT_NAMES.map(([k, name]) => (
           <button key={k} type="button" role="tab" aria-selected={slot === k} onClick={() => setSlot(k)} className={`btn h-10 min-h-0 flex-1 text-ui ${slot === k ? "btn-raised" : "text-dim"}`}>

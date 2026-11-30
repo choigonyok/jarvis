@@ -1,7 +1,7 @@
-// 둥지에 사는 둘의 모습: 후드(동물 귀), 후드 색, 모자, 안경. 서버(산 옷인지 확인)와 화면(그림)이 같은 목록을 본다.
+// 둥지에 사는 둘의 모습: 캐릭터(손으로 그린 곰·토끼·고양이), 후드(동물 귀), 후드 색, 모자, 안경. 서버(산 옷인지 확인)와 화면(그림)이 같은 목록을 본다.
 // 사람마다 산 옷(wears 표)이 따로 있고, 입은 모습은 users.look(JSON)이다.
 
-export type WearSlot = "hood" | "color" | "hat" | "glasses";
+export type WearSlot = "char" | "hood" | "color" | "hat" | "glasses";
 
 export interface WearDef {
   key: string;
@@ -14,6 +14,8 @@ export interface WearDef {
 }
 
 export interface Look {
+  /** 손으로 그린 캐릭터(그림 폴더는 public/chars/<char_ 뒤 이름>) */
+  char: string;
   hood: string;
   color: string;
   hat: string | null;
@@ -21,6 +23,10 @@ export interface Look {
 }
 
 export const WEARS: WearDef[] = [
+  // 캐릭터: 누구나 언제든 무료로 바꾼다
+  { key: "char_bear", name: "곰", slot: "char", price: 0, free: true, blurb: "동그란 귀" },
+  { key: "char_rabbit", name: "토끼", slot: "char", price: 0, free: true, blurb: "쫑긋 선 긴 귀" },
+  { key: "char_cat", name: "고양이", slot: "char", price: 0, free: true, blurb: "뾰족한 귀" },
   // 후드
   { key: "hood_bear", name: "곰 후드", slot: "hood", price: 0, free: true, blurb: "동그란 귀와 꼬리" },
   { key: "hood_cat", name: "고양이 후드", slot: "hood", price: 0, free: true, blurb: "뾰족한 귀와 긴 꼬리" },
@@ -68,10 +74,10 @@ export const COLORS: Record<string, { base: string; shade: string; light: string
   color_charcoal: { base: "#5E646B", shade: "#3E4349", light: "#9AA0A6" },
 };
 
-/** 처음 모습: 먼저 온 사람은 크림 곰, 나중에 온 사람은 민트 고양이 */
+/** 처음 모습: 먼저 온 사람은 곰(곰 후드), 나중에 온 사람은 토끼(고양이 후드). 색은 사람마다 firstColor 로 */
 export const DEFAULT_LOOKS: Look[] = [
-  { hood: "hood_bear", color: "color_cream", hat: null, glasses: null },
-  { hood: "hood_cat", color: "color_mint", hat: null, glasses: null },
+  { char: "char_bear", hood: "hood_bear", color: "color_cream", hat: null, glasses: null },
+  { char: "char_rabbit", hood: "hood_cat", color: "color_mint", hat: null, glasses: null },
 ];
 
 const WEAR_MAP = new Map(WEARS.map((w) => [w.key, w]));
@@ -100,6 +106,7 @@ export function readLook(json: string | null | undefined, index = 0, seed = ""):
     v = {};
   }
   return {
+    char: slotIs(v.char, "char") ? v.char! : base.char,
     hood: slotIs(v.hood, "hood") ? v.hood! : base.hood,
     color: slotIs(v.color, "color") ? v.color! : base.color,
     hat: slotIs(v.hat, "hat") ? v.hat! : null,
@@ -107,9 +114,11 @@ export function readLook(json: string | null | undefined, index = 0, seed = ""):
   };
 }
 
-/** 입으려는 모습이 맞는지: 칸마다 그 칸의 옷이고, 가진 옷(또는 누구나 가진 옷)이어야 한다. 맞지 않으면 그 까닭. */
+/** 입으려는 모습이 맞는지: 칸마다 그 칸의 옷이고, 가진 옷(또는 누구나 가진 옷)이어야 한다. 맞지 않으면 그 까닭.
+ *  캐릭터는 빠져도 된다(캐릭터 칸이 없는 화면이 보낸 모습은 지금 캐릭터를 그대로 둔다). */
 export function lookProblem(look: Partial<Look>, owned: Set<string>): string | null {
   const has = (k: string) => owned.has(k) || Boolean(wearDef(k)?.free);
+  if (look.char != null && (!slotIs(look.char, "char") || !has(look.char))) return "그 캐릭터는 아직 없어요.";
   if (!slotIs(look.hood, "hood") || !has(look.hood!)) return "그 후드는 아직 없어요.";
   if (!slotIs(look.color, "color") || !has(look.color!)) return "그 색은 아직 없어요.";
   if (look.hat != null && (!slotIs(look.hat, "hat") || !has(look.hat))) return "그 모자는 아직 없어요.";

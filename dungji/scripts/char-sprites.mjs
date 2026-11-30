@@ -1,7 +1,10 @@
-// PSD 의 캐릭터 그림을 둥지 사람 그림(스프라이트)으로 만든다: 방향마다 후드 색 아홉 가지로 칠한 그림, 눈(뜬 눈·감은 눈), 기준점.
-//   node scripts/char-sprites.mjs <캐릭터.psd> [public/chars/cat]
-// 쓰는 레이어: "…5시"(오른쪽 아래를 봄), "…1시"(오른쪽 위, 뒷모습), "눈"(5시의 뜬 눈·감은 눈). 7시·11시는 화면이 좌우로 뒤집어 쓴다.
-// 화면에서는 작게 쓰므로 선을 두껍게 하고(선과 색은 색으로 가른다), 그림 높이를 H 로 줄인다.
+// PSD 의 캐릭터 그림을 둥지 사람 그림(스프라이트)으로 만든다: 방향마다 옷장의 후드 색으로 칠한 그림, 눈(뜬 눈·감은 눈), 기준점.
+//   node --experimental-strip-types scripts/char-sprites.mjs <캐릭터.psd> <출력 폴더> [5시 레이어] [뒷모습 레이어]
+//   고양이: … 고양이.psd public/chars/cat          ("…5시", "…1시" 를 찾는다)
+//   곰:     … 곰토끼.psd public/chars/bear 곰5 곰2
+//   토끼:   … 곰토끼.psd public/chars/rabbit 토끼5 토끼2
+// 쓰는 레이어: 5시(오른쪽 아래를 봄), 뒷모습(오른쪽 위), "눈"(5시 얼굴의 뜬 눈·감은 눈). 7시·11시는 화면이 좌우로 뒤집어 쓴다.
+// 화면에서는 작게 쓰므로 선을 두껍게 하고(선과 색은 색으로 가른다), 모든 캐릭터를 같은 비율 K 로 줄인다.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -9,13 +12,17 @@ import { initializeCanvas, readPsd } from "ag-psd";
 import { PNG } from "pngjs";
 import { COLORS } from "../shared/look.ts";
 
-const [file, outDir = "public/chars/cat"] = process.argv.slice(2);
+const [file, outDir = "public/chars/cat", seName, neName] = process.argv.slice(2);
 if (!file) {
-  console.error("node scripts/char-sprites.mjs <캐릭터.psd> [출력 폴더]");
+  console.error("node scripts/char-sprites.mjs <캐릭터.psd> <출력 폴더> [5시 레이어] [뒷모습 레이어]");
   process.exit(1);
 }
-/** 줄인 그림의 높이(px), 선을 두껍게 하는 반지름(원본 px) */
-const H = 300;
+/** PSD 1px → 그림 K px. 캐릭터들은 같은 몸(1000px 캔버스, 바닥 같은 줄)에 머리·귀만 달리 그려져 있어, 모두 한 비율로
+ *  줄여야 몸 크기가 같다(토끼는 귀만큼 크고 곰은 작다). 고양이 5시(테두리 여유 포함 881px)가 300px 이 되는 비율. */
+const K = 300 / 881;
+/** 바닥에서 목까지(PSD px): 잘 때 이불 밖으로 보이는 머리의 아래 끝. 몸이 같아 모든 캐릭터가 같다. */
+const NECK = 330;
+/** 선을 두껍게 하는 반지름(원본 px) */
 const THICK = 2;
 /** 선 색: 몸 색을 LINE 만큼 어둡게(물건 테두리처럼 제 색의 어두운 색, 어느 색이든 같은 비율). 눈은 짙은 갈색. */
 const LINE = Number(process.env.LINE ?? 0.35);
@@ -32,10 +39,10 @@ const psd = readPsd(readFileSync(file), { useImageData: true });
 const W = psd.width;
 const layers = psd.children ?? [];
 const pick = (test) => layers.find((l) => test(l.name ?? ""));
-const se = pick((n) => /5시/.test(n));
-const ne = pick((n) => /1시/.test(n));
+const se = pick(seName ? (n) => n === seName : (n) => /5시/.test(n));
+const ne = pick(neName ? (n) => n === neName : (n) => /1시/.test(n));
 const eyes = layers.filter((l) => l.name === "눈");
-if (!se || !ne) throw new Error("5시·1시 그림 레이어를 찾지 못했어요");
+if (!se || !ne) throw new Error("5시·뒷모습 그림 레이어를 찾지 못했어요");
 
 const alpha = (l, i) => l.imageData.data[i * 4 + 3];
 const isInk = (l, i) => {
@@ -151,17 +158,17 @@ for (const [dir, layer] of [
   const b = bbox(layer);
   const pad = THICK + 4;
   const crop = { x0: b.x0 - pad, y0: b.y0 - pad, x1: b.x1 + pad, y1: b.y1 + pad };
-  const k = H / (crop.y1 - crop.y0);
+  const k = K;
   for (const [key, col] of Object.entries(COLORS)) {
     const png = shrink(body(layer, col.base), W, crop, k);
     writeFileSync(join(outDir, `${dir}-${key}.png`), PNG.sync.write(png));
   }
-  // 발: 그림 맨 아래의 가운데, 머리: 그림 위쪽 넓은 덩어리의 가운데(잘 때 이불 밖으로 보이는 부분)
+  // 발: 그림 맨 아래의 가운데, 머리: 목 위(잘 때 이불 밖으로 보이는 부분)
   meta[dir] = {
     w: Math.round((crop.x1 - crop.x0) * k),
     h: Math.round((crop.y1 - crop.y0) * k),
     feet: [Math.round(((b.x0 + b.x1) / 2 - crop.x0) * k), Math.round((b.y1 - 8 - crop.y0) * k)],
-    headCut: Math.round((b.y0 + (b.y1 - b.y0) * 0.62 - crop.y0) * k),
+    headCut: Math.round((b.y1 - NECK - crop.y0) * k),
   };
   if (dir === "se") {
     // 눈: 점(뜬 눈)과 곡선(감은 눈)을 화소 수로 가른다(곡선이 가늘다)

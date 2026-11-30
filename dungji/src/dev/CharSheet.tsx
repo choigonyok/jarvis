@@ -12,12 +12,12 @@ const q = new URLSearchParams(location.search);
 const POSES = (q.get("poses") ?? "stand,walk,sit,happy,wave,hug,five,eat,read,water,play,dance,wait,look,poked,sleep").split(",") as Pose[];
 const LOOKS: Look[] = [
   ...DEFAULT_LOOKS,
-  { hood: "hood_rabbit", color: "color_pink", hat: "hat_ribbon", glasses: null },
-  { hood: "hood_frog", color: "color_lemon", hat: null, glasses: "glasses_round" },
-  { hood: "hood_dino", color: "color_lavender", hat: "hat_cap", glasses: null },
-  { hood: "hood_chick", color: "color_lemon", hat: "hat_crown", glasses: "glasses_heart" },
-  { hood: "hood_sheep", color: "color_sky", hat: "hat_beanie", glasses: "glasses_sun" },
-  { hood: "hood_cat", color: "color_charcoal", hat: "hat_beret", glasses: null },
+  { char: "char_rabbit", hood: "hood_rabbit", color: "color_pink", hat: "hat_ribbon", glasses: null },
+  { char: "char_cat", hood: "hood_frog", color: "color_lemon", hat: null, glasses: "glasses_round" },
+  { char: "char_bear", hood: "hood_dino", color: "color_lavender", hat: "hat_cap", glasses: null },
+  { char: "char_rabbit", hood: "hood_chick", color: "color_lemon", hat: "hat_crown", glasses: "glasses_heart" },
+  { char: "char_cat", hood: "hood_sheep", color: "color_sky", hat: "hat_beanie", glasses: "glasses_sun" },
+  { char: "char_bear", hood: "hood_cat", color: "color_charcoal", hat: "hat_beret", glasses: null },
 ];
 const lookIdx = (q.get("looks") ?? "0,1").split(",").map(Number);
 const fixedT = q.get("t");

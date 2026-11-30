@@ -106,7 +106,15 @@ describe("옷", () => {
     expect(readLook(null, 0).hood).toBe(DEFAULT_LOOKS[0].hood);
     expect(readLook(null, 1).hood).toBe(DEFAULT_LOOKS[1].hood);
     expect(readLook("{bad", 0).hood).toBe("hood_bear");
-    expect(readLook(JSON.stringify({ hood: "hat_cap", color: "color_mint", hat: "hood_cat" }), 0)).toEqual({ hood: "hood_bear", color: "color_mint", hat: null, glasses: null });
+    expect(readLook(JSON.stringify({ hood: "hat_cap", color: "color_mint", hat: "hood_cat" }), 0)).toEqual({ char: "char_bear", hood: "hood_bear", color: "color_mint", hat: null, glasses: null });
+  });
+
+  it("캐릭터: 먼저 온 사람은 곰, 나중에 온 사람은 토끼, 고른 캐릭터는 그대로", () => {
+    expect(readLook(null, 0).char).toBe("char_bear");
+    expect(readLook(null, 1).char).toBe("char_rabbit");
+    expect(readLook(JSON.stringify({ hood: "hood_bear", color: "color_palesky" }), 1).char).toBe("char_rabbit");
+    expect(readLook(JSON.stringify({ char: "char_cat", hood: "hood_bear", color: "color_cream" }), 0).char).toBe("char_cat");
+    expect(readLook(JSON.stringify({ char: "hood_cat", hood: "hood_bear", color: "color_cream" }), 0).char).toBe("char_bear");
   });
 
   it("사람마다 처음 색이 같은 사람은 늘 같다", () => {
@@ -121,10 +129,13 @@ describe("옷", () => {
     expect(lookProblem({ hood: "hood_frog", color: "color_cream", hat: null, glasses: null }, owned)).toMatch(/후드/);
     expect(lookProblem({ hood: "hood_bear", color: "color_lemon", hat: null, glasses: null }, owned)).toMatch(/색/);
     expect(lookProblem({ hood: "hood_bear", color: "color_cream", hat: "glasses_sun", glasses: null }, owned)).toMatch(/모자/);
+    // 캐릭터는 누구나 무료로 바꾸고, 빠져도 된다(지금 캐릭터를 둔다)
+    expect(lookProblem({ char: "char_cat", hood: "hood_bear", color: "color_palepink", hat: null, glasses: null }, new Set())).toBeNull();
+    expect(lookProblem({ char: "hood_cat", hood: "hood_bear", color: "color_cream", hat: null, glasses: null }, owned)).toMatch(/캐릭터/);
   });
 
   it("커플룩: 같은 후드를 같은 색으로", () => {
-    const a = { hood: "hood_cat", color: "color_mint", hat: null, glasses: null };
+    const a = { char: "char_bear", hood: "hood_cat", color: "color_mint", hat: null, glasses: null };
     expect(coupleLook(a, { ...a, hat: "hat_beret" })).toBe(true);
     expect(coupleLook(a, { ...a, color: "color_pink" })).toBe(false);
   });
