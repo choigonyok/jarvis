@@ -53,11 +53,13 @@ import {
   type TankState,
 } from "../shared/rules";
 import {
+  AUTO_LOGIN_RE,
   checkClientHash,
   checkPassword,
   endSession,
   guardLogin,
   hashForStore,
+  insideJarvis,
   LOGIN_RE,
   noteFail,
   sessionUser,
@@ -511,7 +513,8 @@ app.post("/auth/logout", async (c) => {
   return c.json({ ok: true });
 });
 
-async function meOf(db: D1Database, userId: string) {
+/** inside: 이 로그인이 jarvis 입장권으로 생겼나(방금 아이디·비밀번호로 들어온 사람은 아니다). */
+async function meOf(db: D1Database, userId: string, inside = false) {
   const me = await db
     .prepare(
       `SELECT u.id, u.login, u.name, u.named, u.couple_id, u.birthday, c.slug AS home,
@@ -534,6 +537,8 @@ async function meOf(db: D1Database, userId: string) {
     named: Boolean(me.named),
     via: me.linked ? ("jarvis" as const) : null,
     birthday: me.birthday,
+    inside,
+    hasLogin: !(me.linked && AUTO_LOGIN_RE.test(me.login)),
   };
 }
 
@@ -615,7 +620,7 @@ app.get("/sso/jarvis", async (c) => {
   if (!used.meta.changes) return ssoPage(c, "이미 쓴 입장권이에요", "jarvis 에서 둥지를 다시 열어 주세요.", 401);
   c.executionCtx.waitUntil(db.prepare("DELETE FROM sso_used WHERE expires_at < ?").bind(now() - 3_600_000).run());
   const userId = await jarvisUser(db, who);
-  await startSession(c, userId);
+  await startSession(c, userId, "jarvis");
   const me = (await meOf(db, userId))!;
   // 콘솔이 지금 쓰는 테마(밤·낮)와 홈 화면 앱으로 떠 있는지를 화면에 넘긴다(src/lib/theme.ts, src/lib/embed.ts).
   const theme = c.req.query("theme");
@@ -627,7 +632,7 @@ app.get("/sso/jarvis", async (c) => {
 
 app.get("/me", async (c) => {
   const user = c.get("user");
-  return c.json({ me: user ? await meOf(c.env.DB, user.id) : null });
+  return c.json({ me: user ? await meOf(c.env.DB, user.id, insideJarvis(c)) : null });
 });
 
 app.patch("/me", async (c) => {
@@ -636,7 +641,29 @@ app.patch("/me", async (c) => {
   const name = text(b.name, "이름", 1, 10);
   await c.env.DB.prepare("UPDATE users SET name = ?, named = 1 WHERE id = ?").bind(name, user.id).run();
   notify(c, user.couple_id, "home");
-  return c.json({ me: await meOf(c.env.DB, user.id) });
+  return c.json({ me: await meOf(c.env.DB, user.id, insideJarvis(c)) });
+});
+
+// jarvis 로 들어온 사람은 비밀번호가 없다. jarvis 안의 둥지에서 아이디와 비밀번호를 정하면 jarvis 밖(둥지 주소를 직접 연 화면)
+// 에서도 같은 둥지로 들어온다. 잊으면 jarvis 안에서 다시 정하면 되니 지금 비밀번호를 묻지 않는다. 그래서 jarvis 입장권으로
+// 생긴 로그인에서만 받는다: 밖에서 아이디·비밀번호로 들어온 화면은 이 길로 비밀번호를 바꾸지 못한다.
+app.put("/me/login", async (c) => {
+  const user = requireUser(c);
+  if (!insideJarvis(c)) fail(403, "forbidden", "jarvis 안의 둥지에서만 정할 수 있어요.");
+  const b = await body<{ login: string; pw: string }>(c);
+  const db = c.env.DB;
+  const login = String(b.login ?? "").trim().toLowerCase();
+  if (!LOGIN_RE.test(login)) fail(400, "bad_login", "아이디는 영어 소문자, 숫자, 밑줄(_)로 3~20자예요.");
+  if (AUTO_LOGIN_RE.test(login)) fail(400, "bad_login", "다른 아이디를 골라 주세요.");
+  const pw = checkClientHash(b.pw);
+  if (await db.prepare("SELECT 1 FROM users WHERE login = ? AND id <> ?").bind(login, user.id).first())
+    fail(409, "login_taken", "이미 누가 쓰는 아이디예요.");
+  const salt = newId(16);
+  await db.batch([
+    db.prepare("UPDATE users SET login = ?, pass_hash = ?, pass_salt = ? WHERE id = ?").bind(login, await hashForStore(pw, salt), salt, user.id),
+    db.prepare("DELETE FROM login_fails WHERE login IN (?, ?)").bind(login, user.login),
+  ]);
+  return c.json({ me: await meOf(db, user.id, true) });
 });
 
 // ── 둥지 ────────────────────────────────────────────────────────
@@ -1927,7 +1954,7 @@ app.post("/me/leave", async (c) => {
       .catch(() => undefined),
   );
   notify(c, couple.id, "home");
-  return c.json({ me: await meOf(db, user.id) });
+  return c.json({ me: await meOf(db, user.id, insideJarvis(c)) });
 });
 
 // ── 날씨 ────────────────────────────────────────────────────────

@@ -388,6 +388,40 @@ check("다시 들어와도 같은 사람", (await again.get("/me")).me.id === jm
 r = await new Client("x").post("/auth/login", { login: jm.login, pw: "0".repeat(64) });
 check("jarvis 계정은 비밀번호로 못 들어온다", r.status === 401, r);
 
+// ── jarvis 밖에서 들어오기(아이디·비밀번호 정하기) ──
+check("jarvis 로 들어온 사람: 안에서 열려 있고 아이디·비밀번호는 아직", jm.inside === true && jm.hasLogin === false, jm);
+r = (await a.get("/me")).me;
+check("가입한 사람: jarvis 밖, 아이디·비밀번호 있음", r.inside === false && r.hasLogin === true && r.via === null, r);
+r = await a.put("/me/login", { login: `x_${stamp}`, pw: await pbkdf2(`x_${stamp}`, "pw-out-123") });
+check("가입한 사람은 이 길로 아이디·비밀번호를 바꾸지 못한다", r.status === 403, r);
+r = await jOwner.put("/me/login", { login: `yun_${stamp}`, pw: await pbkdf2(`yun_${stamp}`, "pw-out-123") });
+check("남이 쓰는 아이디로는 못 정한다", r.status === 409 && r.error === "login_taken", r);
+r = await jOwner.put("/me/login", { login: "j_owner_abc234", pw: await pbkdf2("j_owner_abc234", "pw-out-123") });
+check("임시 아이디 모양은 고를 수 없다", r.status === 400 && r.error === "bad_login", r);
+r = await jOwner.put("/me/login", { login: "한글", pw: await pbkdf2("한글", "pw-out-123") });
+check("아이디 모양이 틀리면 못 정한다", r.status === 400 && r.error === "bad_login", r);
+const outLogin = `out_${stamp}`;
+r = await jOwner.put("/me/login", { login: outLogin.toUpperCase(), pw: await pbkdf2(outLogin, "pw-out-123") });
+check("jarvis 안에서 아이디·비밀번호를 정한다", r.status === 200 && r.me.login === outLogin && r.me.hasLogin === true && r.me.inside === true, r);
+const outside = new Client("out");
+r = await outside.post("/auth/login", { login: outLogin, pw: await pbkdf2(outLogin, "pw-out-123") });
+check("밖에서 그 아이디로 들어오면 같은 사람, 같은 둥지", r.status === 200 && r.me.id === jm.id && r.me.home === jm.home && r.me.inside === false && r.me.via === "jarvis" && r.me.hasLogin === true, r.me);
+r = await outside.put("/me/login", { login: outLogin, pw: await pbkdf2(outLogin, "other-pw-1") });
+check("밖에서 들어온 화면은 비밀번호를 바꾸지 못한다", r.status === 403, r);
+r = await jOwner.put("/me/login", { login: outLogin, pw: await pbkdf2(outLogin, "pw-out-456") });
+check("jarvis 안에서는 다시 정할 수 있다", r.status === 200 && r.me.login === outLogin, r);
+r = await new Client("x").post("/auth/login", { login: outLogin, pw: await pbkdf2(outLogin, "pw-out-123") });
+check("전 비밀번호로는 못 들어온다", r.status === 401, r);
+r = await new Client("x").post("/auth/login", { login: outLogin, pw: await pbkdf2(outLogin, "pw-out-456") });
+check("새 비밀번호로 들어온다", r.status === 200 && r.me.id === jm.id, r);
+const owner3 = await enter(await ticket("owner"));
+const again3 = new Client("jo3");
+again3.cookie = owner3.cookie;
+r = (await again3.get("/me")).me;
+check("아이디를 정한 뒤에도 jarvis 입장권은 같은 사람에게 간다", r.id === jm.id && r.inside === true && r.login === outLogin, r);
+await outside.post("/auth/logout");
+check("밖에서 나가도 jarvis 안의 둥지는 그대로 열려 있다", (await jOwner.get("/me")).me?.id === jm.id && (await outside.get("/me")).me === null);
+
 // ── 가입 시도 제한 ──
 db.prepare("DELETE FROM claims WHERE kind = 'signup'").run();
 let blocked = null;

@@ -6,6 +6,7 @@ import { sellPrice } from "../../shared/rules";
 import { goodOf, monthDay, monthOf, onSale, seasonDef, seasonGoods, seasonLastDay, tagLine } from "../../shared/goods";
 import { ApiError, del, get, patch, post } from "../lib/api";
 import { josa } from "../lib/josa";
+import { OUTSIDE, OUTSIDE_HOST } from "../lib/site";
 import { stamp } from "../lib/time";
 import { useToast } from "../lib/toast";
 import { FishThumb, ItemThumb, ThemeThumb } from "../room/Thumb";
@@ -514,7 +515,7 @@ export function SettingsSheet({
   const [blocks, setBlocks] = useState<{ slug: string; name: string }[] | null>(null);
   const [myName, setMyName] = useState(me.name);
   const [saving, setSaving] = useState(false);
-  const link = home.invite ? `${location.origin}/signup?invite=${home.invite}` : "";
+  const link = home.invite ? `${OUTSIDE}/signup?invite=${home.invite}` : "";
 
   async function save() {
     setSaving(true);
@@ -678,8 +679,18 @@ export function SettingsSheet({
             둥지 떠나기
           </button>
         )}
-        {me.via === "jarvis" ? (
-          <p className="border-t border-edge pt-4 text-ui text-dim">jarvis 로 들어왔어요. 로그인과 나가기는 jarvis 가 맡아요.</p>
+        {me.inside ? (
+          <div className="border-t border-edge pt-4">
+            <p className="text-body font-semibold">jarvis 밖에서 들어오기</p>
+            <p className="mt-1 text-ui text-dim">
+              {me.hasLogin
+                ? `${OUTSIDE_HOST} 에서 아이디 ${me.login} 로 들어와요. 비밀번호를 잊었으면 여기서 다시 정해요.`
+                : `아이디와 비밀번호를 정하면 jarvis 없이 ${OUTSIDE_HOST} 에서도 이 둥지로 들어와요.`}
+            </p>
+            <button type="button" className="btn btn-raised mt-3 h-11 w-full" onClick={() => actions.openSheet({ kind: "outside" })}>
+              {me.hasLogin ? "아이디·비밀번호 다시 정하기" : "아이디·비밀번호 정하기"}
+            </button>
+          </div>
         ) : (
         <div className="flex items-center justify-between gap-3 border-t border-edge pt-4">
           <p className="text-ui text-dim">아이디 {me.login}</p>

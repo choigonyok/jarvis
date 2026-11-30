@@ -5,6 +5,9 @@
 //   토끼:   … 곰토끼.psd public/chars/rabbit 토끼5 토끼2
 // 쓰는 레이어: 5시(오른쪽 아래를 봄), 뒷모습(오른쪽 위), "눈"(5시 얼굴의 뜬 눈·감은 눈). 7시·11시는 화면이 좌우로 뒤집어 쓴다.
 // 화면에서는 작게 쓰므로 선을 두껍게 하고(선과 색은 색으로 가른다), 모든 캐릭터를 같은 비율 K 로 줄인다.
+// 로그인 화면(현관)의 큰 그림은 같은 그림을 두 배로, 서 있는 둘의 색만 뽑는다:
+//   SIZE=600 ONLY=color_palesky  … 곰토끼.psd public/entry/bear 곰5 곰2
+//   SIZE=600 ONLY=color_palepink … 곰토끼.psd public/entry/rabbit 토끼5 토끼2
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -18,8 +21,10 @@ if (!file) {
   process.exit(1);
 }
 /** PSD 1px → 그림 K px. 캐릭터들은 같은 몸(1000px 캔버스, 바닥 같은 줄)에 머리·귀만 달리 그려져 있어, 모두 한 비율로
- *  줄여야 몸 크기가 같다(토끼는 귀만큼 크고 곰은 작다). 고양이 5시(테두리 여유 포함 881px)가 300px 이 되는 비율. */
-const K = 300 / 881;
+ *  줄여야 몸 크기가 같다(토끼는 귀만큼 크고 곰은 작다). 고양이 5시(테두리 여유 포함 881px)가 SIZE(기본 300)px 이 되는 비율. */
+const K = Number(process.env.SIZE ?? 300) / 881;
+/** 뽑을 색(쉼표로 여럿). 비우면 옷장의 모든 색. */
+const ONLY = process.env.ONLY ? new Set(process.env.ONLY.split(",")) : null;
 /** 바닥에서 목까지(PSD px): 잘 때 이불 밖으로 보이는 머리의 아래 끝. 몸이 같아 모든 캐릭터가 같다. */
 const NECK = 330;
 /** 선을 두껍게 하는 반지름(원본 px) */
@@ -281,6 +286,7 @@ for (const [dir, layer] of [
   const crop = { x0: b.x0 - pad, y0: b.y0 - pad, x1: b.x1 + pad, y1: b.y1 + pad };
   const k = K;
   for (const [key, col] of Object.entries(COLORS)) {
+    if (ONLY && !ONLY.has(key)) continue;
     const png = shrink(body(layer, col.base), W, crop, k);
     writeFileSync(join(outDir, `${dir}-${key}.png`), PNG.sync.write(png));
   }

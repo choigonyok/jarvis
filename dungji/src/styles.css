@@ -93,6 +93,32 @@
   --mine: oklch(0.78 0.11 300);
   --partner: oklch(0.83 0.115 72);
   --caution: oklch(0.8 0.14 75);
+
+  /* 현관(로그인·가입)의 색: 두 캐릭터의 색으로 칠한 방. 밤에는 벽이 짙어지고 둘과 글자가 옅은 제 색으로 남는다. */
+  --font-soft: "Jua", var(--font-sans);
+  --e-sky: #27354b;
+  --e-sky-base: #1e2a3d;
+  --e-pink: #3d2b3a;
+  --e-pink-base: #31222e;
+  --e-seam: oklch(1 0 0 / 9%);
+  --e-floor: #191a24;
+  --e-floor-line: #1f202c;
+  --e-letter-sky: #a9c4dc;
+  --e-letter-sky-line: #6e7f8f;
+  --e-letter-pink: #ddb7c4;
+  --e-letter-pink-line: #90777f;
+  --e-shadow: oklch(0 0 0 / 32%);
+  --e-card: #22232e;
+  --e-card-line: #363747;
+  --e-ink: #f3eee9;
+  --e-dim: #b9b1b4;
+  --e-faint: #8e878c;
+  --e-well: #191a23;
+  --e-well-line: #3d3e50;
+  --e-go: #f3eee9;
+  --e-go-ink: #2a2220;
+  --e-bad: #ff9e94;
+  --e-ring: #8f8bb8;
 }
 
 /* 낮: 같은 페이지, 햇빛용. 크림색이 아니라 차가운 흰색 위의 잉크. */
@@ -115,6 +141,31 @@
   --mine: oklch(0.52 0.15 300);
   --partner: oklch(0.55 0.115 72);
   --caution: oklch(0.63 0.135 75);
+
+  /* 현관의 낮: 벽은 곰의 연하늘과 토끼의 연분홍, 글자는 캐릭터처럼 옅은 몸에 제 색의 어두운 선, 잉크는 둘의 눈 색. */
+  --e-sky: #d4e5f2;
+  --e-sky-base: #bdd3e6;
+  --e-pink: #f8e1e8;
+  --e-pink-base: #efcbd6;
+  --e-seam: oklch(0.3 0.02 30 / 13%);
+  --e-floor: #f1f0f6;
+  --e-floor-line: #e7e5ef;
+  --e-letter-sky: #edf4fa;
+  --e-letter-sky-line: #8fa0ae;
+  --e-letter-pink: #fef5f8;
+  --e-letter-pink-line: #b39ca3;
+  --e-shadow: oklch(0.3 0.03 40 / 15%);
+  --e-card: #ffffff;
+  --e-card-line: #dedce8;
+  --e-ink: #3a2e2a;
+  --e-dim: #6e625e;
+  --e-faint: #91878a;
+  --e-well: #f6f5fa;
+  --e-well-line: #d3d0dd;
+  --e-go: #3a2e2a;
+  --e-go-ink: #fffaf6;
+  --e-bad: #c2403a;
+  --e-ring: #a9a4cf;
 }
 
 @layer base {
@@ -582,6 +633,499 @@ body.sheet-open {
 
   .anim-breathe {
     animation: breathe 2.6s ease-in-out infinite;
+  }
+
+  /* ── 현관(로그인·가입): 방의 안쪽 모서리가 화면이다 ──
+     모든 길이는 한 단위(--u)의 배수라 폰에서 큰 화면까지 같은 그림이 그대로 커진다. 모서리는 가운데, 위에서 --ay.
+     벽은 모서리 끝을 축으로 기울인 네모라(방 그림과 같은 가로 2 : 세로 1) 그 안의 글자도 벽을 따라 기운다.
+     벽 아래 드러나는 바탕이 바닥이고, 카드는 그 바닥 위에 놓인다. 색은 :root 의 --e-*. */
+  .entry {
+    --u: clamp(10.5px, 3.45vw, 21px);
+    --top: calc(var(--u) * 1.6);
+    --ay: calc(env(safe-area-inset-top) + var(--top) + var(--u) * 17.6);
+    position: relative;
+    isolation: isolate;
+    min-height: 100dvh;
+    /* 마루: 오른쪽 벽과 나란한 널 이음매(가로 2 : 세로 1) */
+    background: repeating-linear-gradient(26.565deg, transparent 0 calc(var(--u) * 2.6 - 1.5px), var(--e-floor-line) calc(var(--u) * 2.6 - 1.5px) calc(var(--u) * 2.6)) var(--e-floor);
+    color: var(--e-ink);
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  /* 화면이 낮으면 그림이 줄고, 높으면 그림과 카드가 가운데쯤 오게 위를 띄운다(카드 높이는 들어가기 기준 24rem 으로 어림). */
+  @supports (height: 1svh) {
+    .entry {
+      --u: clamp(10.5px, min(3.45vw, 2.3svh), 21px);
+      --top: clamp(calc(var(--u) * 1.6), calc((100svh - var(--u) * 22 - 24rem) * 0.42), calc(var(--u) * 12));
+    }
+  }
+  .entry-scene {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .entry-wall {
+    position: absolute;
+    bottom: calc(100% - var(--ay));
+    width: 50%;
+    /* 기울면 바깥쪽 위 끝이 화면 너비의 1/4 만큼 내려온다: 그보다 넉넉히 높게 */
+    height: calc(var(--ay) + 60vw);
+  }
+  .entry-wall.is-sky {
+    right: 50%;
+    transform-origin: 100% 100%;
+    transform: skewY(-26.565deg);
+    background: var(--e-sky);
+  }
+  .entry-wall.is-pink {
+    left: 50%;
+    transform-origin: 0 100%;
+    transform: skewY(26.565deg);
+    background: var(--e-pink);
+  }
+  /* 걸레받이 */
+  .entry-wall::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0 0;
+    height: calc(var(--u) * 0.46);
+  }
+  .entry-wall.is-sky::after {
+    background: var(--e-sky-base);
+  }
+  .entry-wall.is-pink::after {
+    background: var(--e-pink-base);
+  }
+  .entry-seam {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    width: 2px;
+    height: var(--ay);
+    margin-left: -1px;
+    background: var(--e-seam);
+  }
+  /* 벽에 적힌 이름: 한 벽에 한 글자. 선은 가운데에 긋고 몸을 그 위에 칠해 바깥 반만 보인다. */
+  .entry-letter {
+    position: absolute;
+    bottom: calc(var(--u) * 7.3);
+    width: calc(var(--u) * 10.4);
+    height: calc(var(--u) * 11.4);
+    overflow: visible;
+    opacity: 0;
+  }
+  .entry-wall.is-sky .entry-letter {
+    right: calc(var(--u) * 0.5);
+    fill: var(--e-letter-sky);
+    stroke: var(--e-letter-sky-line);
+    --from: calc(var(--u) * -2.6);
+  }
+  .entry-wall.is-pink .entry-letter {
+    left: calc(var(--u) * 0.5);
+    fill: var(--e-letter-pink);
+    stroke: var(--e-letter-pink-line);
+    --from: calc(var(--u) * 2.6);
+  }
+  .entry-letter text {
+    font-family: var(--font-soft);
+    font-size: 104px;
+    stroke-width: 2.6px;
+    stroke-linejoin: round;
+    paint-order: stroke fill;
+  }
+  /* 넓은 화면의 벽에 거는 시계와 창문: 방 그림과 같은 크기 비율(벽 1칸 = 6.63u) */
+  .entry-thing {
+    position: absolute;
+    display: none;
+    overflow: visible;
+  }
+  .entry-thing.is-clock {
+    right: calc(var(--u) * 15.4);
+    bottom: calc(var(--u) * 13.25);
+    width: calc(var(--u) * 5.3);
+    height: calc(var(--u) * 5.3);
+  }
+  .entry-thing.is-window {
+    left: calc(var(--u) * 14.6);
+    bottom: calc(var(--u) * 8.6);
+    width: calc(var(--u) * 13.26);
+    height: calc(var(--u) * 10.74);
+  }
+  @media (width >= 76rem) {
+    .entry-thing {
+      display: block;
+    }
+  }
+  /* 맞이하는 둘: 발끝이 모서리 조금 아래 바닥에 닿는다. 그림 1px = --u / 66.67 (곰 앞모습 560px = 8.4u). */
+  .entry-char {
+    position: absolute;
+    top: calc(var(--ay) + var(--u) * 3);
+    width: calc(var(--u) * 5.73);
+    transform: translate(-50%, -100%);
+    opacity: 0;
+  }
+  .entry-char.is-bear {
+    left: calc(50% - var(--u) * 3.7);
+    height: calc(var(--u) * 8.4);
+  }
+  .entry-char.is-rabbit {
+    left: calc(50% + var(--u) * 3.7);
+    height: calc(var(--u) * 9.75);
+  }
+  .entry-char::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: calc(var(--u) * -0.45);
+    width: calc(var(--u) * 4.4);
+    height: calc(var(--u) * 1.5);
+    translate: -50% 0;
+    border-radius: 50%;
+    background: var(--e-shadow);
+  }
+  .entry-char-body,
+  .entry-char-turn {
+    position: absolute;
+    inset: 0;
+    transform-origin: 50% 100%;
+  }
+  .entry-char-body {
+    animation: entry-breathe 2.9s ease-in-out infinite alternate;
+  }
+  .entry-char.is-rabbit .entry-char-body {
+    animation-duration: 3.3s;
+  }
+  .entry-char img {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    width: auto;
+    max-width: none;
+    height: 100%;
+    translate: -50% 0;
+    -webkit-user-drag: none;
+  }
+  /* 토끼는 곰 쪽을 본다(같은 그림을 좌우로 뒤집는다) */
+  .entry-char.is-rabbit img {
+    scale: -1 1;
+  }
+  .entry-char-rear,
+  .entry-char.is-away .entry-char-front,
+  .entry-char.is-away .entry-char-eyes {
+    visibility: hidden;
+  }
+  .entry-char.is-away .entry-char-rear {
+    visibility: visible;
+  }
+  .entry-char.is-away .entry-char-turn {
+    animation: entry-turn-away 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.25);
+  }
+  .entry-char.is-back .entry-char-turn {
+    animation: entry-turn-back 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.25);
+  }
+  .entry-scene.is-oops-a .entry-char-body {
+    animation:
+      entry-nope-a 0.5s ease-in-out,
+      entry-breathe 2.9s ease-in-out infinite alternate;
+  }
+  .entry-scene.is-oops-b .entry-char-body {
+    animation:
+      entry-nope-b 0.5s ease-in-out,
+      entry-breathe 2.9s ease-in-out infinite alternate;
+  }
+  .entry-scene.is-busy .entry-char-body {
+    animation: entry-hop 0.5s ease-in-out infinite;
+  }
+  .entry-scene.is-busy .entry-char.is-rabbit .entry-char-body {
+    animation-delay: 0.14s;
+  }
+  /* 처음 한 번: 두 글자가 벽을 따라 모서리로 모이고, 둘이 올라선다 */
+  .entry-scene.is-ready .entry-letter {
+    opacity: 1;
+    animation: entry-meet 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  .entry-scene.is-ready .entry-char {
+    opacity: 1;
+    animation: entry-arrive 0.5s 0.16s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+
+  .entry-main {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: calc(var(--ay) + var(--u) * 4.3) max(16px, env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  }
+  .entry-card {
+    width: 100%;
+    max-width: 26rem;
+    padding: 12px 12px 16px;
+    border: 1.5px solid var(--e-card-line);
+    border-radius: 28px;
+    background: var(--e-card);
+  }
+  .entry-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 18px;
+    background: var(--e-well);
+  }
+  .entry-tab {
+    min-height: 44px;
+    border: 1.5px solid transparent;
+    border-radius: 14px;
+    color: var(--e-dim);
+    font-family: var(--font-soft);
+    font-size: 17px;
+    outline: none;
+    transition:
+      color 0.15s ease,
+      background-color 0.15s ease,
+      border-color 0.15s ease;
+  }
+  .entry-tab[aria-selected="true"] {
+    border-color: var(--e-well-line);
+    background: var(--e-card);
+    color: var(--e-ink);
+  }
+  .entry-form {
+    display: grid;
+    gap: 14px;
+    padding: 18px 8px 4px;
+  }
+  .entry-label {
+    display: block;
+    margin-bottom: 6px;
+    padding: 0;
+    color: var(--e-ink);
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+  .entry-control {
+    position: relative;
+  }
+  .entry-input {
+    width: 100%;
+    min-height: 50px;
+    padding: 0 14px;
+    border: 1.5px solid var(--e-well-line);
+    border-radius: 14px;
+    background: var(--e-well);
+    color: var(--e-ink);
+    font-size: 16px;
+    outline: none;
+    transition:
+      border-color 0.15s ease,
+      box-shadow 0.15s ease;
+  }
+  .entry-control[data-secret] .entry-input {
+    padding-right: 70px;
+  }
+  .entry-input::placeholder {
+    color: var(--e-faint);
+  }
+  .entry-input:focus {
+    border-color: var(--e-ink);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--e-ring) 45%, transparent);
+  }
+  .entry-input[aria-invalid="true"] {
+    border-color: var(--e-bad);
+  }
+  .entry-input.is-code {
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+  }
+  /* 브라우저가 채워 넣은 칸도 같은 바탕(브라우저의 노랑·파랑을 안쪽 그림자로 덮는다) */
+  .entry-input:-webkit-autofill {
+    -webkit-text-fill-color: var(--e-ink);
+    caret-color: var(--e-ink);
+    box-shadow: 0 0 0 100px var(--e-well) inset;
+  }
+  .entry-input:-webkit-autofill:focus {
+    box-shadow:
+      0 0 0 100px var(--e-well) inset,
+      0 0 0 3px color-mix(in oklab, var(--e-ring) 45%, transparent);
+  }
+  .entry-peek {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    bottom: 3px;
+    min-width: 58px;
+    padding: 0 12px;
+    border-radius: 11px;
+    color: var(--e-dim);
+    font-size: 13px;
+    font-weight: 600;
+    outline: none;
+  }
+  .entry-hint,
+  .entry-error {
+    margin-top: 6px;
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+  .entry-hint {
+    color: var(--e-dim);
+  }
+  .entry-error {
+    color: var(--e-bad);
+  }
+  /* 이 화면에서 가장 짙은 것: 둘의 눈과 같은 색 */
+  .entry-go {
+    min-height: 52px;
+    margin-top: 4px;
+    border-radius: 16px;
+    background: var(--e-go);
+    color: var(--e-go-ink);
+    font-family: var(--font-soft);
+    font-size: 18px;
+    outline: none;
+    transition: opacity 0.15s ease;
+  }
+  .entry-go:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+  .entry-tab:active,
+  .entry-peek:active,
+  .entry-choice:active {
+    opacity: 0.7;
+  }
+  .entry-go:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  .entry-tab:focus-visible,
+  .entry-peek:focus-visible,
+  .entry-go:focus-visible,
+  .entry-choice:has(input:focus-visible) {
+    box-shadow:
+      0 0 0 2px var(--e-card),
+      0 0 0 5px var(--e-ring);
+  }
+  .entry-how {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .entry-choices {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .entry-choice {
+    display: block;
+    padding: 12px;
+    border: 1.5px solid var(--e-well-line);
+    border-radius: 16px;
+    background: var(--e-well);
+    cursor: pointer;
+    transition:
+      background-color 0.15s ease,
+      border-color 0.15s ease;
+  }
+  .entry-choice:has(input:checked) {
+    border-color: var(--e-ink);
+    background: var(--e-card);
+  }
+  .entry-choice-title {
+    display: block;
+    font-family: var(--font-soft);
+    font-size: 16px;
+  }
+  .entry-choice-sub {
+    display: block;
+    margin-top: 2px;
+    color: var(--e-dim);
+    font-size: 12.5px;
+    line-height: 1.4;
+  }
+  .entry-foot {
+    max-width: 21rem;
+    margin-top: 18px;
+    color: var(--e-dim);
+    font-size: 13px;
+    line-height: 1.6;
+    text-align: center;
+    text-wrap: balance;
+  }
+  @media (hover: hover) {
+    .entry-tab:hover,
+    .entry-peek:hover {
+      color: var(--e-ink);
+    }
+    .entry-go:hover:not(:disabled) {
+      opacity: 0.88;
+    }
+    .entry-choice:hover {
+      border-color: color-mix(in oklab, var(--e-ink) 45%, var(--e-well-line));
+    }
+  }
+}
+
+/* 현관이 떠 있는 동안은 화면 밖(끝까지 당겼을 때, 안전 영역)도 바닥 색 */
+html[data-entry],
+html[data-entry] body {
+  background: var(--e-floor);
+}
+
+@keyframes entry-breathe {
+  to {
+    transform: scaleY(1.016);
+  }
+}
+@keyframes entry-hop {
+  45% {
+    transform: translateY(calc(var(--u) * -0.9)) scaleY(1.03);
+  }
+}
+@keyframes entry-turn-away {
+  from {
+    transform: scaleX(0.1);
+  }
+}
+@keyframes entry-turn-back {
+  from {
+    transform: scaleX(0.1);
+  }
+}
+@keyframes entry-nope-a {
+  25% {
+    rotate: -6deg;
+  }
+  55% {
+    rotate: 5deg;
+  }
+  80% {
+    rotate: -2deg;
+  }
+}
+@keyframes entry-nope-b {
+  25% {
+    rotate: -6deg;
+  }
+  55% {
+    rotate: 5deg;
+  }
+  80% {
+    rotate: -2deg;
+  }
+}
+@keyframes entry-meet {
+  from {
+    opacity: 0;
+    translate: var(--from) 0;
+  }
+}
+@keyframes entry-arrive {
+  from {
+    opacity: 0;
+    translate: 0 calc(var(--u) * 0.9);
   }
 }
 

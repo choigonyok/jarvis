@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | `web` (Next.js 콘솔) | Cloudflare Workers | `jarvis.choigonyok.com` |
 | `edge` (게이트웨이) | Cloudflare Workers | `jarvis-be.choigonyok.com` |
-| `dungji` (둥지) | Cloudflare Workers + D1 + Durable Object | `dungji.choigonyok.com` |
+| `dungji` (둥지) | Cloudflare Workers + D1 + Durable Object | `blossome.choigonyok.com`(혼자 여는 문), `dungji.choigonyok.com`(콘솔의 프레임) |
 | 나머지 전부 (agent, browser, 각 서비스, postgres) | 맥미니의 docker compose | 공개 주소 없음 |
 
 ```
@@ -196,6 +196,13 @@ memory 가 손님 쪽만 열어 준다), `JARVIS_MIND_CONSOLE_TOKEN`(mind 콘솔
 않는다. 콘솔은 일정 칸의 `둥지` 화면에서 `DUNGJI_URL` 을 프레임으로 띄운다. 들어가는 입장권은
 두 Worker 가 나눠 가진 비밀 하나로 서명하고 확인한다(콘솔 `DUNGJI_SSO_SECRET` = 둥지
 `JARVIS_SSO_SECRET`). 두 주소가 `choigonyok.com` 아래라서 프레임 안의 둥지 로그인 쿠키가 남는다.
+
+둥지의 주소는 둘이고 둘 다 같은 Worker 의 커스텀 도메인이다(dungji/wrangler.jsonc 의 `routes`, 배포하면
+DNS 와 인증서까지 함께 선다). `dungji.choigonyok.com` 은 콘솔의 프레임이 띄우는 문, `blossome.choigonyok.com`
+은 jarvis 없이 혼자 여는 문이다. 로그인 쿠키는 주소마다 따로라서 한쪽에서 나가도 다른 쪽은 그대로다.
+jarvis 로 들어온 두 사람은 콘솔 안의 둥지 설정 `jarvis 밖에서 들어오기`에서 아이디·비밀번호를 정하면
+혼자 여는 문으로도 같은 둥지에 들어온다. 주소를 더하거나 바꿀 때는 `routes` 와 dungji/src/lib/site.ts 의
+`PUBLIC`(초대 링크와 안내가 가리키는 주소), dungji/index.html 의 `og:image` 를 함께 바꾼다.
 
 처음 한 번(이미 했다 - D1 `dungji` 는 APAC, id 는 dungji/wrangler.jsonc):
 

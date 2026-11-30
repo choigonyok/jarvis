@@ -39,6 +39,7 @@ import { anniversaryOn, nextAnniversary, togetherDays } from "../shared/growth";
 import { readLook, wearDef } from "../shared/look";
 import { dayKey, findSpot, fitsFloor, newPlant, type TankState } from "../shared/rules";
 import { getCouple, placed, tick, type CoupleRow, type ItemRow } from "./home";
+import { insideJarvis } from "./auth";
 import type { AppEnv, Env, Helpers } from "./index";
 import type { JarvisDoor } from "./tell";
 import { fail, josa, newId, text } from "./util";
@@ -157,7 +158,7 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
     const b = await h.body<{ birthday: string | null }>(c);
     if (b.birthday !== null && !isBirthday(b.birthday)) fail(400, "bad_input", "생일은 월과 날로 적어 주세요.");
     await c.env.DB.prepare("UPDATE users SET birthday = ? WHERE id = ?").bind(b.birthday ?? null, user.id).run();
-    return c.json({ me: await h.meOf(c.env.DB, user.id) });
+    return c.json({ me: await h.meOf(c.env.DB, user.id, insideJarvis(c)) });
   });
 
   // ── 찜 ──────────────────────────────────────────────────────

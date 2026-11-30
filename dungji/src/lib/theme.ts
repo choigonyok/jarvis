@@ -7,11 +7,25 @@ import { EMBEDDED, PARENTS } from "./embed";
 type Theme = "dark" | "light";
 const KEY = "dungji:theme";
 
-const BAR: Record<Theme, string> = { dark: "#0c0d0f", light: "#f9fafb" };
+type Bar = Record<Theme, string>;
+const BAR: Bar = { dark: "#0c0d0f", light: "#f9fafb" };
+/** 화면이 제 색을 가질 때(현관)의 주소창 색. 없으면 앱의 바탕색. */
+let barOver: Bar | null = null;
+
+function paintBar() {
+  const theme: Theme = document.documentElement.dataset.theme === "light" ? "light" : "dark";
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", (barOver ?? BAR)[theme]));
+}
 
 function apply(theme: Theme) {
   document.documentElement.dataset.theme = theme;
-  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", BAR[theme]));
+  paintBar();
+}
+
+/** 주소창(브라우저 위쪽 띠)의 색을 이 화면의 색으로 바꾼다. null 이면 앱의 바탕색으로 돌아간다. */
+export function setBar(over: Bar | null) {
+  barOver = over;
+  paintBar();
 }
 
 const isTheme = (v: unknown): v is Theme => v === "dark" || v === "light";

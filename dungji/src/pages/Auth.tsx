@@ -1,164 +1,250 @@
-import { useMemo, useState, type FormEvent } from "react";
-import { STARTER } from "../../shared/catalog";
-import type { HomeView, Me } from "../../shared/api";
-import { ApiError, hashPassword, post } from "../lib/api";
-import { phaseOf } from "../lib/time";
-import { Room, SKY } from "../room/Room";
-import { useDemoLife } from "../life/useLife";
+// 현관(로그인·가입). jarvis 밖에서 둥지를 여는 사람이 처음 보는 화면이라 콘솔의 옷이 아니라 둥지의 것을 입는다:
+// 방의 모서리와 맞이하는 둘(entry-scene.tsx), 그 아래 카드 한 장. 색과 모양은 styles.css 의 '현관'.
 
-/** 처음 둥지와 같은 방(로그인 화면에 보여 줄 견본) */
-function sampleHome(): HomeView {
-  const items = STARTER.map((s, i) => ({
-    id: `s${i}`,
-    key: s.key,
-    place: "room" as const,
-    x: s.x,
-    y: s.y,
-    turn: s.turn ?? 0,
-    wall: s.wall ?? null,
-    plant: s.key.startsWith("plant_") ? { water: 80, stage: 4, maxStage: 4, ready: false, wilted: false, nextHours: null, thirsty: false } : undefined,
-  }));
-  items.push({ id: "s-sofa", key: "sofa_two", place: "room", x: 3, y: 0, turn: 0, wall: null, plant: undefined });
-  items.push({ id: "s-shelf", key: "shelf_book", place: "room", x: 2, y: 0, turn: 0, wall: null, plant: undefined });
-  return {
-    id: "sample",
-    slug: "sample",
-    name: "견본 둥지",
-    intro: "",
-    since: null,
-    size: 7,
-    together: 0,
-    anniversary: null,
-    nextAnniversary: null,
-    beauty: 0,
-    weather: null,
-    traces: [],
-    hearts: { today: 0, mine: false },
-    photos: {},
-    wallpaper: "paper_stripe",
-    floor: "floor_wood",
-    members: [],
-    cleanliness: 92,
-    dirt: [{ id: "d1", x: 5, y: 5, kind: "sock" }],
-    items,
-    visits: { today: 0, total: 0, recent: [] },
-    owner: false,
-    presents: [],
-    pets: [],
-  };
+import { useEffect, useId, useRef, useState, type FocusEvent, type FormEvent, type InputHTMLAttributes, type KeyboardEvent, type Ref } from "react";
+import type { Me } from "../../shared/api";
+import { ApiError, hashPassword, post } from "../lib/api";
+import { loadSoftFont } from "../lib/softfont";
+import { setBar } from "../lib/theme";
+import { EntryScene, loadEntryArt, type Mood } from "./entry-scene";
+
+/** 둥근 글자(lib/softfont)로 쓰는 말. 여기 적힌 글자만 담은 글꼴 조각을 받으니, 둥근 글자로 보일 말은 모두 여기에 둔다. */
+const SOFT = {
+  mark: "둥지",
+  login: "들어가기",
+  signup: "처음이에요",
+  enter: "둥지로 들어가기",
+  checking: "확인하는 중",
+  create: "새 둥지 만들기",
+  join: "초대받았어요",
+  build: "둥지 만들기",
+  building: "둥지를 짓는 중",
+  joinGo: "둥지에 들어가기",
+  joining: "들어가는 중",
+} as const;
+
+/** 주소창의 색: 두 벽의 가운데 색(styles.css 의 --e-sky 와 --e-pink 사이) */
+const BAR = { light: "#E6E3EE", dark: "#302E40" };
+
+type Mode = "login" | "signup";
+const MODES: readonly (readonly [Mode, string])[] = [
+  ["login", SOFT.login],
+  ["signup", SOFT.signup],
+];
+
+interface FormProps {
+  onDone: (me: Me) => void;
+  /** 확인하는 동안(둘이 통통 뛴다) */
+  onBusy: (busy: boolean) => void;
+  /** 들어가지 못했다(둘이 고개를 젓는다) */
+  onOops: () => void;
 }
 
 export function AuthPage({ onDone }: { onDone: (me: Me) => void }) {
-  const params = new URLSearchParams(location.search);
-  const invited = params.get("invite") ?? "";
-  const [mode, setMode] = useState<"login" | "signup">(invited || location.pathname === "/signup" ? "signup" : "login");
-  const now = useMemo(() => new Date(), []);
-  const phase = phaseOf(now);
-  const home = useMemo(sampleHome, []);
-  const demo = useDemoLife(home);
+  const invited = new URLSearchParams(location.search).get("invite") ?? "";
+  const [mode, setMode] = useState<Mode>(invited || location.pathname === "/signup" ? "signup" : "login");
+  const [ready, setReady] = useState(false);
+  /** 비밀번호 칸에 커서가 있다(둘이 뒤돌아 벽을 본다) */
+  const [secret, setSecret] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [oops, setOops] = useState(0);
+  const tabs = useId();
+
+  // 둥근 글자와 둘의 그림을 받으면 그림이 들어선다. 느린 망에서는 기다리다 그만두고 있는 대로 보인다.
+  useEffect(() => {
+    let on = true;
+    const got = Promise.all([loadSoftFont(Object.values(SOFT).join("")), loadEntryArt()]);
+    void Promise.race([got, new Promise((done) => setTimeout(done, 1200))]).then(() => on && setReady(true));
+    return () => {
+      on = false;
+    };
+  }, []);
+
+  // 화면 밖(끝까지 당겼을 때, 주소창)도 현관의 색으로
+  useEffect(() => {
+    document.documentElement.dataset.entry = "";
+    setBar(BAR);
+    return () => {
+      delete document.documentElement.dataset.entry;
+      setBar(null);
+    };
+  }, []);
+
+  const watch = (e: FocusEvent<HTMLElement>) => setSecret(e.type === "focus" && Boolean((e.target as HTMLElement).closest("[data-secret]")));
+
+  function pick(m: Mode) {
+    setMode(m);
+    // 현관의 두 주소 사이에서만 주소를 맞춘다: 이웃 둥지의 주소(/h/…)로 온 사람은 들어간 뒤 그 둥지를 봐야 한다.
+    if (location.pathname === "/" || location.pathname === "/signup") history.replaceState(history.state, "", (m === "signup" ? "/signup" : "/") + location.search);
+  }
+
+  function onTabsKey(e: KeyboardEvent) {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight" && e.key !== "Home" && e.key !== "End") return;
+    e.preventDefault();
+    const next: Mode = e.key === "Home" ? "login" : e.key === "End" ? "signup" : mode === "login" ? "signup" : "login";
+    pick(next);
+    document.getElementById(`${tabs}-${next}`)?.focus();
+  }
+
+  const mood: Mood = busy ? "busy" : secret ? "away" : "idle";
+  const form: FormProps = { onDone, onBusy: setBusy, onOops: () => setOops((n) => n + 1) };
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[1.1fr_1fr]">
-      <div className="sky relative flex flex-col justify-end px-4 pt-[calc(env(safe-area-inset-top)+20px)] pb-4 lg:min-h-dvh lg:justify-center lg:px-12" style={{ background: SKY[phase] }}>
-        <p className={`text-display-lg leading-none font-semibold tracking-tight ${phase === "night" ? "text-[oklch(0.945_0.002_265)]" : "text-[oklch(0.2_0.006_265)]"}`}>둥지</p>
-        <p className={`mt-2 max-w-[22rem] text-body lg:text-title ${phase === "night" ? "text-[oklch(0.82_0.004_265)]" : "text-[oklch(0.4_0.006_265)]"}`}>
-          둘이 꾸미고 돌보는 작은 방이에요. 같이 일기를 쓰고, 이웃 커플의 방에 놀러 가요.
-        </p>
-        <div className="mx-auto mt-2 w-full max-w-[440px] lg:mt-8 lg:max-w-[560px]">
-          <Room home={home} phase={phase} now={now} label="둥지 견본 방" stage={demo.stage} people={demo.people} />
-        </div>
-      </div>
-
-      <div className="flex justify-center px-4 py-8 lg:items-center">
-        <div className="w-full max-w-[400px]">
-          <div className="mb-6 grid grid-cols-2 rounded-xl bg-glass p-1" role="tablist" aria-label="로그인 또는 가입">
-            {(["login", "signup"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                role="tab"
-                aria-selected={mode === m}
-                onClick={() => setMode(m)}
-                className={`h-11 rounded-xl text-body font-semibold ${mode === m ? "bg-glass-raised text-foreground" : "text-dim hover:text-foreground"}`}
-              >
-                {m === "login" ? "들어가기" : "처음이에요"}
+    <div className="entry" onFocus={watch} onBlur={watch}>
+      <EntryScene mood={mood} oops={oops} ready={ready} />
+      <main className="entry-main">
+        <h1 className="sr-only">{SOFT.mark}</h1>
+        <div className="entry-card">
+          <div className="entry-tabs" role="tablist" aria-label="들어가기 또는 처음 시작하기" onKeyDown={onTabsKey}>
+            {MODES.map(([m, label]) => (
+              <button key={m} type="button" role="tab" id={`${tabs}-${m}`} aria-selected={mode === m} aria-controls={`${tabs}-panel`} tabIndex={mode === m ? 0 : -1} className="entry-tab" onClick={() => pick(m)}>
+                {label}
               </button>
             ))}
           </div>
-          {mode === "login" ? <LoginForm onDone={onDone} /> : <SignupForm onDone={onDone} invited={invited} />}
+          <div role="tabpanel" id={`${tabs}-panel`} aria-labelledby={`${tabs}-${mode}`}>
+            {mode === "login" ? <LoginForm {...form} /> : <SignupForm {...form} invited={invited} />}
+          </div>
         </div>
-      </div>
+        <p className="entry-foot">둘이 꾸미고 돌보는 작은 방이에요. 같이 일기를 쓰고, 이웃 커플의 방에 놀러 가요.</p>
+      </main>
     </div>
   );
 }
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+function TextField({
+  label,
+  hint,
+  error,
+  inputRef,
+  peek,
+  ...input
+}: {
+  label: string;
+  hint?: string;
+  error?: string;
+  inputRef?: Ref<HTMLInputElement>;
+  /** 비밀번호 칸: 적은 것을 보이게 하는 단추 */
+  peek?: { shown: boolean; toggle: () => void };
+} & InputHTMLAttributes<HTMLInputElement>) {
+  const id = useId();
+  const note = error ?? hint;
   return (
-    <label className="block">
-      <span className="mb-1.5 block text-ui font-semibold">{label}</span>
-      {children}
-      {hint && <span className="mt-1 block text-aside text-dim">{hint}</span>}
-    </label>
+    <div className="entry-field">
+      <label className="entry-label" htmlFor={id}>
+        {label}
+      </label>
+      <div className="entry-control" data-secret={peek ? "" : undefined}>
+        <input
+          ref={inputRef}
+          id={id}
+          className="entry-input"
+          aria-describedby={note ? `${id}-note` : undefined}
+          aria-invalid={error ? true : undefined}
+          {...input}
+          {...(peek ? { type: peek.shown ? "text" : "password", autoCapitalize: "none", autoCorrect: "off", spellCheck: false } : null)}
+        />
+        {peek && (
+          <button
+            type="button"
+            className="entry-peek"
+            // 눌러도 커서는 적는 칸에 그대로 둔다(누름이 커서를 가져가지 않게): 이어서 적을 수 있고, 폰의 키보드도 내려가지 않는다.
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={peek.toggle}
+            aria-label={peek.shown ? "비밀번호 숨기기" : "비밀번호 보기"}
+          >
+            {peek.shown ? "숨기기" : "보기"}
+          </button>
+        )}
+      </div>
+      {note && (
+        <p id={`${id}-note`} className={error ? "entry-error" : "entry-hint"} role={error ? "alert" : undefined}>
+          {note}
+        </p>
+      )}
+    </div>
   );
 }
 
-function LoginForm({ onDone }: { onDone: (me: Me) => void }) {
+function LoginForm({ onDone, onBusy, onOops }: FormProps) {
   const [login, setLogin] = useState("");
   const [pw, setPw] = useState("");
+  const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const pwRef = useRef<HTMLInputElement>(null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setBusy(true);
+    onBusy(true);
     setError("");
     try {
       const id = login.trim().toLowerCase();
       const r = await post<{ me: Me }>("/auth/login", { login: id, pw: await hashPassword(id, pw) });
       onDone(r.me);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "들어가지 못했어요.");
+      setError(err instanceof ApiError ? err.message : "들어가지 못했어요. 다시 해 주세요.");
       setBusy(false);
+      onBusy(false);
+      onOops();
+      pwRef.current?.focus();
+      pwRef.current?.select();
     }
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4">
-      <Field label="아이디">
-        <input className="field" value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" autoCapitalize="none" required />
-      </Field>
-      <Field label="비밀번호">
-        <input className="field" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" required />
-      </Field>
-      {error && (
-        <p className="text-ui text-reject" role="alert">
-          {error}
-        </p>
-      )}
-      <button className="btn btn-approve h-12 w-full" disabled={busy}>
-        {busy ? "확인하는 중" : "둥지로 들어가기"}
+    <form onSubmit={submit} className="entry-form">
+      <TextField label="아이디" value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="next" required />
+      <TextField
+        label="비밀번호"
+        inputRef={pwRef}
+        value={pw}
+        onChange={(e) => setPw(e.target.value)}
+        autoComplete="current-password"
+        enterKeyHint="go"
+        peek={{ shown, toggle: () => setShown((s) => !s) }}
+        error={error || undefined}
+        required
+      />
+      <button className="entry-go" disabled={busy}>
+        {busy ? SOFT.checking : SOFT.enter}
       </button>
     </form>
   );
 }
 
-function SignupForm({ onDone, invited }: { onDone: (me: Me) => void; invited: string }) {
+type SignupField = "homeName" | "invite" | "name" | "login" | "pw" | "pw2";
+
+function SignupForm({ onDone, onBusy, onOops, invited }: FormProps & { invited: string }) {
   const [how, setHow] = useState<"create" | "join">(invited ? "join" : "create");
   const [name, setName] = useState("");
   const [login, setLogin] = useState("");
   const [pw, setPw] = useState("");
   const [pw2, setPw2] = useState("");
+  const [shown, setShown] = useState(false);
   const [homeName, setHomeName] = useState("");
   const [code, setCode] = useState(invited);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  /** 틀린 칸과 그 까닭. 칸을 짚을 수 없으면 at 이 없다(단추 위에 적는다). */
+  const [error, setError] = useState<{ at?: SignupField; text: string } | null>(null);
+  const refs = useRef<Partial<Record<SignupField, HTMLInputElement | null>>>({});
+
+  function refuse(text: string, at?: SignupField) {
+    setError({ at, text });
+    onOops();
+    if (at) refs.current[at]?.focus();
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    setError("");
-    if (pw.length < 8) return setError("비밀번호는 8자 이상으로 정해 주세요.");
-    if (pw !== pw2) return setError("두 비밀번호가 달라요.");
+    if (busy) return;
+    setError(null);
+    if (pw.length < 8) return refuse("비밀번호는 8자 이상으로 정해 주세요.", "pw");
+    if (pw !== pw2) return refuse("두 비밀번호가 달라요.", "pw2");
     setBusy(true);
+    onBusy(true);
     try {
       const id = login.trim().toLowerCase();
       const r = await post<{ me: Me }>("/auth/signup", {
@@ -172,73 +258,83 @@ function SignupForm({ onDone, invited }: { onDone: (me: Me) => void; invited: st
       history.replaceState(null, "", `/h/${r.me.home}`);
       onDone(r.me);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "가입하지 못했어요.");
       setBusy(false);
+      onBusy(false);
+      const code = err instanceof ApiError ? err.code : "";
+      refuse(err instanceof ApiError ? err.message : "가입하지 못했어요. 다시 해 주세요.", code === "login_taken" || code === "bad_login" ? "login" : code === "bad_invite" ? "invite" : undefined);
     }
   }
 
+  /** 그 칸의 오류 문장과, 틀렸을 때 커서를 보낼 자리 */
+  const bind = (f: SignupField) => ({
+    error: error?.at === f ? error.text : undefined,
+    inputRef: (el: HTMLInputElement | null) => {
+      refs.current[f] = el;
+    },
+  });
+  const peek = { shown, toggle: () => setShown((s) => !s) };
+
   return (
-    <form onSubmit={submit} className="space-y-4">
-      <fieldset>
-        <legend className="mb-1.5 text-ui font-semibold">둥지</legend>
-        <div className="grid grid-cols-2 gap-2">
+    <form onSubmit={submit} className="entry-form">
+      <fieldset className="entry-how">
+        <legend className="entry-label">어떻게 시작할까요</legend>
+        <div className="entry-choices">
           {(
             [
-              ["create", "새 둥지 만들기", "내가 먼저 만들고 상대를 불러요"],
-              ["join", "초대받았어요", "상대가 준 코드로 들어가요"],
+              ["create", SOFT.create, "내가 먼저 만들고 상대를 불러요"],
+              ["join", SOFT.join, "상대가 준 코드로 들어가요"],
             ] as const
           ).map(([v, title, sub]) => (
-            <label key={v} className={`cursor-pointer rounded-xl border-[1.5px] p-3 ${how === v ? "border-foreground/40 bg-glass-raised" : "border-edge"}`}>
+            <label key={v} className="entry-choice">
               <input type="radio" name="how" value={v} checked={how === v} onChange={() => setHow(v)} className="sr-only" />
-              <span className="block text-body font-semibold">{title}</span>
-              <span className="mt-0.5 block text-aside leading-snug text-dim">{sub}</span>
+              <span className="entry-choice-title">{title}</span>
+              <span className="entry-choice-sub">{sub}</span>
             </label>
           ))}
         </div>
       </fieldset>
       {how === "create" ? (
-        <Field label="둥지 이름" hint="이웃에게 보이는 이름이에요. 나중에 바꿀 수 있어요.">
-          <input className="field" value={homeName} onChange={(e) => setHomeName(e.target.value)} maxLength={16} placeholder="햇살 드는 둥지" required />
-        </Field>
+        <TextField key="homeName" label="둥지 이름" hint="이웃에게 보이는 이름이에요. 나중에 바꿀 수 있어요." value={homeName} onChange={(e) => setHomeName(e.target.value)} maxLength={16} placeholder="햇살 드는 둥지" required {...bind("homeName")} />
       ) : (
-        <Field label="초대 코드" hint="상대의 둥지 설정에 있는 여섯 글자예요.">
-          <input
-            className="field tracking-[0.3em] uppercase"
-            value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
-            maxLength={6}
-            autoCapitalize="characters"
-            required
-          />
-        </Field>
-      )}
-      <Field label="내 이름" hint="둥지에서 불릴 이름이에요.">
-        <input className="field" value={name} onChange={(e) => setName(e.target.value)} maxLength={10} autoComplete="nickname" required />
-      </Field>
-      <Field label="아이디" hint="영어 소문자, 숫자, 밑줄(_)로 3~20자">
-        <input
-          className="field"
-          value={login}
-          onChange={(e) => setLogin(e.target.value)}
-          autoComplete="username"
-          autoCapitalize="none"
-          pattern="[a-zA-Z0-9_]{3,20}"
+        <TextField
+          key="invite"
+          label="초대 코드"
+          hint="상대의 둥지 설정에 있는 여섯 글자예요."
+          className="entry-input is-code"
+          value={code}
+          onChange={(e) => setCode(e.target.value.toUpperCase())}
+          maxLength={6}
+          autoCapitalize="characters"
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
           required
+          {...bind("invite")}
         />
-      </Field>
-      <Field label="비밀번호" hint="8자 이상">
-        <input className="field" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" required />
-      </Field>
-      <Field label="비밀번호 한 번 더">
-        <input className="field" type="password" value={pw2} onChange={(e) => setPw2(e.target.value)} autoComplete="new-password" required />
-      </Field>
-      {error && (
-        <p className="text-ui text-reject" role="alert">
-          {error}
+      )}
+      <TextField label="내 이름" hint="둥지에서 불릴 이름이에요." value={name} onChange={(e) => setName(e.target.value)} maxLength={10} autoComplete="nickname" required {...bind("name")} />
+      <TextField
+        label="아이디"
+        hint="영어 소문자, 숫자, 밑줄(_)로 3~20자"
+        value={login}
+        onChange={(e) => setLogin(e.target.value)}
+        autoComplete="username"
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        pattern="[a-zA-Z0-9_]{3,20}"
+        required
+        {...bind("login")}
+      />
+      <TextField label="비밀번호" hint="8자 이상" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" peek={peek} required {...bind("pw")} />
+      <TextField label="비밀번호 한 번 더" value={pw2} onChange={(e) => setPw2(e.target.value)} autoComplete="new-password" peek={peek} required {...bind("pw2")} />
+      {error && !error.at && (
+        <p className="entry-error" role="alert">
+          {error.text}
         </p>
       )}
-      <button className="btn btn-approve h-12 w-full" disabled={busy}>
-        {busy ? "둥지를 짓는 중" : how === "create" ? "둥지 만들기" : "둥지에 들어가기"}
+      <button className="entry-go" disabled={busy}>
+        {busy ? (how === "create" ? SOFT.building : SOFT.joining) : how === "create" ? SOFT.build : SOFT.joinGo}
       </button>
     </form>
   );

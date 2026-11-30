@@ -14,10 +14,14 @@ export interface Me {
   partner: { id: string; name: string } | null;
   /** 이름을 정했나. jarvis 로 처음 들어온 사람은 false: 화면이 먼저 묻는다. */
   named: boolean;
-  /** jarvis 로 들어온 사람(비밀번호 없음, 나가기는 jarvis 에서) */
+  /** jarvis 와 이어진 사람(jarvis 의 둥지 화면이 입장권으로 들여보낸다) */
   via: "jarvis" | null;
   /** 생일(MM-DD): 상대가 찜 알림을 받는다 */
   birthday: string | null;
+  /** 지금 jarvis 안에서 열려 있나: 이 로그인이 jarvis 입장권으로 생겼다(나가기는 jarvis 가 맡는다). */
+  inside: boolean;
+  /** 아이디와 비밀번호가 있나. jarvis 로만 들어온 사람은 없고, 정하면 jarvis 밖에서도 들어온다(PUT /me/login). */
+  hasLogin: boolean;
 }
 
 export interface FishItem {

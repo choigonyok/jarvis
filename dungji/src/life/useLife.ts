@@ -276,7 +276,7 @@ export function useLife(home: HomeView | null, me: Me): Life | null {
 
 export { EMOTE_MS };
 
-/** 로그인 화면의 견본 방: 통로 없이 둘이 스스로 지낸다. */
+/** 견본 방(점검 화면 roomsheet.html): 통로 없이 둘이 스스로 지낸다. */
 export function useDemoLife(home: HomeView) {
   const stage = useMemo(() => {
     const placed = home.items.filter((i) => i.place === "room").map((i) => ({ id: i.id, key: i.key, x: i.x, y: i.y, turn: i.turn, wall: i.wall }));

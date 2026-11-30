@@ -26,6 +26,10 @@ const FAIL_LIMIT = 10;
 const FAIL_WINDOW = 15 * 60_000;
 
 export const LOGIN_RE = /^[a-z0-9_]{3,20}$/;
+/** jarvis 로 처음 들어올 때 붙는 임시 아이디(j_owner_xxxxxx). 이 아이디인 동안은 비밀번호가 없다. */
+export const AUTO_LOGIN_RE = /^j_(owner|guest)_[a-z0-9]{6}$/;
+/** jarvis 입장권으로 생긴 로그인의 표시. 쿠키 값의 앞머리이고, 다른 로그인의 값(newId)에는 점이 없어 꾸며 낼 수 없다. */
+const JARVIS_DOOR = "j.";
 const CLIENT_HASH_RE = /^[0-9a-f]{64}$/;
 
 export function checkClientHash(v: unknown): string {
@@ -37,8 +41,8 @@ export async function hashForStore(clientHash: string, salt: string) {
   return sha256hex(`${salt}:${clientHash}`);
 }
 
-export async function startSession(c: Context<AppEnv>, userId: string) {
-  const token = newId(32);
+export async function startSession(c: Context<AppEnv>, userId: string, door: "own" | "jarvis" = "own") {
+  const token = (door === "jarvis" ? JARVIS_DOOR : "") + newId(32);
   const expires = Date.now() + SESSION_DAYS * 86_400_000;
   await c.env.DB.prepare("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)")
     .bind(await sha256hex(token), userId, expires)
@@ -65,6 +69,11 @@ export async function sessionUser(c: Context<AppEnv>): Promise<UserRow | null> {
   )
     .bind(await sha256hex(token), Date.now())
     .first<UserRow>();
+}
+
+/** 이 로그인이 jarvis 입장권으로 생겼나(jarvis 안에서 열린 둥지). */
+export function insideJarvis(c: Context<AppEnv>) {
+  return Boolean(readCookie(c.req.header("Cookie"))?.startsWith(JARVIS_DOOR));
 }
 
 function readCookie(header: string | undefined) {

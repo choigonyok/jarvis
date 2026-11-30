@@ -1,12 +1,17 @@
 {
   // 둥지: 화면(dist)과 /api 를 한 Worker 가 낸다. 다른 커플도 가입하는 서비스라 Access 뒤에 두지 않는다.
-  // 콘솔(jarvis.choigonyok.com)의 일정 칸이 이 주소를 프레임으로 띄운다 - 같은 choigonyok.com 아래라
-  // 프레임 안의 로그인 쿠키가 남는다(public/_headers 의 frame-ancestors 가 콘솔만 허락한다).
+  // 주소는 둘이다. blossome.choigonyok.com 은 jarvis 없이 혼자 여는 문(현관 화면에서 아이디·비밀번호로 들어온다),
+  // dungji.choigonyok.com 은 콘솔(jarvis.choigonyok.com)의 일정 칸이 프레임으로 띄우는 문이다 - 같은 choigonyok.com
+  // 아래라 프레임 안의 로그인 쿠키가 남는다(public/_headers 의 frame-ancestors 가 콘솔만 허락한다).
+  // 로그인 쿠키는 주소마다 따로다(Domain 을 주지 않는다).
   "name": "dungji",
   "main": "worker/index.ts",
   "compatibility_date": "2025-09-01",
   "account_id": "bcc3c444a19c4b54e7bb86ccdaf09d1d",
-  "routes": [{ "pattern": "dungji.choigonyok.com", "custom_domain": true }],
+  "routes": [
+    { "pattern": "dungji.choigonyok.com", "custom_domain": true },
+    { "pattern": "blossome.choigonyok.com", "custom_domain": true }
+  ],
   "workers_dev": false,
   "assets": {
     "directory": "./dist",
