@@ -1066,6 +1066,20 @@ body.sheet-open {
     text-align: center;
     text-wrap: balance;
   }
+  /* 개인정보처리방침·이용약관(public/privacy.html, terms.html): 누르기 쉽게 44px 높이, 소개 문구와 같은 흐린 색 */
+  .entry-legal {
+    display: flex;
+    gap: 16px;
+    margin-top: 4px;
+    font-size: 12px;
+  }
+  .entry-legal a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--e-dim);
+    text-underline-offset: 3px;
+  }
   /* 다른 계정으로 들어오기: 단추의 색과 표시는 두 회사의 단추 안내를 따른다. 네이버는 초록 바탕에 흰 N(밤에도 같다),
      Google 은 밤에 짙은 바탕(#131314)·낮에 흰 바탕에 네 색 G 와 가는 테두리. 크기·모서리·자리는 현관의 것 */
   .entry-or {

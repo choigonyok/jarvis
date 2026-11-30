@@ -177,6 +177,10 @@ export function AuthPage({ onDone, providers = [] }: { onDone: (me: Me) => void;
           )}
         </div>
         <p className="entry-foot">둘이 꾸미고 돌보는 작은 방이에요. 같이 일기를 쓰고, 이웃 커플의 방에 놀러 가요.</p>
+        <p className="entry-legal">
+          <a href="/privacy">개인정보처리방침</a>
+          <a href="/terms">이용약관</a>
+        </p>
       </main>
     </div>
   );

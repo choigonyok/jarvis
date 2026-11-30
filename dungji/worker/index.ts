@@ -37,6 +37,7 @@ import {
 import {
   dayKey,
   dirtSlot,
+  HOUR,
   findSpot,
   fitsFloor,
   fitsWall,
@@ -223,6 +224,18 @@ async function claim(db: D1Database, userId: string, day: string, kind: string, 
     .bind(userId, day, kind, limit)
     .run();
   return r.meta.changes > 0;
+}
+
+/**
+ * 쓸 데가 끝난 기록을 지운다(개인정보처리방침의 보유 기간): 하루 횟수(가입 시도의 IP 포함)는 7일 지난 날,
+ * 로그인은 끝난 것, 로그인 실패는 하루 지난 것. 하루 횟수는 그날의 몫을 세는 데만 쓴다.
+ */
+export async function sweep(db: D1Database, t: number) {
+  await db.batch([
+    db.prepare("DELETE FROM claims WHERE day < ?").bind(dayKey(t - 7 * 24 * HOUR)),
+    db.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(t),
+    db.prepare("DELETE FROM login_fails WHERE since < ?").bind(t - 24 * HOUR),
+  ]);
 }
 
 function liveStub(env: Env, coupleId: string) {
@@ -2194,6 +2207,7 @@ export default {
       ["기념일 알림", () => tellAnniversaries(env, t)],
       ["찜 알림", () => tellWishes(env, t)],
       ["집들이 정산", () => settleContests(env, t, H)],
+      ["오래된 기록 정리", () => sweep(env.DB, t)],
     ];
     ctx.waitUntil(
       (async () => {
