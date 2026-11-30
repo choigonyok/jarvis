@@ -5,7 +5,7 @@ import { ITEMS, itemDef } from "../../shared/catalog";
 import type { ChronicleEntry, CollectionView, GiftView, HomeResponse, HomeView, Me, Wardrobe } from "../../shared/api";
 import { SETS } from "../../shared/beauty";
 import { COLORS, WEARS, coupleLook, outfitNow, SITUATION_NAMES, SITUATIONS, wearDef, type Look, type Situation, type WearSlot } from "../../shared/look";
-import { monthOf } from "../../shared/goods";
+import { monthOf, onSale } from "../../shared/goods";
 import { situationNow } from "../life/sprite";
 import { api, ApiError, get, hashPassword, post, put } from "../lib/api";
 import { OUTSIDE_HOST } from "../lib/site";
@@ -144,6 +144,17 @@ export function WardrobeSheet({ home, me, onClose, onSaved }: { home: HomeView; 
     const def = wearDef(k)!;
     return def.stars ? stars >= def.stars : coins >= def.price;
   };
+  /** 상대에게 선물할 수 있나: 상대가 있고, 지금 파는 옷(누구나 가진 것·지난 시즌 것은 안 판다)이고, 짝 옷이 아니고, 상대가 아직 없는 옷. 내가 가졌는지는 상관없다. */
+  const giftable = (k: string) => {
+    const def = wearDef(k);
+    return Boolean(partner && def && !def.pair && onSale(k, Date.now()) && !ward.partnerHas.includes(k));
+  };
+  const GiftButton = ({ k }: { k: string }) => (
+    <button type="button" disabled={busy || !afford(k)} onClick={() => setGift(k)} className="btn btn-pill h-9 min-h-0 flex-1 px-1 text-aside" aria-label={`${wearDef(k)?.name ?? ""} 선물`}>
+      <Icon name="gift" className="size-3.5" />
+      선물
+    </button>
+  );
   return (
     <Sheet
       open
@@ -232,14 +243,15 @@ export function WardrobeSheet({ home, me, onClose, onSaved }: { home: HomeView; 
                     <Price feathers={w.stars ? 0 : w.price} stars={w.stars ?? 0} />
                   </button>
                   <div className="flex gap-1">
-                    {partner && !w.pair && (
-                      <button type="button" disabled={busy || !afford(w.key)} onClick={() => setGift(w.key)} className="btn btn-pill h-9 min-h-0 flex-1 px-1 text-aside">
-                        <Icon name="gift" className="size-3.5" />
-                        선물
-                      </button>
-                    )}
+                    {giftable(w.key) && <GiftButton k={w.key} />}
                     <WishButton k={w.key} className="size-9" />
                   </div>
+                </div>
+              )}
+              {/* 이미 가진 옷: 내 것은 그대로 두고 한 벌 더 사서 상대에게 */}
+              {has && giftable(w.key) && (
+                <div className="mt-1.5 flex w-full">
+                  <GiftButton k={w.key} />
                 </div>
               )}
             </li>

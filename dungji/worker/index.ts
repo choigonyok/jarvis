@@ -1606,7 +1606,20 @@ async function wardrobeOf(db: D1Database, user: UserRow): Promise<Wardrobe> {
     .all<{ key: string; from_id: string | null; name: string | null }>();
   const gifts: Record<string, string> = {};
   for (const r of rows.results) if (r.from_id) gifts[r.key] = r.name ?? "상대";
-  return { owned: rows.results.map((r) => r.key).filter((k) => wearDef(k)), gifts, look: readLook(user.look, await memberIndex(db, user), user.id) };
+  // 선물 단추를 가리는 데 쓴다: 상대의 옷장과, 상대에게 가는 중인 상자(풀면 옷장에 들어간다)
+  const partner = await db
+    .prepare(
+      `SELECT w.key FROM wears w JOIN users u ON u.id = w.user_id WHERE u.couple_id = ? AND u.id <> ?
+       UNION SELECT p.key FROM presents p JOIN users u ON u.id = p.to_id WHERE u.couple_id = ? AND u.id <> ? AND p.opened_at IS NULL`,
+    )
+    .bind(user.couple_id, user.id, user.couple_id, user.id)
+    .all<{ key: string }>();
+  return {
+    owned: rows.results.map((r) => r.key).filter((k) => wearDef(k)),
+    gifts,
+    partnerHas: partner.results.map((r) => r.key).filter((k) => wearDef(k)),
+    look: readLook(user.look, await memberIndex(db, user), user.id),
+  };
 }
 
 app.get("/wardrobe", async (c) => {
