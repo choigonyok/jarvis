@@ -1231,3 +1231,36 @@ html[data-entry] body {
 .scroll-row::-webkit-scrollbar {
   display: none;
 }
+
+/* 넓은 화면의 둥지(src/pages/Home.tsx): 칸을 나누지 않고 방이 머리 줄 아래 화면을 다 채운다. 방 그림은 그 높이에 맞춰 줄고,
+   이름판·독·세로 줄·옮기기 줄은 하늘 위에 뜬다. 하늘이 밤이어도 글자가 읽히게 바탕색을 거의 불투명하게 깐다.
+   (층 밖에 두어야 방·옮기기 줄의 tailwind 칸 값을 이 화면에서만 덮는다.) */
+@media (width >= 64rem) {
+  .room-fit,
+  .room-fit > div {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    align-items: center;
+    justify-content: center;
+  }
+  .room-fit .room-svg {
+    width: auto;
+    height: 100%;
+    max-width: 100%;
+  }
+  .hud-lg {
+    background: color-mix(in oklab, var(--background) 86%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    backdrop-filter: blur(18px) saturate(160%);
+    border: 1px solid var(--edge);
+    border-radius: 1.25rem;
+    box-shadow:
+      0 16px 36px -18px oklch(0 0 0 / 45%),
+      0 4px 10px -6px oklch(0 0 0 / 25%);
+  }
+  .hud-lg > .edit-bar {
+    margin-top: 0;
+    background: transparent;
+  }
+}

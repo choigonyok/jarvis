@@ -652,11 +652,22 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
         </div>
       </nav>
 
-      <main className="mx-auto max-w-page-wide px-4 pt-4 lg:grid lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-start lg:gap-10 lg:px-8">
-        {/* 방 */}
-        <section className={`${tab === "room" ? "" : "hidden lg:block"} lg:sticky lg:top-16`} aria-label="방">
-          <Nameplate home={home} onlineIds={onlineIds} meId={me.id} tools={tools} />
-          <div ref={roomRef} className="sky relative mt-4 overflow-hidden rounded-2xl px-2 pt-5 pb-3" style={{ background: SKY[phase] }}>
+      <main className={`mx-auto max-w-page-wide px-4 pt-4 ${tab === "room" ? "lg:max-w-none lg:px-0 lg:pt-0" : "lg:max-w-[46rem] lg:px-8 lg:pt-8"}`}>
+        {/* 방: 폰·패드는 이름판·방·그 아래 단추가 차례로. 넓은 화면은 칸을 나누지 않고 방이 머리 줄 아래 화면을 다 채우며,
+            이름판·단추는 그 위에 뜬다(위: 이름판과 지갑, 아래 가운데: 독, 오른쪽: 세로 줄). */}
+        <section className={tab === "room" ? "relative" : "hidden"} aria-label="방">
+          <div className="lg:pointer-events-none lg:absolute lg:inset-x-0 lg:top-0 lg:z-20">
+            <div className="lg:pointer-events-auto lg:mx-auto lg:max-w-page-wide lg:px-6 lg:pt-4">
+              <div className="hud-lg lg:px-5 lg:py-3.5">
+                <Nameplate home={home} onlineIds={onlineIds} meId={me.id} tools={tools} />
+              </div>
+            </div>
+          </div>
+          <div
+            ref={roomRef}
+            className="sky relative mt-4 overflow-hidden rounded-2xl px-2 pt-5 pb-3 lg:mt-0 lg:flex lg:h-[max(720px,calc(100dvh-3rem))] lg:items-center lg:justify-center lg:rounded-none lg:px-32 lg:pt-40 lg:pb-32"
+            style={{ background: SKY[phase] }}
+          >
             {phase === "night" && <Stars />}
             {home.size >= 9 && (
               <button
@@ -674,7 +685,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
                 <Icon name={zoom ? "zoomOut" : "zoomIn"} className="size-[18px]" />
               </button>
             )}
-            <div ref={zoomRef} className={zoom && home.size >= 9 ? "room-zoom -mx-2 px-2" : undefined}>
+            <div ref={zoomRef} className={`room-fit${zoom && home.size >= 9 ? " room-zoom -mx-2 px-2" : ""}`}>
             <div style={zoom && home.size >= 9 ? { width: "170%" } : undefined}>
             <Room
               home={view}
@@ -721,7 +732,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
 
           {/* 방 아래 */}
           {editing ? (
-            <div ref={barRef}>
+            <div ref={barRef} className="hud-lg lg:absolute lg:bottom-5 lg:left-1/2 lg:z-20 lg:w-[min(36rem,calc(100%-2rem))] lg:-translate-x-1/2 lg:p-1">
               <EditBar
                 item={selectedItem}
                 trial={selectedItem?.id === "trial" ? { coins: home.coins ?? 0, stars: home.stars ?? 0 } : undefined}
@@ -754,7 +765,8 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
               />
             </div>
           ) : (
-            <div className="mt-3 space-y-3">
+            <>
+            <div className="mt-3 space-y-3 lg:hidden">
               <div className="flex items-center gap-3 rounded-xl bg-glass px-4 py-3">
                 <CleanMeter value={home.cleanliness} spots={home.dirt.length} />
                 {owner && partner && (
@@ -858,11 +870,96 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
                 </p>
               )}
             </div>
+
+            {/* 넓은 화면: 방 위에 뜨는 독(아래 가운데)과 세로 줄(오른쪽) */}
+            <div className="hidden lg:block">
+              {owner && home.peddler && (
+                <button
+                  type="button"
+                  onClick={() => setSheet({ kind: "peddler" })}
+                  className="hud-lg focus-ring absolute bottom-[7.25rem] left-1/2 z-20 flex -translate-x-1/2 items-center gap-2.5 px-4 py-2.5 text-ui"
+                >
+                  <Icon name={home.peddler.sky === "snow" ? "snow" : "umbrella"} className="size-[18px]" />
+                  {home.peddler.firstSnow ? "첫눈이에요! " : ""}
+                  {home.peddler.sky === "snow" ? "눈 오는 날의 장수" : "비 오는 날의 장수"}가 왔어요
+                  <Icon name="forward" className="size-4 text-dim" />
+                </button>
+              )}
+              <div className="hud-lg absolute bottom-5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3 px-3 py-2.5">
+                <div className="w-52 pl-1.5">
+                  <CleanMeter value={home.cleanliness} spots={home.dirt.length} />
+                </div>
+                {owner ? (
+                  <>
+                    {partner && (
+                      <button
+                        type="button"
+                        onClick={() => (partnerOnline ? call.start() : toast.show(`${partner.name}님이 들어오면 통화할 수 있어요`))}
+                        aria-disabled={!partnerOnline || call.state.s !== "idle"}
+                        className={`btn h-14 w-16 shrink-0 flex-col gap-0.5 px-1 text-ui ${partnerOnline ? "btn-approve" : "btn-soft"}`}
+                        aria-label={partnerOnline ? `${partner.name}님과 통화하기` : `통화: ${partner.name}님이 나가 있어요`}
+                      >
+                        <Icon name="phone" className="size-[18px]" />
+                        통화
+                      </button>
+                    )}
+                    <span className="h-10 w-px shrink-0 bg-edge" aria-hidden />
+                    {(
+                      [
+                        ["decorate", "꾸미기", startEditing],
+                        ["box", `창고 ${storageUsed}`, () => setSheet({ kind: "storage" })],
+                        ["bag", "상점", () => setSheet({ kind: "shop" })],
+                        ["shirt", "옷장", () => setSheet({ kind: "wardrobe" })],
+                      ] as const
+                    ).map(([icon, label, run]) => (
+                      <button key={icon} type="button" className="btn btn-raised h-14 w-[4.75rem] shrink-0 flex-col gap-0.5 px-1 text-ui" onClick={run}>
+                        <Icon name={icon} className="size-[18px]" />
+                        <span className="tnum">{label}</span>
+                      </button>
+                    ))}
+                  </>
+                ) : (
+                  <div className="w-[24rem]">
+                    <VisitActions home={home} life={life} me={me.id} onHome={setHome} />
+                  </div>
+                )}
+              </div>
+              {owner && (
+                <nav aria-label="둥지에서 더 할 것" className="hud-lg absolute top-40 right-6 z-20 flex flex-col gap-1 p-1.5">
+                  {(
+                    [
+                      ["collection", "collection", "도감", 0],
+                      ["chronicle", "history", "연대기", 0],
+                      ["gifts", "gift", "선물함", home.gifts ?? 0],
+                      ["wishes", "heart", "찜", 0],
+                      ["pass", "ticket", "시즌 패스", passReady(home)],
+                      ["contest", "trophy", "집들이", 0],
+                      ["booth", "booth", "네컷", 0],
+                      ["pets", "paw", "동물", 0],
+                      ["roomsets", "layers", "방 저장", 0],
+                      ["widget", "phoneWidget", "위젯", 0],
+                      ["stars", "star", "별", 0],
+                    ] as const
+                  ).map(([kind, icon, label, badge]) => (
+                    <button key={kind} type="button" className="btn btn-soft relative h-11 min-h-0 w-16 flex-col gap-0 px-1 text-tiny" onClick={() => setSheet({ kind })}>
+                      <Icon name={icon} className="size-4" />
+                      {label}
+                      {badge > 0 && (
+                        <span className="tnum absolute top-0.5 right-0.5 min-w-[16px] rounded-full bg-partner px-1 text-tiny leading-[16px] font-semibold text-background" aria-label={`새로 받을 것 ${badge}개`}>
+                          {badge}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </nav>
+              )}
+            </div>
+            </>
           )}
         </section>
 
         {/* 칸의 내용 */}
-        <section className={`${tab === "room" ? "mt-6 lg:mt-0" : ""} space-y-6`}>
+        <section className={`${tab === "room" ? "mt-6 lg:mx-auto lg:mt-10 lg:max-w-[46rem] lg:px-8" : ""} space-y-6`}>
           {tab === "room" && (
             <>
               {owner && <NestPanel home={home} onGrow={() => void act("/home/grow")} />}
@@ -1054,7 +1151,7 @@ function EditBar({
         ["downRight", "오른쪽 아래로", 1, 0],
       ];
   return (
-    <div className="mt-3 rounded-xl bg-glass p-3">
+    <div className="edit-bar mt-3 rounded-xl bg-glass p-3">
       <p className="px-1 text-ui text-dim">
         {def ? (
           <>
