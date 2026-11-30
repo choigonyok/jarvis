@@ -10,6 +10,8 @@ import { drawDirt, drawItem, drawItemSplit, drawWall, type DrawCtx } from "./art
 import { ActorNode } from "../life/Actor";
 import { occupantBounds, type Spot } from "../life/spots";
 import type { Stage } from "../life/stage";
+import { LUMPS } from "./items/doodle";
+import { artStyle } from "./style";
 import { Flat, FLOOR_FRAME, leftWallFrame, proj, pts, RIGHT_WALL_FRAME, roomBox, shade, unproj, WALL_H } from "./iso";
 import { asTurn, type Turn } from "./model";
 import type { Phase } from "../lib/time";
@@ -878,7 +880,7 @@ function Lump({ spot }: { spot: Spot }) {
   const [x, y] = proj(c.x, c.y, spot.z + 0.06);
   const [x2, y2] = proj(c.x + fx, c.y + fy, spot.z + 0.06);
   const ang = (Math.atan2(y2 - y, x2 - x) * 180) / Math.PI;
-  const color = spot.lump ?? "#8CCFC6";
+  const color = (artStyle() === "doodle" && LUMPS[spot.key]) || spot.lump || "#8CCFC6";
   return (
     <g pointerEvents="none" transform={`rotate(${ang.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)})`}>
       <ellipse cx={x} cy={y} rx={17} ry={7.5} fill={color} stroke={shade(color, -0.3)} strokeWidth={0.6} />

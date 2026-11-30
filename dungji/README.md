@@ -89,6 +89,7 @@ node --experimental-sqlite e2e/flow.mjs    # 화면 조작 42가지(통화 포�
 node --experimental-sqlite e2e/ui.mjs      # 폰·패드·컴퓨터, 낮·밤, 밝은·어두운 화면 촬영 → e2e/shots
 node --experimental-sqlite e2e/life.mjs    # 둘이 사는 둥지의 API 92가지(옷장, 콕, 방 넓히기, 용돈·세트, 기념일, 연대기, 하트·꽃, 방문 설정, 막기·신고, 선물, 사진, 날씨, 떠나기, 손님 통로)
 # 사람 그림 점검: vite 개발 서버의 /chars.html?poses=stand,walk,sit&looks=0,1(몸짓마다 여덟 방향)
+# 견본 방(서버 없이): /roomsheet.html. 손그림풍(굵은 잉크 선·둥근 모서리, src/room/items/doodle.tsx)은 주소에 ?style=doodle(art.html 도 같다)
 # 물건 그림 점검: vite 개발 서버를 띄워 분류마다 네 방향을 찍는다(e2e/shots/art-<분류>-<쪽>.png, --night 은 밤)
 node e2e/art.mjs [furniture kitchen light hobby rug plant tank wall] [--night] [--keys=a,b]
 # 상대에게 알리기: 이 시험이 Worker 와 가짜 jarvis 게이트웨이를 직접 띄운다(.wrangler-tell, 8790·8791)

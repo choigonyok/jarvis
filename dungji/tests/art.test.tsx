@@ -79,3 +79,41 @@ describe("돌려 그리기", () => {
     expect([0, 1, 2, 3].map((t) => side(t as Turn))).toEqual([true, false, false, true]);
   });
 });
+
+describe("손그림풍(?style=doodle)", () => {
+  it("손그림풍이 있는 물건은 네 방향 모두 그려지고 넓이 안에 있다", async () => {
+    const { BUILDS, WALLS } = await import("../src/room/items/doodle");
+    const { setArtStyle } = await import("../src/room/style");
+    setArtStyle("doodle");
+    try {
+      const out: string[] = [];
+      for (const key of Object.keys(BUILDS)) {
+        const d = ITEMS.find((i) => i.key === key)!;
+        const art = buildArt(key, ctx(false))!;
+        for (const p of art.prims) {
+          const [x0, y0, z0, x1, y1] = p.b;
+          if (x0 < -0.05 || y0 < -0.05 || x1 > d.w + 0.05 || y1 > d.d + 0.05 || z0 < -0.01) out.push(`${key} ${p.b.map((n) => n.toFixed(2))}`);
+        }
+        for (const turn of [0, 1, 2, 3] as Turn[]) expect(markup(drawItem(key, ctx(false), turn)), `${key} ${turn}`).toContain("#2C2522");
+      }
+      expect(out).toEqual([]);
+      for (const key of Object.keys(WALLS)) expect(markup(drawWall(key, 1, ctx(false)))).toContain("#2C2522");
+    } finally {
+      setArtStyle("classic");
+    }
+  });
+
+  it("누운 사람을 덮는 이불은 지금 그림과 같은 자리(y ≥ 1.1, z ≥ 0.38)", async () => {
+    const { setArtStyle } = await import("../src/room/style");
+    setArtStyle("doodle");
+    try {
+      const art = buildArt("bed_wood", ctx(false))!;
+      const cover = art.prims.filter((p) => p.b[2] >= 0.38 && p.b[1] >= 1.1);
+      expect(cover.length).toBeGreaterThanOrEqual(2);
+      // 베개는 덮개가 아니다(머리가 보인다)
+      expect(art.prims.some((p) => p.b[1] < 0.8 && p.b[2] >= 0.48)).toBe(true);
+    } finally {
+      setArtStyle("classic");
+    }
+  });
+});

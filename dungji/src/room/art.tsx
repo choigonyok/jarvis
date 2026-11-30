@@ -9,7 +9,9 @@ import { Box, mixHex, proj, shade } from "./iso";
 import { BUILDS as FURNITURE } from "./items/furniture";
 import { BUILDS as HOBBY } from "./items/hobby";
 import { BUILDS as HOME } from "./items/home";
+import { BUILDS as DOODLE, WALLS as DOODLE_WALLS } from "./items/doodle";
 import { BUILDS as NEST, WALLS as NEST_WALLS, weatherPane } from "./items/nest";
+import { artStyle } from "./style";
 import { BUILDS as RUGS } from "./items/rugs";
 import { WALLS as MORE_WALLS } from "./items/walls";
 import { C, legs, type Build, type DrawCtx } from "./kit";
@@ -557,7 +559,7 @@ export const hasArt = (key: string) => key in BUILDS || key in WALLS;
 /** 바닥 물건 하나의 도형들(돌리기 전). 그림이 없으면 null. */
 export function buildArt(key: string, ctx: DrawCtx): Art | null {
   const def = itemDef(key);
-  const build = BUILDS[key];
+  const build = (artStyle() === "doodle" && DOODLE[key]) || BUILDS[key];
   if (!def || !build) return null;
   const art = new Art(def.w, def.d);
   build(art, ctx);
@@ -580,6 +582,8 @@ export function drawItemSplit(key: string, ctx: DrawCtx, turn: Turn, occ: { b: B
 // ── 벽 장식: 벽 좌표(u 는 벽을 따라, w 는 위에서 아래로)에서 그린다 ──
 
 export function drawWall(key: string, u: number, ctx: DrawCtx): ReactNode {
+  const doodle = artStyle() === "doodle" ? DOODLE_WALLS[key] : undefined;
+  if (doodle) return doodle(u, ctx);
   const more = WALLS[key];
   if (more) return more(u, ctx);
   switch (key) {
