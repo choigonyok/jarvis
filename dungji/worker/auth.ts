@@ -28,6 +28,10 @@ const FAIL_WINDOW = 15 * 60_000;
 export const LOGIN_RE = /^[a-z0-9_]{3,20}$/;
 /** jarvis 로 처음 들어올 때 붙는 임시 아이디(j_owner_xxxxxx). 이 아이디인 동안은 비밀번호가 없다. */
 export const AUTO_LOGIN_RE = /^j_(owner|guest)_[a-z0-9]{6}$/;
+/** 네이버로 처음 들어와 가입한 사람의 아이디(n_xxxxxxxxxx). 이 아이디인 동안은 비밀번호가 없다(worker/naver.ts). */
+export const NAVER_LOGIN_RE = /^n_[a-z0-9]{10}$/;
+/** 둥지가 붙이는 임시 아이디 꼴인가: 사람이 이 꼴의 아이디를 고르지 못하게 한다. */
+export const autoLogin = (login: string) => AUTO_LOGIN_RE.test(login) || NAVER_LOGIN_RE.test(login);
 /** jarvis 입장권으로 생긴 로그인의 표시. 쿠키 값의 앞머리이고, 다른 로그인의 값(newId)에는 점이 없어 꾸며 낼 수 없다. */
 const JARVIS_DOOR = "j.";
 const CLIENT_HASH_RE = /^[0-9a-f]{64}$/;
@@ -47,17 +51,20 @@ export async function startSession(c: Context<AppEnv>, userId: string, door: "ow
   await c.env.DB.prepare("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)")
     .bind(await sha256hex(token), userId, expires)
     .run();
-  const secure = new URL(c.req.url).protocol === "https:" ? "; Secure" : "";
-  c.header(
-    "Set-Cookie",
-    `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 86_400}${secure}`,
-  );
+  setCookie(c, COOKIE, token, "/", SESSION_DAYS * 86_400);
 }
 
-export async function endSession(c: Context<AppEnv>) {
+/** 쿠키 하나를 더한다(한 응답에 여러 개: 로그인과 네이버 쿠키 지우기가 같이 나간다). maxAge 0 이면 지운다. */
+export function setCookie(c: Context<AppEnv>, name: string, value: string, path: string, maxAge: number) {
+  const secure = new URL(c.req.url).protocol === "https:" ? "; Secure" : "";
+  c.header("Set-Cookie", `${name}=${value}; Path=${path}; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`, { append: true });
+}
+
+/** 이 로그인을 끝낸다. keepCookie: 곧 새 로그인을 줄 때(쿠키는 새 값이 덮는다) */
+export async function endSession(c: Context<AppEnv>, keepCookie = false) {
   const token = readCookie(c.req.header("Cookie"));
   if (token) await c.env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(await sha256hex(token)).run();
-  c.header("Set-Cookie", `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+  if (!keepCookie) setCookie(c, COOKIE, "", "/", 0);
 }
 
 export async function sessionUser(c: Context<AppEnv>): Promise<UserRow | null> {
@@ -76,11 +83,11 @@ export function insideJarvis(c: Context<AppEnv>) {
   return Boolean(readCookie(c.req.header("Cookie"))?.startsWith(JARVIS_DOOR));
 }
 
-function readCookie(header: string | undefined) {
+export function readCookie(header: string | undefined, name = COOKIE) {
   if (!header) return null;
   for (const part of header.split(";")) {
     const [k, ...v] = part.trim().split("=");
-    if (k === COOKIE) return v.join("=") || null;
+    if (k === name) return v.join("=") || null;
   }
   return null;
 }

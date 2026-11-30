@@ -2,7 +2,7 @@
 
 커플 둘이 함께 꾸미고 돌보는 작은 방이에요. 여러 커플이 가입해서 서로의 방에 놀러 가요. 한 Cloudflare Worker 가 화면과 API 를 함께 내고, 무료 플랜 하나로 돌아가요.
 
-문은 둘이에요. `blossome.choigonyok.com` 은 혼자 여는 문이에요: 현관(로그인·가입 화면)에서 아이디와 비밀번호로 들어와요. `dungji.choigonyok.com` 은 jarvis 콘솔이 프레임으로 띄우는 문이에요. 같은 Worker, 같은 둥지예요.
+문은 둘이에요. `blossome.choigonyok.com` 은 혼자 여는 문이에요: 현관(로그인·가입 화면)에서 아이디와 비밀번호나 네이버로 들어와요. `dungji.choigonyok.com` 은 jarvis 콘솔이 프레임으로 띄우는 문이에요. 같은 Worker, 같은 둥지예요.
 
 jarvis 콘솔의 일정 칸에 있는 `둥지` 화면이 이 서비스를 프레임으로 띄워요. 콘솔의 운영자와 손님은 비밀번호 없이 들어와요.
 
@@ -14,6 +14,15 @@ jarvis 콘솔의 일정 칸에 있는 `둥지` 화면이 이 서비스를 프레
 입장권은 한 번만 쓰여요. 프레임은 콘솔의 루트 레이아웃에 살아 있어서 다른 탭에 다녀와도 통화가 이어져요(`web/src/components/nest/host.tsx`).
 
 jarvis 로 들어온 사람도 jarvis 없이 들어올 수 있어요. 콘솔 안의 둥지 설정 `jarvis 밖에서 들어오기`에서 아이디와 비밀번호를 정하면(`PUT /api/me/login`) 혼자 여는 문에서 같은 둥지로 들어와요. 잊으면 콘솔 안에서 다시 정해요. 그래서 이 길은 입장권으로 생긴 로그인에서만 열려요: 쿠키 값의 앞머리(`j.`)로 알아보고, 밖에서 아이디·비밀번호로 들어온 화면은 이 길로 비밀번호를 바꾸지 못해요. 아이디·비밀번호가 아직 없는 jarvis 계정은 입장권 말고는 들어올 길이 없으니 앞머리가 없어도 입장권 로그인으로 보고, 정하는 순간 앞머리 있는 새 로그인으로 바꿔 줘요.
+
+### 네이버로 들어오기
+
+현관의 `네이버로 로그인`은 네이버 로그인(OAuth 2.0 인가 코드)이에요(`worker/naver.ts`). 네이버가 돌려보낸 계정 번호(앱마다 다른 일련번호)가 `sso_links` 에 `naver` 로 이어져 있으면 그 사람으로 들어가요.
+
+- **처음 보는 네이버:** 현관의 가입 칸이 둥지를 물어요. 새 둥지를 만들거나 초대 코드로 들어가면 아이디·비밀번호 없는 계정이 생겨요(아이디 `n_…`, 이름 칸엔 네이버 별명). `이미 계정이 있어요`를 고르면 쓰던 아이디·비밀번호로 들어가면서 그 계정에 네이버를 이어요. 확인한 네이버는 서명한 쿠키에 15분만 남아요.
+- **이미 들어와 있는 사람:** 둥지 설정의 `네이버로 들어오기 · 잇기`. 한 번만 쓰는 5분짜리 주소로 네이버를 다녀오면 그 계정에 이어요. jarvis 안의 둥지는 프레임이라 네이버 화면이 뜨지 않아서 새 창으로 다녀와요. jarvis 밖에서 아이디·비밀번호로 들어온 화면은 지금 비밀번호를 한 번 더 받아요(남의 화면에서 몰래 잇지 못하게). 다른 들어올 길(비밀번호, jarvis)이 있으면 끊을 수도 있어요.
+- 네이버가 돌려보내는 주소는 하나(`NAVER_CALLBACK`, 혼자 여는 문)라 다른 주소에서 누르면 그 주소로 한 번 옮겨 시작해요. 네이버를 이은 jarvis 계정이 네이버로 밖에서 들어온 화면은 jarvis 안이 아니에요: 아이디·비밀번호를 정하는 길이 열리지 않아요.
+- 쿠키(`djn` 다녀오는 동안 10분, `djp` 확인한 네이버 15분)와 잇기 주소는 `NAVER_CLIENT_SECRET` 에서 갈라 낸 열쇠로 서명해요. 네이버의 토큰은 계정 번호와 별명만 읽고 버려요.
 
 ## 할 수 있는 것
 
@@ -69,7 +78,7 @@ jarvis 로 들어온 사람도 jarvis 없이 들어올 수 있어요. 콘솔 안
 
 ```
 shared/    화면과 서버가 같이 쓰는 것: 상점 목록(catalog), 규칙(rules: 먼지·화분·어항·배치), 옷(look), 넓어지는 방과 기념일(growth), 예쁨·세트(beauty), 날씨 동네(places), 응답 모양(api), 좌표(iso), 한 일을 알리는 말(news)
-worker/    Cloudflare Worker: Hono API(index), 로그인(auth), 시간 흐르기와 화면 모양(home), 실시간 통로(live, Durable Object), 상대에게 알릴 것을 모으는 장부(tell)
+worker/    Cloudflare Worker: Hono API(index), 로그인(auth), 네이버로 들어오기(naver), 시간 흐르기와 화면 모양(home), 실시간 통로(live, Durable Object), 상대에게 알릴 것을 모으는 장부(tell)
 src/       React 화면: 방 그림(room/: 돌려 그리는 바탕 model, 물건 그림 art 와 items/), 방 안의 사람(life/: 그림 char, 자리 spots, 길 path, 스스로 지내기 brain, 움직임 stage), 쪽(pages/: 현관 Auth 와 그 그림 entry-scene, 둥지 Home), 실시간·통화·알림(lib/), 그림 점검 화면(dev/, art.html, chars.html, bedsheet.html)
 migrations D1 표
 tests/     규칙 단위 시험(vitest)
@@ -100,6 +109,8 @@ npm run dev                   # 화면만 고칠 때: http://localhost:5180 (API
 
 ```sh
 # .dev.vars 에 JARVIS_SSO_SECRET=local-test-secret-for-dungji (시험이 쓰는 값)
+# 네이버 시험은 더해서 NAVER_CLIENT_ID=local-naver-id, NAVER_CLIENT_SECRET=local-naver-secret,
+#   NAVER_CALLBACK=http://localhost:8795/api/auth/naver/callback, NAVER_TEST_ORIGIN=http://localhost:8796
 npm test                                   # 규칙 단위 시험
 npm run check                              # 타입
 # 아래는 wrangler dev 를 --persist-to .wrangler-test 로 띄운 뒤
@@ -108,6 +119,8 @@ node --experimental-sqlite e2e/entry.mjs   # 현관 43가지(틀린 로그인, �
 node --experimental-sqlite e2e/flow.mjs    # 화면 조작 42가지(통화 포함, 크롬). 끝에 webkit 을 주면 사파리 엔진으로(통화 빼고 33가지)
 node --experimental-sqlite e2e/ui.mjs      # 폰·패드·컴퓨터, 낮·밤, 밝은·어두운 화면 촬영 → e2e/shots
 node --experimental-sqlite e2e/life.mjs    # 둘이 사는 둥지의 API 97가지(옷장, 콕, 방 넓히기, 용돈·세트, 기념일, 연대기, 하트·꽃, 방문 설정, 막기·신고, 선물, 사진, 날씨, 떠나기, 손님 통로)
+# 네이버로 들어오기: 시험이 가짜 네이버(8796)를 띄운다. Worker 는 위 값으로 npx wrangler dev --port 8795 --persist-to .wrangler-test
+node --experimental-sqlite e2e/naver.mjs http://localhost:8795 .wrangler-test [chromium|webkit]   # 77가지(돌려보내기·state·서명·한 번 쓰는 주소, 가입·초대·잇기·끊기, 현관과 설정 화면)
 node --experimental-sqlite e2e/more.mjs    # 76가지(별, 생일·찜, 시즌, 포장 선물·꼬리표, 각인, 몸짓·네컷, 짝 옷·상황복, 패스, 방 저장, 날씨 장수, 동물, 위젯, 집들이 투표·정산)
 # 사람 그림 점검: vite 개발 서버의 /chars.html?poses=stand,walk,sit&looks=0,1(몸짓마다 여덟 방향, &hat=hat_santa 면 모두 그 모자)
 # 잠든 사람 점검: /bedsheet.html(침대·싱글 침대·요를 네 방향으로, 자리마다 눕힌다. &hat=hat_santa, &night=1, &chars=classic)

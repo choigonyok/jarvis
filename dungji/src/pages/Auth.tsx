@@ -1,9 +1,9 @@
 // 현관(로그인·가입). jarvis 밖에서 둥지를 여는 사람이 처음 보는 화면이라 콘솔의 옷이 아니라 둥지의 것을 입는다:
 // 방의 모서리와 맞이하는 둘(entry-scene.tsx), 그 아래 카드 한 장. 색과 모양은 styles.css 의 '현관'.
 
-import { useEffect, useId, useRef, useState, type FocusEvent, type FormEvent, type InputHTMLAttributes, type KeyboardEvent, type Ref } from "react";
+import { useEffect, useId, useRef, useState, type FocusEvent, type FormEvent, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import type { Me } from "../../shared/api";
-import { ApiError, hashPassword, post } from "../lib/api";
+import { ApiError, del, get, hashPassword, post } from "../lib/api";
 import { loadSoftFont } from "../lib/softfont";
 import { setBar } from "../lib/theme";
 import { EntryScene, loadEntryArt, type Mood } from "./entry-scene";
@@ -21,7 +21,36 @@ const SOFT = {
   building: "둥지를 짓는 중",
   joinGo: "둥지에 들어가기",
   joining: "들어가는 중",
+  naverHi: "네이버로 확인했어요",
+  linkGo: "들어가서 네이버 잇기",
 } as const;
+
+/** 네이버에 다녀온 뒤 서버가 주소에 붙여 보내는 까닭(worker/naver.ts 의 back). cancel 은 말없이 돌아온다. */
+const NAVER_NOTES: Record<string, string> = {
+  off: "네이버로 들어오기는 아직 준비 중이에요.",
+  expired: "네이버에 다녀오는 사이 시간이 지났어요. 한 번 더 눌러 주세요.",
+  fail: "네이버에서 확인하지 못했어요. 잠시 뒤에 다시 해 주세요.",
+  taken: "이 네이버 계정은 이미 다른 둥지 계정에 이어져 있어요.",
+};
+
+/** 네이버 로그인을 시작하는 주소: 들어간 뒤 볼 이웃 둥지와 초대 코드를 들고 간다. */
+function naverStart(invite: string) {
+  const q = new URLSearchParams();
+  if (location.pathname.startsWith("/h/")) q.set("next", location.pathname);
+  if (invite) q.set("invite", invite);
+  return `/api/auth/naver/start${q.size ? `?${q}` : ""}`;
+}
+
+/** 주소에서 네이버가 남긴 표시(naver)를 읽고 지운다. 다시 그려도 같은 값. */
+function takeNaverMark() {
+  const q = new URLSearchParams(location.search);
+  const mark = q.get("naver") ?? "";
+  if (mark) {
+    q.delete("naver");
+    history.replaceState(history.state, "", location.pathname + (q.size ? `?${q}` : ""));
+  }
+  return mark;
+}
 
 /** 주소창의 색: 두 벽의 가운데 색(styles.css 의 --e-sky 와 --e-pink 사이) */
 const BAR = { light: "#E6E3EE", dark: "#302E40" };
@@ -40,9 +69,13 @@ interface FormProps {
   onOops: () => void;
 }
 
-export function AuthPage({ onDone }: { onDone: (me: Me) => void }) {
+export function AuthPage({ onDone, naver = false }: { onDone: (me: Me) => void; /** 네이버로 들어오기가 켜져 있나 */ naver?: boolean }) {
   const invited = new URLSearchParams(location.search).get("invite") ?? "";
+  const [mark] = useState(takeNaverMark);
   const [mode, setMode] = useState<Mode>(invited || location.pathname === "/signup" ? "signup" : "login");
+  /** 네이버에서 방금 확인한 처음 보는 계정(별명). undefined 면 묻는 중. */
+  const [pending, setPending] = useState<{ nickname: string } | null | undefined>(mark === "new" ? undefined : null);
+  const [note, setNote] = useState(NAVER_NOTES[mark] ?? "");
   const [ready, setReady] = useState(false);
   /** 비밀번호 칸에 커서가 있다(둘이 뒤돌아 벽을 본다) */
   const [secret, setSecret] = useState(false);
@@ -70,6 +103,17 @@ export function AuthPage({ onDone }: { onDone: (me: Me) => void }) {
     };
   }, []);
 
+  useEffect(() => {
+    if (pending !== undefined) return;
+    get<{ nickname: string }>("/auth/naver/pending").then(
+      (r) => setPending(r),
+      () => {
+        setPending(null);
+        setNote(NAVER_NOTES.expired);
+      },
+    );
+  }, [pending]);
+
   const watch = (e: FocusEvent<HTMLElement>) => setSecret(e.type === "focus" && Boolean((e.target as HTMLElement).closest("[data-secret]")));
 
   function pick(m: Mode) {
@@ -88,23 +132,44 @@ export function AuthPage({ onDone }: { onDone: (me: Me) => void }) {
 
   const mood: Mood = busy ? "busy" : secret ? "away" : "idle";
   const form: FormProps = { onDone, onBusy: setBusy, onOops: () => setOops((n) => n + 1) };
+  // 프레임(jarvis 안) 속에서는 네이버 화면이 뜨지 않는다. jarvis 사람은 둥지 설정에서 새 창으로 잇는다.
+  const naverHere = naver && window.top === window.self;
+  const naverButton = naverHere ? <NaverButton href={naverStart(invited)} label={mode === "signup" ? "네이버로 시작하기" : "네이버로 로그인"} /> : null;
+
+  function leavePending() {
+    void del("/auth/naver/pending").catch(() => undefined);
+    setPending(null);
+  }
 
   return (
     <div className="entry" onFocus={watch} onBlur={watch}>
       <EntryScene mood={mood} oops={oops} ready={ready} />
       <main className="entry-main">
         <h1 className="sr-only">{SOFT.mark}</h1>
-        <div className="entry-card">
-          <div className="entry-tabs" role="tablist" aria-label="들어가기 또는 처음 시작하기" onKeyDown={onTabsKey}>
-            {MODES.map(([m, label]) => (
-              <button key={m} type="button" role="tab" id={`${tabs}-${m}`} aria-selected={mode === m} aria-controls={`${tabs}-panel`} tabIndex={mode === m ? 0 : -1} className="entry-tab" onClick={() => pick(m)}>
-                {label}
-              </button>
-            ))}
-          </div>
-          <div role="tabpanel" id={`${tabs}-panel`} aria-labelledby={`${tabs}-${mode}`}>
-            {mode === "login" ? <LoginForm {...form} /> : <SignupForm {...form} invited={invited} />}
-          </div>
+        <div className="entry-card" aria-busy={pending === undefined || undefined}>
+          {pending === undefined ? (
+            <div className="entry-wait" />
+          ) : pending ? (
+            <NaverSignupForm {...form} invited={invited} nickname={pending.nickname} onLeave={leavePending} />
+          ) : (
+            <>
+              <div className="entry-tabs" role="tablist" aria-label="들어가기 또는 처음 시작하기" onKeyDown={onTabsKey}>
+                {MODES.map(([m, label]) => (
+                  <button key={m} type="button" role="tab" id={`${tabs}-${m}`} aria-selected={mode === m} aria-controls={`${tabs}-panel`} tabIndex={mode === m ? 0 : -1} className="entry-tab" onClick={() => pick(m)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {note && (
+                <p className="entry-note" role="alert">
+                  {note}
+                </p>
+              )}
+              <div role="tabpanel" id={`${tabs}-panel`} aria-labelledby={`${tabs}-${mode}`}>
+                {mode === "login" ? <LoginForm {...form} extra={naverButton} /> : <SignupForm {...form} invited={invited} extra={naverButton} />}
+              </div>
+            </>
+          )}
         </div>
         <p className="entry-foot">둘이 꾸미고 돌보는 작은 방이에요. 같이 일기를 쓰고, 이웃 커플의 방에 놀러 가요.</p>
       </main>
@@ -166,7 +231,24 @@ function TextField({
   );
 }
 
-function LoginForm({ onDone, onBusy, onOops }: FormProps) {
+/** 네이버 로그인 단추(네이버의 단추 안내: 초록 바탕에 흰 N). 페이지를 통째로 네이버로 옮긴다. */
+function NaverButton({ href, label }: { href: string; label: string }) {
+  return (
+    <>
+      <p className="entry-or" aria-hidden="true">
+        또는
+      </p>
+      <a className="entry-naver" href={href}>
+        <svg viewBox="0 0 20 20" aria-hidden="true" className="entry-naver-mark">
+          <path d="M3.5 2.5h4.3l4.4 6.6V2.5h4.3v15h-4.3L7.8 10.9v6.6H3.5z" fill="currentColor" />
+        </svg>
+        {label}
+      </a>
+    </>
+  );
+}
+
+function LoginForm({ onDone, onBusy, onOops, extra, naver = false }: FormProps & { extra?: ReactNode; /** 들어가면서 확인한 네이버를 잇는다 */ naver?: boolean }) {
   const [login, setLogin] = useState("");
   const [pw, setPw] = useState("");
   const [shown, setShown] = useState(false);
@@ -182,7 +264,7 @@ function LoginForm({ onDone, onBusy, onOops }: FormProps) {
     setError("");
     try {
       const id = login.trim().toLowerCase();
-      const r = await post<{ me: Me }>("/auth/login", { login: id, pw: await hashPassword(id, pw) });
+      const r = await post<{ me: Me }>("/auth/login", { login: id, pw: await hashPassword(id, pw), ...(naver ? { naver: true } : null) });
       onDone(r.me);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "들어가지 못했어요. 다시 해 주세요.");
@@ -209,15 +291,16 @@ function LoginForm({ onDone, onBusy, onOops }: FormProps) {
         required
       />
       <button className="entry-go" disabled={busy}>
-        {busy ? SOFT.checking : SOFT.enter}
+        {busy ? SOFT.checking : naver ? SOFT.linkGo : SOFT.enter}
       </button>
+      {extra}
     </form>
   );
 }
 
 type SignupField = "homeName" | "invite" | "name" | "login" | "pw" | "pw2";
 
-function SignupForm({ onDone, onBusy, onOops, invited }: FormProps & { invited: string }) {
+function SignupForm({ onDone, onBusy, onOops, invited, extra }: FormProps & { invited: string; extra?: ReactNode }) {
   const [how, setHow] = useState<"create" | "join">(invited ? "join" : "create");
   const [name, setName] = useState("");
   const [login, setLogin] = useState("");
@@ -336,6 +419,130 @@ function SignupForm({ onDone, onBusy, onOops, invited }: FormProps & { invited: 
       <button className="entry-go" disabled={busy}>
         {busy ? (how === "create" ? SOFT.building : SOFT.joining) : how === "create" ? SOFT.build : SOFT.joinGo}
       </button>
+      {extra}
     </form>
+  );
+}
+
+/**
+ * 네이버에서 처음 보는 계정이 돌아왔다: 새 둥지를 만들거나, 초대 코드로 들어가거나, 이미 있는 아이디로 들어가 네이버를 잇는다.
+ * 아이디·비밀번호는 묻지 않는다(네이버로 들어온다). 이름 칸에는 네이버 별명을 먼저 채운다.
+ */
+function NaverSignupForm({ onDone, onBusy, onOops, invited, nickname, onLeave }: FormProps & { invited: string; nickname: string; onLeave: () => void }) {
+  const [how, setHow] = useState<"create" | "join" | "have">(invited ? "join" : "create");
+  const [name, setName] = useState(nickname);
+  const [homeName, setHomeName] = useState("");
+  const [code, setCode] = useState(invited);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<{ at?: "homeName" | "invite" | "name"; text: string } | null>(null);
+  const refs = useRef<Partial<Record<"homeName" | "invite" | "name", HTMLInputElement | null>>>({});
+  const title = useId();
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setError(null);
+    setBusy(true);
+    onBusy(true);
+    try {
+      const r = await post<{ me: Me }>("/auth/naver/signup", { name, mode: how, homeName, invite: code });
+      history.replaceState(null, "", `/h/${r.me.home}`);
+      onDone(r.me);
+    } catch (err) {
+      setBusy(false);
+      onBusy(false);
+      const at = err instanceof ApiError && err.code === "bad_invite" ? "invite" : undefined;
+      setError({ at, text: err instanceof ApiError ? err.message : "가입하지 못했어요. 다시 해 주세요." });
+      onOops();
+      if (at) refs.current[at]?.focus();
+    }
+  }
+
+  const bind = (f: "homeName" | "invite" | "name") => ({
+    error: error?.at === f ? error.text : undefined,
+    inputRef: (el: HTMLInputElement | null) => {
+      refs.current[f] = el;
+    },
+  });
+
+  return (
+    <section aria-labelledby={title}>
+      <div className="entry-naver-head">
+        <span className="entry-naver-badge" aria-hidden="true">
+          <svg viewBox="0 0 20 20" className="entry-naver-mark">
+            <path d="M3.5 2.5h4.3l4.4 6.6V2.5h4.3v15h-4.3L7.8 10.9v6.6H3.5z" fill="currentColor" />
+          </svg>
+        </span>
+        <div className="min-w-0">
+          <h2 id={title} className="entry-naver-title">
+            {SOFT.naverHi}
+          </h2>
+          <p className="entry-hint">둥지를 어떻게 시작할까요? 다음부터는 네이버로 바로 들어와요.</p>
+        </div>
+      </div>
+      {how === "have" ? (
+        <div>
+          <p className="entry-hint entry-have-note">쓰던 아이디로 들어가면 그 계정에 이 네이버를 이어요.</p>
+          <LoginForm onDone={onDone} onBusy={onBusy} onOops={onOops} naver />
+          <button type="button" className="entry-link" onClick={() => setHow("create")}>
+            새로 시작할래요
+          </button>
+        </div>
+      ) : (
+        <form onSubmit={submit} className="entry-form">
+          <fieldset className="entry-how">
+            <legend className="entry-label">어떻게 시작할까요</legend>
+            <div className="entry-choices">
+              {(
+                [
+                  ["create", SOFT.create, "내가 먼저 만들고 상대를 불러요"],
+                  ["join", SOFT.join, "상대가 준 코드로 들어가요"],
+                ] as const
+              ).map(([v, t, sub]) => (
+                <label key={v} className="entry-choice">
+                  <input type="radio" name="naver-how" value={v} checked={how === v} onChange={() => setHow(v)} className="sr-only" />
+                  <span className="entry-choice-title">{t}</span>
+                  <span className="entry-choice-sub">{sub}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          {how === "create" ? (
+            <TextField key="homeName" label="둥지 이름" hint="이웃에게 보이는 이름이에요. 나중에 바꿀 수 있어요." value={homeName} onChange={(e) => setHomeName(e.target.value)} maxLength={16} placeholder="햇살 드는 둥지" required {...bind("homeName")} />
+          ) : (
+            <TextField
+              key="invite"
+              label="초대 코드"
+              hint="상대의 둥지 설정에 있는 여섯 글자예요."
+              className="entry-input is-code"
+              value={code}
+              onChange={(e) => setCode(e.target.value.toUpperCase())}
+              maxLength={6}
+              autoCapitalize="characters"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              required
+              {...bind("invite")}
+            />
+          )}
+          <TextField label="내 이름" hint="둥지에서 불릴 이름이에요." value={name} onChange={(e) => setName(e.target.value)} maxLength={10} autoComplete="nickname" required {...bind("name")} />
+          {error && !error.at && (
+            <p className="entry-error" role="alert">
+              {error.text}
+            </p>
+          )}
+          <button className="entry-go" disabled={busy}>
+            {busy ? (how === "create" ? SOFT.building : SOFT.joining) : how === "create" ? SOFT.build : SOFT.joinGo}
+          </button>
+          <button type="button" className="entry-link" onClick={() => setHow("have")}>
+            이미 계정이 있어요
+          </button>
+        </form>
+      )}
+      <button type="button" className="entry-link is-quiet" onClick={onLeave}>
+        네이버 말고 다른 방법으로
+      </button>
+    </section>
   );
 }

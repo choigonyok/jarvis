@@ -54,6 +54,7 @@ import {
 } from "../shared/rules";
 import {
   AUTO_LOGIN_RE,
+  autoLogin,
   checkClientHash,
   checkPassword,
   endSession,
@@ -61,6 +62,7 @@ import {
   hashForStore,
   insideJarvis,
   LOGIN_RE,
+  NAVER_LOGIN_RE,
   noteFail,
   sessionUser,
   startSession,
@@ -80,6 +82,7 @@ import {
   type ItemRow,
 } from "./home";
 import { mountMore, starStmts, tellWishes, settleContests } from "./more";
+import { linkNaver, mountNaver, naverOn, naverPending } from "./naver";
 import type { PassView, PeddlerView, PetView, PresentView } from "../shared/api";
 import { UNNAMED, type Act } from "../shared/news";
 import { HomeLive } from "./live";
@@ -112,6 +115,13 @@ export interface Env {
   PAY_PROVIDER?: string;
   /** 운영자가 별을 넣어 주는 비밀(머리글 x-admin). 없으면 그 길이 닫혀 있다. */
   ADMIN_SECRET?: string;
+  /** 네이버 로그인 앱(developers.naver.com)의 Client ID·Secret. 둘 다 있어야 네이버로 들어오기가 켜진다(worker/naver.ts). */
+  NAVER_CLIENT_ID?: string;
+  NAVER_CLIENT_SECRET?: string;
+  /** 네이버가 돌려보내는 주소(앱에 적은 Callback URL). 없으면 요청이 온 주소의 /api/auth/naver/callback */
+  NAVER_CALLBACK?: string;
+  /** 시험용: nid.naver.com·openapi.naver.com 대신 부르는 가짜 네이버 */
+  NAVER_TEST_ORIGIN?: string;
 }
 
 export type AppEnv = { Bindings: Env; Variables: { user: UserRow | null } };
@@ -440,16 +450,56 @@ function starterRows(db: D1Database, coupleId: string, t: number) {
   });
 }
 
+/**
+ * 새 사람 한 명을 넣는 쓰기들: 새 둥지를 짓거나(create) 초대 코드로 상대의 둥지에 들어간다(join).
+ * 아이디·비밀번호로 가입할 때와 네이버로 처음 들어올 때(worker/naver.ts) 같이 쓴다.
+ */
+async function memberStmts(
+  db: D1Database,
+  who: { userId: string; login: string; passHash: string; salt: string },
+  b: Partial<{ name: string; mode: "create" | "join"; homeName: string; invite: string }>,
+  t: number,
+) {
+  const name = text(b.name, "이름", 1, 10);
+  let coupleId: string;
+  const insertUser = () =>
+    db
+      .prepare("INSERT INTO users (id, login, name, pass_hash, pass_salt, couple_id, created_at, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(who.userId, who.login, name, who.passHash, who.salt, coupleId, t, t);
+  if (b.mode === "join") {
+    const code = String(b.invite ?? "").trim().toUpperCase();
+    const couple = code ? await db.prepare("SELECT * FROM couples WHERE invite_code = ?").bind(code).first<CoupleRow>() : null;
+    if (!couple) fail(404, "bad_invite", "초대 코드를 찾지 못했어요. 상대에게 다시 받아 주세요.");
+    coupleId = couple.id;
+    return {
+      coupleId,
+      joined: true,
+      stmts: [
+        insertUser(),
+        db.prepare("UPDATE couples SET invite_code = NULL, paired_at = ? WHERE id = ?").bind(t, coupleId),
+        chronicleStmt(db, coupleId, "pair", "둘이 함께 살기 시작했어요", null, t),
+      ],
+    };
+  }
+  const homeName = text(b.homeName, "둥지 이름", 1, 16);
+  coupleId = newId();
+  return { coupleId, joined: false, stmts: [newHome(db, coupleId, homeName, t), insertUser(), ...starterItems(db, coupleId, t)] };
+}
+
+/** 한 주소에서 하루 스무 번까지만 가입을 시도한다(초대 코드 맞히기, 계정 찍어내기 막기). */
+async function guardSignup(c: C) {
+  const ip = c.req.header("CF-Connecting-IP") ?? "local";
+  if (!(await claim(c.env.DB, `ip:${ip}`, dayKey(now()), "signup", 20)))
+    fail(429, "too_many", "오늘은 이 인터넷에서 가입을 너무 많이 시도했어요. 내일 다시 해 주세요.");
+}
+
 app.post("/auth/signup", async (c) => {
   const b = await body<{ login: string; name: string; pw: string; mode: "create" | "join"; homeName: string; invite: string }>(c);
   const db = c.env.DB;
-  // 한 주소에서 하루 스무 번까지만 가입을 시도한다(초대 코드 맞히기, 계정 찍어내기 막기).
-  const ip = c.req.header("CF-Connecting-IP") ?? "local";
-  if (!(await claim(db, `ip:${ip}`, dayKey(now()), "signup", 20)))
-    fail(429, "too_many", "오늘은 이 인터넷에서 가입을 너무 많이 시도했어요. 내일 다시 해 주세요.");
+  await guardSignup(c);
   const login = String(b.login ?? "").trim().toLowerCase();
   if (!LOGIN_RE.test(login)) fail(400, "bad_login", "아이디는 영어 소문자, 숫자, 밑줄(_)로 3~20자예요.");
-  const name = text(b.name, "이름", 1, 10);
+  if (autoLogin(login)) fail(400, "bad_login", "다른 아이디를 골라 주세요.");
   const pw = checkClientHash(b.pw);
   if (await db.prepare("SELECT 1 FROM users WHERE login = ?").bind(login).first())
     fail(409, "login_taken", "이미 누가 쓰는 아이디예요.");
@@ -457,43 +507,18 @@ app.post("/auth/signup", async (c) => {
   const t = now();
   const userId = newId();
   const salt = newId(16);
-  const passHash = await hashForStore(pw, salt);
-  const stmts: D1PreparedStatement[] = [];
-  let coupleId: string;
-
-  if (b.mode === "join") {
-    const code = String(b.invite ?? "").trim().toUpperCase();
-    const couple = code ? await db.prepare("SELECT * FROM couples WHERE invite_code = ?").bind(code).first<CoupleRow>() : null;
-    if (!couple) fail(404, "bad_invite", "초대 코드를 찾지 못했어요. 상대에게 다시 받아 주세요.");
-    coupleId = couple.id;
-    stmts.push(
-      db
-        .prepare("INSERT INTO users (id, login, name, pass_hash, pass_salt, couple_id, created_at, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-        .bind(userId, login, name, passHash, salt, coupleId, t, t),
-      db.prepare("UPDATE couples SET invite_code = NULL, paired_at = ? WHERE id = ?").bind(t, coupleId),
-      chronicleStmt(db, coupleId, "pair", "둘이 함께 살기 시작했어요", null, t),
-    );
-  } else {
-    const homeName = text(b.homeName, "둥지 이름", 1, 16);
-    coupleId = newId();
-    stmts.push(
-      newHome(db, coupleId, homeName, t),
-      db
-        .prepare("INSERT INTO users (id, login, name, pass_hash, pass_salt, couple_id, created_at, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-        .bind(userId, login, name, passHash, salt, coupleId, t, t),
-      ...starterItems(db, coupleId, t),
-    );
-  }
-
+  const { coupleId, joined, stmts } = await memberStmts(db, { userId, login, passHash: await hashForStore(pw, salt), salt }, b, t);
   await write(db, stmts);
   await startSession(c, userId);
-  if (b.mode === "join") notify(c, coupleId, "home");
+  if (joined) notify(c, coupleId, "home");
   return c.json({ me: await meOf(db, userId) });
 });
 
 app.post("/auth/login", async (c) => {
-  const b = await body<{ login: string; pw: string }>(c);
+  const b = await body<{ login: string; pw: string; naver: boolean }>(c);
   const db = c.env.DB;
+  // naver: 방금 네이버에서 확인한 처음 보는 계정을 이 아이디에 잇는다(worker/naver.ts). 확인이 지났으면 들어가기 전에 멈춘다.
+  const naver = b.naver === true ? await naverPending(c) : null;
   const login = String(b.login ?? "").trim().toLowerCase();
   if (!LOGIN_RE.test(login)) fail(401, "bad_login", "아이디나 비밀번호가 맞지 않아요.");
   const pw = checkClientHash(b.pw);
@@ -504,6 +529,7 @@ app.post("/auth/login", async (c) => {
     fail(401, "bad_login", "아이디나 비밀번호가 맞지 않아요.");
   }
   await db.prepare("DELETE FROM login_fails WHERE login = ?").bind(login).run();
+  if (naver) await linkNaver(c, userId, naver);
   await startSession(c, userId);
   return c.json({ me: await meOf(db, userId) });
 });
@@ -514,24 +540,27 @@ app.post("/auth/logout", async (c) => {
 });
 
 /**
- * inside: 이 로그인이 jarvis 입장권으로 생겼나(방금 아이디·비밀번호로 들어온 사람은 아니다).
- * 아이디·비밀번호가 아직 없는 jarvis 계정은 입장권 말고는 들어올 길이 없으니, 쿠키에 표시가 없어도 안이다.
+ * inside: 이 로그인이 jarvis 입장권으로 생겼나(방금 아이디·비밀번호나 네이버로 들어온 사람은 아니다).
+ * 아이디·비밀번호도 네이버도 없는 jarvis 계정은 입장권 말고는 들어올 길이 없으니, 쿠키에 표시가 없어도 안이다(ticketOnly).
+ * hasLogin: 비밀번호가 있나. jarvis 계정의 임시 아이디(j_…)와 네이버로 가입한 아이디(n_…)에는 없다.
  */
 async function meOf(db: D1Database, userId: string, inside = false) {
   const me = await db
     .prepare(
       `SELECT u.id, u.login, u.name, u.named, u.couple_id, u.birthday, c.slug AS home,
-              EXISTS (SELECT 1 FROM sso_links l WHERE l.user_id = u.id) AS linked
+              EXISTS (SELECT 1 FROM sso_links l WHERE l.user_id = u.id AND l.provider = 'jarvis') AS linked,
+              EXISTS (SELECT 1 FROM sso_links l WHERE l.user_id = u.id AND l.provider = 'naver') AS naver
        FROM users u JOIN couples c ON c.id = u.couple_id WHERE u.id = ?`,
     )
     .bind(userId)
-    .first<{ id: string; login: string; name: string; named: number; couple_id: string; birthday: string | null; home: string; linked: number }>();
+    .first<{ id: string; login: string; name: string; named: number; couple_id: string; birthday: string | null; home: string; linked: number; naver: number }>();
   if (!me) return null;
   const partner = await db
     .prepare("SELECT id, name FROM users WHERE couple_id = ? AND id <> ?")
     .bind(me.couple_id, me.id)
     .first<{ id: string; name: string }>();
-  const noLogin = Boolean(me.linked) && AUTO_LOGIN_RE.test(me.login);
+  const noPassword = (Boolean(me.linked) && AUTO_LOGIN_RE.test(me.login)) || (Boolean(me.naver) && NAVER_LOGIN_RE.test(me.login));
+  const ticketOnly = Boolean(me.linked) && AUTO_LOGIN_RE.test(me.login) && !me.naver;
   return {
     id: me.id,
     login: me.login,
@@ -541,8 +570,9 @@ async function meOf(db: D1Database, userId: string, inside = false) {
     named: Boolean(me.named),
     via: me.linked ? ("jarvis" as const) : null,
     birthday: me.birthday,
-    inside: inside || noLogin,
-    hasLogin: !noLogin,
+    inside: inside || ticketOnly,
+    hasLogin: !noPassword,
+    naver: Boolean(me.naver),
   };
 }
 
@@ -636,7 +666,8 @@ app.get("/sso/jarvis", async (c) => {
 
 app.get("/me", async (c) => {
   const user = c.get("user");
-  return c.json({ me: user ? await meOf(c.env.DB, user.id, insideJarvis(c)) : null });
+  // naver: 현관에 '네이버로 로그인'을 보일까(네이버 앱 정보가 있나)
+  return c.json({ me: user ? await meOf(c.env.DB, user.id, insideJarvis(c)) : null, naver: naverOn(c.env) });
 });
 
 app.patch("/me", async (c) => {
@@ -648,6 +679,18 @@ app.patch("/me", async (c) => {
   return c.json({ me: await meOf(c.env.DB, user.id, insideJarvis(c)) });
 });
 
+/**
+ * 이 로그인이 jarvis 입장권으로 생겼나. 아이디·비밀번호도 네이버도 없는 jarvis 계정의 로그인은 쿠키에 표시가 없어도 그렇다
+ * (다른 길이 없다). 네이버를 이은 뒤로는 네이버로 밖에서 들어온 로그인일 수 있어 쿠키의 표시로만 안다.
+ */
+async function ticketed(c: C, user: UserRow) {
+  if (insideJarvis(c)) return true;
+  if (!AUTO_LOGIN_RE.test(user.login)) return false;
+  const links = await c.env.DB.prepare("SELECT provider FROM sso_links WHERE user_id = ?").bind(user.id).all<{ provider: string }>();
+  const has = (p: string) => links.results.some((l) => l.provider === p);
+  return has("jarvis") && !has("naver");
+}
+
 // jarvis 로 들어온 사람은 비밀번호가 없다. jarvis 안의 둥지에서 아이디와 비밀번호를 정하면 jarvis 밖(둥지 주소를 직접 연 화면)
 // 에서도 같은 둥지로 들어온다. 잊으면 jarvis 안에서 다시 정하면 되니 지금 비밀번호를 묻지 않는다. 그래서 jarvis 입장권으로
 // 생긴 로그인에서만 받는다: 밖에서 아이디·비밀번호로 들어온 화면은 이 길로 비밀번호를 바꾸지 못한다.
@@ -656,12 +699,11 @@ app.put("/me/login", async (c) => {
   const user = requireUser(c);
   const db = c.env.DB;
   const marked = insideJarvis(c);
-  const ticketed = marked || (AUTO_LOGIN_RE.test(user.login) && Boolean(await db.prepare("SELECT 1 FROM sso_links WHERE user_id = ?").bind(user.id).first()));
-  if (!ticketed) fail(403, "forbidden", "jarvis 안의 둥지에서만 정할 수 있어요.");
+  if (!(await ticketed(c, user))) fail(403, "forbidden", "jarvis 안의 둥지에서만 정할 수 있어요.");
   const b = await body<{ login: string; pw: string }>(c);
   const login = String(b.login ?? "").trim().toLowerCase();
   if (!LOGIN_RE.test(login)) fail(400, "bad_login", "아이디는 영어 소문자, 숫자, 밑줄(_)로 3~20자예요.");
-  if (AUTO_LOGIN_RE.test(login)) fail(400, "bad_login", "다른 아이디를 골라 주세요.");
+  if (autoLogin(login)) fail(400, "bad_login", "다른 아이디를 골라 주세요.");
   const pw = checkClientHash(b.pw);
   if (await db.prepare("SELECT 1 FROM users WHERE login = ? AND id <> ?").bind(login, user.id).first())
     fail(409, "login_taken", "이미 누가 쓰는 아이디예요.");
@@ -672,7 +714,7 @@ app.put("/me/login", async (c) => {
   ]);
   // 표시 없는 쿠키였다면 표시 있는 새 로그인으로 바꿔 준다: 아이디가 생긴 뒤에도 이 화면은 jarvis 안으로 남는다.
   if (!marked) {
-    await endSession(c);
+    await endSession(c, true);
     await startSession(c, user.id, "jarvis");
   }
   return c.json({ me: await meOf(db, user.id, true) });
@@ -2074,9 +2116,13 @@ const H = {
   giftItem,
   peddlerOf,
   onlineOf,
+  memberStmts,
+  guardSignup,
+  ticketed,
 };
 export type Helpers = typeof H;
 mountMore(app, H);
+mountNaver(app, H);
 
 /**
  * 아침 9시(한국 시각): 오늘이나 내일이 기념일인 둥지의 둘에게 jarvis 알림 한 통씩. jarvis 에서 들어온 사람만 받는다.

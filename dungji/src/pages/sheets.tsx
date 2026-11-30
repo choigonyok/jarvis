@@ -12,6 +12,7 @@ import { useToast } from "../lib/toast";
 import { FishThumb, ItemThumb, ThemeThumb } from "../room/Thumb";
 import { Feathers, Icon, Price as Cost, Stars } from "../ui/icons";
 import { BirthdayField, GiftNote, GoodThumb, WishButton, buyGood } from "./more";
+import { NaverLinkRow } from "./naver-link";
 import { useConfirm } from "../ui/confirm";
 import { Sheet } from "../ui/sheet";
 import { stageName, type HomeActions } from "./Home";
@@ -685,15 +686,22 @@ export function SettingsSheet({
             <p className="mt-1 text-ui text-dim">
               {me.hasLogin
                 ? `${OUTSIDE_HOST} 에서 아이디 ${me.login} 로 들어와요. 비밀번호를 잊었으면 여기서 다시 정해요.`
-                : `아이디와 비밀번호를 정하면 jarvis 없이 ${OUTSIDE_HOST} 에서도 이 둥지로 들어와요.`}
+                : me.naver
+                  ? `${OUTSIDE_HOST} 에서 네이버로 들어와요. 아이디와 비밀번호도 정할 수 있어요.`
+                  : `네이버를 잇거나 아이디와 비밀번호를 정하면 jarvis 없이 ${OUTSIDE_HOST} 에서도 이 둥지로 들어와요.`}
             </p>
-            <button type="button" className="btn btn-raised mt-3 h-11 w-full" onClick={() => actions.openSheet({ kind: "outside" })}>
-              {me.hasLogin ? "아이디·비밀번호 다시 정하기" : "아이디·비밀번호 정하기"}
-            </button>
+            <div className="mt-3 space-y-2">
+              <NaverLinkRow me={me} onMe={onMe} />
+              <button type="button" className="btn btn-raised h-11 w-full" onClick={() => actions.openSheet({ kind: "outside" })}>
+                {me.hasLogin ? "아이디·비밀번호 다시 정하기" : "아이디·비밀번호 정하기"}
+              </button>
+            </div>
           </div>
         ) : (
-        <div className="flex items-center justify-between gap-3 border-t border-edge pt-4">
-          <p className="text-ui text-dim">아이디 {me.login}</p>
+        <div className="space-y-3 border-t border-edge pt-4">
+        <NaverLinkRow me={me} onMe={onMe} />
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-ui text-dim">{me.hasLogin ? `아이디 ${me.login}` : me.naver ? "네이버로 들어왔어요" : `아이디 ${me.login}`}</p>
           <button
             type="button"
             className="btn btn-pill h-10 min-h-0 text-ui"
@@ -706,6 +714,7 @@ export function SettingsSheet({
             <Icon name="logout" className="size-4" />
             나가기
           </button>
+        </div>
         </div>
         )}
       </div>

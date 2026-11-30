@@ -230,6 +230,12 @@ npm run deploy                             # vite build → wrangler deploy (dun
 그 코드보다 먼저 `npm run db:remote` 로 올린다. 기념일 알림은 둥지 Worker 의 cron(`0 0 * * *`, 한국 시각 9시)이
 `JARVIS` 바인딩의 `tell` 로 보낸다 - 배포하면 cron 도 같이 걸리고, 게이트웨이 쪽은 바꿀 것이 없다. 창밖 날씨는
 Open-Meteo(키 없음)에서 30분마다 받는다.
+네이버로 들어오기(현관의 `네이버로 로그인`)는 developers.naver.com 의 네이버 로그인 앱 하나로 돈다. 앱의
+서비스 URL 은 `https://blossome.choigonyok.com`, Callback URL 은 `https://blossome.choigonyok.com/api/auth/naver/callback`
+(dungji/wrangler.jsonc 의 vars `NAVER_CALLBACK` 과 글자까지 같게), 받는 정보는 별명 하나다. Client ID·Secret 은
+둥지 Worker 의 비밀로 넣고(`npx wrangler secret put NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`), 둘 다 있어야 현관에
+단추가 보인다. 앱이 '개발 중'인 동안은 앱의 멤버(관리자·테스터)로 등록한 네이버 아이디만 들어온다 - 다른 커플이
+쓰려면 네이버의 검수를 받아 '서비스 적용'으로 바꾼다. 표는 바뀌지 않는다(`sso_links` 에 `naver` 줄).
 대칭 NAT 망에서도 통화가 이어지게 하려면 Cloudflare Realtime TURN 키(`CF_TURN_KEY_ID`,
 `CF_TURN_KEY_TOKEN`)나 직접 띄운 coturn(`TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL`)을 둥지
 Worker 의 비밀로 넣는다(없으면 STUN 만 쓴다).
