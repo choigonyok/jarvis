@@ -138,6 +138,8 @@ node --experimental-strip-types scripts/char-poses.mjs wear <산타망토.psd> c
 # 현관의 큰 그림: 같은 그림을 두 배로, 서 있는 둘의 색만(SIZE=600 ONLY=color_palesky … public/entry/bear 곰5 곰2, 토끼는 color_palepink)
 # 링크 카드 그림(public/og.png): 현관을 띄워 두고 찍는다
 node e2e/og.mjs [http://127.0.0.1:8788]
+# 앱 아이콘(public/icon-180·192·512.png): public/icon.svg 를 굽는다. 이름을 곁들인 로고는 icons/logo.svg·logo-night.svg(web/DESIGN.md '블라썸의 로고')
+node e2e/icons.mjs
 # 견본 방(서버 없이): /roomsheet.html. 손그림풍(굵은 잉크 선·둥근 모서리, src/room/items/doodle.tsx)은 주소에 ?style=doodle(art.html 도 같다)
 # 물건 그림 점검: vite 개발 서버를 띄워 분류마다 네 방향을 찍는다(e2e/shots/art-<분류>-<쪽>.png, --night 은 밤)
 node e2e/art.mjs [furniture kitchen light hobby rug plant tank wall] [--night] [--keys=a,b]
