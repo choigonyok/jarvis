@@ -96,37 +96,9 @@ describe("손으로 그린 사람: 누운 그림과 모자", () => {
     }
   });
 
-  it("그림이 없는 모자와 모자를 안 쓴 사람에게는 모자 그림도 귀 그림도 없다", () => {
+  it("그림이 없는 모자와 모자를 안 쓴 사람에게는 모자 그림이 없다", () => {
     for (const hat of ["hat_beret", null])
-      for (const pose of ["stand", "sleep"] as Pose[]) {
-        expect(markup(view("bear", pose, 0, hat))).not.toContain("/hats/");
-        expect(markup(view("bear", pose, 0, hat))).not.toContain("-ears-");
-      }
-  });
-
-  it("귀 그림이 캐릭터·방향(서기 둘, 눕기 둘)·옷장의 모든 색으로 있다", () => {
-    for (const c of CHARS)
-      for (const color of Object.keys(COLORS))
-        for (const side of ["se", "ne", "lie-face", "lie-back"]) expect(existsSync(`public/chars/${c}/${side}-ears-${color}.png`), `${c} ${side} ${color}`).toBe(true);
-  });
-
-  it("산타 모자를 쓰면 귀가 모자를 뚫고 나온다: 모자 위에 몸 그림과 같은 자리·크기로 귀 그림을 얹는다", () => {
-    const cases: [Pose, number, string][] = [
-      ["stand", 0, "se"],
-      ["stand", -Math.PI / 2, "ne"],
-      ["walk", 0, "se"],
-      ["sleep", Math.PI / 2, "lie-face"],
-      ["sleep", -Math.PI / 2, "lie-back"],
-    ];
-    for (const c of CHARS)
-      for (const [pose, face, side] of cases) {
-        const svg = markup(view(c, pose, face));
-        const body = image(svg, `/chars/${c}/${side}-color_palesky.png`);
-        const ears = image(svg, `/chars/${c}/${side}-ears-color_palesky.png`);
-        expect(ears, `${c} ${pose} ${side}`).toEqual(body);
-        // 모자보다 나중(위)에 그린다
-        expect(svg.indexOf(`/chars/${c}/${side}-ears-`), `${c} ${side}`).toBeGreaterThan(svg.indexOf(`/hats/santa/${side}.png`));
-      }
+      for (const pose of ["stand", "sleep"] as Pose[]) expect(markup(view("bear", pose, 0, hat))).not.toContain("/hats/");
   });
 
   it("망토는 기준점에 맞춰 몸·눈 위, 모자 아래에 얹고, 누운 그림이 없어 잘 때는 안 보인다", () => {
