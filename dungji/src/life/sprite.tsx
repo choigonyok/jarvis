@@ -50,29 +50,6 @@ const S = 38 / 300;
 const HEAD_Z = 0.34;
 /** 누운 머리 가운데를 자리(베개 가운데)에서 머리맡 쪽으로 옮기는 거리(방 단위): 머리는 베개 안쪽에, 몸은 요 위에 */
 const HEAD_BACK = 0.12;
-/**
- * 앞모습 걷기: 걷기 PSD 의 프레임 애니메이션(서기 → 한 발 들기 → 서기 → 다른 발 들기). 프레임마다 쓰는 그림(se 는 서 있는 그림),
- * 그 프레임에서 머리가 내려가는 만큼(모자 기준점, 그림 px), 눈이 내려가는 만큼(그림 px), 길이(ms).
- * 세 캐릭터가 같은 걷기 PSD 라 값이 같다(각 meta.json 의 se.walk).
- */
-const WALK = [
-  { img: "se", ms: 200, head: 0, eyes: 0 },
-  { img: "se-walk1", ms: 200, head: 5, eyes: 3 },
-  { img: "se", ms: 200, head: 0, eyes: 0 },
-  { img: "se-walk2", ms: 200, head: 5, eyes: 3 },
-] as const;
-const WALK_MS = WALK.reduce((s, f) => s + f.ms, 0);
-/** 걷기 시작하고 t(ms) 뒤의 프레임 */
-function walkFrame(t: number) {
-  let r = ((t % WALK_MS) + WALK_MS) % WALK_MS;
-  for (const f of WALK) {
-    if (r < f.ms) return f;
-    r -= f.ms;
-  }
-  return WALK[0];
-}
-/** 서 있는 그림 밖에 걷기 프레임만의 그림 */
-const WALK_IMGS = [...new Set(WALK.map((f) => f.img).filter((i) => i !== "se"))];
 /** 캐릭터(char_bear) → 그림 폴더(/chars/bear). 모르는 캐릭터는 고양이. */
 function charDir(key: string | undefined) {
   const d = (key ?? "").replace(/^char_/, "");
@@ -101,10 +78,10 @@ export function preloadSprites(looks: Pick<Look, "char" | "color" | "outfits" | 
     const dir = charDir(l.char);
     urls.push(`${dir}/se-eyes-open.png`, `${dir}/se-eyes-closed.png`);
     if (COLORS[l.color])
-      urls.push(`${dir}/se-${l.color}.png`, `${dir}/ne-${l.color}.png`, `${dir}/lie-face-${l.color}.png`, `${dir}/lie-back-${l.color}.png`, ...WALK_IMGS.map((i) => `${dir}/${i}-${l.color}.png`));
+      urls.push(`${dir}/se-${l.color}.png`, `${dir}/ne-${l.color}.png`, `${dir}/lie-face-${l.color}.png`, `${dir}/lie-back-${l.color}.png`);
     for (const s of SITUATIONS) {
       const o = l.outfits ? outfitNow(l, s) : null;
-      if (o && OUTFIT_FILLS[o]) urls.push(`${dir}/se-${o}.png`, `${dir}/ne-${o}.png`, ...WALK_IMGS.map((i) => `${dir}/${i}-${o}.png`));
+      if (o && OUTFIT_FILLS[o]) urls.push(`${dir}/se-${o}.png`, `${dir}/ne-${o}.png`);
     }
     const hat = l.hat ? HATS[l.hat] : undefined;
     if (hat) urls.push(...(["se", "ne", "lie-face", "lie-back"] as const).map((k) => `${hat.dir}/${k}.png`));
@@ -151,21 +128,17 @@ export function SpriteCharacter({ v }: { v: CharView }) {
   const outfit = outfitKey && OUTFIT_FILLS[outfitKey] ? outfitKey : null;
   const t = v.t;
   const lying = v.pose === "lie";
-  // 앞모습으로 걸으면 걷기 프레임: 그 프레임의 그림(발을 든 그림)에 머리·눈을 그만큼 내린다
-  const step = v.pose === "walk" && front ? walkFrame(t) : null;
-  const img = step ? step.img : front ? "se" : "ne";
+  const img = front ? "se" : "ne";
 
-  // 몸짓: 위로 뜨는 높이(방 단위), 기울기(도), 세로 눌림. 앞모습 걸음은 그린 프레임이 내므로 움직이지 않는다.
+  // 몸짓: 위로 뜨는 높이(방 단위), 기울기(도), 세로 눌림. 걸으면 어느 방향이든 서 있는 그림 그대로 통통 튄다.
   let lift = 0;
   let tilt = 0;
   let squash = 1;
   if (v.pose === "walk") {
-    if (!step) {
-      const ph = (t / 1000) * Math.PI * 2 * 1.9;
-      lift = Math.abs(Math.sin(ph)) * 0.09;
-      tilt = Math.sin(ph) * 5;
-      squash = 1 - 0.05 * (1 - Math.abs(Math.sin(ph)));
-    }
+    const ph = (t / 1000) * Math.PI * 2 * 1.9;
+    lift = Math.abs(Math.sin(ph)) * 0.09;
+    tilt = Math.sin(ph) * 5;
+    squash = 1 - 0.05 * (1 - Math.abs(Math.sin(ph)));
   } else if (v.pose === "happy" || v.pose === "five") lift = Math.abs(Math.sin(t / 260)) * 0.2;
   else if (v.pose === "poked") lift = Math.max(0, Math.sin(Math.min(t, 500) / 160)) * 0.16;
   else if (v.pose === "dance") {
@@ -196,8 +169,8 @@ export function SpriteCharacter({ v }: { v: CharView }) {
         <g transform={`scale(${S})`}>
           <image href={`${dirPath}/${img}-${color}.png`} width={m.w} height={m.h} />
           {outfit && <image href={`${dirPath}/${img}-${outfit}.png`} width={m.w} height={m.h} />}
-          {eyes && <image href={`${dirPath}/se-eyes-${eyes}.png`} y={step?.eyes || undefined} width={m.w} height={m.h} />}
-          {hatImage(v.look.hat, front ? "se" : "ne", step ? [m.anchor[0], m.anchor[1] + step.head] : m.anchor)}
+          {eyes && <image href={`${dirPath}/se-eyes-${eyes}.png`} width={m.w} height={m.h} />}
+          {hatImage(v.look.hat, front ? "se" : "ne", m.anchor)}
         </g>
       </g>
       {v.bubble && bubbleNode(v.bubble, fx, top, t)}

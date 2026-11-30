@@ -119,7 +119,7 @@ WALK=<걷기.psd> node --experimental-strip-types scripts/char-sprites.mjs <곰�
 # 누운 모습과 모자: 누운 그림은 "곰눕2"(얼굴)·"곰눕"(뒤통수) 레이어를 세 캐릭터 모두, 모자는 stand·stand2·sleep2·sleep1 레이어를 기준점(head_anchor…)과 함께 뽑는다
 node --experimental-strip-types scripts/char-poses.mjs lie <누워용.psd>
 node --experimental-strip-types scripts/char-poses.mjs hat <산타.psd> santa
-# 그림을 다시 뽑으면 meta.json 의 크기·기준점·걷기 프레임을 src/life/sprite.tsx 의 META·HATS·WALK 에 옮긴다(tests/sprite.test.tsx 가 둘을 견준다)
+# 그림을 다시 뽑으면 meta.json 의 크기·기준점을 src/life/sprite.tsx 의 META·HATS 에 옮긴다(tests/sprite.test.tsx 가 둘을 견준다). 걷기 프레임(WALK=)은 뽑아 두지만 화면은 쓰지 않는다 - 걸으면 서 있는 그림이 통통 튄다
 # 현관의 큰 그림: 같은 그림을 두 배로, 서 있는 둘의 색만(SIZE=600 ONLY=color_palesky … public/entry/bear 곰5 곰2, 토끼는 color_palepink)
 # 링크 카드 그림(public/og.png): 현관을 띄워 두고 찍는다
 node e2e/og.mjs [http://127.0.0.1:8788]

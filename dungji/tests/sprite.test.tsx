@@ -36,31 +36,20 @@ describe("손으로 그린 사람: 누운 그림과 모자", () => {
     for (const k of ["se", "ne", "lie-face", "lie-back"]) expect(existsSync(`public/hats/santa/${k}.png`), k).toBe(true);
   });
 
-  it("걷기 프레임 그림이 옷장의 모든 색과 옷으로 있다", () => {
-    for (const c of CHARS) {
-      const imgs = [...new Set(metaOf(c).se.walk.map((f) => f.img))].filter((i) => i !== "se");
-      expect(imgs.length, c).toBeGreaterThan(0);
-      for (const img of imgs)
-        for (const key of [...Object.keys(COLORS), ...Object.keys(OUTFIT_FILLS)]) expect(existsSync(`public/chars/${c}/${img}-${key}.png`), `${c} ${img} ${key}`).toBe(true);
-    }
-  });
-
-  it("앞모습으로 걸으면 프레임마다 그림을 바꾸고, 걷는 프레임에서는 모자·눈을 그만큼 내린다(meta.json 의 se.walk)", () => {
-    for (const c of CHARS) {
-      const m = metaOf(c);
-      let t = 0;
-      for (const f of m.se.walk) {
-        const svg = markup({ ...view(c, "walk", 0), t: t + 1 });
-        expect(image(svg, `/chars/${c}/${f.img}-color_palesky.png`), `${c} ${t}ms`).toEqual({ x: 0, y: 0, w: m.se.w, h: m.se.h });
-        expect(image(svg, `/chars/${c}/se-eyes-open.png`)?.y, `${c} ${t}ms`).toBe(f.eyes);
-        expect(image(svg, "/hats/santa/se.png")?.y, `${c} ${t}ms`).toBe(m.se.anchor[1] + f.head - santa.se.anchor[1]);
-        t += f.ms;
+  it("걸으면 어느 방향이든 서 있는 그림 그대로 통통 튄다(뜨는 높이가 박자마다 바뀐다)", () => {
+    const placeOf = (svg: string) => svg.match(/<g transform="translate\(([-0-9.]+) ([-0-9.]+)\)/)?.slice(1).map(Number);
+    for (const c of CHARS)
+      for (const [dir, face] of [
+        ["se", 0],
+        ["ne", -Math.PI / 2],
+      ] as const) {
+        const down = markup({ ...view(c, "walk", face), t: 0 });
+        const up = markup({ ...view(c, "walk", face), t: 130 });
+        expect(down, `${c} ${dir}`).toContain(`/chars/${c}/${dir}-color_palesky.png`);
+        expect(up, `${c} ${dir}`).toContain(`/chars/${c}/${dir}-color_palesky.png`);
+        expect(up).not.toMatch(/walk[12]-/);
+        expect(placeOf(up)![1], `${c} ${dir}`).toBeLessThan(placeOf(down)![1]);
       }
-      // 한 바퀴 돌면 처음 프레임
-      expect(markup({ ...view(c, "walk", 0), t: t + 1 })).toContain(`/chars/${c}/${m.se.walk[0].img}-color_palesky.png`);
-      // 뒷모습은 걷기 프레임이 없어 서 있는 그림
-      expect(markup({ ...view(c, "walk", -Math.PI / 2), t: 250 })).toContain(`/chars/${c}/ne-color_palesky.png`);
-    }
   });
 
   it("서 있으면 모자 그림의 기준점을 캐릭터 그림의 기준점에 겹친다(meta.json 과 같은 값)", () => {
