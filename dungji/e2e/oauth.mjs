@@ -481,7 +481,9 @@ await entry(e);
 await e.getByRole("link", { name: "네이버로 시작하기" }).click();
 await consent(e, `leaf-${tag}`, "잎");
 await e.getByRole("region", { name: "네이버로 확인했어요" }).waitFor();
+const forgot = e.waitForResponse((r) => new URL(r.url()).pathname === "/api/auth/pending" && r.request().method() === "DELETE");
 await e.getByRole("button", { name: "처음 화면으로 돌아가기" }).click();
+await forgot;
 check("처음 화면으로 돌아가기: 큰 제목과 시작하기 단추", (await visible(e.getByRole("heading", { name: "해 질 무렵, 같이 돌아오는 방" }))) && (await visible(e.getByRole("link", { name: "네이버로 시작하기" }))));
 check("확인한 네이버는 잊는다", (await e.evaluate(() => fetch("/api/auth/pending").then((r) => r.status))) === 401);
 

@@ -29,7 +29,7 @@ export function EntryScene() {
   return (
     <div className={`entry-scene${ready ? " is-ready" : ""}`} aria-hidden="true">
       <span className="entry-sun" />
-      <img ref={img} className="entry-room" src={SRC} srcSet={SRCSET} sizes={SIZES} width={1008} height={774} alt="" decoding="async" fetchPriority="high" />
+      <img ref={img} className="entry-room" src={SRC} srcSet={SRCSET} sizes={SIZES} width={1008} height={872} alt="" decoding="async" fetchPriority="high" />
     </div>
   );
 }

@@ -58,6 +58,10 @@ interface Props {
   onPresent?: (id: string) => void;
   /** 비·눈 오는 날 찾아온 장수(수레)를 눌렀다 */
   onPeddler?: () => void;
+  /** 밤이 아니어도 불을 켠 장면(현관 그림): 스탠드가 켜지고 불빛 나는 물건 둘레에 빛이 번진다. 방은 어두워지지 않는다. */
+  lights?: boolean;
+  /** 창밖 하늘을 시각의 색 대신 이 칠로(현관 그림의 노을, 문서 안 그라디언트의 url(#…)도 된다) */
+  sky?: string;
 }
 
 const T = 0.18; // 벽 두께
@@ -135,7 +139,7 @@ const FloorArt = memo(function FloorArt({ itemKey, turn, ctx }: { itemKey: strin
 function useCtxCache() {
   const cache = useRef(new Map<string, { sig: string; ctx: DrawCtx }>());
   return useCallback((key: string, ctx: DrawCtx) => {
-    const sig = JSON.stringify([ctx.night, ctx.sky, ctx.plant, ctx.tank, ctx.weather, ctx.flag, ctx.photo, ctx.blur, ctx.party, ctx.id, ctx.engrave]);
+    const sig = JSON.stringify([ctx.night, ctx.lit, ctx.sky, ctx.plant, ctx.tank, ctx.weather, ctx.flag, ctx.photo, ctx.blur, ctx.party, ctx.id, ctx.engrave]);
     const had = cache.current.get(key);
     if (had && had.sig === sig) return had.ctx;
     cache.current.set(key, { sig, ctx });
@@ -167,7 +171,7 @@ function depthSort(list: FloorEntry[]) {
   return out;
 }
 
-export function Room({ home, phase, now, editing, selected, onSelect, onMove, onDirt, onItem, onLift, onBlocked, poofs = [], showNeeds, label, stage, people = {}, onActor, onFloor, mailFlag, onTrace, onPresent, onPeddler }: Props) {
+export function Room({ home, phase, now, editing, selected, onSelect, onMove, onDirt, onItem, onLift, onBlocked, poofs = [], showNeeds, label, stage, people = {}, onActor, onFloor, mailFlag, onTrace, onPresent, onPeddler, lights, sky }: Props) {
   const uid = useId().replace(/:/g, "");
   const svgRef = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<{ id: string; to: MoveTo; valid: boolean } | null>(null);
@@ -179,7 +183,8 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
   const GRID = size;
   const LEFT_WALL_FRAME = leftWallFrame(size);
   const party = Boolean(home.anniversary);
-  const ctxBase: DrawCtx = { id: uid, night, now, sky: SKY[phase], weather: home.weather?.sky, party };
+  const lit = night || Boolean(lights);
+  const ctxBase: DrawCtx = { id: uid, night, lit, now, sky: sky ?? SKY[phase], weather: home.weather?.sky, party };
   const cached = useCtxCache();
   // 사람들의 자리: 앉은 물건이 바뀌거나 반 칸을 넘어갈 때만 방을 다시 그린다(src/life/stage.ts 의 layout)
   const actors = useSyncExternalStore(stage ? stage.subscribeLayout.bind(stage) : noLayout, stage ? stage.layout.bind(stage) : () => emptyLayout);
@@ -875,13 +880,15 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
             );
           })}
 
-      {/* 밤 */}
-      {night && (
+      {/* 밤(방이 어두워진다)과 켠 불빛 */}
+      {lit && (
         <g pointerEvents="none">
-          <polygon
-            points={pts([[0, GRID, 0], [0, GRID, WALL_H], [0, 0, WALL_H], [GRID, 0, WALL_H], [GRID, 0, 0], [GRID, GRID, 0]])}
-            fill="rgba(14,18,46,0.34)"
-          />
+          {night && (
+            <polygon
+              points={pts([[0, GRID, 0], [0, GRID, WALL_H], [0, 0, WALL_H], [GRID, 0, WALL_H], [GRID, 0, 0], [GRID, GRID, 0]])}
+              fill="rgba(14,18,46,0.34)"
+            />
+          )}
           {room.map((i) => {
             const def = itemDef(i.key);
             if (!def?.glow) return null;

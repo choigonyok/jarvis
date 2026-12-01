@@ -2,7 +2,8 @@
 //   npm run dev 뒤에  node e2e/entry-art.mjs [http://localhost:5180] [굽는 폴더=public/entry]
 // /entrysheet.html?style=doodle(src/dev/EntrySheet.tsx)이 둘을 소파에 앉히면(window.__entryReady) 방 그림(svg)만
 // 투명 바탕으로 3배로 찍고, cwebp 로 너비 2016·1008 의 webp 를 굽는다(-q 84 -alpha_q 90). 굽는 폴더를 주면 거기에 구워
-// 견줘 볼 수 있다. 그림의 가로세로 비율이 바뀌면 src/pages/entry-scene.tsx 의 width·height 도 바꾼다.
+// 견줘 볼 수 있다. 그림의 가로세로 비율이 바뀌면 src/pages/entry-scene.tsx 의 width·height 와 styles.css '현관'의
+// 비율 계산(패드의 --scene-w 에 곱하는 0.95·1.13, 해와 방 높이 1.053, 폰의 svh 상한)도 바꾼다. 굽고 나면 링크 카드도 e2e/og.mjs 로 다시 찍는다.
 
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";

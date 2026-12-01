@@ -33,6 +33,8 @@ export interface DrawCtx {
   /** 그림 안의 clipPath 이름을 겹치지 않게 하는 물건 id */
   id: string;
   night: boolean;
+  /** 불이 켜졌다: 밤이거나, 밤이 아니어도 불을 켠 장면(현관 그림) */
+  lit?: boolean;
   now: Date;
   plant?: PlantView;
   tank?: { clarity: number; fish: FishItem[] };

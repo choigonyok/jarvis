@@ -1005,7 +1005,7 @@ body.sheet-open {
      칸과 단추를 위로 올린다. 코드를 적는 동안은 부제도 접는다(키보드가 올라와도 칸과 알림이 그 위에 남게). */
   .entry.is-form .entry-scene,
   .entry.is-code .entry-scene {
-    width: min(232px, 60%, 30svh);
+    width: min(206px, 53%, 27svh);
   }
   @media (width < 48rem) {
     .entry.is-code .entry-sub:not(.is-keep) {
@@ -1293,11 +1293,11 @@ body.sheet-open {
       height: 26px;
     }
     .entry-scene {
-      width: min(372px, calc(100% + 30px), 36svh);
+      width: min(372px, calc(100% + 30px), 44svh);
       margin-top: 18px;
     }
     .entry.is-code .entry-scene {
-      width: min(232px, 60%, 22svh);
+      width: min(206px, 53%, 20svh);
     }
     .entry-title {
       margin-top: 16px;
@@ -1311,6 +1311,12 @@ body.sheet-open {
       padding-top: 18px;
     }
   }
+  /* 아주 낮은 폰(320×568 처럼 600px 아래): 그림을 조금 더 줄인다(웹킷의 글줄이 조금 더 높다) */
+  @media (width < 48rem) and (height < 600px) {
+    .entry-scene {
+      width: min(372px, calc(100% + 30px), 38svh);
+    }
+  }
 
   /* 패드부터: 화면을 나누지 않는다. 해와 방을 화면 기준으로 크게 깔고, 글과 단추는 그 위에 뜬 카드에 든다. 카드는 아래쪽에
      붙어 그림의 오른쪽 아래를 덮는다. 가로 화면은 그림의 오른쪽 4분의 1에 카드가 걸치고 그림과 카드를 한 묶음으로 화면
@@ -1322,7 +1328,7 @@ body.sheet-open {
       --card-w: min(27rem, 46vw);
       --card-gap: max(5vw, 32px);
       /* 해까지 그림 전체가 로고 아래에 들고, 카드 왼쪽에 그림의 4분의 3이 남을 만큼, 880px 까지 */
-      --scene-w: min(880px, calc((100svh - 120px) * 1.04), calc((100vw - var(--card-gap) - var(--card-w) - 40px) / 0.75));
+      --scene-w: min(880px, calc((100svh - 120px) * 0.95), calc((100vw - var(--card-gap) - var(--card-w) - 40px) / 0.75));
       --pair-w: calc(var(--scene-w) * 0.75 + var(--card-w));
       /* 카드의 오른쪽 여백: 묶음이 화면 가운데에 오도록, 좁으면 --card-gap */
       --edge-x: max(var(--card-gap), calc((100vw - var(--pair-w)) / 2));
@@ -1342,7 +1348,7 @@ body.sheet-open {
       align-items: flex-end;
       justify-content: flex-start;
       min-width: 0;
-      padding: 0 0 calc(env(safe-area-inset-bottom) + 36px + max(0px, (100svh - 120px - var(--scene-w) * 0.956) / 2)) max(var(--scene-x), env(safe-area-inset-left));
+      padding: 0 0 calc(env(safe-area-inset-bottom) + 36px + max(0px, (100svh - 120px - var(--scene-w) * 1.053) / 2)) max(var(--scene-x), env(safe-area-inset-left));
     }
     .entry-brand {
       position: absolute;
@@ -1416,7 +1422,7 @@ body.sheet-open {
      카드 높이는 처음 판 기준 470px 로 잡는다(처음 보는 계정의 판처럼 더 길면 더 덮는다). */
   @media (width >= 48rem) and (orientation: portrait) {
     .entry {
-      --scene-w: min(880px, calc(100vw - 80px), calc((100svh - 602px) * 1.27));
+      --scene-w: min(880px, calc(100vw - 80px), calc((100svh - 602px) * 1.13));
       --edge-x: var(--card-gap);
       --scene-x: calc((100vw - var(--scene-w)) / 2);
     }
@@ -1433,7 +1439,7 @@ body.sheet-open {
      카드가 화면보다 길면 카드 안에서 넘긴다. */
   @media (width >= 48rem) and (height < 560px) {
     .entry {
-      --scene-w: min(880px, calc((100svh - 64px) * 1.04), calc((100vw - var(--card-gap) - var(--card-w) - 40px) / 0.75));
+      --scene-w: min(880px, calc((100svh - 64px) * 0.95), calc((100vw - var(--card-gap) - var(--card-w) - 40px) / 0.75));
       height: 100dvh;
       min-height: 0;
       padding-top: calc(env(safe-area-inset-top) + 12px);

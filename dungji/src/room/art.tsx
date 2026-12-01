@@ -93,10 +93,11 @@ const shelf: Build = (a) => {
   );
 };
 
-const lamp: Build = (a, { night }) => {
+const lamp: Build = (a, { night, lit }) => {
+  const on = night || lit;
   a.cyl({ cx: 0.5, cy: 0.5, r: 0.2, h: 0.05, c: C.ink });
   a.box({ x: 0.47, y: 0.47, z: 0.05, w: 0.06, d: 0.06, h: 1.38, c: C.ink });
-  a.cyl({ cx: 0.5, cy: 0.5, z: 1.38, r: 0.3, h: 0.4, c: night ? "#FFE3A3" : "#F2E2C2", top: night ? "#FFF2CC" : undefined, taper: 0.1 });
+  a.cyl({ cx: 0.5, cy: 0.5, z: 1.38, r: 0.3, h: 0.4, c: on ? "#FFE3A3" : "#F2E2C2", top: on ? "#FFF2CC" : undefined, taper: 0.1 });
 };
 
 const desk: Build = (a) => {
