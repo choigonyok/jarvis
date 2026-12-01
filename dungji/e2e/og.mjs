@@ -1,4 +1,4 @@
-// 링크를 보냈을 때 뜨는 그림(public/og.png, 1200×630)을 현관 화면에서 찍는다: 벽과 이름과 둘만, 카드 없이.
+// 링크를 보냈을 때 뜨는 그림(public/og.png, 1200×630)을 현관 화면에서 찍는다: 해와 방, 로고와 큰 제목만, 단추 없이.
 // 현관의 그림을 바꾸면 다시 찍는다. 화면이 떠 있어야 한다(vite 개발 서버나 wrangler dev).
 //
 //   node e2e/og.mjs [http://127.0.0.1:8788]
@@ -12,9 +12,9 @@ await page.goto(BASE + "/");
 await page.locator(".entry-scene.is-ready").waitFor();
 await page.addStyleTag({
   content: `
-    .entry { --u: 24px !important; --top: 68px !important; min-height: 630px !important; }
-    .entry-main, .entry-thing { display: none !important; }
-    .entry-char-body { animation: none !important; }
+    .entry { min-height: 630px !important; }
+    .entry-actions, .entry-legal { display: none !important; }
+    .entry-scene.is-ready { animation: none !important; }
   `,
 });
 await page.waitForTimeout(900);

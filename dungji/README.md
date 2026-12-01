@@ -76,7 +76,7 @@ jarvis 로 들어온 사람도 jarvis 없이 들어올 수 있어요. 콘솔 안
 
 이름과 그림은 모두 새로 만들었어요. 싸이월드의 이름, 도토리, 미니미, 화면 모양은 쓰지 않아요.
 
-화면은 jarvis 콘솔의 디자인을 그대로 입어요. 색 토큰(밤·낮), 글자 단계, 글꼴, 아이콘, 버튼, 유리 탭 바가 같아요(`src/styles.css`, 근거는 [web/DESIGN.md](../web/DESIGN.md) '블라썸'). 색이 있는 것은 방 그림뿐이에요. 테마는 콘솔 안에서는 콘솔의 버튼을 따르고, 혼자 열면 설정의 ‘이 기기 · 화면’(기기 설정대로·낮·밤)을 따라요(`src/lib/theme.ts`, 첫 그림 전의 색은 `index.html` 의 짧은 스크립트). 한글은 Pretendard, 라틴과 숫자는 Instrument Sans 예요. 현관과 블라썸 안은 따로 받아요(현관에는 방 그림 코드가 없어요). 이름에 해시가 붙은 묶음은 1년, 캐릭터·옷 그림은 한 시간 캐시해요(`public/_headers`). 배포 사이에 옛 화면이 지금은 없는 묶음을 부르면 한 번 새로 열어요.
+화면은 jarvis 콘솔의 옷을 입지 않고 블라썸의 것을 입어요([DESIGN.md](DESIGN.md), 값은 `src/styles.css` 맨 위): 해 질 녘 방 안의 빛처럼 낮은 노을빛 바탕에 호두색 잉크, 밤은 에스프레소 바탕에 크림색 잉크, 지금 누를 것은 등불색 하나. 떠 있는 도구 줄과 탭 바만 번진 유리예요. 테마는 콘솔 안에서는 콘솔의 버튼을 따르고, 혼자 열면 설정의 ‘이 기기 · 화면’(기기 설정대로·낮·밤)을 따라요(`src/lib/theme.ts`, 첫 그림 전의 색은 `index.html` 의 짧은 스크립트). 글꼴은 Pretendard 하나(한글·라틴·숫자)예요. 현관과 블라썸 안은 따로 받아요(현관에는 방 그림 코드가 없고, 현관의 방은 정지 그림 `public/entry/room-dusk-*.webp` 예요). 이름에 해시가 붙은 묶음은 1년, 캐릭터·옷 그림은 한 시간 캐시해요(`public/_headers`). 배포 사이에 옛 화면이 지금은 없는 묶음을 부르면 한 번 새로 열어요.
 
 현관(로그인·가입, `src/pages/Auth.tsx`)만은 블라썸의 것을 입어요. jarvis 밖에서 오는 사람이 처음 보는 화면이라서예요. 화면 전체가 방의 안쪽 모서리예요: 왼쪽 벽은 곰의 연하늘, 오른쪽 벽은 토끼의 연분홍이고, 두 벽 사이에 `블라썸`이 적힌 리본 한 장이 걸려 있어요(한 끝은 곰의 벽에, 다른 끝은 토끼의 벽에 꽃핀으로 꽂혀 있어요). 그 아래 둘이 서서 맞이해요. 넓은 화면의 벽에는 처음 둥지에 걸려 있는 시계(지금 시각)와 창문(지금 하늘)이 걸려요. 근거는 [web/DESIGN.md](../web/DESIGN.md) '블라썸의 현관'.
 
@@ -124,7 +124,7 @@ npm test                                   # 규칙 단위 시험
 npm run check                              # 타입
 # 아래는 wrangler dev 를 --persist-to .wrangler-test 로 띄운 뒤
 node --experimental-sqlite e2e/api.mjs     # API 105가지(jarvis 입장권, 아이디·비밀번호를 정하는 길이 없는지 포함)
-node --experimental-sqlite e2e/entry.mjs   # 현관 36가지(네이버·Google 단추만, 가입 주소·초대 링크, 다녀온 까닭, 프레임 안, 나가기, 크기마다 넘침·44px). 끝에 webkit 을 주면 사파리 엔진으로
+node --experimental-sqlite e2e/entry.mjs   # 현관 39가지(네이버·Google 단추만, 초대 코드 칸, 가입 주소·초대 링크, 다녀온 까닭, 프레임 안, 나가기, 크기마다 넘침·44px·두 단추가 첫 화면에). 끝에 webkit 을 주면 사파리 엔진으로
 node --experimental-sqlite e2e/flow.mjs    # 화면 조작 45가지(통화 포함, 크롬). 끝에 webkit 을 주면 사파리 엔진으로(통화 빼고 36가지)
 node --experimental-sqlite e2e/zoom.mjs    # 방 크게·작게 보기(처음 200%, 100~400%, 두 손가락·ctrl+휠·마우스 끌기, 꾸미기 중 가장자리 넘기기) 다섯 크기. 셋째 인자에 폴더를 주면 촬영, 넷째에 webkit
 node --experimental-sqlite e2e/ui.mjs      # 폰·패드·컴퓨터, 낮·밤, 밝은·어두운 화면 촬영 → e2e/shots
@@ -149,10 +149,11 @@ node --experimental-strip-types scripts/char-poses.mjs wear <산타망토.psd> c
 node --experimental-strip-types scripts/char-poses.mjs wear <왹져썬구리랑생일꼬깔콘.psd> hats/party --fit=<곰토끼.psd>,<누워용.psd> "se=stand22#2" ne=stand1 lie-face=sleep2 lie-back=sleep1
 node --experimental-strip-types scripts/char-poses.mjs wear <왹져썬구리랑생일꼬깔콘.psd> glasses/alien --dot=lie-back:503,352,10 "se=stand22#1" ne=stand11 lie-face=sleep11 lie-back=sleep22
 # 그림을 다시 뽑으면 meta.json 의 크기·기준점을 src/life/sprite.tsx 의 META·WEAR_ART 에 옮긴다(tests/sprite.test.tsx 가 둘을 견준다). 걷기 프레임(WALK=)은 뽑아 두지만 화면은 쓰지 않는다 - 걸으면 서 있는 그림이 통통 튄다
-# 현관의 큰 그림: 같은 그림을 600px 로, 서 있는 둘의 색만(SIZE=600 ONLY=color_palesky … public/entry/bear 곰5 곰2, 토끼는 color_palepink)
-# 링크 카드 그림(public/og.png): 현관을 띄워 두고 찍는다
+# 현관의 방 그림(public/entry/room-dusk-1008·2016.webp): 손그림풍 견본 방을 해 질 녘(둘이 창가에, 곰 연하늘·토끼 연분홍)으로 띄워
+#   방 그림만 투명 바탕으로 크게 찍고 줄인다(cwebp -q 84 -alpha_q 90, 너비 2016·1008)
+# 링크 카드 그림(public/og.png): 현관을 띄워 두고 찍는다(단추를 감추고 해·방과 큰 제목만)
 node e2e/og.mjs [http://127.0.0.1:8788]
-# 앱 아이콘(public/icon-180·192·512.png): public/icon.svg 를 굽는다. 이름을 곁들인 로고는 icons/logo.svg·logo-night.svg(web/DESIGN.md '블라썸의 로고')
+# 앱 아이콘(public/icon-180·192·512.png): public/icon.svg 를 굽는다. 이름을 곁들인 로고는 icons/logo.svg·logo-night.svg, 화면 안의 로고는 같은 그림의 src/ui/logo.tsx(글자는 잉크색, 꽃잎은 테마 색)
 node e2e/icons.mjs
 # 견본 방(서버 없이): /roomsheet.html. 손그림풍(굵은 잉크 선·둥근 모서리, src/room/items/doodle.tsx)은 주소에 ?style=doodle(art.html 도 같다)
 # 물건 그림 점검: vite 개발 서버를 띄워 분류마다 네 방향을 찍는다(e2e/shots/art-<분류>-<쪽>.png, --night 은 밤)

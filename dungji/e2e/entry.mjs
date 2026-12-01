@@ -1,6 +1,6 @@
-// 현관(들어가기·가입) 화면을 실제로 열어 보는 시험: 그림이 서는지, 카드에 네이버·Google 단추만 있는지(아이디·비밀번호 없이),
-// 가입 주소와 초대 링크, 이웃 둥지 주소로 온 사람, 다녀온 까닭, jarvis 안(프레임)에서 열렸을 때, 나가기, jarvis 사람의 설정,
-// 폰·패드·컴퓨터 크기에서 넘치지 않는지, 밤. 단추를 눌러 들어가는 길은 e2e/oauth.mjs 가 가짜 네이버·Google 로 본다.
+// 현관(들어가기·가입) 화면을 실제로 열어 보는 시험: 로고와 해·방 그림이 서는지, 네이버·Google 단추만 있는지(아이디·비밀번호 없이),
+// 초대 코드 칸, 가입 주소와 초대 링크, 이웃 둥지 주소로 온 사람, 다녀온 까닭, jarvis 안(프레임)에서 열렸을 때, 나가기, jarvis 사람의 설정,
+// 폰·패드·컴퓨터 크기에서 넘치지 않는지·두 단추가 첫 화면에 드는지, 밤. 단추를 눌러 들어가는 길은 e2e/oauth.mjs 가 가짜 네이버·Google 로 본다.
 //
 //   .dev.vars 에 네이버·Google 값과 TEST_PASSWORD_AUTH=1(README 의 '시험')을 두고 wrangler dev 를 띄운 뒤
 //   node --experimental-sqlite e2e/entry.mjs [http://127.0.0.1:8788] [.wrangler-test] [chromium|webkit]
@@ -60,7 +60,7 @@ async function fresh(size = { width: 390, height: 844 }, colorScheme = "light") 
   return page;
 }
 const visible = (loc, ms = 8000) => loc.waitFor({ state: "visible", timeout: ms }).then(() => true, () => false);
-/** 현관이 다 선 뒤(둥근 글자를 받고 둘이 올라선 뒤) */
+/** 현관이 다 선 뒤(방 그림을 받고 들어선 뒤) */
 async function entry(page, path = "/") {
   await page.goto(BASE + path);
   await page.locator(".entry-scene.is-ready").waitFor({ timeout: 8000 });
@@ -72,37 +72,47 @@ const tag = Date.now().toString(36).slice(-5);
 // ── 그림 ──
 const a = await fresh();
 await entry(a);
-check("이름은 화면 읽기에 한 번", (await a.locator("h1").count()) === 1 && (await a.locator("h1").innerText()) === "블라썸");
-check(
-  "이름은 두 벽 사이에 건 리본 한 장에 한 줄로",
-  (await a.locator(".entry-ribbon").count()) === 1 && (await a.locator(".entry-ribbon").textContent())?.trim() === "블라썸" && (await a.locator(".entry-wall .entry-ribbon").count()) === 0,
-);
-const art = await a.evaluate(() => [...document.querySelectorAll(".entry-char img")].map((i) => i.complete && i.naturalWidth > 0));
-check("곰과 토끼 그림(앞·눈 둘)이 다 받아졌다", art.length === 6 && art.every(Boolean), art);
+check("로고는 블라썸으로 한 번 읽힌다", (await a.getByRole("img", { name: "블라썸" }).count()) === 1);
+check("큰 제목은 한 줄의 인사", (await a.locator("h1").count()) === 1 && (await a.locator("h1").innerText()).replace(/\s+/g, " ") === "해 질 무렵, 같이 돌아오는 방", await a.locator("h1").innerText());
+const art = await a.evaluate(() => {
+  const img = document.querySelector(".entry-room");
+  return { room: Boolean(img?.complete && img.naturalWidth > 0), sun: Boolean(document.querySelector(".entry-sun")) };
+});
+check("해와 방 그림이 받아졌다", art.room && art.sun, art);
 check("그림은 화면 읽기에서 뺀다", (await a.locator(".entry-scene").getAttribute("aria-hidden")) === "true");
-check("둥근 글자를 받았다", await a.evaluate(() => document.fonts.check("1em Jua", "블라썸")));
-check("주소창 색이 현관의 색", (await a.locator('meta[name="theme-color"]').getAttribute("content")) === "#E6E3EE");
+check("글꼴은 프리텐다드 하나", await a.evaluate(() => getComputedStyle(document.querySelector("h1")).fontFamily.startsWith('"Pretendard Variable"') && getComputedStyle(document.querySelector(".entry-oauth")).fontFamily.startsWith('"Pretendard Variable"')));
+check("주소창 색이 현관의 바탕색", (await a.locator('meta[name="theme-color"]').getAttribute("content")) === "#f6e6da");
 
-// ── 처음 카드: 네이버·Google 만 ──
-check("카드 제목은 블라썸으로 들어가기", await visible(a.getByRole("heading", { name: "블라썸으로 들어가기" })));
+// ── 처음 판: 네이버·Google 만 ──
 check(
   "단추는 네이버로 로그인, Google 계정으로 로그인 차례",
-  (await a.locator(".entry-card a").allInnerTexts()).map((t) => t.trim()).join("|") === "네이버로 로그인|Google 계정으로 로그인",
-  await a.locator(".entry-card a").allInnerTexts(),
+  (await a.locator(".entry-oauths a").allInnerTexts()).map((t) => t.trim()).join("|") === "네이버로 로그인|Google 계정으로 로그인",
+  await a.locator(".entry-oauths a").allInnerTexts(),
 );
 check("단추는 각 공급자의 시작 주소", (await hrefOf(a, "네이버로 로그인")).pathname === "/api/auth/naver/start" && (await hrefOf(a, "Google 계정으로 로그인")).pathname === "/api/auth/google/start");
 check(
   "아이디·비밀번호 칸도, 칸 바꾸기도 없다",
-  (await a.locator(".entry-main input").count()) === 0 && (await a.getByRole("tab").count()) === 0 && (await a.getByLabel("아이디").count()) === 0,
+  (await a.locator(".entry-panel input").count()) === 0 && (await a.getByRole("tab").count()) === 0 && (await a.getByLabel("아이디").count()) === 0,
 );
 check("방침과 약관 링크", (await hrefOf(a, "개인정보처리방침")).pathname === "/privacy" && (await hrefOf(a, "이용약관")).pathname === "/terms");
-check("둘은 서서 맞이한다(통통 뛰지 않는다)", (await a.locator(".entry-scene.is-busy").count()) === 0);
+
+// ── 초대 코드로 들어가기: 그 자리에서 칸이 열리고, 찾은 코드만 단추가 들고 간다 ──
+await a.getByRole("button", { name: "초대 코드로 들어가기" }).click();
+const codeBox = a.getByLabel("초대 코드");
+check("초대 코드 칸이 열리고 손이 간다", (await visible(codeBox)) && (await codeBox.evaluate((el) => el === document.activeElement)));
+await codeBox.fill("zzz999");
+check(
+  "없는 코드는 찾지 못했다고 하고, 단추는 코드를 들고 가지 않는다",
+  (await visible(a.getByText("이 코드로는 블라썸을 찾지 못했어요."))) && !(await hrefOf(a, "네이버로 로그인")).searchParams.has("invite"),
+);
+await a.getByRole("button", { name: "초대 코드 없이 들어가기" }).click();
+check("칸을 닫으면 처음대로", (await a.locator(".entry-panel input").count()) === 0 && (await visible(a.getByRole("button", { name: "초대 코드로 들어가기" }))));
 
 // ── 가입 주소, 초대 링크, 이웃 둥지 주소 ──
 await entry(a, "/signup");
 check(
-  "가입 주소는 반가워요, 단추는 시작하기",
-  (await visible(a.getByRole("heading", { name: "반가워요" }))) && (await visible(a.getByRole("link", { name: "네이버로 시작하기" }))) && (await visible(a.getByRole("link", { name: "Google 계정으로 계속하기" }))),
+  "가입 주소는 단추가 시작하기",
+  (await visible(a.getByRole("link", { name: "네이버로 시작하기" }))) && (await visible(a.getByRole("link", { name: "Google 계정으로 계속하기" }))),
 );
 await entry(a, "/signup?invite=ABC234");
 const invited = await hrefOf(a, "네이버로 시작하기");
@@ -141,7 +151,7 @@ check("시험 계정을 만든다(TEST_PASSWORD_AUTH)", made.status() === 200, a
 await o.goto(BASE + "/");
 await o.waitForURL(/\/h\//, { timeout: 15000 });
 check("들어와 있으면 첫 주소가 내 둥지", await visible(o.getByRole("heading", { name: `현관 둥지 ${tag}` })));
-check("둥지에서는 주소창 색이 앱의 바탕색", (await o.locator('meta[name="theme-color"]').getAttribute("content")) === "#f9fafb");
+check("둥지에서는 주소창 색이 앱의 바탕색", (await o.locator('meta[name="theme-color"]').getAttribute("content")) === "#f6e6da");
 await o.getByRole("button", { name: "블라썸 설정" }).click();
 const oset = o.getByRole("dialog", { name: "블라썸 설정" });
 check(
@@ -178,11 +188,13 @@ check(
 await j.context().close();
 
 // ── 크기마다 ──
-for (const [name, size, things] of [
+// 폰은 한 줄기(그림 위, 단추 아래), 패드부터는 왼쪽 그림·오른쪽 판. 두 단추는 늘 첫 화면에 든다.
+for (const [name, size, split] of [
   ["작은 폰", { width: 320, height: 568 }, false],
+  ["SE", { width: 375, height: 667 }, false],
   ["폰", { width: 390, height: 844 }, false],
-  ["폰 가로", { width: 844, height: 390 }, false],
-  ["패드", { width: 820, height: 1180 }, false],
+  ["폰 가로", { width: 844, height: 390 }, true],
+  ["패드", { width: 820, height: 1180 }, true],
   ["컴퓨터", { width: 1440, height: 900 }, true],
 ]) {
   for (const path of ["/", "/signup"]) {
@@ -190,25 +202,27 @@ for (const [name, size, things] of [
     await entry(p, path);
     const m = await p.evaluate(() => {
       const box = (sel) => document.querySelector(sel).getBoundingClientRect();
-      const small = [...document.querySelectorAll(".entry-main button, .entry-main a, .entry-main input:not(.sr-only)")].filter((el) => el.getBoundingClientRect().height < 44).map((el) => el.className || el.tagName);
-      const feet = Math.max(...[...document.querySelectorAll(".entry-char")].map((el) => el.getBoundingClientRect().bottom));
-      const card = box(".entry-card");
-      const widths = [...document.querySelectorAll(".entry-oauth")].map((el) => el.getBoundingClientRect().width);
-      const wide = widths.length === 2 && widths.every((w) => Math.abs(w - widths[0]) < 1 && w > card.width * 0.8);
+      const small = [...document.querySelectorAll(".entry-panel button, .entry-panel a, .entry-panel input:not(.sr-only)")].filter((el) => el.getBoundingClientRect().height < 44).map((el) => el.className || el.tagName);
+      const scene = box(".entry-scene");
+      const panel = box(".entry-panel");
+      const buttons = [...document.querySelectorAll(".entry-oauth")].map((el) => el.getBoundingClientRect());
+      const actions = box(".entry-actions");
       return {
         over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         small,
-        wide,
-        gap: card.top - feet,
-        things: getComputedStyle(document.querySelector(".entry-thing")).display !== "none",
-        ribbon: ((r) => r.left >= 0 && r.right <= innerWidth && r.top >= 0)(box(".entry-ribbon")),
-        // 리본 아래 끝(가운데)이 둘의 머리 위에 있다
-        above: box(".entry-ribbon").bottom - Math.min(...[...document.querySelectorAll(".entry-char")].map((el) => el.getBoundingClientRect().top)),
+        // 두 단추는 같은 너비로 판을 채우고, 첫 화면 안에 있다
+        wide: buttons.length === 2 && buttons.every((r) => Math.abs(r.width - buttons[0].width) < 1 && r.width > actions.width * 0.95),
+        fold: Math.max(...buttons.map((r) => r.bottom)) <= innerHeight,
+        // 폰은 그림이 판 위에, 패드부터는 그림이 판 왼쪽에
+        split: scene.right <= panel.left + 1,
+        stacked: scene.bottom <= panel.top + 1,
+        // 해는 그림 뒤 가운데
+        sun: ((s) => Math.abs(s.left + s.width / 2 - (scene.left + scene.width / 2)) < 2)(box(".entry-sun")),
       };
     });
     check(
-      `${name} ${path}: 옆으로 넘치지 않고, 누르는 것은 44px, 단추는 카드 너비, 카드는 둘의 발 아래, 리본은 화면 안·둘의 머리 위`,
-      m.over <= 0 && m.small.length === 0 && m.wide && m.gap >= 0 && m.ribbon && m.above <= 0 && m.things === things,
+      `${name} ${path}: 옆으로 넘치지 않고, 누르는 것은 44px, 두 단추는 같은 너비로 첫 화면에, ${split ? "그림은 왼쪽" : "그림은 위"}`,
+      m.over <= 0 && m.small.length === 0 && m.wide && m.fold && m.sun && (split ? m.split : m.stacked),
       m,
     );
     await p.context().close();
@@ -219,7 +233,7 @@ for (const [name, size, things] of [
 const n = await fresh({ width: 390, height: 844 }, "dark");
 await entry(n);
 const night = await n.evaluate(() => ({ theme: document.documentElement.dataset.theme, floor: getComputedStyle(document.querySelector(".entry")).backgroundColor, body: getComputedStyle(document.body).backgroundColor, bar: document.querySelector('meta[name="theme-color"]').getAttribute("content") }));
-check("기기가 밤이면 현관도 밤", night.theme === "dark" && night.floor === "rgb(25, 26, 36)" && night.body === night.floor && night.bar === "#302E40", night);
+check("기기가 밤이면 현관도 밤(에스프레소)", night.theme === "dark" && night.floor === "rgb(31, 24, 20)" && night.body === night.floor && night.bar === "#1f1814", night);
 
 check("화면 오류 없음", errors.length === 0, errors);
 await browser.close();

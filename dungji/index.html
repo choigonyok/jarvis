@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0c0d0f" />
+    <meta name="theme-color" content="#1f1814" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="블라썸" />
@@ -20,11 +20,8 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icon-180.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
-    <!-- 한글 본문: Pretendard(쓰는 글자 조각만 받는다). 라틴 글자와 숫자는 콘솔과 같은 Instrument Sans. -->
+    <!-- 글꼴은 Pretendard 하나(한글·라틴·숫자, 쓰는 글자 조각만 받는다). DESIGN.md '글자'. -->
     <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" rel="stylesheet" crossorigin />
     <title>블라썸</title>
     <script>
@@ -43,13 +40,13 @@
         t = t === "light" ? "light" : "dark";
         document.documentElement.dataset.theme = t;
         var bar = document.querySelector('meta[name="theme-color"]');
-        if (bar) bar.setAttribute("content", t === "light" ? "#f9fafb" : "#0c0d0f");
+        if (bar) bar.setAttribute("content", t === "light" ? "#f6e6da" : "#1f1814");
       })();
     </script>
     <style>
       /* 앱 묶음이 오기 전의 첫 화면: 바탕색과 블라썸의 두 송이 */
-      html { background: #0c0d0f; }
-      html[data-theme="light"] { background: #f9fafb; }
+      html { background: #1f1814; }
+      html[data-theme="light"] { background: #f6e6da; }
       .boot { min-height: 100dvh; display: grid; place-items: center; }
       .boot img { width: 56px; height: 56px; animation: boot-breathe 1.4s ease-in-out infinite alternate; }
       @keyframes boot-breathe { from { transform: scale(0.94); opacity: 0.65; } to { transform: scale(1); opacity: 1; } }

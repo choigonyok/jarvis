@@ -389,16 +389,16 @@ async function consent(page, id, nickname, go = "동의하기") {
 const b = await fresh();
 await entry(b);
 const nbtn = b.getByRole("link", { name: "네이버로 로그인" });
-check("현관 카드: 블라썸으로 들어가기 제목 아래 네이버로 로그인", (await visible(b.getByRole("heading", { name: "블라썸으로 들어가기" }))) && (await visible(nbtn)));
+check("현관: 큰 제목 아래 네이버로 로그인", (await visible(b.getByRole("heading", { name: "해 질 무렵, 같이 돌아오는 방" }))) && (await visible(nbtn)));
 check(
   "아이디·비밀번호 칸도 칸 바꾸기도 없다",
-  (await b.getByLabel("아이디").count()) === 0 && (await b.locator("input[type=password]").count()) === 0 && (await b.getByRole("tab").count()) === 0 && (await b.locator(".entry-main input").count()) === 0,
+  (await b.getByLabel("아이디").count()) === 0 && (await b.locator("input[type=password]").count()) === 0 && (await b.getByRole("tab").count()) === 0 && (await b.locator(".entry-panel input").count()) === 0,
 );
 const box = await nbtn.boundingBox();
-const card = await b.locator(".entry-card").boundingBox();
-check("네이버 단추는 카드 안쪽 너비 그대로, 44px 넘게", box && card && box.width > card.width - 48 && box.height >= 44, { box, card });
+const card = await b.locator(".entry-actions").boundingBox();
+check("네이버 단추는 판의 너비 그대로, 44px 넘게", box && card && box.width > card.width - 2 && box.height >= 44, { box, card });
 await entry(b, "/signup");
-check("가입 주소에서는 반가워요, 네이버로 시작하기", (await visible(b.getByRole("heading", { name: "반가워요" }))) && (await visible(b.getByRole("link", { name: "네이버로 시작하기" }))));
+check("가입 주소에서는 네이버로 시작하기", await visible(b.getByRole("link", { name: "네이버로 시작하기" })));
 await b.getByRole("link", { name: "네이버로 시작하기" }).click();
 await consent(b, `river-${tag}`, "냇물", "취소");
 await b.locator(".entry-scene.is-ready").waitFor({ timeout: 8000 });
@@ -456,7 +456,7 @@ await e.getByRole("link", { name: "네이버로 로그인" }).click();
 await consent(e, `leaf-${tag}`, "잎");
 await e.getByRole("region", { name: "네이버로 확인했어요" }).waitFor();
 await e.getByRole("button", { name: "네이버 말고 다른 방법으로" }).click();
-check("다른 방법으로: 처음 카드로(가입 주소라 시작하기 단추)", (await visible(e.getByRole("heading", { name: "반가워요" }))) && (await visible(e.getByRole("link", { name: "네이버로 시작하기" }))));
+check("다른 방법으로: 처음 판으로(가입 주소라 시작하기 단추)", (await visible(e.getByRole("heading", { name: "해 질 무렵, 같이 돌아오는 방" }))) && (await visible(e.getByRole("link", { name: "네이버로 시작하기" }))));
 check("확인한 네이버는 잊는다", (await e.evaluate(() => fetch("/api/auth/pending").then((r) => r.status))) === 401);
 
 // jarvis 안: 새 창으로 잇는다
@@ -524,8 +524,8 @@ for (const [name, size] of [
       googleBg: getComputedStyle(document.querySelector(".entry-oauth.is-google")).backgroundColor,
     }));
     check(
-      `${name}${dark ? "(밤)" : ""}: 가로로 넘치지 않고 네이버·Google 단추가 서고, Google 은 ${dark ? "짙은" : "흰"} 바탕`,
-      !m.over && m.naver >= 44 && m.google >= 44 && m.googleBg === (dark ? "rgb(19, 19, 20)" : "rgb(255, 255, 255)"),
+      `${name}${dark ? "(밤)" : ""}: 가로로 넘치지 않고 네이버·Google 단추가 서고, Google 은 ${dark ? "옅은 회색(중립)" : "흰"} 바탕`,
+      !m.over && m.naver >= 44 && m.google >= 44 && m.googleBg === (dark ? "rgb(242, 242, 242)" : "rgb(255, 255, 255)"),
       m,
     );
     await pg.context().close();

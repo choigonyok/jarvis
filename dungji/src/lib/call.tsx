@@ -295,7 +295,7 @@ function CallOverlay() {
         : `${st.name}님과 통화 중 ${clock(Date.now() - st.since)}`;
   return (
     <div className="call-bar fixed inset-x-0 z-40 flex justify-center px-4" role="status">
-      <div className="liquid-glass flex w-full max-w-md items-center gap-2 rounded-full py-2 pr-2 pl-4 text-foreground">
+      <div className="frost flex w-full max-w-md items-center gap-2 rounded-full py-2 pr-2 pl-4 text-foreground">
         <span className={`size-[7px] shrink-0 rounded-full ${st.s === "active" ? "bg-online" : "anim-breathe bg-dim"}`} />
         <span className="min-w-0 flex-1 truncate text-body">{label}</span>
         {st.s === "active" && (

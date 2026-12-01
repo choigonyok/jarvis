@@ -34,7 +34,7 @@ export function setThemeChoice(choice: ThemeChoice) {
 }
 
 type Bar = Record<Theme, string>;
-const BAR: Bar = { dark: "#0c0d0f", light: "#f9fafb" };
+const BAR: Bar = { dark: "#1f1814", light: "#f6e6da" };
 /** 화면이 제 색을 가질 때(현관)의 주소창 색. 없으면 앱의 바탕색. */
 let barOver: Bar | null = null;
 

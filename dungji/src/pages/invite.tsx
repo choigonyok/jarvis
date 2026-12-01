@@ -5,7 +5,6 @@ import type { HomeView, Me } from "../../shared/api";
 import { DEFAULT_LOOKS } from "../../shared/look";
 import { Portrait } from "../life/portrait";
 import { OUTSIDE } from "../lib/site";
-import { loadSoftFont } from "../lib/softfont";
 import { useToast } from "../lib/toast";
 import { Icon } from "../ui/icons";
 import { Sheet } from "../ui/sheet";
@@ -172,7 +171,6 @@ export function JoinedSheet({ home, me, onClose }: { home: HomeView; me: Me; onC
     } catch {
       // 저장소를 못 쓰면 다음에 한 번 더 축하한다
     }
-    void loadSoftFont(line);
   }, [home.id]);
   return (
     <Sheet
