@@ -345,7 +345,7 @@ check("Google 로 다시 들어오면 그 계정(같은 번호의 네이버 하�
 r = await gAgain.go(`/api/auth/google/callback?code=x&state=${"z".repeat(24)}`);
 check("Google 도 state 가 다르면 현관으로", where(r)?.searchParams.get("oauth") === "expired" && where(r)?.searchParams.get("via") === "google", where(r)?.href);
 
-// 네이버로만 가입한 하늘이 Google 을 더한다: Google 로 처음 들어와 '네이버로 쓰던 블라썸이 있어요' → 네이버로 들어가서 잇기
+// 네이버로만 가입한 하늘이 Google 을 더한다: Google 로 처음 들어와 '네이버로 가입한 적이 있어요' → 네이버로 들어가서 잇기
 const addG = new Jar();
 r = await addG.naver({ start: "/api/auth/google/start", id: `sky-g-${tag}`, nickname: "하늘" });
 check("하늘의 Google 은 처음 보는 계정", where(r)?.searchParams.get("oauth") === "new");
@@ -499,8 +499,11 @@ await g.getByRole("link", { name: "Google 계정으로 계속하기" }).click();
 await consent(g, `cloud-${tag}`, "구름");
 const gpanel = g.getByRole("region", { name: "Google 계정으로 확인했어요" });
 check("처음 보는 Google 은 둥지 고르기 칸, 이름은 Google 이름", (await visible(gpanel)) && (await g.getByLabel("내 이름").inputValue()) === "구름");
-await gpanel.getByRole("button", { name: "네이버로 쓰던 블라썸이 있어요" }).click();
-check("네이버로 쓰던 블라썸이 있어요: 네이버로 들어가서 잇기(아이디 칸은 없다)", (await visible(g.getByRole("link", { name: "네이버로 들어가서 잇기" }))) && (await g.getByLabel("아이디").count()) === 0);
+await gpanel.getByRole("button", { name: "네이버로 가입한 적이 있어요" }).click();
+await gpanel.getByRole("button", { name: "쓰던 계정이 없어요" }).click();
+check("쓰던 계정이 없어요: 길을 미리 고르지 않은 처음 카드로", (await gpanel.getByRole("radio", { checked: true }).count()) === 0 && (await visible(gpanel.getByRole("button", { name: "시작하기", exact: true }))));
+await gpanel.getByRole("button", { name: "네이버로 가입한 적이 있어요" }).click();
+check("네이버로 가입한 적이 있어요: 네이버로 들어가서 잇기(아이디 칸은 없다)", (await visible(g.getByRole("link", { name: "네이버로 들어가서 잇기" }))) && (await g.getByLabel("아이디").count()) === 0);
 await g.getByRole("link", { name: "네이버로 들어가서 잇기" }).click();
 await consent(g, `river-${tag}`, "냇물");
 await g.waitForURL(/\/h\//, { timeout: 15000 });

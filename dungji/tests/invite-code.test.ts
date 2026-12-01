@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { HANGUL, tidyCode } from "../src/lib/invite-code";
+import { CONFUSABLE, HANGUL, tidyCode } from "../src/lib/invite-code";
+
+describe("초대 코드에 없는 글자", () => {
+  it("0·1·I·O 는 코드에 들어가지 않는다", () => {
+    expect(CONFUSABLE.test("ABC0EF")).toBe(true);
+    expect(CONFUSABLE.test("ABCIEF")).toBe(true);
+    expect(CONFUSABLE.test("ABC234")).toBe(false);
+    expect(CONFUSABLE.test("KQX4PA")).toBe(false);
+  });
+});
 
 describe("초대 코드 칸의 글자 고르기", () => {
   it("붙여 넣은 하이픈·빈칸·점은 빼고 대문자로", () => {

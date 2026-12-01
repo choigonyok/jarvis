@@ -925,6 +925,7 @@ body.sheet-open {
   }
   .entry-oauth:focus-visible,
   .entry-link:focus-visible,
+  .entry-note-act:focus-visible,
   .entry-go:focus-visible,
   .entry-legal a:focus-visible,
   .entry-choice:has(input:focus-visible) {
@@ -942,12 +943,38 @@ body.sheet-open {
     line-height: 1.45;
     text-align: left;
   }
+  .entry-note p {
+    margin: 0;
+  }
+  /* 알림 글 끝에 붙는 글자 단추: 줄 높이와 글자 자리는 글만큼이고, 누르는 곳은 위아래로 넘쳐 44px, 양옆으로 4px 더 */
+  .entry-note-act {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin: -12px -4px;
+    padding: 0 4px;
+    border-radius: 8px;
+    color: var(--link);
+    font-weight: 700;
+    white-space: nowrap;
+    outline: none;
+  }
+  .entry-note-act:active {
+    opacity: 0.7;
+  }
   .entry-note.is-bad {
     border: 1px solid color-mix(in oklab, var(--reject) 35%, transparent);
     background: color-mix(in oklab, var(--reject) 12%, transparent);
   }
+  /* 네이버·Google 에서 돌아와 계정을 불러오는 동안: 가입 카드 자리에 한 줄 */
   .entry-wait {
+    display: grid;
+    place-items: center;
     min-height: 16rem;
+    margin: 0;
+    color: var(--dim);
+    font-size: 14px;
+    text-align: center;
   }
   /* 단추 바로 아래 한 줄: 받지 않는 것. 개인정보처리방침과 같은 말이라 받는 정보가 바뀌면 함께 고친다. */
   .entry-promise {
@@ -981,7 +1008,7 @@ body.sheet-open {
     width: min(232px, 60%, 30svh);
   }
   @media (width < 48rem) {
-    .entry.is-code .entry-sub {
+    .entry.is-code .entry-sub:not(.is-keep) {
       display: none;
     }
     /* 칸 묶음은 제목 바로 아래부터: 알림(초대장·오류)이 자라도 칸은 제자리에 있고 단추가 아래로 밀린다 */
@@ -1232,7 +1259,8 @@ body.sheet-open {
     .entry-oauth:hover {
       opacity: 0.9;
     }
-    .entry-link:hover {
+    .entry-link:hover,
+    .entry-note-act:hover {
       text-decoration: underline;
       text-underline-offset: 4px;
     }

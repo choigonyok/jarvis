@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import type { Me } from "../shared/api";
-import { get } from "./lib/api";
+import { ApiError, get } from "./lib/api";
 import { CallProvider } from "./lib/call";
 import { LiveProvider } from "./lib/live";
 import { setOauthReady, takeOauthMark } from "./lib/oauth";
@@ -63,6 +63,9 @@ export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   /** 현관에 단추를 세울 다른 계정 로그인 */
   const [oauth, setOauth] = useState<Provider[]>([]);
+  /** 첫 물음이 실패한 까닭: 현관이 그렇게 말하고 다시 시도하게 한다(연결이 다시 이어지면 저절로 다시 묻는다) */
+  const [failed, setFailed] = useState<"offline" | "down" | null>(null);
+  const [tries, setTries] = useState(0);
   const loc = useLocation();
 
   useEffect(() => {
@@ -71,10 +74,21 @@ export function App() {
         const list = (r.oauth ?? []).filter(isProvider);
         setOauth(list);
         setOauthReady(list);
+        setFailed(null);
         setMe(r.me);
       })
-      .catch(() => setMe(null));
-  }, []);
+      .catch((err) => {
+        setFailed(err instanceof ApiError && err.code === "offline" ? "offline" : "down");
+        setMe(null);
+      });
+  }, [tries]);
+
+  useEffect(() => {
+    if (failed !== "offline") return;
+    const again = () => setTries((n) => n + 1);
+    window.addEventListener("online", again);
+    return () => window.removeEventListener("online", again);
+  }, [failed]);
 
   // 로그인했으면 첫 화면은 우리 블라썸
   useEffect(() => {
@@ -87,7 +101,7 @@ export function App() {
     return (
       <ToastProvider>
         <Suspense fallback={<Boot />}>
-          <AuthPage onDone={(m) => setMe(m)} providers={oauth} />
+          <AuthPage onDone={(m) => setMe(m)} providers={oauth} failed={failed} onRetry={() => setTries((n) => n + 1)} />
         </Suspense>
       </ToastProvider>
     );

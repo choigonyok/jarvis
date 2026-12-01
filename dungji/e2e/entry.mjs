@@ -122,7 +122,8 @@ await codeBox.fill("bcd-345");
 check(
   "붙여 넣은 하이픈은 빼고 대문자로, 한도에 걸리면 지금은 확인할 수 없다고 하고 단추가 코드를 들고 간다",
   (await codeBox.inputValue()) === "BCD345" &&
-    (await visible(a.getByText("지금은 코드를 확인할 수 없어요."))) &&
+    (await visible(a.getByText("오늘은 코드를 더 확인할 수 없어요."))) &&
+    (await a.getByRole("button", { name: "다시 확인하기" }).count()) === 0 &&
     (await codeBox.getAttribute("aria-invalid")) === null &&
     (await hrefOf(a, "네이버로 시작하기")).searchParams.get("invite") === "BCD345",
   await codeBox.inputValue(),
@@ -163,6 +164,16 @@ check(
     !(await hrefOf(a, "네이버로 시작하기")).searchParams.has("invite"),
 );
 check("저절로 열린 칸은 손을 가져가지 않는다(키보드를 띄우지 않는다)", await linkBox.evaluate((el) => el !== document.activeElement));
+check("폰에서도 이미 함께 사는 사람에게 그대로 들어오면 된다고 한다", await visible(a.getByText("이미 함께 살고 있다면 아래 단추로 그대로 들어오면 돼요.")));
+// 코드에 없는 글자(0·1·I·O): 서버에 묻지 않고 바로 알린다
+const asked = [];
+a.on("request", (r) => r.url().includes("/api/invite/") && asked.push(r.url()));
+await linkBox.fill("abc0ef");
+check(
+  "코드에 없는 글자는 묻지 않고 바로 알린다(칸도 잘못으로 표시)",
+  (await visible(a.getByText("초대 코드에는 0·1·I·O 가 들어가지 않아요."))) && (await linkBox.getAttribute("aria-invalid")) === "true" && asked.length === 0,
+  asked,
+);
 await entry(a, "/h/abc234");
 check("이웃 둥지 주소로 온 사람: 들어간 뒤 그 둥지로 가게 단추가 주소를 들고 간다", (await hrefOf(a, "네이버로 시작하기")).searchParams.get("next") === "/h/abc234");
 
@@ -181,6 +192,85 @@ check(
   (await visible(framed.getByText("jarvis 에서 블라썸을 다시 열어 주세요."))) && (await framed.locator(".entry-oauth").count()) === 0,
 );
 await a.context().close();
+
+// ── 첫 물음이 끊기면: 준비 중이 아니라 연결이 끊겼다고 하고, 다시 시도하면 단추가 선다 ──
+{
+  const m = await fresh();
+  await m.route("**/api/me", (r) => r.abort("internetdisconnected"));
+  await m.goto(BASE + "/");
+  check(
+    "첫 물음이 끊기면 연결이 끊겼다고 하고 다시 시도하기를 둔다",
+    (await visible(m.getByText("인터넷에 연결되지 않았어요. 연결되면 다시 불러올게요."))) && (await visible(m.getByRole("button", { name: "다시 시도하기" }))),
+  );
+  await m.unroute("**/api/me");
+  await m.getByRole("button", { name: "다시 시도하기" }).click();
+  check("다시 시도하면 단추가 선다", await visible(m.getByRole("link", { name: "네이버로 시작하기" })));
+  await m.context().close();
+}
+
+// ── 네이버에서 돌아와 계정을 불러오는 동안: 빈 판 대신 한 줄, 그림은 처음부터 가입 카드 크기 ──
+{
+  const w = await fresh();
+  await w.route("**/api/auth/pending", async (r) => {
+    await new Promise((ok) => setTimeout(ok, 1500));
+    await r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ provider: "naver", nickname: "냇물" }) });
+  });
+  await w.goto(BASE + "/signup?oauth=new&via=naver");
+  check(
+    "돌아와 계정을 불러오는 동안 한 줄, 그림은 가입 카드 크기",
+    (await visible(w.getByRole("status").filter({ hasText: "네이버에서 확인한 계정을 불러오고 있어요." }), 1400)) && (await w.locator(".entry.is-form").count()) === 1,
+  );
+  check("불러오면 가입 카드", await visible(w.getByRole("region", { name: "네이버로 확인했어요" })));
+  await w.context().close();
+}
+
+// ── 앱 안 브라우저(카카오톡): Google 은 막힌다고 하고 바깥 브라우저로 ──
+const KAKAO_IOS = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 KAKAOTALK 10.9.0";
+const KAKAO_ANDROID = "Mozilla/5.0 (Linux; Android 14; SM-S921N Build/UP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 KAKAOTALK/10.9.0 (INAPP)";
+// 카카오톡 안 브라우저는 위아래에 제 막대를 두어 폰 화면보다 낮다(아이폰 15 에서 대략 390×670)
+async function inapp(ua, size = { width: 390, height: 670 }) {
+  const ctx = await browser.newContext({ viewport: size, userAgent: ua, timezoneId: "Asia/Seoul", locale: "ko-KR", serviceWorkers: "block" });
+  await ctx.addInitScript(SEEN_JOINED);
+  const page = await ctx.newPage();
+  page.on("pageerror", (e) => errors.push(e.message));
+  return page;
+}
+{
+  const k = await inapp(KAKAO_IOS);
+  await entry(k);
+  const note = k.locator(".entry-note");
+  check(
+    "아이폰 카카오톡: Google 은 막힌다고 하고 사파리에서 열라고, 주소 복사하기",
+    (await visible(note)) && (await note.innerText()).includes("카카오톡 안에서는 Google 로그인이 막혀요. 사파리에서 열어 주세요.") && (await visible(k.getByRole("button", { name: "주소 복사하기" }))),
+    await note.innerText().catch(() => ""),
+  );
+  const firstScreen = await k.evaluate(() => {
+    const naver = [...document.querySelectorAll(".entry-oauth")].find((a) => a.textContent?.includes("네이버"));
+    const r = naver?.getBoundingClientRect();
+    return { bottom: r ? Math.round(r.bottom) : null, height: innerHeight, note: Math.round(document.querySelector(".entry-note")?.getBoundingClientRect().height ?? 0) };
+  });
+  check("카카오톡 화면 높이에서도 알림 아래 네이버 단추가 첫 화면에 들고, 알림은 두 줄 안쪽", firstScreen.bottom !== null && firstScreen.bottom <= firstScreen.height && firstScreen.note <= 64, firstScreen);
+  const before = k.url();
+  await k.getByRole("link", { name: "Google 계정으로 계속하기" }).click();
+  check("아이폰 카카오톡에서 Google 을 누르면 그쪽으로 가지 않고 주소를 사파리에서 열라고 한다", (await visible(k.getByText(/주소를 복사했어요|이 주소를 열어 주세요/))) && k.url() === before, k.url());
+  check("네이버 단추는 그대로 네이버로 간다", (await hrefOf(k, "네이버로 시작하기")).pathname === "/api/auth/naver/start");
+  await k.context().close();
+}
+{
+  const k = await inapp(KAKAO_ANDROID);
+  const outside = [];
+  k.on("framenavigated", (f) => f === k.mainFrame() && outside.push(f.url()));
+  await k.goto(BASE + "/");
+  await k.locator(".entry-scene.is-ready").waitFor({ timeout: 8000 });
+  await k.waitForTimeout(800);
+  check(
+    "안드로이드 카카오톡: 처음 한 번 바깥 브라우저로 넘겨 보고, 그 뒤엔 바깥 브라우저로 열기 단추",
+    (await k.evaluate(() => sessionStorage.getItem("dungji:outside"))) === "1" && (await visible(k.getByRole("button", { name: "바깥 브라우저로 열기" }))),
+    outside,
+  );
+  check("안드로이드 카카오톡 알림은 단추가 넘겨 주니 어디서 열라는 말을 덧붙이지 않는다", !(await k.locator(".entry-note").innerText()).includes("열어 주세요"), await k.locator(".entry-note").innerText());
+  await k.context().close();
+}
 
 // ── 들어갔다가 나가기 ──
 const o = await fresh();

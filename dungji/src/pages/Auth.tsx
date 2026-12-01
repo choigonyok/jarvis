@@ -8,8 +8,10 @@ import { useEffect, useId, useRef, useState, type FormEvent, type InputHTMLAttri
 import type { Me } from "../../shared/api";
 import { isProvider, PROVIDER_TEXT, type Provider } from "../../shared/oauth";
 import { ApiError, del, get, post } from "../lib/api";
-import { HANGUL, tidyCode } from "../lib/invite-code";
+import { inAppBrowser, inAppName, kakaoOutside, type InApp } from "../lib/inapp";
+import { CONFUSABLE, HANGUL, tidyCode } from "../lib/invite-code";
 import { takeOauthMark } from "../lib/oauth";
+import { useToast } from "../lib/toast";
 import { Logo } from "../ui/logo";
 import { ProviderMark } from "../ui/oauth-marks";
 import { EntryScene } from "./entry-scene";
@@ -45,12 +47,15 @@ const codeOf = (code: string) => code.trim().toUpperCase();
 type Invite = { home: string; by: string | null };
 /**
  * 초대 코드를 찾은 결과: 여섯 글자가 아니면 idle, 서버에 묻는 동안 looking, 있으면 found, 없는 코드면 none.
+ * typo 는 코드에 들어가지 않는 글자(0·1·I·O)가 있어 묻지 않았다.
  * busy(한 인터넷 주소의 하루 조회 수를 넘었다)·offline(연결이 끊겼다)·down(서버 문제)은 코드 탓이 아니라서
  * 단추가 그 코드를 그대로 들고 갈 수 있다(가입할 때 서버가 다시 확인한다).
  */
-type Lookup = { at: "idle" | "looking" | "none" | "busy" | "offline" | "down" } | { at: "found"; invite: Invite };
+type Lookup = { at: "idle" | "looking" | "none" | "typo" | "busy" | "offline" | "down" } | { at: "found"; invite: Invite };
 /** 코드 탓이 아닌 실패 */
 const UNSURE = new Set<Lookup["at"]>(["busy", "offline", "down"]);
+/** 다시 물으면 풀릴 수 있는 실패(하루 한도는 그날 안에는 풀리지 않는다) */
+const RETRYABLE = new Set<Lookup["at"]>(["offline", "down"]);
 
 /** 한 번 들은 답(있다·없다)은 다시 묻지 않는다: 한 인터넷 주소의 하루 조회 수를 아낀다 */
 const heard = new Map<string, Lookup>();
@@ -62,11 +67,12 @@ const heard = new Map<string, Lookup>();
 function useInvite(code: string): [Lookup, () => void] {
   const c = codeOf(code);
   const ready = /^[A-Z0-9]{6}$/.test(c);
+  const typo = ready && CONFUSABLE.test(c);
   const known = ready ? heard.get(c) : undefined;
   const [tries, setTries] = useState(0);
   const [got, setGot] = useState<{ code: string; tries: number; lookup: Lookup } | null>(null);
   useEffect(() => {
-    if (!ready || heard.has(c)) return;
+    if (!ready || typo || heard.has(c)) return;
     let on = true;
     get<{ invite: Invite }>(`/invite/${c}`).then(
       (r) => {
@@ -84,8 +90,8 @@ function useInvite(code: string): [Lookup, () => void] {
     return () => {
       on = false;
     };
-  }, [c, ready, tries]);
-  const lookup: Lookup = !ready ? { at: "idle" } : (known ?? (got?.code === c && got.tries === tries ? got.lookup : { at: "looking" }));
+  }, [c, ready, typo, tries]);
+  const lookup: Lookup = !ready ? { at: "idle" } : typo ? { at: "typo" } : (known ?? (got?.code === c && got.tries === tries ? got.lookup : { at: "looking" }));
   useEffect(() => {
     if (lookup.at !== "offline") return;
     const again = () => setTries((n) => n + 1);
@@ -98,11 +104,28 @@ function useInvite(code: string): [Lookup, () => void] {
 /** 코드 탓이 아닌 까닭으로 확인하지 못했을 때의 한 줄(무엇을: 코드를·초대를) */
 function unsureText(at: Lookup["at"], what: "코드" | "초대") {
   if (at === "offline") return "인터넷에 연결되지 않았어요. 연결되면 다시 확인해요.";
-  if (at === "busy") return `지금은 ${what}를 확인할 수 없어요. 이대로 들어오면 가입할 때 확인해요.`;
+  if (at === "busy") return `오늘은 ${what}를 더 확인할 수 없어요. 이대로 들어오면 가입할 때 확인해요.`;
   return `잠깐 문제가 생겨 ${what}를 확인하지 못했어요. 이대로 들어오면 가입할 때 확인해요.`;
 }
 
-export function AuthPage({ onDone, providers = [] }: { onDone: (me: Me) => void; /** 단추를 세울 다른 계정 로그인(켜져 있는 것) */ providers?: readonly Provider[] }) {
+export function AuthPage({
+  onDone,
+  providers = [],
+  failed = null,
+  onRetry,
+}: {
+  onDone: (me: Me) => void;
+  /** 단추를 세울 다른 계정 로그인(켜져 있는 것) */
+  providers?: readonly Provider[];
+  /** 첫 물음(/api/me)이 실패한 까닭: 연결 끊김·서버 문제. 그때는 단추를 세울 수 없어 그렇게 말하고 다시 시도하게 한다. */
+  failed?: "offline" | "down" | null;
+  onRetry?: () => void;
+}) {
+  const toast = useToast();
+  // 프레임(jarvis 안) 속에서는 네이버·Google 화면이 뜨지 않는다. jarvis 사람은 jarvis 에서 블라썸을 다시 열면 입장권으로 들어온다.
+  const framed = window.top !== window.self;
+  /** 앱 안 브라우저(카카오톡 등). 그 안에서는 Google 이 로그인을 막고, 들어가도 로그인이 그 앱 안에만 남는다. */
+  const [inApp] = useState<InApp | null>(() => (framed ? null : inAppBrowser(navigator.userAgent)));
   /** 초대 링크의 코드. 찾지 못한 링크는 코드 칸으로 넘겨 고쳐 적게 한다(broken). */
   const [linkCode] = useState(() => tidyCode(new URLSearchParams(location.search).get("invite") ?? ""));
   const [broken, setBroken] = useState(false);
@@ -120,11 +143,9 @@ export function AuthPage({ onDone, providers = [] }: { onDone: (me: Me) => void;
   const fieldRef = useRef<HTMLDivElement>(null);
   /** 코드 칸을 사람이 열었다: 그때만 칸에 손을 준다(찾지 못한 링크로 저절로 열린 칸은 키보드를 띄우지 않는다) */
   const opened = useRef(false);
-  // 프레임(jarvis 안) 속에서는 네이버·Google 화면이 뜨지 않는다. jarvis 사람은 jarvis 에서 블라썸을 다시 열면 입장권으로 들어온다.
-  const framed = window.top !== window.self;
   const shown = framed ? [] : providers;
-  /** 단추가 들고 갈 초대 코드: 링크의 코드, 아니면 적은 코드(찾았거나, 코드 탓이 아닌 까닭으로 확인하지 못했을 때) */
-  const carry = invited || (asking && (lookup.at === "found" || UNSURE.has(lookup.at)) ? codeOf(code) : "");
+  /** 단추가 들고 갈 초대 코드: 링크의 코드, 아니면 적은 코드(찾는 중이거나 찾았거나, 코드 탓이 아닌 까닭으로 확인하지 못했을 때) */
+  const carry = invited || (asking && (lookup.at === "looking" || lookup.at === "found" || UNSURE.has(lookup.at)) ? codeOf(code) : "");
   /** 찾지 못한 초대 링크의 코드를 고쳐 적는 중 */
   const fixing = broken && asking;
   /** 초대 코드를 적는 중: 폰에서는 그림을 줄이고 부제를 접어 칸과 단추를 위로 올린다 */
@@ -139,11 +160,36 @@ export function AuthPage({ onDone, providers = [] }: { onDone: (me: Me) => void;
 
   // 찾지 못한 초대 링크: 그 코드를 칸에 넣어 연다(고쳐 적거나 코드 없이 들어간다). 단추는 그 코드를 들고 가지 않는다.
   useEffect(() => {
-    if (!linkCode || broken || lookup.at !== "none") return;
+    if (!linkCode || broken || (lookup.at !== "none" && lookup.at !== "typo")) return;
     setBroken(true);
     setCode(linkCode);
     setAsking(true);
   }, [linkCode, broken, lookup.at]);
+
+  // 안드로이드 카카오톡: 처음 한 번 저절로 기본 브라우저로 넘긴다(그 탭에 돌아와 다시 열면 넘기지 않고 알림과 단추만).
+  useEffect(() => {
+    if (inApp?.app !== "kakaotalk" || !inApp.android) return;
+    try {
+      if (sessionStorage.getItem("dungji:outside")) return;
+      sessionStorage.setItem("dungji:outside", "1");
+    } catch {
+      return;
+    }
+    location.href = kakaoOutside(location.href);
+  }, [inApp]);
+
+  /** 바깥 브라우저로: 안드로이드 카카오톡은 넘겨 주고, 그 밖에는 주소를 복사해 붙여 넣게 한다 */
+  function openOutside() {
+    if (inApp?.app === "kakaotalk" && inApp.android) {
+      location.href = kakaoOutside(location.href);
+      return;
+    }
+    const browser = inApp?.android ? "크롬 같은 브라우저" : "사파리";
+    const copied = () => toast.show(`주소를 복사했어요. ${browser} 주소창에 붙여 넣어 열어 주세요.`);
+    const manual = () => toast.show(`${browser}에서 이 주소를 열어 주세요: ${location.href}`);
+    if (navigator.clipboard) navigator.clipboard.writeText(location.href).then(copied, manual);
+    else manual();
+  }
 
   // 폰에서 코드를 적는 동안 칸과 그 아래 알림(초대장·오류)이 키보드 위에 보이게 한다. 사파리는 칸만 겨우 보이게 올리고,
   // iOS 26 의 주소창 알약은 키보드 위를 덮으면서 visualViewport 에 잡히지 않아 그만큼(64px) 더 띄운다.
@@ -199,7 +245,7 @@ export function AuthPage({ onDone, providers = [] }: { onDone: (me: Me) => void;
   }
 
   return (
-    <div className={`entry${pending ? " is-form" : ""}${coding ? " is-code" : ""}`}>
+    <div className={`entry${pending !== null ? " is-form" : ""}${coding ? " is-code" : ""}`}>
       <div className="entry-side">
         <Logo className="entry-brand" />
         <EntryScene />
@@ -207,7 +253,10 @@ export function AuthPage({ onDone, providers = [] }: { onDone: (me: Me) => void;
       <main className="entry-panel">
         <div className="entry-panel-main" aria-busy={pending === undefined || undefined}>
           {pending === undefined ? (
-            <div className="entry-wait" />
+            // 네이버·Google 에서 돌아와 그쪽에서 확인한 계정을 묻는 동안(그림은 처음부터 가입 카드 크기로 줄여 둔다)
+            <p className="entry-wait" role="status">
+              {mark.via ? `${PROVIDER_TEXT[mark.via].name}에서 확인한 계정을 불러오고 있어요.` : "확인한 계정을 불러오고 있어요."}
+            </p>
           ) : pending ? (
             <>
               <h1 className="sr-only">블라썸</h1>
@@ -239,14 +288,15 @@ export function AuthPage({ onDone, providers = [] }: { onDone: (me: Me) => void;
                   ) : (
                     <p className="entry-sub">{UNSURE.has(lookup.at) ? unsureText(lookup.at, "초대") : "네이버나 Google 계정으로 들어오면 초대한 블라썸에 함께 살아요."}</p>
                   )}
-                  {UNSURE.has(lookup.at) && (
+                  {RETRYABLE.has(lookup.at) && (
                     <button type="button" className="entry-link" onClick={retry}>
                       다시 확인하기
                     </button>
                   )}
                 </div>
               ) : fixing ? (
-                lookup.at !== "found" && <p className="entry-sub">코드를 고쳐 적거나, 상대에게 새 링크를 받아 주세요.</p>
+                // 이미 함께 사는 사람이 쓴 링크를 다시 열어도 여기로 온다(짝이 되면 코드가 지워진다): 그대로 들어오면 된다고도 말한다
+                lookup.at !== "found" && <p className="entry-sub is-keep">코드를 고쳐 적거나, 상대에게 새 링크를 받아 주세요. 이미 함께 살고 있다면 아래 단추로 그대로 들어오면 돼요.</p>
               ) : (
                 <p className="entry-sub">
                   둘이 꾸미고 돌보는 작은 방이에요.
@@ -255,6 +305,7 @@ export function AuthPage({ onDone, providers = [] }: { onDone: (me: Me) => void;
                 </p>
               )}
               <div className="entry-actions">
+                {inApp && shown.length > 0 && <InAppNote inApp={inApp} onOpen={openOutside} />}
                 {note && (
                   <p className="entry-note is-bad" role="alert">
                     {note}
@@ -278,12 +329,23 @@ export function AuthPage({ onDone, providers = [] }: { onDone: (me: Me) => void;
                 )}
                 {shown.length ? (
                   <>
-                    <OauthButtons providers={shown} invite={carry} />
+                    <OauthButtons providers={shown} invite={carry} blocked={inApp ? ["google"] : []} onBlocked={openOutside} />
                     <p className="entry-promise">이메일·사진·전화번호는 받지 않아요.</p>
                   </>
+                ) : framed ? (
+                  <p className="entry-note" role="status">
+                    jarvis 에서 블라썸을 다시 열어 주세요.
+                  </p>
+                ) : failed ? (
+                  <div className="entry-note is-bad" role="alert">
+                    <p>{failed === "offline" ? "인터넷에 연결되지 않았어요. 연결되면 다시 불러올게요." : "잠깐 문제가 생겨 들어오는 길을 불러오지 못했어요."}</p>
+                    <button type="button" className="entry-link is-retry" onClick={onRetry}>
+                      다시 시도하기
+                    </button>
+                  </div>
                 ) : (
                   <p className="entry-note" role="status">
-                    {framed ? "jarvis 에서 블라썸을 다시 열어 주세요." : "들어오는 길을 준비하고 있어요. 잠시 뒤에 다시 와 주세요."}
+                    들어오는 길을 준비하고 있어요. 잠시 뒤에 다시 와 주세요.
                   </p>
                 )}
                 {!invited && shown.length > 0 && (
@@ -381,7 +443,9 @@ function InviteCodeField({
   onChange: (code: string) => void;
 } & Omit<InputHTMLAttributes<HTMLInputElement>, "onChange">) {
   const id = useId();
-  const bad = error ?? (lookup.at === "none" ? "이 코드로는 블라썸을 찾지 못했어요. 상대에게 다시 받아 주세요." : undefined);
+  const bad =
+    error ??
+    (lookup.at === "none" ? "이 코드로는 블라썸을 찾지 못했어요. 상대에게 다시 받아 주세요." : lookup.at === "typo" ? "초대 코드에는 0·1·I·O 가 들어가지 않아요. 다시 한 번 봐 주세요." : undefined);
   const hangul = HANGUL.test(String(input.value ?? ""));
   return (
     <div ref={fieldRef} className="entry-field">
@@ -409,7 +473,7 @@ function InviteCodeField({
         ) : UNSURE.has(lookup.at) ? (
           <>
             <p className="entry-hint is-unsure">{unsureText(lookup.at, "코드")}</p>
-            {onRetry && (
+            {onRetry && RETRYABLE.has(lookup.at) && (
               <button type="button" className="entry-link is-retry" onClick={onRetry}>
                 다시 확인하기
               </button>
@@ -442,14 +506,52 @@ function InviteSlip({ invite, children }: { invite: Invite; children?: ReactNode
 }
 
 /**
+ * 앱 안 브라우저 알림: 그 안에서는 Google 로그인이 막힌다고 말하고 바깥 브라우저로 열게 한다. 단추 위에 두 줄 안쪽의 한
+ * 덩어리이고, 할 일은 글 끝에 붙는 글자 단추다. 안드로이드 카카오톡은 단추가 바로 넘겨 주니 어디서 열라는 말을 덧붙이지
+ * 않고, 그 밖에는 주소를 복사해 사파리·크롬 주소창에 붙여 넣게 한다.
+ */
+function InAppNote({ inApp, onOpen }: { inApp: InApp; onOpen: () => void }) {
+  const hands = inApp.app === "kakaotalk" && inApp.android;
+  const browser = inApp.android ? "크롬 같은 브라우저" : "사파리";
+  return (
+    <p className="entry-note" role="status">
+      {inAppName(inApp)} 안에서는 Google 로그인이 막혀요.{hands ? " " : ` ${browser}에서 열어 주세요. `}
+      <button type="button" className="entry-note-act" onClick={onOpen}>
+        {hands ? "바깥 브라우저로 열기" : "주소 복사하기"}
+      </button>
+    </p>
+  );
+}
+
+/**
  * 다른 계정 로그인 단추들. 페이지를 통째로 그쪽 로그인 화면으로 옮긴다. 색과 표시는 두 회사의 단추 안내를 따른다:
  * 네이버는 초록 바탕에 흰 N, Google 은 흰 바탕과 가는 테두리(밤에는 Google 안내의 중립 회색 #F2F2F2)에 네 색 G.
  */
-function OauthButtons({ providers, invite }: { providers: readonly Provider[]; invite: string }) {
+function OauthButtons({
+  providers,
+  invite,
+  blocked = [],
+  onBlocked,
+}: {
+  providers: readonly Provider[];
+  invite: string;
+  /** 이 화면에서는 막히는 공급자(앱 안 브라우저의 Google): 누르면 그쪽으로 가지 않고 바깥 브라우저로 */
+  blocked?: readonly Provider[];
+  onBlocked?: () => void;
+}) {
   return (
     <div className="entry-oauths">
       {providers.map((p) => (
-        <a key={p} className={`entry-oauth is-${p}`} href={oauthStart(p, invite)}>
+        <a
+          key={p}
+          className={`entry-oauth is-${p}`}
+          href={oauthStart(p, invite)}
+          onClick={(e) => {
+            if (!blocked.includes(p)) return;
+            e.preventDefault();
+            onBlocked?.();
+          }}
+        >
           <ProviderMark provider={p} className="entry-oauth-mark" />
           {PROVIDER_TEXT[p].start}
         </a>
@@ -546,8 +648,8 @@ function OauthSignupForm({
               </a>
             ))}
           </div>
-          <button type="button" className="entry-link" onClick={() => setHow("create")}>
-            새로 시작할래요
+          <button type="button" className="entry-link" onClick={() => setHow(null)}>
+            쓰던 계정이 없어요
           </button>
         </div>
       ) : (
@@ -601,7 +703,7 @@ function OauthSignupForm({
           </button>
           {others.length > 0 && (
             <button type="button" className="entry-link" onClick={() => setHow("have")}>
-              {others.length === 1 ? `${PROVIDER_TEXT[others[0]].by} 쓰던 블라썸이 있어요` : "다른 계정으로 쓰던 블라썸이 있어요"}
+              {others.length === 1 ? `${PROVIDER_TEXT[others[0]].by} 가입한 적이 있어요` : "다른 계정으로 가입한 적이 있어요"}
             </button>
           )}
         </form>
