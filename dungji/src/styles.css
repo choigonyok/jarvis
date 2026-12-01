@@ -943,6 +943,13 @@ body.sheet-open {
   .entry-wait {
     min-height: 16rem;
   }
+  /* 단추 바로 아래 한 줄: 받지 않는 것. 개인정보처리방침과 같은 말이라 받는 정보가 바뀌면 함께 고친다. */
+  .entry-promise {
+    margin: -2px 0 0;
+    color: var(--dim);
+    font-size: 13px;
+    line-height: 1.45;
+  }
   .entry-legal {
     display: flex;
     justify-content: center;

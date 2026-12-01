@@ -25,7 +25,7 @@ function noteOf(why: string, via: Provider | null) {
     expired: `${t.name}에 다녀오는 사이 시간이 지났어요. 한 번 더 눌러 주세요.`,
     fail: `${t.name}에서 확인하지 못했어요. 잠시 뒤에 다시 해 주세요.`,
     taken: `이 ${t.name} 계정은 이미 다른 블라썸 계정에 이어져 있어요.`,
-    nobody: `이 ${t.name} 계정으로 들어오는 블라썸 계정이 없어요. 다른 방법으로 들어가 주세요.`,
+    nobody: `이 ${t.name} 계정으로 쓰던 블라썸은 없어요. 처음이라면 아래 단추로 새로 시작해 주세요.`,
   };
   return notes[why] ?? "";
 }
@@ -64,8 +64,6 @@ const calledBy = (i: { home: string; by: string | null }) => `${i.by ? `${i.by}�
 
 export function AuthPage({ onDone, providers = [] }: { onDone: (me: Me) => void; /** 단추를 세울 다른 계정 로그인(켜져 있는 것) */ providers?: readonly Provider[] }) {
   const invited = new URLSearchParams(location.search).get("invite") ?? "";
-  /** 초대 링크나 가입 주소로 왔다: 단추가 '시작하기'라고 말한다 */
-  const fresh = Boolean(invited) || location.pathname === "/signup";
   const [mark] = useState(takeOauthMark);
   /** 네이버·Google 에서 방금 확인한 처음 보는 계정(별명). undefined 면 묻는 중. */
   const [pending, setPending] = useState<{ provider: Provider; nickname: string } | null | undefined>(mark.why === "new" ? undefined : null);
@@ -138,9 +136,9 @@ export function AuthPage({ onDone, providers = [] }: { onDone: (me: Me) => void;
                   )
                 ) : (
                   <>
-                    오늘 하루를 적고,
+                    둘이 꾸미고 돌보는 작은 방이에요.
                     <br />
-                    서로의 방에 불을 켜 둬요.
+                    일기를 함께 쓰고, 이웃 커플의 방에 놀러 가요.
                   </>
                 )}
               </p>
@@ -166,7 +164,10 @@ export function AuthPage({ onDone, providers = [] }: { onDone: (me: Me) => void;
                   />
                 )}
                 {shown.length ? (
-                  <OauthButtons providers={shown} fresh={fresh || Boolean(carry)} invite={carry} />
+                  <>
+                    <OauthButtons providers={shown} invite={carry} />
+                    <p className="entry-promise">이메일·사진·전화번호는 받지 않아요.</p>
+                  </>
                 ) : (
                   <p className="entry-note" role="status">
                     {framed ? "jarvis 에서 블라썸을 다시 열어 주세요." : "들어오는 길을 준비하고 있어요. 잠시 뒤에 다시 와 주세요."}
@@ -236,13 +237,13 @@ function TextField({
  * 다른 계정 로그인 단추들. 페이지를 통째로 그쪽 로그인 화면으로 옮긴다. 색과 표시는 두 회사의 단추 안내를 따른다:
  * 네이버는 초록 바탕에 흰 N, Google 은 흰 바탕(밤에는 크림색)에 네 색 G 와 가는 테두리.
  */
-function OauthButtons({ providers, fresh, invite }: { providers: readonly Provider[]; fresh: boolean; invite: string }) {
+function OauthButtons({ providers, invite }: { providers: readonly Provider[]; invite: string }) {
   return (
     <div className="entry-oauths">
       {providers.map((p) => (
         <a key={p} className={`entry-oauth is-${p}`} href={oauthStart(p, invite)}>
           <ProviderMark provider={p} className="entry-oauth-mark" />
-          {fresh ? PROVIDER_TEXT[p].start : PROVIDER_TEXT[p].login}
+          {PROVIDER_TEXT[p].start}
         </a>
       ))}
     </div>
@@ -314,7 +315,7 @@ function OauthSignupForm({
           <h2 id={title} className="entry-card-title">
             {HI[provider]}
           </h2>
-          <p className="entry-hint">블라썸을 어떻게 시작할까요? 다음부터는 {t.by} 바로 들어와요.</p>
+          <p className="entry-hint">블라썸에 처음 온 계정이에요. 다음부터는 {t.by} 바로 들어와요.</p>
         </div>
       </div>
       {how === "have" ? (
@@ -340,7 +341,7 @@ function OauthSignupForm({
               {(
                 [
                   ["create", "새 블라썸 만들기", "내가 먼저 만들고 상대를 불러요"],
-                  ["join", "초대받았어요", "상대가 준 코드로 들어가요"],
+                  ["join", "초대받았어요", "상대가 먼저 만들었으면 코드로 들어가요"],
                 ] as const
               ).map(([v, label, sub]) => (
                 <label key={v} className="entry-choice">
@@ -381,13 +382,13 @@ function OauthSignupForm({
           </button>
           {others.length > 0 && (
             <button type="button" className="entry-link" onClick={() => setHow("have")}>
-              이미 계정이 있어요
+              {others.length === 1 ? `${PROVIDER_TEXT[others[0]].by} 쓰던 블라썸이 있어요` : "다른 계정으로 쓰던 블라썸이 있어요"}
             </button>
           )}
         </form>
       )}
       <button type="button" className="entry-link is-quiet" onClick={onLeave}>
-        {t.name} 말고 다른 방법으로
+        처음 화면으로 돌아가기
       </button>
     </section>
   );

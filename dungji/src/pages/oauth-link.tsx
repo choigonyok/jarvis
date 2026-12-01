@@ -44,7 +44,7 @@ function Linked({ p, me, onMe }: { p: Provider; me: Me; onMe: (m: Me) => void })
       <Mark p={p} />
       <p className="min-w-0 flex-1 text-ui">
         <span className="block font-semibold">{t.name} 이어짐</span>
-        <span className="block text-aside text-dim">현관의 &lsquo;{t.login}&rsquo;으로 들어와요</span>
+        <span className="block text-aside text-dim">현관의 &lsquo;{t.start}&rsquo;로 들어와요</span>
       </p>
       {canCut && (
         <button

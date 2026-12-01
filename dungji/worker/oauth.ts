@@ -1,6 +1,6 @@
 // 다른 계정으로 들어오기: 네이버 로그인과 Google 로그인(둘 다 OAuth 2.0 인가 코드 방식). 길은 공급자마다 같다.
 //
-//   현관의 '네이버로 로그인' → GET /api/auth/<공급자>/start → 그쪽의 로그인·동의 화면 → GET /api/auth/<공급자>/callback
+//   현관의 '네이버로 시작하기' → GET /api/auth/<공급자>/start → 그쪽의 로그인·동의 화면 → GET /api/auth/<공급자>/callback
 //
 // 돌아온 계정 번호(네이버는 앱마다 다른 일련번호, Google 은 sub)가 sso_links 에 (공급자, 번호)로 이어져 있으면 그 사람으로
 // 들어간다. 처음 보는 계정이면 '확인한 계정' 쿠키를 남기고 현관의 가입 칸으로 보낸다. 거기서 새 둥지를 만들거나, 초대 코드로
@@ -267,7 +267,7 @@ export function mountOauth(app: Hono<AppEnv>, H: Helpers) {
     const p = await oauthPending(c);
     const db = c.env.DB;
     const t = PROVIDER_TEXT[p.p];
-    if (await ownerOf(db, p.p, p.s)) fail(409, "oauth_taken", `이 ${t.name} 계정은 이미 블라썸 계정에 이어져 있어요. '${t.login}'으로 들어와 주세요.`);
+    if (await ownerOf(db, p.p, p.s)) fail(409, "oauth_taken", `이 ${t.name} 계정은 이미 블라썸 계정에 이어져 있어요. '${t.start}'로 들어와 주세요.`);
     await H.guardSignup(c);
     const b = await H.body<{ name: string; mode: "create" | "join"; homeName: string; invite: string }>(c);
     const now = H.now();
@@ -354,7 +354,7 @@ function mountProvider(app: Hono<AppEnv>, H: Helpers, p: Provider) {
         if ((err as { code?: string }).code !== "oauth_taken") throw err;
         return linking.window ? notePage(c, `이미 다른 블라썸 계정에 이어진 ${t.name} 계정이에요`, `그 계정에서 끊거나, 다른 ${t.name} 계정으로 이어 주세요.`, 409) : back("taken", "/");
       }
-      return linking.window ? notePage(c, `${t.obj} 이었어요`, `이제 jarvis 없이도 '${t.login}'으로 이 블라썸에 들어와요. 이 창은 닫아도 돼요.`) : back("linked", "/");
+      return linking.window ? notePage(c, `${t.obj} 이었어요`, `이제 jarvis 없이도 '${t.start}'로 이 블라썸에 들어와요. 이 창은 닫아도 돼요.`) : back("linked", "/");
     }
 
     const owner = await ownerOf(db, p, profile.id);

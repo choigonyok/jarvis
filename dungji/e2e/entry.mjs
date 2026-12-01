@@ -87,11 +87,12 @@ check("주소창 색이 현관의 바탕색", (await a.locator('meta[name="theme
 
 // ── 처음 판: 네이버·Google 만 ──
 check(
-  "단추는 네이버로 로그인, Google 계정으로 로그인 차례",
-  (await a.locator(".entry-oauths a").allInnerTexts()).map((t) => t.trim()).join("|") === "네이버로 로그인|Google 계정으로 로그인",
+  "단추는 네이버로 시작하기, Google 계정으로 계속하기 차례(처음 온 사람도 다시 온 사람도 같다)",
+  (await a.locator(".entry-oauths a").allInnerTexts()).map((t) => t.trim()).join("|") === "네이버로 시작하기|Google 계정으로 계속하기",
   await a.locator(".entry-oauths a").allInnerTexts(),
 );
-check("단추는 각 공급자의 시작 주소", (await hrefOf(a, "네이버로 로그인")).pathname === "/api/auth/naver/start" && (await hrefOf(a, "Google 계정으로 로그인")).pathname === "/api/auth/google/start");
+check("단추는 각 공급자의 시작 주소", (await hrefOf(a, "네이버로 시작하기")).pathname === "/api/auth/naver/start" && (await hrefOf(a, "Google 계정으로 계속하기")).pathname === "/api/auth/google/start");
+check("단추 바로 아래에 받지 않는 것 한 줄(개인정보처리방침과 같은 말)", await visible(a.locator(".entry-promise").getByText("이메일·사진·전화번호는 받지 않아요.")));
 check(
   "아이디·비밀번호 칸도, 칸 바꾸기도 없다",
   (await a.locator(".entry-panel input").count()) === 0 && (await a.getByRole("tab").count()) === 0 && (await a.getByLabel("아이디").count()) === 0,
@@ -105,7 +106,7 @@ check("초대 코드 칸이 열리고 손이 간다", (await visible(codeBox)) &
 await codeBox.fill("zzz999");
 check(
   "없는 코드는 찾지 못했다고 하고, 단추는 코드를 들고 가지 않는다",
-  (await visible(a.getByText("이 코드로는 블라썸을 찾지 못했어요."))) && !(await hrefOf(a, "네이버로 로그인")).searchParams.has("invite"),
+  (await visible(a.getByText("이 코드로는 블라썸을 찾지 못했어요."))) && !(await hrefOf(a, "네이버로 시작하기")).searchParams.has("invite"),
 );
 await a.getByRole("button", { name: "초대 코드 없이 들어가기" }).click();
 check("칸을 닫으면 처음대로", (await a.locator(".entry-panel input").count()) === 0 && (await visible(a.getByRole("button", { name: "초대 코드로 들어가기" }))));
@@ -124,7 +125,7 @@ check(
   invited.href,
 );
 await entry(a, "/h/abc234");
-check("이웃 둥지 주소로 온 사람: 들어간 뒤 그 둥지로 가게 단추가 주소를 들고 간다", (await hrefOf(a, "네이버로 로그인")).searchParams.get("next") === "/h/abc234");
+check("이웃 둥지 주소로 온 사람: 들어간 뒤 그 둥지로 가게 단추가 주소를 들고 간다", (await hrefOf(a, "네이버로 시작하기")).searchParams.get("next") === "/h/abc234");
 
 // ── 다녀온 까닭 ──
 await entry(a, "/?oauth=fail&via=naver");
@@ -165,7 +166,7 @@ await oset.getByRole("button", { name: "로그아웃" }).click();
 await o.locator(".entry-scene.is-ready").waitFor({ timeout: 8000 });
 await o.waitForTimeout(700);
 await o.locator(".entry-scene.is-ready").waitFor({ timeout: 8000 });
-check("나가면 현관으로", (await visible(o.getByRole("link", { name: "네이버로 로그인" }))) && (await o.request.get(`${BASE}/api/me`).then((r) => r.json())).me === null);
+check("나가면 현관으로", (await visible(o.getByRole("link", { name: "네이버로 시작하기" }))) && (await o.request.get(`${BASE}/api/me`).then((r) => r.json())).me === null);
 await o.context().close();
 
 // ── jarvis 사람의 설정: 네이버·Google 을 이으면 밖에서도 ──

@@ -9,19 +9,21 @@ export const PROVIDERS: readonly Provider[] = ["naver", "google"];
 export const PROVIDER_TEXT: Record<
   Provider,
   {
-    /** 이름(…이어짐, … 말고) */
+    /** 이름(…이어짐, 이 … 계정) */
     name: string;
     /** …로 들어와요 */
     by: string;
     /** …을 이었어요 */
     obj: string;
-    /** 현관의 단추(들어가기 칸, 처음이에요 칸) */
-    login: string;
+    /**
+     * 현관의 단추. 처음 온 사람과 다시 온 사람이 같은 단추를 누른다(가입과 로그인을 나누지 않는다).
+     * Google 은 Google 의 단추 문구 '계속하기'. 둘 다 모음으로 끝나 뒤에 '로'가 붙는다.
+     */
     start: string;
   }
 > = {
-  naver: { name: "네이버", by: "네이버로", obj: "네이버를", login: "네이버로 로그인", start: "네이버로 시작하기" },
-  google: { name: "Google", by: "Google 계정으로", obj: "Google 계정을", login: "Google 계정으로 로그인", start: "Google 계정으로 계속하기" },
+  naver: { name: "네이버", by: "네이버로", obj: "네이버를", start: "네이버로 시작하기" },
+  google: { name: "Google", by: "Google 계정으로", obj: "Google 계정을", start: "Google 계정으로 계속하기" },
 };
 
 export const isProvider = (v: unknown): v is Provider => v === "naver" || v === "google";

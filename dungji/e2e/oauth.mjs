@@ -345,7 +345,7 @@ check("Google 로 다시 들어오면 그 계정(같은 번호의 네이버 하�
 r = await gAgain.go(`/api/auth/google/callback?code=x&state=${"z".repeat(24)}`);
 check("Google 도 state 가 다르면 현관으로", where(r)?.searchParams.get("oauth") === "expired" && where(r)?.searchParams.get("via") === "google", where(r)?.href);
 
-// 네이버로만 가입한 하늘이 Google 을 더한다: Google 로 처음 들어와 '이미 계정이 있어요' → 네이버로 들어가서 잇기
+// 네이버로만 가입한 하늘이 Google 을 더한다: Google 로 처음 들어와 '네이버로 쓰던 블라썸이 있어요' → 네이버로 들어가서 잇기
 const addG = new Jar();
 r = await addG.naver({ start: "/api/auth/google/start", id: `sky-g-${tag}`, nickname: "하늘" });
 check("하늘의 Google 은 처음 보는 계정", where(r)?.searchParams.get("oauth") === "new");
@@ -388,8 +388,8 @@ async function consent(page, id, nickname, go = "동의하기") {
 
 const b = await fresh();
 await entry(b);
-const nbtn = b.getByRole("link", { name: "네이버로 로그인" });
-check("현관: 큰 제목 아래 네이버로 로그인", (await visible(b.getByRole("heading", { name: "해 질 무렵, 같이 돌아오는 방" }))) && (await visible(nbtn)));
+const nbtn = b.getByRole("link", { name: "네이버로 시작하기" });
+check("현관: 큰 제목 아래 네이버로 시작하기", (await visible(b.getByRole("heading", { name: "해 질 무렵, 같이 돌아오는 방" }))) && (await visible(nbtn)));
 check(
   "아이디·비밀번호 칸도 칸 바꾸기도 없다",
   (await b.getByLabel("아이디").count()) === 0 && (await b.locator("input[type=password]").count()) === 0 && (await b.getByRole("tab").count()) === 0 && (await b.locator(".entry-panel input").count()) === 0,
@@ -425,7 +425,7 @@ await set.getByRole("button", { name: "로그아웃" }).click();
 await b.locator(".entry-scene.is-ready").waitFor({ timeout: 8000 });
 await b.waitForTimeout(900);
 await b.locator(".entry-scene.is-ready").waitFor({ timeout: 8000 });
-await b.getByRole("link", { name: "네이버로 로그인" }).click();
+await b.getByRole("link", { name: "네이버로 시작하기" }).click();
 await consent(b, `river-${tag}`, "냇물");
 await b.waitForURL(/\/h\//, { timeout: 15000 });
 check("나갔다가 네이버로 바로 다시 들어온다", await visible(b.getByRole("heading", { name: `냇물 둥지 ${tag}` })));
@@ -449,14 +449,14 @@ await gRow.getByRole("button", { name: "잇기" }).click();
 check("들어온 지 오래된 화면은 그 줄에서 다시 들어와 달라고 한다", await visible(gRow.getByRole("alert").filter({ hasText: "나갔다가 다시 들어와서" })));
 await b.context().close();
 
-// 다른 방법으로
+// 처음 화면으로 돌아가기
 const e = await fresh();
 await entry(e);
-await e.getByRole("link", { name: "네이버로 로그인" }).click();
+await e.getByRole("link", { name: "네이버로 시작하기" }).click();
 await consent(e, `leaf-${tag}`, "잎");
 await e.getByRole("region", { name: "네이버로 확인했어요" }).waitFor();
-await e.getByRole("button", { name: "네이버 말고 다른 방법으로" }).click();
-check("다른 방법으로: 처음 판으로(가입 주소라 시작하기 단추)", (await visible(e.getByRole("heading", { name: "해 질 무렵, 같이 돌아오는 방" }))) && (await visible(e.getByRole("link", { name: "네이버로 시작하기" }))));
+await e.getByRole("button", { name: "처음 화면으로 돌아가기" }).click();
+check("처음 화면으로 돌아가기: 큰 제목과 시작하기 단추", (await visible(e.getByRole("heading", { name: "해 질 무렵, 같이 돌아오는 방" }))) && (await visible(e.getByRole("link", { name: "네이버로 시작하기" }))));
 check("확인한 네이버는 잊는다", (await e.evaluate(() => fetch("/api/auth/pending").then((r) => r.status))) === 401);
 
 // jarvis 안: 새 창으로 잇는다
@@ -485,8 +485,8 @@ check("돌아오면 설정이 네이버 이어짐으로", await visible(jset.get
 // Google 단추로 새 둥지, 그리고 이미 이어 둔 네이버로 들어가서 잇기
 const g = await fresh();
 await entry(g);
-const gbtn = g.getByRole("link", { name: "Google 계정으로 로그인" });
-const nbox = await g.getByRole("link", { name: "네이버로 로그인" }).boundingBox();
+const gbtn = g.getByRole("link", { name: "Google 계정으로 계속하기" });
+const nbox = await g.getByRole("link", { name: "네이버로 시작하기" }).boundingBox();
 const gbox = await gbtn.boundingBox();
 check("Google 단추는 네이버 단추 아래, 같은 너비", gbox && nbox && gbox.y > nbox.y + nbox.height && Math.abs(gbox.width - nbox.width) < 1 && gbox.height >= 44, { gbox, nbox });
 await entry(g, "/signup");
@@ -495,8 +495,8 @@ await g.getByRole("link", { name: "Google 계정으로 계속하기" }).click();
 await consent(g, `cloud-${tag}`, "구름");
 const gpanel = g.getByRole("region", { name: "Google 계정으로 확인했어요" });
 check("처음 보는 Google 은 둥지 고르기 칸, 이름은 Google 이름", (await visible(gpanel)) && (await g.getByLabel("내 이름").inputValue()) === "구름");
-await gpanel.getByRole("button", { name: "이미 계정이 있어요" }).click();
-check("이미 계정이 있어요: 네이버로 들어가서 잇기(아이디 칸은 없다)", (await visible(g.getByRole("link", { name: "네이버로 들어가서 잇기" }))) && (await g.getByLabel("아이디").count()) === 0);
+await gpanel.getByRole("button", { name: "네이버로 쓰던 블라썸이 있어요" }).click();
+check("네이버로 쓰던 블라썸이 있어요: 네이버로 들어가서 잇기(아이디 칸은 없다)", (await visible(g.getByRole("link", { name: "네이버로 들어가서 잇기" }))) && (await g.getByLabel("아이디").count()) === 0);
 await g.getByRole("link", { name: "네이버로 들어가서 잇기" }).click();
 await consent(g, `river-${tag}`, "냇물");
 await g.waitForURL(/\/h\//, { timeout: 15000 });
