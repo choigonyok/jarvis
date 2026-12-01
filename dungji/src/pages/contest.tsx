@@ -6,6 +6,7 @@ import type { ChronicleEntry, ContestEntryView, ContestView, HomeView, RoomSnaps
 import { itemDef } from "../../shared/catalog";
 import { monthDay } from "../../shared/goods";
 import { ApiError, get, post } from "../lib/api";
+import { particle } from "../lib/josa";
 import { useToast } from "../lib/toast";
 import { Room } from "../room/Room";
 import { Icon } from "../ui/icons";
@@ -87,7 +88,8 @@ export function ContestSheet({ home, onClose }: { home: HomeView; onClose: () =>
     <Sheet open onClose={onClose} title={title}>
       {view && (
         <p className="mb-3 text-ui text-dim">
-          이번 주 주제는 <b className="font-semibold text-foreground">‘{view.theme}’</b>이에요. {monthDay(view.until)}까지 둘 중 더 마음에 드는 방을 골라 주세요. 하루 {10}번까지 고를 때마다 깃털 1개. 다음 주 월요일 아침에 1·2·3등에게 깃털과 트로피가 가요.
+          이번 주 주제는 <b className="font-semibold text-foreground">‘{view.theme}’</b>
+          {particle(view.theme, "이에요", "예요")}. {monthDay(view.until)}까지 둘 중 더 마음에 드는 방을 골라 주세요. 하루 {10}번까지 고를 때마다 깃털 1개. 다음 주 월요일 아침에 1·2·3등에게 깃털과 트로피가 가요.
         </p>
       )}
       <div className="mb-3 flex gap-1 rounded-xl bg-well p-1" role="tablist" aria-label="집들이 칸">
@@ -98,7 +100,7 @@ export function ContestSheet({ home, onClose }: { home: HomeView; onClose: () =>
             ["rank", "순위"],
           ] as [Tab, string][]
         ).map(([k, name]) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`btn h-10 min-h-0 flex-1 text-ui ${tab === k ? "btn-raised" : "text-dim"}`}>
+          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`btn h-11 min-h-0 flex-1 text-ui ${tab === k ? "btn-raised" : "text-dim"}`}>
             {name}
           </button>
         ))}
@@ -110,7 +112,15 @@ export function ContestSheet({ home, onClose }: { home: HomeView; onClose: () =>
         ) : pair === null ? (
           <div className="rounded-xl bg-glass px-4 py-6 text-center">
             <p className="text-body">지금은 고를 방이 더 없어요.</p>
-            <p className="mt-1 text-aside text-dim">다른 둥지들이 방을 내면 다시 볼 수 있어요. 우리 방도 내 보세요.</p>
+            <p className="mt-1 text-aside text-dim">다른 커플이 방을 내면 다시 볼 수 있어요. 그사이 우리 방을 내거나 순위를 둘러보세요.</p>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button type="button" className="btn btn-approve h-11 text-ui" onClick={() => setTab("mine")}>
+                우리 방 내기
+              </button>
+              <button type="button" className="btn btn-raised h-11 text-ui" onClick={() => setTab("rank")}>
+                순위 보기
+              </button>
+            </div>
           </div>
         ) : (
           <div className="space-y-3">
@@ -121,7 +131,7 @@ export function ContestSheet({ home, onClose }: { home: HomeView; onClose: () =>
                     <p className="truncate text-body font-semibold">{e.title}</p>
                     <p className="truncate text-aside text-dim">{e.home}</p>
                   </div>
-                  <button type="button" className="btn btn-approve h-10 min-h-0 shrink-0 px-4 text-ui" disabled={busy} onClick={() => void vote(e)}>
+                  <button type="button" className="btn btn-approve h-11 min-h-0 shrink-0 px-4 text-ui" disabled={busy} onClick={() => void vote(e)}>
                     <Icon name="heart" className="size-4" />이 방
                   </button>
                 </div>
@@ -236,11 +246,11 @@ function MyEntry({ home, view, onSent, onInspect }: { home: HomeView; view: Cont
           <div>
             <span className="mb-1.5 block text-ui font-semibold">어느 방</span>
             <div className="scroll-row -mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1" role="radiogroup" aria-label="낼 방">
-              <button type="button" role="radio" aria-checked={source === "now"} onClick={() => setSource("now")} className={`h-10 shrink-0 rounded-full px-3.5 text-ui ${source === "now" ? "bg-glass-raised font-semibold ring-2 ring-foreground" : "bg-well"}`}>
+              <button type="button" role="radio" aria-checked={source === "now"} onClick={() => setSource("now")} className={`h-11 shrink-0 rounded-full px-3.5 text-ui ${source === "now" ? "bg-glass-raised font-semibold ring-2 ring-foreground" : "bg-well"}`}>
                 지금 방
               </button>
               {snaps.map((s) => (
-                <button key={s.id} type="button" role="radio" aria-checked={source === s.id} onClick={() => setSource(s.id)} className={`h-10 shrink-0 rounded-full px-3.5 text-ui ${source === s.id ? "bg-glass-raised font-semibold ring-2 ring-foreground" : "bg-well"}`}>
+                <button key={s.id} type="button" role="radio" aria-checked={source === s.id} onClick={() => setSource(s.id)} className={`h-11 shrink-0 rounded-full px-3.5 text-ui ${source === s.id ? "bg-glass-raised font-semibold ring-2 ring-foreground" : "bg-well"}`}>
                   {s.title} · {new Date(s.at).toLocaleDateString("ko-KR", { month: "numeric", day: "numeric" })}
                 </button>
               ))}

@@ -824,10 +824,10 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
                   <path d="M -3 0 L -6.5 -3 L -6 0 L -6.5 3 Z" />
                 </g>
               ) : (
-                <g fill="#5B6770">
-                  <circle cx={-3.5} cy={0} r={1.4} />
-                  <circle cx={0} cy={0} r={1.4} />
-                  <circle cx={3.5} cy={0} r={1.4} />
+                // 눈: '가려진 것이 여기 있다'(점 셋이면 말줄임·입력 중으로 읽힌다)
+                <g stroke="#5B6770" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M -6 0 C -3.6 -4.2 3.6 -4.2 6 0 C 3.6 4.2 -3.6 4.2 -6 0 Z" fill="none" />
+                  <circle cx={0} cy={0} r={1.9} fill="#5B6770" stroke="none" />
                 </g>
               )}
             </g>

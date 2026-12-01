@@ -65,9 +65,9 @@ describe("한 일을 말로", () => {
     expect(phrases([{ k: "diary", day: "2026-12-31", first: true }], "2027-01-01")).toEqual(["어제 일기를 썼어요"]);
   });
 
-  it("둥지 정보", () => {
+  it("블라썸 정보", () => {
     expect(phrases([{ k: "home", field: "intro" }], TODAY)).toEqual(["한 줄 소개를 바꿨어요"]);
-    expect(phrases([{ k: "home", field: "name" }, { k: "home", field: "since" }], TODAY)).toEqual(["둥지 정보를 바꿨어요"]);
+    expect(phrases([{ k: "home", field: "name" }, { k: "home", field: "since" }], TODAY)).toEqual(["블라썸 정보를 바꿨어요"]);
   });
 
   it("보고 있을 때 띄우는 한 줄은 눈앞에서 보이는 일(꾸미기, 청소)을 빼고", () => {

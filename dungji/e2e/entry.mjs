@@ -10,6 +10,14 @@ import { DatabaseSync } from "node:sqlite";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
+/** 시험 커플은 늘 막 짝지은 둘이라 '함께 살기 시작했어요' 축하가 뜬다: 이미 본 것으로 해 둔다(src/pages/invite.tsx) */
+const SEEN_JOINED = () => {
+  const get = Storage.prototype.getItem;
+  Storage.prototype.getItem = function (key) {
+    return typeof key === "string" && key.startsWith("dungji:joined:") ? "1" : get.call(this, key);
+  };
+};
+
 const BASE = process.argv[2] ?? "http://127.0.0.1:8788";
 const PERSIST = process.argv[3] ?? ".wrangler-test";
 const ENGINE = process.argv[4] ?? "chromium";
@@ -46,6 +54,7 @@ const browser = await engine.launch(ENGINE === "webkit" ? {} : { channel: "chrom
 const errors = [];
 async function fresh(size = { width: 390, height: 844 }, colorScheme = "light") {
   const ctx = await browser.newContext({ viewport: size, timezoneId: "Asia/Seoul", locale: "ko-KR", colorScheme });
+  await ctx.addInitScript(SEEN_JOINED);
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
   return page;
@@ -75,7 +84,7 @@ check("둥근 글자를 받았다", await a.evaluate(() => document.fonts.check(
 check("주소창 색이 현관의 색", (await a.locator('meta[name="theme-color"]').getAttribute("content")) === "#E6E3EE");
 
 // ── 처음 카드: 네이버·Google 만 ──
-check("카드 제목은 둥지로 들어가기", await visible(a.getByRole("heading", { name: "둥지로 들어가기" })));
+check("카드 제목은 블라썸으로 들어가기", await visible(a.getByRole("heading", { name: "블라썸으로 들어가기" })));
 check(
   "단추는 네이버로 로그인, Google 계정으로 로그인 차례",
   (await a.locator(".entry-card a").allInnerTexts()).map((t) => t.trim()).join("|") === "네이버로 로그인|Google 계정으로 로그인",
@@ -133,13 +142,13 @@ await o.goto(BASE + "/");
 await o.waitForURL(/\/h\//, { timeout: 15000 });
 check("들어와 있으면 첫 주소가 내 둥지", await visible(o.getByRole("heading", { name: `현관 둥지 ${tag}` })));
 check("둥지에서는 주소창 색이 앱의 바탕색", (await o.locator('meta[name="theme-color"]').getAttribute("content")) === "#f9fafb");
-await o.getByRole("button", { name: "둥지 설정" }).click();
-const oset = o.getByRole("dialog", { name: "둥지 설정" });
+await o.getByRole("button", { name: "블라썸 설정" }).click();
+const oset = o.getByRole("dialog", { name: "블라썸 설정" });
 check(
-  "밖에서 들어온 설정: 네이버·Google 잇기 줄과 나가기, 아이디·비밀번호는 없다",
-  (await visible(oset.getByText("네이버로 들어오기"))) && (await visible(oset.getByText("Google 계정으로 들어오기"))) && (await visible(oset.getByRole("button", { name: "나가기" }))) && (await oset.getByText(/아이디|비밀번호/).count()) === 0,
+  "밖에서 들어온 설정: 네이버·Google 잇기 줄과 로그아웃, 아이디·비밀번호는 없다",
+  (await visible(oset.getByText("네이버로 들어오기"))) && (await visible(oset.getByText("Google 계정으로 들어오기"))) && (await visible(oset.getByRole("button", { name: "로그아웃" }))) && (await oset.getByText(/아이디|비밀번호/).count()) === 0,
 );
-await oset.getByRole("button", { name: "나가기" }).click();
+await oset.getByRole("button", { name: "로그아웃" }).click();
 // 나가면 현관이 바로 서고, 이어서 첫 주소로 다시 연다: 다시 열린 뒤의 현관을 기다린다.
 await o.locator(".entry-scene.is-ready").waitFor({ timeout: 8000 });
 await o.waitForTimeout(700);
@@ -156,14 +165,14 @@ await nameSheet.waitFor();
 await nameSheet.locator("input").first().fill("하늘");
 await nameSheet.getByRole("button").last().click();
 await nameSheet.waitFor({ state: "hidden" });
-await j.getByRole("button", { name: "둥지 설정" }).click();
-const jset = j.getByRole("dialog", { name: "둥지 설정" });
+await j.getByRole("button", { name: "블라썸 설정" }).click();
+const jset = j.getByRole("dialog", { name: "블라썸 설정" });
 await jset.getByRole("link", { name: "잇기" }).nth(1).waitFor({ timeout: 8000 }).catch(() => undefined);
 check(
-  "jarvis 안: 밖에서 들어오기는 네이버·Google 잇기(새 창), 나가기와 아이디·비밀번호는 없다",
+  "jarvis 안: 밖에서 들어오기는 네이버·Google 잇기(새 창), 로그아웃과 아이디·비밀번호는 없다",
   (await visible(jset.getByText("네이버나 Google 계정을 이으면 jarvis 없이"))) &&
     (await jset.getByRole("link", { name: "잇기" }).count()) === 2 &&
-    (await jset.getByRole("button", { name: "나가기" }).count()) === 0 &&
+    (await jset.getByRole("button", { name: "로그아웃" }).count()) === 0 &&
     (await jset.getByText(/아이디|비밀번호/).count()) === 0,
 );
 await j.context().close();

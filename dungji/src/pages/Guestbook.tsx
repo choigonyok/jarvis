@@ -9,6 +9,7 @@ import { useToast } from "../lib/toast";
 import { josa } from "../lib/josa";
 import { useConfirm } from "../ui/confirm";
 import { Icon } from "../ui/icons";
+import { MoreMenu } from "../ui/menu";
 
 export function GuestbookPanel({ home, me, stamp, compact }: { home: HomeView; me: Me; stamp: number; compact?: boolean }) {
   const toast = useToast();
@@ -77,7 +78,7 @@ export function GuestbookPanel({ home, me, stamp, compact }: { home: HomeView; m
             <label className="flex h-11 cursor-pointer items-center gap-2 text-ui">
               <input type="checkbox" checked={secret} onChange={(e) => setSecret(e.target.checked)} className="size-5 accent-[var(--foreground)]" />
               <Icon name="lock" className="size-4 text-dim" />
-              둥지 주인만 보기
+              블라썸 주인만 보기
             </label>
             <span className="flex-1" />
             <button className="btn btn-approve h-11" disabled={busy || !body.trim()}>
@@ -130,9 +131,9 @@ function Entry({ g, owner, meId, onEntries }: { g: GuestEntry; owner: boolean; m
     }
   }
 
-  /** 주인이 다른 둥지의 글을 막거나 신고한다: 막으면 그 둥지의 글이 모두 숨고 더는 놀러 오지 못한다. */
+  /** 주인이 다른 블라썸의 글을 막는다: 막으면 그 블라썸의 글이 모두 숨고 더는 놀러 오지 못한다. */
   async function block() {
-    if (!(await confirm({ title: `${josa(g.home, "을", "를")} 막을까요?`, detail: "그 둥지의 사람은 우리 둥지에 놀러 오거나 방명록을 쓰지 못하고, 남긴 글도 숨어요. 설정에서 풀 수 있어요.", verb: "막기" }))) return;
+    if (!(await confirm({ title: `${josa(g.home, "을", "를")} 막을까요?`, detail: "그 블라썸의 사람은 우리 블라썸에 놀러 오거나 방명록을 쓰지 못하고, 남긴 글도 숨어요. 설정에서 풀 수 있어요.", verb: "막기" }))) return;
     try {
       await post("/blocks", { slug: g.slug });
       onEntries([]);
@@ -175,7 +176,7 @@ function Entry({ g, owner, meId, onEntries }: { g: GuestEntry; owner: boolean; m
         <span className="ml-auto shrink-0 text-meta text-dim">{ago(g.at)}</span>
       </div>
       {g.hidden ? (
-        <p className="mt-1.5 text-body text-dim">둥지 주인만 볼 수 있는 글이에요.</p>
+        <p className="mt-1.5 text-body text-dim">블라썸 주인만 볼 수 있는 글이에요.</p>
       ) : (
         <p className="selectable mt-1.5 text-read leading-snug break-words whitespace-pre-wrap">{g.body}</p>
       )}
@@ -200,26 +201,27 @@ function Entry({ g, owner, meId, onEntries }: { g: GuestEntry; owner: boolean; m
         </form>
       )}
       {(owner || g.canDelete || g.authorId !== meId) && !replying && !reporting && (
-        <div className="mt-2 flex flex-wrap justify-end gap-1">
-          {g.authorId !== meId && !g.hidden && (
-            <button type="button" className="focus-ring h-11 rounded-lg px-3 text-ui text-dim" onClick={() => setReporting(true)}>
-              신고
-            </button>
-          )}
-          {owner && g.authorId !== meId && (
-            <button type="button" className="focus-ring h-11 rounded-lg px-3 text-ui text-dim" onClick={() => void block()}>
-              막기
-            </button>
-          )}
+        // 늘 보이는 것은 답글(주인)과 내 글 지우기, 남의 글에 하는 신고·막기·지우기는 '⋯' 안에
+        <div className="mt-2 flex items-center justify-end gap-1">
           {owner && !g.hidden && (
             <button type="button" className="focus-ring h-11 rounded-lg px-3 text-ui text-dim" onClick={() => setReplying(true)}>
               {g.reply ? "답글 고치기" : "답글"}
             </button>
           )}
-          {g.canDelete && (
+          {g.canDelete && g.authorId === meId && (
             <button type="button" className="focus-ring h-11 rounded-lg px-3 text-ui text-dim hover:text-reject" onClick={remove}>
-              {g.authorId === meId ? "내 글 지우기" : "지우기"}
+              내 글 지우기
             </button>
+          )}
+          {g.authorId !== meId && (
+            <MoreMenu
+              label={`${g.author}님의 글에 더 하기`}
+              items={[
+                ...(!g.hidden ? [{ label: "신고하기", run: () => setReporting(true) }] : []),
+                ...(owner ? [{ label: `${g.home} 막기`, run: () => void block(), danger: true }] : []),
+                ...(g.canDelete ? [{ label: "이 글 지우기", run: () => void remove(), danger: true }] : []),
+              ]}
+            />
           )}
         </div>
       )}

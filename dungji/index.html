@@ -22,11 +22,61 @@
     <link rel="apple-touch-icon" href="/icon-180.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+    <!-- 한글 본문: Pretendard(쓰는 글자 조각만 받는다). 라틴 글자와 숫자는 콘솔과 같은 Instrument Sans. -->
+    <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" rel="stylesheet" crossorigin />
     <title>블라썸</title>
+    <script>
+      // 첫 그림 전의 테마(src/lib/theme.ts 와 같은 규칙): 콘솔 안이면 받은 테마나 밤, 혼자 열면 이 기기에서 고른 것이나 기기 설정.
+      // 앱 묶음을 다 받기 전에 정해야 밝은 기기에서 검은 화면이 먼저 비치지 않는다.
+      (function () {
+        var t = "dark";
+        try {
+          var q = new URLSearchParams(location.search).get("theme");
+          if (window.self !== window.top) t = q === "light" || q === "dark" ? q : sessionStorage.getItem("dungji:theme") || "dark";
+          else {
+            var c = localStorage.getItem("dungji:theme-choice");
+            t = c === "light" || c === "dark" ? c : matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+          }
+        } catch (e) {}
+        t = t === "light" ? "light" : "dark";
+        document.documentElement.dataset.theme = t;
+        var bar = document.querySelector('meta[name="theme-color"]');
+        if (bar) bar.setAttribute("content", t === "light" ? "#f9fafb" : "#0c0d0f");
+      })();
+    </script>
+    <style>
+      /* 앱 묶음이 오기 전의 첫 화면: 바탕색과 블라썸의 두 송이 */
+      html { background: #0c0d0f; }
+      html[data-theme="light"] { background: #f9fafb; }
+      .boot { min-height: 100dvh; display: grid; place-items: center; }
+      .boot img { width: 56px; height: 56px; animation: boot-breathe 1.4s ease-in-out infinite alternate; }
+      @keyframes boot-breathe { from { transform: scale(0.94); opacity: 0.65; } to { transform: scale(1); opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) { .boot img { animation: none; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="boot" aria-busy="true" aria-label="블라썸을 여는 중"><img src="/favicon.svg" alt="" /></div></div>
+    <script>
+      // 배포가 바뀐 순간에 옛 화면이 지금은 없는 묶음 파일을 부르면 한 번 새로 연다(같은 탭에서 한 번만).
+      addEventListener(
+        "error",
+        function (e) {
+          var el = e.target;
+          var src = el && (el.src || el.href);
+          if (!src || src.indexOf("/assets/") < 0) return;
+          try {
+            if (sessionStorage.getItem("dungji:reloaded")) return;
+            sessionStorage.setItem("dungji:reloaded", "1");
+          } catch (err) {
+            return;
+          }
+          location.reload();
+        },
+        true,
+      );
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

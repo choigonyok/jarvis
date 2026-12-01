@@ -31,6 +31,8 @@ export interface Who {
   guest: boolean;
   /** 며칠째 둥지에 오지 않았다: 창가에서 기다린다 */
   waiting: boolean;
+  /** 지금 들어와 있다: 그 사람이 보는 동안 그 사람의 캐릭터는 자러 가지 않는다 */
+  awake?: boolean;
   /** 함께 키우는 동물: 자리에 앉지 않고 빈칸을 돌아다니다 밤이면 제집(캣타워·강아지 집) 앞에서 잔다 */
   pet?: "cat" | "dog";
 }
@@ -131,6 +133,7 @@ export class Brain {
     for (const m of others.values()) if (m.spot?.pair !== undefined) partnerSpots.add(`${m.spot.item}:${m.spot.pair}`);
     for (const s of this.world.spots) {
       if (w.guest && GUEST_SKIP.has(s.act)) continue;
+      if (w.awake && s.act === "sleep") continue;
       const key = spotKey(s);
       if (taken.has(key)) continue;
       let wt = weight(s.act, h, this.thirsty.has(s.item));

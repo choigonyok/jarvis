@@ -231,11 +231,11 @@ export function BoothSheet({ home, me, actions, onClose }: { home: HomeView; me:
       <div className="scroll-row -mx-5 flex gap-1.5 overflow-x-auto px-5 pb-1" role="radiogroup" aria-label={label}>
         {BOOTH.filter((b) => b.kind === kind).map((b) =>
           owned(b) ? (
-            <button key={b.key} type="button" role="radio" aria-checked={value === b.key} onClick={() => set(b.key)} className={`h-10 shrink-0 rounded-full px-3.5 text-ui ${value === b.key ? "bg-glass-raised font-semibold ring-2 ring-foreground" : "bg-glass"}`}>
+            <button key={b.key} type="button" role="radio" aria-checked={value === b.key} onClick={() => set(b.key)} className={`h-11 shrink-0 rounded-full px-3.5 text-ui ${value === b.key ? "bg-glass-raised font-semibold ring-2 ring-foreground" : "bg-glass"}`}>
               {b.name}
             </button>
           ) : (
-            <button key={b.key} type="button" onClick={() => actions.openSheet({ kind: "unlock", key: b.key })} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-well px-3.5 text-ui text-dim" aria-label={`${b.name}, 깃털 ${b.price}개로 들이기`}>
+            <button key={b.key} type="button" onClick={() => actions.openSheet({ kind: "unlock", key: b.key })} className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-well px-3.5 text-ui text-dim" aria-label={`${b.name}, 깃털 ${b.price}개로 들이기`}>
               <Icon name="lock" className="size-3.5" />
               {b.name} <Feathers n={b.price} className="text-aside" />
             </button>
@@ -287,7 +287,7 @@ export function BoothSheet({ home, me, actions, onClose }: { home: HomeView; me:
         {picker("bg", bg, setBg, "배경")}
         {picker("pose", poses, setPoses, "포즈")}
       </div>
-      <p className="mt-3 text-aside text-dim">지금 입은 옷 그대로 찍혀요. 잠긴 것을 누르면 둥지에 들여요.</p>
+      <p className="mt-3 text-aside text-dim">지금 입은 옷 그대로 찍혀요. 잠긴 것을 누르면 블라썸에 들여요.</p>
     </Sheet>
   );
 }

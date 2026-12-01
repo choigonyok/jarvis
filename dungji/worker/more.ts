@@ -256,7 +256,7 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
     const db = c.env.DB;
     const owned = await db.prepare("SELECT 1 FROM unlocks WHERE couple_id = ? AND key = ?").bind(couple.id, key).first();
     const boxed = await db.prepare("SELECT 1 FROM presents WHERE couple_id = ? AND key = ? AND opened_at IS NULL").bind(couple.id, key).first();
-    if (owned || boxed) fail(409, "owned", "이미 둥지에 있어요.");
+    if (owned || boxed) fail(409, "owned", "이미 블라썸에 있어요.");
     if (b.for === "partner") return h.giftItem(c, user, couple, { kind: "unlock", key, name, ...price }, b.note);
     await h.mustAfford(db, user, couple, price.feathers, price.stars);
     const t = h.now();
@@ -473,7 +473,7 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
       h.chronicleStmt(db, couple.id, "pet", `${def.name} ${josa(name, "을", "를")} 데려왔어요`, null, t),
     ]);
     h.notify(c, couple.id, "home", [{ k: "pet", name: `${def.name} ${name}` }]);
-    return h.respondHome(c, couple.id, [{ delta: -def.price, reason: `${josa(name, "이", "가")} 둥지에 왔어요` }]);
+    return h.respondHome(c, couple.id, [{ delta: -def.price, reason: `${josa(name, "이", "가")} 블라썸에 왔어요` }]);
   });
 
   app.patch("/pets/:id", async (c) => {

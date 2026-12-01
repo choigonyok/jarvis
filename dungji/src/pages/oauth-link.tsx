@@ -49,7 +49,7 @@ function Linked({ p, me, onMe }: { p: Provider; me: Me; onMe: (m: Me) => void })
       {canCut && (
         <button
           type="button"
-          className="btn btn-pill h-9 min-h-0 text-aside"
+          className="btn btn-pill h-11 min-h-0 text-aside"
           disabled={busy}
           onClick={async () => {
             setBusy(true);
@@ -121,7 +121,7 @@ function LinkInWindow({ p, onMe }: { p: Provider; onMe: (m: Me) => void }) {
         </p>
         {link ? (
           <a
-            className="btn btn-raised h-10 min-h-0 shrink-0 px-4 text-ui"
+            className="btn btn-raised h-11 min-h-0 shrink-0 px-4 text-ui"
             href={link.url}
             target="_blank"
             rel="noopener"
@@ -134,7 +134,7 @@ function LinkInWindow({ p, onMe }: { p: Provider; onMe: (m: Me) => void }) {
             잇기
           </a>
         ) : (
-          <span className="btn btn-raised h-10 min-h-0 shrink-0 px-4 text-ui opacity-50" aria-disabled="true">
+          <span className="btn btn-raised h-11 min-h-0 shrink-0 px-4 text-ui opacity-50" aria-disabled="true">
             잇기
           </span>
         )}
@@ -176,7 +176,7 @@ function LinkHere({ p }: { p: Provider }) {
           <span className="block font-semibold">{t.by} 들어오기</span>
           <span className="block text-aside text-dim">이으면 현관에서 {t.by} 들어와요</span>
         </p>
-        <button type="button" className="btn btn-raised h-10 min-h-0 shrink-0 px-4 text-ui" disabled={busy} onClick={go}>
+        <button type="button" className="btn btn-raised h-11 min-h-0 shrink-0 px-4 text-ui" disabled={busy} onClick={go}>
           {busy ? "가는 중" : "잇기"}
         </button>
       </div>

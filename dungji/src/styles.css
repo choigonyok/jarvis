@@ -7,11 +7,18 @@
   기본은 밤이고 낮은 data-theme="light". 콘솔 안에서는 콘솔의 테마를 따른다(src/lib/theme.ts).
 */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* 가운뎃점(·)만 한글 글꼴에서: 라틴 글꼴의 점은 폭이 좁아 '캣타워·강아지'처럼 한글 사이에 바짝 붙는다 */
+@font-face {
+  font-family: "Ko Dot";
+  src: local("Pretendard Variable"), local("Pretendard-Regular"), local("Apple SD Gothic Neo"), local("AppleSDGothicNeo-Regular"), local("Malgun Gothic"), local("Noto Sans KR"), local("Noto Sans CJK KR");
+  unicode-range: U+00B7;
+}
 /* 넓은 화면을 마우스로 쓸 때만 누르는 것이 작아진다(콘솔과 같다). */
 @custom-variant mouse (@media (width >= 40rem) and (pointer: fine));
 
 @theme inline {
-  --font-sans: "Instrument Sans", -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  --font-sans: "Ko Dot", "Instrument Sans", "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -454,6 +461,96 @@ body.sheet-open {
       display: none;
     }
   }
+  /* 방 밖의 사람 그림(src/life/portrait.tsx): 몸과 눈은 같은 크기의 그림이라 겹쳐 놓는다. 높이는 쓰는 곳이 정한다. */
+  .portrait {
+    position: relative;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+  .portrait-body {
+    position: relative;
+    display: block;
+    height: 100%;
+    transform-origin: 50% 100%;
+  }
+  .portrait img {
+    display: block;
+    height: 100%;
+    width: auto;
+    max-width: none;
+    user-select: none;
+  }
+  .portrait img + img {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+  /* 아직 오지 않은 사람의 자리: 옅은 회색 */
+  .portrait.is-ghost img {
+    opacity: 0.32;
+    filter: grayscale(1);
+  }
+  .portrait.is-hop .portrait-body {
+    animation: portrait-hop 0.62s ease-in-out infinite;
+  }
+  .portrait.is-hop + .portrait.is-hop .portrait-body {
+    animation-delay: 0.16s;
+  }
+  /* 함께 살기 시작한 날의 한 줄: 현관과 같은 둥근 글자 */
+  .joined-line {
+    margin-top: 0.75rem;
+    text-align: center;
+    font-family: var(--font-soft);
+    font-size: 26px;
+    line-height: 1.2;
+    color: var(--foreground);
+  }
+
+  /* 키보드로 방(물건·먼지·사람 수십 개)을 건너뛰는 길: 초점이 올 때만 보인다 */
+  .skip-link {
+    position: absolute;
+    left: 1rem;
+    top: 0.5rem;
+    z-index: 35;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    border-radius: var(--radius-lg);
+    background: var(--popover);
+    color: var(--foreground);
+    border: 1px solid var(--edge);
+    padding: 0 0.9rem;
+    font-size: var(--text-ui);
+  }
+  .skip-link:not(:focus) {
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .skip-link:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  /* 넓은 화면의 서랍: 방이 보이는 채로 오른쪽에서 고른다(상점). 바탕은 옅게 덮어 방을 가리지 않는다. */
+  @media (min-width: 64rem) {
+    .sheet-backdrop.is-drawer {
+      align-items: stretch;
+      justify-content: flex-end;
+      padding: 12px;
+      background: oklch(0 0 0 / 22%);
+    }
+    .sheet.is-drawer {
+      max-width: 34rem;
+      max-height: none;
+      height: 100%;
+      animation: drawer-in 0.24s cubic-bezier(0.2, 0.9, 0.3, 1);
+    }
+  }
 
   /* ── 떠 있는 유리(탭 바, 알림, 통화 줄): 콘솔의 liquid-glass ── */
   .liquid-glass {
@@ -650,8 +747,9 @@ body.sheet-open {
   .call-bar {
     top: calc(env(safe-area-inset-top) + 10px);
   }
+  /* 알림은 맨 위 낱말 줄(48px) 바로 아래에 뜬다: 칸 이름을 가리지 않는다. 현관처럼 그 줄이 없는 화면도 같은 자리. */
   .toasts {
-    top: calc(env(safe-area-inset-top) + 0.75rem);
+    top: calc(env(safe-area-inset-top) + 3.5rem);
   }
   .toast {
     animation: rise 0.22s ease;
@@ -1309,6 +1407,17 @@ html[data-entry] body {
 @keyframes rise {
   from {
     transform: translateY(12px);
+    opacity: 0;
+  }
+}
+@keyframes portrait-hop {
+  45% {
+    transform: translateY(-14%) scaleY(1.03);
+  }
+}
+@keyframes drawer-in {
+  from {
+    transform: translateX(24px);
     opacity: 0;
   }
 }

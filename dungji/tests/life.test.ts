@@ -134,10 +134,13 @@ describe("옷", () => {
     expect(lookProblem({ char: "hood_cat", hood: "hood_bear", color: "color_cream", hat: null, glasses: null }, owned)).toMatch(/캐릭터/);
   });
 
-  it("커플룩: 같은 후드를 같은 색으로", () => {
+  it("커플룩: 같은 후드를 같은 색으로, 손그림 캐릭터는 같은 색이면(후드가 그려지지 않는다)", () => {
     const a = { char: "char_bear", hood: "hood_cat", color: "color_mint", hat: null, glasses: null, outfits: { ...DEFAULT_OUTFITS } };
     expect(coupleLook(a, { ...a, hat: "hat_beret" })).toBe(true);
     expect(coupleLook(a, { ...a, color: "color_pink" })).toBe(false);
+    expect(coupleLook(a, { ...a, hood: "hood_bear" })).toBe(false);
+    expect(coupleLook(a, { ...a, char: "char_rabbit", hood: "hood_bear" }, true)).toBe(true);
+    expect(coupleLook(a, { ...a, color: "color_pink" }, true)).toBe(false);
   });
 });
 
@@ -244,6 +247,17 @@ describe("스스로 지내기", () => {
     let sleep = 0;
     for (let n = n0; n < n0 + 60; n++) if (brain.mind("sky", n)?.act === "sleep") sleep++;
     expect(sleep).toBeGreaterThan(40);
+  });
+
+  it("들어와 있는 사람의 캐릭터는 자러 가지 않는다(나가 있는 사람은 밤에 잔다)", () => {
+    const brain = new Brain("home5", world, [{ id: "sky", guest: false, waiting: false, awake: true }, { id: "sea", guest: false, waiting: false }], new Set());
+    const n0 = Math.floor(Date.parse("2026-11-29T16:00:00Z") / SLOT); // 한국 새벽 1시
+    let seaSlept = 0;
+    for (let n = n0; n < n0 + 60; n++) {
+      expect(brain.mind("sky", n)?.act).not.toBe("sleep");
+      if (brain.mind("sea", n)?.act === "sleep") seaSlept++;
+    }
+    expect(seaSlept).toBeGreaterThan(40);
   });
 
   it("이웃은 침대에 눕지 않는다", () => {

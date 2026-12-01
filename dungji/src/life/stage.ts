@@ -13,7 +13,7 @@ import type { Emote, Plan } from "../../shared/api";
 import { proj } from "../../shared/iso";
 import { coupleLook, outfitNow, pairDone, type Look } from "../../shared/look";
 import { Brain, SLOT, standOf, type Mind } from "./brain";
-import type { Bubble, CharView, Pose } from "./char";
+import { DRAWN, type Bubble, type CharView, type Pose } from "./char";
 import { along, lengthOf, route, type Pt } from "./path";
 import { spotKey, type Spot, type World } from "./spots";
 import { preloadSprites, situationNow } from "./sprite";
@@ -25,6 +25,8 @@ export interface ActorSpec {
   guest: boolean;
   /** 며칠째 둥지에 오지 않았다 */
   waiting: boolean;
+  /** 지금 들어와 있다(자러 가지 않는다) */
+  awake?: boolean;
   home?: string;
   slug?: string;
   /** 함께 키우는 동물(사람이 아니다) */
@@ -161,7 +163,7 @@ export class Stage {
       } else this.actors.set(s.id, { spec: s, plan: null, leg: null, legs: new Map(), appear: s.guest ? t : 0, leave: null });
     }
     for (const [id, a] of this.actors) if (!ids.has(id) && a.leave === null) a.leave = t;
-    const who = specs.map((s) => ({ id: s.id, guest: s.guest, waiting: s.waiting, ...(s.pet ? { pet: s.pet.kind } : {}) }));
+    const who = specs.map((s) => ({ id: s.id, guest: s.guest, waiting: s.waiting, ...(s.awake ? { awake: true } : {}), ...(s.pet ? { pet: s.pet.kind } : {}) }));
     const same = JSON.stringify(who) === JSON.stringify(this.brain.who);
     if (!same) {
       this.brain = new Brain(this.homeId, this.world, who, this.brain.thirsty);
@@ -492,7 +494,7 @@ export class Stage {
       for (const [oid, o] of this.actors) {
         if (oid === id || o.spec.guest || o.spec.pet) continue;
         const paired = Boolean(a.spec.look.outfits && o.spec.look.outfits && pairDone(outfitNow(a.spec.look, sit), outfitNow(o.spec.look, sit)));
-        if (!coupleLook(a.spec.look, o.spec.look) && !paired) continue;
+        if (!coupleLook(a.spec.look, o.spec.look, DRAWN) && !paired) continue;
         const ov = this.views.get(oid);
         if (ov && ov.pose !== "walk" && Math.hypot(ov.x - b.x, ov.y - b.y) < 1.3) b.bubble = "heart";
       }

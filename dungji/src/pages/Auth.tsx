@@ -7,6 +7,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type InputHTMLAttri
 import type { Me } from "../../shared/api";
 import { isProvider, PROVIDER_TEXT, type Provider } from "../../shared/oauth";
 import { ApiError, del, get, post } from "../lib/api";
+import { particleRo } from "../lib/josa";
 import { takeOauthMark } from "../lib/oauth";
 import { loadSoftFont } from "../lib/softfont";
 import { setBar } from "../lib/theme";
@@ -16,13 +17,13 @@ import { EntryScene, loadEntryArt, type Mood } from "./entry-scene";
 /** 둥근 글자(lib/softfont)로 쓰는 말. 여기 적힌 글자만 담은 글꼴 조각을 받으니, 둥근 글자로 보일 말은 모두 여기에 둔다. */
 const SOFT = {
   mark: "블라썸",
-  enter: "둥지로 들어가기",
+  enter: "블라썸으로 들어가기",
   hello: "반가워요",
-  create: "새 둥지 만들기",
+  create: "새 블라썸 만들기",
   join: "초대받았어요",
-  build: "둥지 만들기",
-  building: "둥지를 짓는 중",
-  joinGo: "둥지에 들어가기",
+  build: "블라썸 만들기",
+  building: "블라썸을 만드는 중",
+  joinGo: "블라썸에 들어가기",
   joining: "들어가는 중",
   naverHi: "네이버로 확인했어요",
   googleHi: "Google 계정으로 확인했어요",
@@ -54,6 +55,27 @@ function oauthStart(p: Provider, invite: string, keep = false) {
   return `/api/auth/${p}/start${q.size ? `?${q}` : ""}`;
 }
 
+/** 초대 코드가 어느 블라썸의 것인지(worker 의 GET /invite/:code). undefined 는 아직 모름, null 은 없는 코드. */
+function useInvite(code: string) {
+  const [info, setInfo] = useState<{ home: string; by: string | null } | null | undefined>(undefined);
+  useEffect(() => {
+    const c = code.trim().toUpperCase();
+    if (!/^[A-Z0-9]{6}$/.test(c)) return setInfo(undefined);
+    let on = true;
+    get<{ invite: { home: string; by: string | null } }>(`/invite/${c}`).then(
+      (r) => on && setInfo(r.invite),
+      () => on && setInfo(null),
+    );
+    return () => {
+      on = false;
+    };
+  }, [code]);
+  return info;
+}
+
+/** "구름님이 ‘봄날의 방’으로 불렀어요" */
+const calledBy = (i: { home: string; by: string | null }) => `${i.by ? `${i.by}님이` : "상대가"} ‘${i.home}’${particleRo(i.home)} 불렀어요.`;
+
 /** 주소창의 색: 두 벽의 가운데 색(styles.css 의 --e-sky 와 --e-pink 사이) */
 const BAR = { light: "#E6E3EE", dark: "#302E40" };
 
@@ -77,6 +99,7 @@ export function AuthPage({ onDone, providers = [] }: { onDone: (me: Me) => void;
   const [busy, setBusy] = useState(false);
   const [oops, setOops] = useState(0);
   const title = useId();
+  const invite = useInvite(invited);
 
   // 둥근 글자와 둘의 그림을 받으면 그림이 들어선다. 느린 망에서는 기다리다 그만두고 있는 대로 보인다.
   useEffect(() => {
@@ -137,8 +160,12 @@ export function AuthPage({ onDone, providers = [] }: { onDone: (me: Me) => void;
               </h2>
               <p className="entry-hint">
                 {invited
-                  ? "네이버나 Google 계정으로 들어오면 초대한 둥지에 함께 살아요."
-                  : "네이버나 Google 계정으로 들어와요. 처음이면 들어온 뒤 둥지를 만들어요."}
+                  ? invite
+                    ? `${calledBy(invite)} 네이버나 Google 계정으로 들어오면 함께 살아요.`
+                    : invite === null
+                      ? "이 초대 링크로는 블라썸을 찾지 못했어요. 상대에게 새 링크를 받아 주세요."
+                      : "네이버나 Google 계정으로 들어오면 초대한 블라썸에 함께 살아요."
+                  : "네이버나 Google 계정으로 들어와요. 처음이면 들어온 뒤 블라썸을 만들어요."}
               </p>
               {note && (
                 <p className="entry-note" role="alert">
@@ -230,6 +257,7 @@ function OauthSignupForm({
   const [name, setName] = useState(nickname);
   const [homeName, setHomeName] = useState("");
   const [code, setCode] = useState(invited);
+  const invite = useInvite(how === "join" ? code : "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ at?: "homeName" | "invite" | "name"; text: string } | null>(null);
   const refs = useRef<Partial<Record<"homeName" | "invite" | "name", HTMLInputElement | null>>>({});
@@ -272,7 +300,7 @@ function OauthSignupForm({
           <h2 id={title} className="entry-title">
             {HI[provider]}
           </h2>
-          <p className="entry-hint">둥지를 어떻게 시작할까요? 다음부터는 {t.by} 바로 들어와요.</p>
+          <p className="entry-hint">블라썸을 어떻게 시작할까요? 다음부터는 {t.by} 바로 들어와요.</p>
         </div>
       </div>
       {how === "have" ? (
@@ -310,12 +338,12 @@ function OauthSignupForm({
             </div>
           </fieldset>
           {how === "create" ? (
-            <TextField key="homeName" label="둥지 이름" hint="이웃에게 보이는 이름이에요. 나중에 바꿀 수 있어요." value={homeName} onChange={(e) => setHomeName(e.target.value)} maxLength={16} placeholder="햇살 드는 둥지" required {...bind("homeName")} />
+            <TextField key="homeName" label="블라썸 이름" hint="이웃에게 보이는 이름이에요. 나중에 바꿀 수 있어요." value={homeName} onChange={(e) => setHomeName(e.target.value)} maxLength={16} placeholder="햇살 드는 방" required {...bind("homeName")} />
           ) : (
             <TextField
               key="invite"
               label="초대 코드"
-              hint="상대의 둥지 설정에 있는 여섯 글자예요."
+              hint={invite ? `${calledBy(invite)} 그 블라썸에 함께 살아요.` : invite === null ? "이 코드로는 블라썸을 찾지 못했어요. 상대에게 다시 받아 주세요." : "상대의 블라썸 설정이나 초대 카드에 있는 여섯 글자예요."}
               className="entry-input is-code"
               value={code}
               onChange={(e) => setCode(e.target.value.toUpperCase())}
@@ -328,7 +356,7 @@ function OauthSignupForm({
               {...bind("invite")}
             />
           )}
-          <TextField label="내 이름" hint="둥지에서 불릴 이름이에요." value={name} onChange={(e) => setName(e.target.value)} maxLength={10} autoComplete="nickname" required {...bind("name")} />
+          <TextField label="내 이름" hint="블라썸에서 불릴 이름이에요." value={name} onChange={(e) => setName(e.target.value)} maxLength={10} autoComplete="nickname" required {...bind("name")} />
           {error && !error.at && (
             <p className="entry-error" role="alert">
               {error.text}

@@ -76,7 +76,7 @@ export const WEARS: WearDef[] = [
   { key: "outfit_heart_r", name: "반쪽 하트(오른쪽)", slot: "outfit", price: 0, stars: 80, pair: "heart", when: "day", blurb: "나란히 서면 하트 하나" },
   // 후드 색
   { key: "color_cream", name: "크림", slot: "color", price: 0, free: true, blurb: "따뜻한 우유색" },
-  { key: "color_mint", name: "민트", slot: "color", price: 0, free: true, blurb: "둥지의 물빛" },
+  { key: "color_mint", name: "민트", slot: "color", price: 0, free: true, blurb: "어항 속 물빛" },
   { key: "color_pink", name: "분홍", slot: "color", price: 0, free: true, blurb: "볼 빛깔" },
   { key: "color_sky", name: "하늘", slot: "color", price: 0, free: true, blurb: "맑은 날의 창" },
   { key: "color_palesky", name: "연하늘", slot: "color", price: 0, free: true, blurb: "새벽의 옅은 하늘" },
@@ -239,5 +239,8 @@ export function lookProblem(look: Partial<Look>, owned: Set<string>): string | n
   return null;
 }
 
-/** 커플룩: 같은 후드를 같은 색으로 */
-export const coupleLook = (a: Look | undefined, b: Look | undefined) => Boolean(a && b && a.hood === b.hood && a.color === b.color);
+/**
+ * 커플룩: 같은 색을 입었다. 코드로 그린 사람(후드가 보인다)은 후드도 같아야 한다.
+ * drawn: 손으로 그린 캐릭터 화면인가(후드가 그려지지 않는다).
+ */
+export const coupleLook = (a: Look | undefined, b: Look | undefined, drawn = false) => Boolean(a && b && a.color === b.color && (drawn || a.hood === b.hood));

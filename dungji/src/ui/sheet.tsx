@@ -1,8 +1,8 @@
-// 아래에서 올라오는 판(폰), 가운데 뜨는 창(패드·컴퓨터). 콘솔의 바닥 시트와 같은 손짓:
+// 아래에서 올라오는 판(폰), 가운데 뜨는 창(패드·컴퓨터), 넓은 화면의 오른쪽 서랍(drawer). 콘솔의 바닥 시트와 같은 손짓:
 // 위쪽(손잡이·제목)을 끌어내리면 닫히고, 뒤로가기는 화면을 떠나지 않고 시트만 닫으며,
 // 폰 키보드가 올라오면 시트 아래가 키보드만큼 비어 저장 줄이 키보드 위로 온다.
 
-import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { EMBEDDED, PARENTS } from "../lib/embed";
 import { Icon } from "./icons";
@@ -126,6 +126,8 @@ export function Sheet({
   children,
   footer,
   dismissible = true,
+  drawer = false,
+  label,
 }: {
   open: boolean;
   onClose: () => void;
@@ -134,7 +136,12 @@ export function Sheet({
   footer?: ReactNode;
   /** false 면 닫을 수 없다(처음 이름 정하기처럼 꼭 거쳐야 하는 것) */
   dismissible?: boolean;
+  /** 넓은 화면(64rem 부터)에서 가운데 창 대신 오른쪽 서랍으로: 방을 보며 고르는 것(상점) */
+  drawer?: boolean;
+  /** 화면 읽기가 부를 이름. 제목에 숫자 같은 것이 함께 있을 때 짧은 이름을 준다(없으면 제목). */
+  label?: string;
 }) {
+  const titleId = useId();
   const ref = useRef<HTMLElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -180,14 +187,15 @@ export function Sheet({
   };
 
   return createPortal(
-    <div className="sheet-backdrop" onClick={dismissible ? onClose : undefined}>
+    <div className={`sheet-backdrop${drawer ? " is-drawer" : ""}`} onClick={dismissible ? onClose : undefined}>
       <section
         ref={ref}
         role="dialog"
         aria-modal="true"
-        aria-label={typeof title === "string" ? title : undefined}
+        aria-label={label ?? (typeof title === "string" ? title : undefined)}
+        aria-labelledby={label || typeof title === "string" ? undefined : titleId}
         tabIndex={-1}
-        className="sheet"
+        className={`sheet${drawer ? " is-drawer" : ""}`}
         style={{
           transform: dy ? `translateY(${dy}px)` : undefined,
           transition: drag.current ? "none" : "transform 0.2s ease",
@@ -198,7 +206,9 @@ export function Sheet({
         <div className="touch-none" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
           <div className="sheet-grip" aria-hidden />
           <header className="flex items-center gap-3 px-5 pt-2 pb-3">
-            <h2 className="min-w-0 flex-1 truncate text-title font-semibold">{title}</h2>
+            <h2 id={titleId} className="min-w-0 flex-1 truncate text-title font-semibold">
+              {title}
+            </h2>
             {dismissible && (
               <button type="button" onClick={onClose} className="icon-btn -mr-2" aria-label="닫기">
                 <Icon name="x" />

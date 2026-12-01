@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import type { Me } from "../shared/api";
 import { get } from "./lib/api";
 import { CallProvider } from "./lib/call";
@@ -7,11 +7,42 @@ import { setOauthReady, takeOauthMark } from "./lib/oauth";
 import { go, useLocation } from "./lib/router";
 import { ToastProvider, useToast } from "./lib/toast";
 import { ConfirmProvider } from "./ui/confirm";
-import { AuthPage } from "./pages/Auth";
-import { HomePage } from "./pages/Home";
+// 현관과 블라썸 안은 따로 받는다: 현관에서는 방 그림·시트 코드가 필요 없다.
+// 배포 사이에 옛 화면이 지금은 없는 조각을 부르면 한 번 새로 연다(index.html 의 묶음 실패 처리와 같은 표).
+// 페이지를 떠나는 중에 끊긴 받기는 실패가 아니다(다음 화면이 곧 뜬다): 그동안은 받는 중인 화면으로 둔다.
+let leaving = false;
+if (typeof window !== "undefined") {
+  addEventListener("beforeunload", () => (leaving = true));
+  addEventListener("pagehide", () => (leaving = true));
+}
+const fresh = <T,>(load: () => Promise<T>) => () =>
+  load().catch((err) => {
+    if (leaving) return new Promise<T>(() => undefined);
+    try {
+      if (!sessionStorage.getItem("dungji:reloaded")) {
+        sessionStorage.setItem("dungji:reloaded", "1");
+        location.reload();
+        return new Promise<T>(() => undefined);
+      }
+    } catch {
+      // 저장소를 못 쓰면 다시 열지 않는다(되풀이를 막을 수 없다)
+    }
+    throw err;
+  });
+const AuthPage = lazy(fresh(() => import("./pages/Auth").then((m) => ({ default: m.AuthPage }))));
+const HomePage = lazy(fresh(() => import("./pages/Home").then((m) => ({ default: m.HomePage }))));
+
+/** 앱을 받는 동안의 화면: index.html 의 첫 화면과 같다(바탕색과 두 송이) */
+function Boot() {
+  return (
+    <div className="boot" aria-busy="true" aria-label="블라썸을 여는 중">
+      <img src="/favicon.svg" alt="" />
+    </div>
+  );
+}
 import { isProvider, PROVIDER_TEXT, type Provider } from "../shared/oauth";
 
-/** 둥지 설정에서 네이버·Google 을 이으러 다녀온 뒤(worker/oauth.ts): 어떻게 됐는지 한 줄 알리고 주소의 표시를 지운다. */
+/** 블라썸 설정에서 네이버·Google 을 이으러 다녀온 뒤(worker/oauth.ts): 어떻게 됐는지 한 줄 알리고 주소의 표시를 지운다. */
 function LinkNote() {
   const toast = useToast();
   useEffect(() => {
@@ -45,17 +76,19 @@ export function App() {
       .catch(() => setMe(null));
   }, []);
 
-  // 로그인했으면 첫 화면은 우리 둥지
+  // 로그인했으면 첫 화면은 우리 블라썸
   useEffect(() => {
     if (me && !loc.path.startsWith("/h/")) go(`/h/${me.home}`, { replace: true });
   }, [me, loc.path]);
 
-  if (me === undefined) return <div className="min-h-dvh" aria-busy="true" />;
+  if (me === undefined) return <Boot />;
 
   if (!me)
     return (
       <ToastProvider>
-        <AuthPage onDone={(m) => setMe(m)} providers={oauth} />
+        <Suspense fallback={<Boot />}>
+          <AuthPage onDone={(m) => setMe(m)} providers={oauth} />
+        </Suspense>
       </ToastProvider>
     );
 
@@ -66,7 +99,9 @@ export function App() {
       <ConfirmProvider>
         <LiveProvider enabled>
           <CallProvider partner={me.partner}>
-            <HomePage key={slug} slug={slug} me={me} onMe={setMe} />
+            <Suspense fallback={<Boot />}>
+              <HomePage key={slug} slug={slug} me={me} onMe={setMe} />
+            </Suspense>
           </CallProvider>
         </LiveProvider>
       </ConfirmProvider>

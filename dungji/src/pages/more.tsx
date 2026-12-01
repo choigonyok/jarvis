@@ -3,10 +3,9 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { itemDef } from "../../shared/catalog";
-import type { HomeView, Me, RoomSet, StarsView, WidgetView, Wishes } from "../../shared/api";
+import type { HomeView, RoomSet, StarsView, WidgetView, Wishes } from "../../shared/api";
 import {
   goodOf,
-  isBirthday,
   MAX_PETS,
   monthDay,
   monthOf,
@@ -28,6 +27,7 @@ import {
 import { wearDef, type Look } from "../../shared/look";
 import { ApiError, del, get, post, put } from "../lib/api";
 import { josa } from "../lib/josa";
+import { starsShown } from "../lib/stars";
 import { useToast } from "../lib/toast";
 import { ItemThumb } from "../room/Thumb";
 import { Feathers, Icon, Price, Stars } from "../ui/icons";
@@ -144,7 +144,7 @@ function Wallet({ home }: { home: HomeView }) {
   return (
     <span className="flex items-center gap-3 text-ui">
       <Feathers n={home.coins ?? 0} className="font-semibold" />
-      <Stars n={home.stars ?? 0} className="font-semibold" />
+      {starsShown(home) && <Stars n={home.stars ?? 0} className="font-semibold" />}
     </span>
   );
 }
@@ -182,7 +182,7 @@ export function StarsSheet({ onClose }: { onClose: () => void }) {
                 <button
                   type="button"
                   disabled={!view.payments}
-                  className="btn btn-approve mt-2 h-10 min-h-0 w-full text-ui"
+                  className="btn btn-approve mt-2 h-11 min-h-0 w-full text-ui"
                   onClick={async () => {
                     try {
                       await post("/stars/charge", { pack: p.key });
@@ -235,7 +235,7 @@ export function WishSheet({ home, actions, onClose }: { home: HomeView; actions:
             ["partner", w.partnerName ? `${w.partnerName}님의 찜` : "상대의 찜"],
           ] as const
         ).map(([k, name]) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`btn h-10 min-h-0 flex-1 text-ui ${tab === k ? "btn-raised" : "text-dim"}`}>
+          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`btn h-11 min-h-0 flex-1 text-ui ${tab === k ? "btn-raised" : "text-dim"}`}>
             {name}
           </button>
         ))}
@@ -243,7 +243,16 @@ export function WishSheet({ home, actions, onClose }: { home: HomeView; actions:
       {tab === "partner" && w.partnerName && <p className="mb-3 text-aside text-dim">{w.partnerName}님이 갖고 싶어 하는 것이에요. 선물하면 포장 상자로 방에 놓이고, {w.partnerName}님이 풀어요.</p>}
       {tab === "mine" && <p className="mb-3 text-aside text-dim">상점·이웃 방·집들이에서 하트를 누르면 여기에 모여요. 상대에게도 보이고, 기념일·생일 사흘 전에 상대에게 알려 줘요.</p>}
       {list.length === 0 ? (
-        <p className="rounded-xl bg-glass px-4 py-6 text-center text-body text-dim">{tab === "mine" ? "아직 찜한 것이 없어요." : "아직 찜한 것이 없어요."}</p>
+        tab === "mine" ? (
+          <div className="rounded-xl bg-glass px-4 py-6 text-center">
+            <p className="text-body text-dim">아직 찜한 것이 없어요. 상점에서 마음에 드는 것의 하트를 눌러 모아요.</p>
+            <button type="button" className="btn btn-approve mt-3 h-11 px-5 text-ui" onClick={() => actions.openSheet({ kind: "shop" })}>
+              상점 둘러보기
+            </button>
+          </div>
+        ) : (
+          <p className="rounded-xl bg-glass px-4 py-6 text-center text-body text-dim">{w.partnerName ? `${w.partnerName}님은 아직 찜한 것이 없어요.` : "아직 함께 사는 사람이 없어요."}</p>
+        )
       ) : (
         <ul className="space-y-2">
           {list.map((k) => {
@@ -261,7 +270,7 @@ export function WishSheet({ home, actions, onClose }: { home: HomeView; actions:
                 {tab === "mine" ? (
                   <WishButton k={k} />
                 ) : (
-                  <button type="button" disabled={Boolean(g.limited && g.limited !== "season") || !canAfford(home, g)} className="btn btn-approve h-10 min-h-0 shrink-0 px-3 text-ui" onClick={() => setGift(k)}>
+                  <button type="button" disabled={Boolean(g.limited && g.limited !== "season") || !canAfford(home, g)} className="btn btn-approve h-11 min-h-0 shrink-0 px-3 text-ui" onClick={() => setGift(k)}>
                     <Icon name="gift" className="size-4" />
                     선물
                   </button>
@@ -420,20 +429,31 @@ export function PassSheet({ home, actions, onClose }: { home: HomeView; actions:
   if (!pass) return null;
   const level = pass.level;
   const inLevel = pass.xp - level * PASS_LEVEL_XP;
+  // 별을 얻을 길이 없으면(결제 전, 별 없음) 패스로 여는 줄은 보이지 않는다: 누구나 받는 줄 하나만
+  const paid = starsShown(home) || pass.premium;
   return (
     <Sheet open onClose={onClose} title={<span className="flex items-center justify-between gap-3">{month}월 시즌 패스 <Wallet home={home} /></span>}>
       <div className="rounded-xl bg-glass px-4 py-3">
         <p className="text-body font-semibold">{season ? `${season.name} · ${season.blurb}` : "이달의 패스"}</p>
         <p className="mt-0.5 text-aside text-dim">{monthDay(seasonLastDay(Date.now()))}까지. 둘이 지내면(첫 방문, 일기, 청소, 물 주기, 방명록, 집들이 투표, 선물 풀기) 함께 점수가 쌓여요.</p>
-        <div className="mt-3 flex items-center gap-3">
-          <span className="tnum text-title font-semibold">{level}단계</span>
+        <p className="mt-3 text-ui">
+          {level >= PASS_LEVELS ? (
+            <b className="font-semibold">끝 단계까지 왔어요</b>
+          ) : (
+            <>
+              <b className="tnum font-semibold">{level + 1}단계</b>
+              <span className="tnum text-dim">까지 {PASS_LEVEL_XP - inLevel}점 남았어요</span>
+            </>
+          )}
+        </p>
+        <div className="mt-1.5 flex items-center gap-3">
           <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-well" role="meter" aria-valuenow={level >= PASS_LEVELS ? 100 : inLevel} aria-valuemin={0} aria-valuemax={PASS_LEVEL_XP} aria-label="다음 단계까지">
             <div className="h-full rounded-full bg-foreground/70" style={{ width: `${level >= PASS_LEVELS ? 100 : Math.max(3, inLevel)}%` }} />
           </div>
-          <span className="tnum text-aside text-dim">{level >= PASS_LEVELS ? "끝까지 왔어요" : `${inLevel}/${PASS_LEVEL_XP}`}</span>
+          <span className="tnum text-aside text-dim">{level >= PASS_LEVELS ? "다 찼어요" : `${inLevel}/${PASS_LEVEL_XP}`}</span>
         </div>
       </div>
-      {!pass.premium && (
+      {!pass.premium && paid && (
         <button
           type="button"
           className="btn btn-approve mt-3 h-12 w-full"
@@ -447,7 +467,12 @@ export function PassSheet({ home, actions, onClose }: { home: HomeView; actions:
           패스 열기 · <Stars n={PASS_STARS} />
         </button>
       )}
-      <ol className="mt-4 space-y-1.5">
+      <div className="mt-4 mb-1.5 flex items-center gap-2 text-aside text-dim" aria-hidden>
+        <span className="w-8 shrink-0 text-center">단계</span>
+        <span className="flex-1 px-1">누구나 받는 것</span>
+        {paid && <span className="flex-1 px-1">패스를 열면</span>}
+      </div>
+      <ol className="space-y-1.5">
         {Array.from({ length: PASS_LEVELS }, (_, i) => {
           const lv = i + 1;
           const reached = level >= lv;
@@ -461,7 +486,7 @@ export function PassSheet({ home, actions, onClose }: { home: HomeView; actions:
                 {got ? (
                   <Icon name="check" className="size-4 shrink-0 text-dim" title="받았어요" />
                 ) : open ? (
-                  <button type="button" className="btn btn-approve h-9 min-h-0 shrink-0 px-3 text-aside" onClick={() => void actions.act("/pass/claim", { slot })}>
+                  <button type="button" className="btn btn-approve h-11 min-h-0 shrink-0 px-3 text-aside" onClick={() => void actions.act("/pass/claim", { slot })}>
                     받기
                   </button>
                 ) : track === "p" && !pass.premium ? (
@@ -474,12 +499,12 @@ export function PassSheet({ home, actions, onClose }: { home: HomeView; actions:
             <li key={lv} className="flex items-center gap-2">
               <span className={`tnum w-8 shrink-0 text-center text-ui font-semibold ${reached ? "" : "text-dim"}`}>{lv}</span>
               {cell("f", PASS_FREE[i])}
-              {cell("p", PASS_PREMIUM[i])}
+              {paid && cell("p", PASS_PREMIUM[i])}
             </li>
           );
         })}
       </ol>
-      <p className="mt-3 text-aside text-dim">왼쪽 줄은 누구나, 오른쪽 줄은 패스를 연 둥지가 받아요. 달이 바뀌면 새 패스가 시작돼요.</p>
+      <p className="mt-3 text-aside text-dim">{paid ? "오른쪽 줄은 패스를 연 블라썸이 받아요. " : ""}달이 바뀌면 새 패스가 시작돼요.</p>
     </Sheet>
   );
 }
@@ -536,7 +561,7 @@ export function RoomSetsSheet({ home, actions, onClose }: { home: HomeView; acti
                 <div className="flex shrink-0 gap-1.5">
                   <button
                     type="button"
-                    className="btn btn-approve h-10 min-h-0 px-3 text-ui"
+                    className="btn btn-approve h-11 min-h-0 px-3 text-ui"
                     onClick={async () => {
                       const ok = await confirm({ title: `'${s.name}'으로 바꿀까요?`, detail: "지금 방에서 그 방에 없던 물건은 창고로 가요. 지금 방도 남기려면 먼저 저장해 두세요.", verb: "바꾸기" });
                       if (ok && (await actions.act(`/rooms/sets/${s.id}/apply`))) onClose();
@@ -546,7 +571,7 @@ export function RoomSetsSheet({ home, actions, onClose }: { home: HomeView; acti
                   </button>
                   <button
                     type="button"
-                    className="btn btn-pill h-10 min-h-0 px-3 text-ui"
+                    className="btn btn-pill h-11 min-h-0 px-3 text-ui"
                     aria-label={`${s.name} 지우기`}
                     onClick={async () => {
                       const ok = await confirm({ title: `'${s.name}'을 지울까요?`, detail: "저장해 둔 배치만 사라지고, 물건은 그대로예요.", verb: "지우기" });
@@ -654,7 +679,7 @@ export function PetsSheet({ home, actions, onClose, focus }: { home: HomeView; a
                       </div>
                       <button
                         type="button"
-                        className="btn btn-pill h-10 min-h-0 px-3 text-ui"
+                        className="btn btn-pill h-11 min-h-0 px-3 text-ui"
                         onClick={() => {
                           setRenaming(p.id);
                           setNewName(p.name);
@@ -667,16 +692,16 @@ export function PetsSheet({ home, actions, onClose, focus }: { home: HomeView; a
                   )}
                 </div>
                 <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label={`${p.name}의 옷`}>
-                  <button type="button" aria-pressed={!p.wear} className={`h-9 rounded-full px-3 text-aside ${!p.wear ? "bg-glass-raised font-semibold ring-1 ring-foreground" : "bg-well"}`} onClick={() => void actions.act(`/pets/${p.id}`, { wear: null }, "PATCH")}>
+                  <button type="button" aria-pressed={!p.wear} className={`h-11 rounded-full px-3 text-aside ${!p.wear ? "bg-glass-raised font-semibold ring-1 ring-foreground" : "bg-well"}`} onClick={() => void actions.act(`/pets/${p.id}`, { wear: null }, "PATCH")}>
                     안 입기
                   </button>
                   {PET_WEARS.map((w) =>
                     owned.has(w.key) ? (
-                      <button key={w.key} type="button" aria-pressed={p.wear === w.key} className={`h-9 rounded-full px-3 text-aside ${p.wear === w.key ? "bg-glass-raised font-semibold ring-1 ring-foreground" : "bg-well"}`} onClick={() => void actions.act(`/pets/${p.id}`, { wear: w.key }, "PATCH")}>
+                      <button key={w.key} type="button" aria-pressed={p.wear === w.key} className={`h-11 rounded-full px-3 text-aside ${p.wear === w.key ? "bg-glass-raised font-semibold ring-1 ring-foreground" : "bg-well"}`} onClick={() => void actions.act(`/pets/${p.id}`, { wear: w.key }, "PATCH")}>
                         {w.name}
                       </button>
                     ) : (
-                      <button key={w.key} type="button" className="inline-flex h-9 items-center gap-1 rounded-full bg-well px-3 text-aside text-dim" onClick={() => actions.openSheet({ kind: "unlock", key: w.key })}>
+                      <button key={w.key} type="button" className="inline-flex h-11 items-center gap-1 rounded-full bg-well px-3 text-aside text-dim" onClick={() => actions.openSheet({ kind: "unlock", key: w.key })}>
                         {w.name} <Feathers n={w.price} />
                       </button>
                     ),
@@ -743,7 +768,7 @@ export function UnlockSheet({ k, home, actions, onClose }: { k: string; home: Ho
         <WishButton k={k} />
       </div>
       {owned ? (
-        <p className="mt-4 rounded-xl bg-glass px-4 py-3 text-body">이미 둥지에 있어요.</p>
+        <p className="mt-4 rounded-xl bg-glass px-4 py-3 text-body">이미 블라썸에 있어요.</p>
       ) : (
         <div className="mt-4 grid gap-2">
           <button
@@ -754,7 +779,7 @@ export function UnlockSheet({ k, home, actions, onClose }: { k: string; home: Ho
               if (await buyGood(actions, k)) onClose();
             }}
           >
-            {canAfford(home, g) ? "우리 둥지에 들이기" : g.stars ? "별이 모자라요" : "깃털이 모자라요"}
+            {canAfford(home, g) ? "우리 블라썸에 들이기" : g.stars ? "별이 모자라요" : "깃털이 모자라요"}
           </button>
           {partner && (
             <button type="button" className="btn btn-pill h-12" disabled={!canAfford(home, g)} onClick={() => setGift(true)}>
@@ -814,7 +839,7 @@ export function WidgetSheet({ onUpload, onClose }: { onUpload: () => Promise<boo
   const copy = async (text: string, what: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      toast.show(`${what}을 복사했어요`);
+      toast.show(`${josa(what, "을", "를")} 복사했어요`);
     } catch {
       toast.show("복사하지 못했어요. 길게 눌러 복사해 주세요.");
     }
@@ -869,7 +894,7 @@ export function WidgetSheet({ onUpload, onClose }: { onUpload: () => Promise<boo
             <p className="text-ui">{view.imageAt ? `방 그림: ${new Date(view.imageAt).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "방 그림이 아직 없어요"}</p>
             <button
               type="button"
-              className="btn btn-raised h-10 min-h-0 shrink-0 px-3 text-ui"
+              className="btn btn-raised h-11 min-h-0 shrink-0 px-3 text-ui"
               onClick={async () => {
                 if (await onUpload()) {
                   setView({ ...view, imageAt: Date.now() });
@@ -888,17 +913,21 @@ export function WidgetSheet({ onUpload, onClose }: { onUpload: () => Promise<boo
 
 // ── 생일 ────────────────────────────────────────────────────────
 
-export function BirthdayField({ me, onMe }: { me: Me; onMe: (m: Me) => void }) {
-  const toast = useToast();
-  const [m, setM] = useState(me.birthday ? Number(me.birthday.slice(0, 2)) : 0);
-  const [d, setD] = useState(me.birthday ? Number(me.birthday.slice(3, 5)) : 0);
-  const value = m && d ? `${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}` : null;
-  const changed = value !== me.birthday;
+/**
+ * 생일(월·일)을 고르는 칸. 저장은 설정의 저장 단추가 한다: 월과 날이 다 있으면 "MM-DD", 둘 다 없으면 null,
+ * 하나만 골랐으면 undefined(아직 다 고르지 않았다).
+ */
+export function BirthdayInput({ initial, onChange }: { initial: string | null; onChange: (v: string | null | undefined) => void }) {
+  const [m, setM] = useState(initial ? Number(initial.slice(0, 2)) : 0);
+  const [d, setD] = useState(initial ? Number(initial.slice(3, 5)) : 0);
+  useEffect(() => {
+    onChange(m && d ? `${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}` : !m && !d ? null : undefined);
+  }, [m, d, onChange]);
   return (
     <div className="block">
       <span className="mb-1.5 block text-ui font-semibold">내 생일</span>
-      <div className="flex gap-2">
-        <select className="field h-11" value={m} onChange={(e) => setM(Number(e.target.value))} aria-label="생일 월">
+      <div className="grid grid-cols-2 gap-2">
+        <select className="field" value={m} onChange={(e) => setM(Number(e.target.value))} aria-label="생일 월">
           <option value={0}>월</option>
           {Array.from({ length: 12 }, (_, i) => (
             <option key={i} value={i + 1}>
@@ -906,7 +935,7 @@ export function BirthdayField({ me, onMe }: { me: Me; onMe: (m: Me) => void }) {
             </option>
           ))}
         </select>
-        <select className="field h-11" value={d} onChange={(e) => setD(Number(e.target.value))} aria-label="생일 날">
+        <select className="field" value={d} onChange={(e) => setD(Number(e.target.value))} aria-label="생일 날">
           <option value={0}>일</option>
           {Array.from({ length: 31 }, (_, i) => (
             <option key={i} value={i + 1}>
@@ -914,22 +943,6 @@ export function BirthdayField({ me, onMe }: { me: Me; onMe: (m: Me) => void }) {
             </option>
           ))}
         </select>
-        <button
-          type="button"
-          className="btn btn-raised h-11 shrink-0 px-3 text-ui"
-          disabled={!changed || (value !== null && !isBirthday(value))}
-          onClick={async () => {
-            try {
-              const r = await put<{ me: Me }>("/me/birthday", { birthday: value });
-              onMe(r.me);
-              toast.show(value ? "생일을 적었어요" : "생일을 지웠어요");
-            } catch (e) {
-              toast.show(e instanceof ApiError ? e.message : "생일을 적지 못했어요.");
-            }
-          }}
-        >
-          저장
-        </button>
       </div>
       <p className="mt-1.5 text-aside text-dim">생일 사흘 전에 상대에게 내가 찜한 것을 알려 줘요.</p>
     </div>

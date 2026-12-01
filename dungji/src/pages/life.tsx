@@ -71,7 +71,7 @@ export function ActorMenu({ at, title, detail, actions, onClose }: { at: { x: nu
   );
 }
 
-// ── 이웃 둥지에서: 하트 주기, 꽃 두고 가기 ──────────────────────────
+// ── 이웃 블라썸에서: 하트 주기, 꽃 두고 가기 ──────────────────────────
 
 export function VisitActions({ home, life, me, onHome }: { home: HomeView; life: Life | null; me: string; onHome: (h: HomeView) => void }) {
   const toast = useToast();
@@ -98,11 +98,12 @@ export function VisitActions({ home, life, me, onHome }: { home: HomeView; life:
   }
   return (
     <div className="grid grid-cols-2 gap-2">
-      <button type="button" className="btn btn-raised h-14 flex-col gap-0.5 px-1 text-ui" disabled={home.hearts.mine} onClick={() => void heart()}>
+      <button type="button" className="btn btn-raised h-auto min-h-14 flex-col gap-0.5 px-1 py-2 text-ui" disabled={home.hearts.mine} onClick={() => void heart()}>
         <Icon name="heart" className="size-[18px]" />
-        {home.hearts.mine ? `하트 줬어요 · ${home.hearts.today}` : `하트 주기 · ${home.hearts.today}`}
+        {home.hearts.mine ? "하트 줬어요" : "하트 주기"}
+        <span className="tnum text-aside font-normal text-dim">오늘 받은 하트 {home.hearts.today}</span>
       </button>
-      <button type="button" className="btn btn-raised h-14 flex-col gap-0.5 px-1 text-ui" disabled={left} onClick={() => void flower()}>
+      <button type="button" className="btn btn-raised h-auto min-h-14 flex-col gap-0.5 px-1 py-2 text-ui" disabled={left} onClick={() => void flower()}>
         <Icon name="flower" className="size-[18px]" />
         {left ? "꽃을 두고 왔어요" : "꽃 두고 가기"}
       </button>
@@ -110,29 +111,39 @@ export function VisitActions({ home, life, me, onHome }: { home: HomeView; life:
   );
 }
 
-// ── 우리 둥지: 예쁨과 용돈, 방 넓히기, 다음 기념일 ─────────────────────
+// ── 우리 블라썸: 예쁨과 용돈, 방 넓히기, 다음 기념일 ─────────────────────
 
 export function NestPanel({ home, onGrow }: { home: HomeView; onGrow: () => void }) {
   const step = nextRoom(home.size);
   const coins = home.coins ?? 0;
-  const rows: { key: string; icon: string; text: string; sub?: string; action?: { label: string; run: () => void; disabled?: boolean } }[] = [
-    { key: "beauty", icon: "sparkle", text: `예쁨 ${home.beauty}점`, sub: `내일 첫 방문 용돈 깃털 ${allowance(home.beauty)}개 · 여러 가지 물건, 벽 장식, 화분, 세트로 올라가요` },
+  const rows: { key: string; icon: string; text: string; sub?: string; progress?: number; action?: { label: string; run: () => void; disabled?: boolean } }[] = [
+    { key: "beauty", icon: "sparkle", text: `예쁨 ${home.beauty}점 · 내일 용돈 깃털 ${allowance(home.beauty)}개`, sub: "물건 가짓수, 벽 장식, 싱싱한 화분, 다 모은 세트로 올라가요" },
   ];
-  if (step)
+  if (step) {
+    // 날이 모자라면 언제 넓힐 수 있는지와 남은 날, 날이 찼으면 깃털만 보면 된다
+    const ready = home.together >= step.days;
     rows.push({
       key: "grow",
       icon: "grow",
       text: `방을 ${step.size}칸으로 넓히기`,
-      sub: home.together ? `둥지에서 함께 ${home.together}일째 · ${step.days}일째부터` : `둘이 함께 살기 시작하면 · ${step.days}일째부터`,
-      action: { label: `${step.price.toLocaleString("ko-KR")}`, run: onGrow, disabled: home.together < step.days || coins < step.price },
+      sub: !home.together
+        ? `둘이 함께 살기 시작하고 ${step.days}일째부터 넓힐 수 있어요`
+        : ready
+          ? coins < step.price
+            ? `깃털이 ${(step.price - coins).toLocaleString("ko-KR")}개 더 있으면 넓힐 수 있어요`
+            : "지금 넓힐 수 있어요"
+          : `함께 ${step.days}일째에 넓힐 수 있어요 · 지금 ${home.together}일째`,
+      progress: home.together && !ready ? home.together / step.days : undefined,
+      action: { label: `${step.price.toLocaleString("ko-KR")}`, run: onGrow, disabled: !ready || coins < step.price },
     });
+  }
   else rows.push({ key: "grow", icon: "grow", text: `가장 넓은 방(${home.size}칸)이에요` });
   if (home.anniversary) rows.push({ key: "anniv", icon: "party", text: `오늘은 둘의 ${home.anniversary}이에요`, sub: "우편함에 기념 선물이 와요" });
   else if (home.nextAnniversary) rows.push({ key: "anniv", icon: "party", text: `${home.nextAnniversary.label}까지 ${home.nextAnniversary.inDays}일`, sub: home.nextAnniversary.day.replace(/^(\d+)-0?(\d+)-0?(\d+)$/, "$1년 $2월 $3일") });
   rows.push({ key: "hearts", icon: "heart", text: `오늘 이웃에게 받은 하트 ${home.hearts.today}개` });
   return (
     <div>
-      <h2 className="mb-2 text-title font-semibold">우리 둥지</h2>
+      <h2 className="mb-2 text-title font-semibold">우리 블라썸</h2>
       <ul className="divide-y divide-edge-soft overflow-hidden rounded-xl bg-glass">
         {rows.map((r) => (
           <li key={r.key} className="flex min-h-[60px] items-center gap-3 px-4 py-2.5">
@@ -140,6 +151,11 @@ export function NestPanel({ home, onGrow }: { home: HomeView; onGrow: () => void
             <span className="min-w-0 flex-1">
               <span className="block text-body">{r.text}</span>
               {r.sub && <span className="block text-aside text-dim">{r.sub}</span>}
+              {r.progress !== undefined && (
+                <span className="mt-1.5 block h-1 w-full max-w-48 overflow-hidden rounded-full bg-glass-raised" role="meter" aria-label="넓힐 수 있는 날까지" aria-valuenow={Math.round(r.progress * 100)} aria-valuemin={0} aria-valuemax={100}>
+                  <span className="block h-full rounded-full bg-foreground/60" style={{ width: `${Math.max(6, r.progress * 100)}%` }} />
+                </span>
+              )}
             </span>
             {r.action && (
               <button type="button" onClick={r.action.run} disabled={r.action.disabled} className="btn btn-pill h-11 shrink-0 px-3.5 text-ui">

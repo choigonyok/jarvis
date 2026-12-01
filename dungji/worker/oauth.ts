@@ -306,10 +306,10 @@ function mountProvider(app: Hono<AppEnv>, H: Helpers, p: Provider) {
     const flow: Flow = { s: newId(24), e: H.now() + FLOW_MS };
     if (linkValue) {
       const ticket = await unseal<LinkTicket>(c.env, p, "link", linkValue);
-      if (!ticket) return notePage(c, "이 주소는 시간이 지났어요", `둥지 설정에서 '${t.name} 잇기'를 다시 눌러 주세요.`, 401);
+      if (!ticket) return notePage(c, "이 주소는 시간이 지났어요", `블라썸 설정에서 '${t.name} 잇기'를 다시 눌러 주세요.`, 401);
       // 한 번만: 새어 나간 주소로 남의 계정을 잇지 못하게
       const used = await c.env.DB.prepare("INSERT OR IGNORE INTO sso_used (nonce, expires_at) VALUES (?, ?)").bind(`${p}:${ticket.n}`, ticket.e).run();
-      if (!used.meta.changes) return notePage(c, "이미 쓴 주소예요", `둥지 설정에서 '${t.name} 잇기'를 다시 눌러 주세요.`, 401);
+      if (!used.meta.changes) return notePage(c, "이미 쓴 주소예요", `블라썸 설정에서 '${t.name} 잇기'를 다시 눌러 주세요.`, 401);
       flow.l = ticket.u;
       flow.w = ticket.w;
     } else {
@@ -330,7 +330,7 @@ function mountProvider(app: Hono<AppEnv>, H: Helpers, p: Provider) {
     const back = (why: string, to = flow?.n ?? "/") => c.redirect(`${to}?oauth=${why}&via=${p}`, 302);
     if (!cr) return back("off");
     if (!flow || !q.state || !sameText(q.state, flow.s))
-      return flow?.l ? notePage(c, "다시 해 주세요", `${t.name}에 다녀오는 사이 시간이 지났어요. 둥지 설정에서 '${t.name} 잇기'를 다시 눌러 주세요.`, 401) : back("expired");
+      return flow?.l ? notePage(c, "다시 해 주세요", `${t.name}에 다녀오는 사이 시간이 지났어요. 블라썸 설정에서 '${t.name} 잇기'를 다시 눌러 주세요.`, 401) : back("expired");
     const linking = flow.l ? { user: flow.l, window: flow.w !== "page" } : null;
     if (q.error || !q.code) {
       // 로그인 화면에서 그만뒀다(동의 안 함, 취소)
@@ -344,7 +344,7 @@ function mountProvider(app: Hono<AppEnv>, H: Helpers, p: Provider) {
     } catch (err) {
       console.warn(`${t.name}에 닿지 못했습니다`, { err: String(err) });
     }
-    if (!profile) return linking?.window ? notePage(c, `${t.name}에서 확인하지 못했어요`, "잠시 뒤에 둥지 설정에서 다시 해 주세요.", 400) : back("fail", linking ? "/" : undefined);
+    if (!profile) return linking?.window ? notePage(c, `${t.name}에서 확인하지 못했어요`, "잠시 뒤에 블라썸 설정에서 다시 해 주세요.", 400) : back("fail", linking ? "/" : undefined);
 
     const db = c.env.DB;
     if (linking) {
@@ -354,7 +354,7 @@ function mountProvider(app: Hono<AppEnv>, H: Helpers, p: Provider) {
         if ((err as { code?: string }).code !== "oauth_taken") throw err;
         return linking.window ? notePage(c, `이미 다른 블라썸 계정에 이어진 ${t.name} 계정이에요`, `그 계정에서 끊거나, 다른 ${t.name} 계정으로 이어 주세요.`, 409) : back("taken", "/");
       }
-      return linking.window ? notePage(c, `${t.obj} 이었어요`, `이제 jarvis 없이도 '${t.login}'으로 이 둥지에 들어와요. 이 창은 닫아도 돼요.`) : back("linked", "/");
+      return linking.window ? notePage(c, `${t.obj} 이었어요`, `이제 jarvis 없이도 '${t.login}'으로 이 블라썸에 들어와요. 이 창은 닫아도 돼요.`) : back("linked", "/");
     }
 
     const owner = await ownerOf(db, p, profile.id);

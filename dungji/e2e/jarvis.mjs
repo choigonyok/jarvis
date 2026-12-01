@@ -12,6 +12,14 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
+/** 시험 커플은 늘 막 짝지은 둘이라 '함께 살기 시작했어요' 축하가 뜬다: 이미 본 것으로 해 둔다(src/pages/invite.tsx) */
+const SEEN_JOINED = () => {
+  const get = Storage.prototype.getItem;
+  Storage.prototype.getItem = function (key) {
+    return typeof key === "string" && key.startsWith("dungji:joined:") ? "1" : get.call(this, key);
+  };
+};
+
 const JARVIS = process.env.JARVIS ?? "http://localhost:3301";
 const PERSIST = process.argv[2] ?? ".wrangler-test";
 const d1dir = join(PERSIST, "v3/d1/miniflare-D1DatabaseObject");
@@ -28,6 +36,7 @@ const visible = (loc, ms = 10_000) => loc.waitFor({ state: "visible", timeout: m
 
 const browser = await chromium.launch({ channel: "chrome" });
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: "ko-KR", timezoneId: "Asia/Seoul" });
+await ctx.addInitScript(SEEN_JOINED);
 const page = await ctx.newPage();
 const login = await page.request.post(`${JARVIS}/api/auth/login`, {
   data: { id: process.env.JARVIS_AUTH_ID ?? "tester", password: process.env.JARVIS_AUTH_PASSWORD ?? "local-pass-123" },
@@ -41,7 +50,7 @@ const frame = page.frameLocator('iframe[title="블라썸"]');
 const ask = frame.getByRole("dialog", { name: "블라썸에 처음 왔어요" });
 check("처음 들어오면 이름을 묻는다", await visible(ask));
 await ask.getByLabel("내 이름").fill("운영자");
-await ask.getByLabel("둥지 이름").fill("시험 둥지");
+await ask.getByLabel("블라썸 이름").fill("시험 둥지");
 await ask.getByRole("button", { name: "들어가기" }).click();
 check("이름을 정하면 둥지가 보인다", await visible(frame.locator("h1", { hasText: "시험 둥지" })));
 check("방이 그려진다", await visible(frame.locator(".room-svg")));

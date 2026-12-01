@@ -256,3 +256,6 @@ function SleepingSprite({ v }: { v: CharView }) {
     </g>
   );
 }
+
+/** 그 옷(모자·망토·안경)을 손으로 그린 그림이 있나: 없으면 손그림 캐릭터에게 입혀도 보이지 않는다(src/life/drawn.ts) */
+export const hasWearArt = (key: string) => Boolean(WEAR_ART[key]);

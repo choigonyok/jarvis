@@ -8,6 +8,14 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
+/** 시험 커플은 늘 막 짝지은 둘이라 '함께 살기 시작했어요' 축하가 뜬다: 이미 본 것으로 해 둔다(src/pages/invite.tsx) */
+const SEEN_JOINED = () => {
+  const get = Storage.prototype.getItem;
+  Storage.prototype.getItem = function (key) {
+    return typeof key === "string" && key.startsWith("dungji:joined:") ? "1" : get.call(this, key);
+  };
+};
+
 const BASE = process.argv[2] ?? "http://127.0.0.1:8788";
 const PERSIST = process.argv[3] ?? ".wrangler-test";
 const OUT = "e2e/shots";
@@ -86,6 +94,7 @@ async function shoot(browser, who, view, path, file, { night = false, light = fa
     timezoneId: "Asia/Seoul",
     locale: "ko-KR",
   });
+  await ctx.addInitScript(SEEN_JOINED);
   if (who) await ctx.addCookies([{ name: "dj", value: who.cookie.split("=")[1], url: BASE }]);
   const page = await ctx.newPage();
   page.on("pageerror", (e) => problems.push(`${file}: ${e.message}`));
@@ -114,8 +123,8 @@ await shoot(chrome, yun, VIEWS[0], `/h/${slug}?tab=guestbook`, "phone-guestbook-
 await shoot(chrome, yun, VIEWS[0], `/h/${slug}?tab=neighbors`, "phone-neighbors");
 await shoot(chrome, moon, VIEWS[0], `/h/${slug}`, "phone-visit");
 await shoot(chrome, moon, VIEWS[1], `/h/${slug}?tab=guestbook`, "pad-visit-guestbook");
-await shoot(chrome, yun, VIEWS[0], `/h/${slug}`, "phone-shop", { before: (p) => p.getByRole("button", { name: "상점" }).click().then(() => p.waitForTimeout(400)) });
-await shoot(chrome, yun, VIEWS[0], `/h/${slug}`, "phone-storage", { before: (p) => p.getByRole("button", { name: /창고 \d/ }).click().then(() => p.waitForTimeout(400)) });
+await shoot(chrome, yun, VIEWS[0], `/h/${slug}`, "phone-shop", { before: (p) => p.getByRole("button", { name: "상점", exact: true }).click().then(() => p.waitForTimeout(400)) });
+await shoot(chrome, yun, VIEWS[0], `/h/${slug}`, "phone-storage", { before: (p) => p.getByRole("button", { name: /^창고/ }).filter({ visible: true }).first().click().then(() => p.waitForTimeout(400)) });
 await shoot(chrome, yun, VIEWS[1], `/h/${slug}`, "pad-care-tank", {
   before: async (p) => {
     await p.locator(".room-tappable").filter({ has: p.locator("ellipse") }).nth(0).waitFor();
@@ -145,7 +154,7 @@ await shoot(chrome, yun, SE, `/h/${slug}`, "se-edit", {
 });
 await shoot(chrome, yun, SE, `/h/${slug}`, "se-shop-fish", {
   before: async (p) => {
-    await p.getByRole("button", { name: "상점" }).click();
+    await p.getByRole("button", { name: "상점", exact: true }).click();
     await p.getByRole("tab", { name: "물고기" }).click();
     await p.waitForTimeout(400);
   },

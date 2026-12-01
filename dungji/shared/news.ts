@@ -143,8 +143,8 @@ export function phrases(acts: Act[], today: string): string[] {
   const released = only(acts, "release").map((a) => a.name);
   if (released.length) said.push(released.length === 1 ? `${object(released[0])} 보내 줬어요` : `물고기 ${released.length}마리를 보내 줬어요`);
   const fields = distinct(only(acts, "home").map((a) => a.field));
-  if (fields.length > 1) said.push("둥지 정보를 바꿨어요");
-  else if (fields[0] === "name") said.push("둥지 이름을 바꿨어요");
+  if (fields.length > 1) said.push("블라썸 정보를 바꿨어요");
+  else if (fields[0] === "name") said.push("블라썸 이름을 바꿨어요");
   else if (fields[0] === "intro") said.push("한 줄 소개를 바꿨어요");
   else if (fields[0] === "since") said.push("처음 만난 날을 적었어요");
 
@@ -178,3 +178,6 @@ export function liveLine(who: string, acts: Act[], today: string): string | null
 
 /** 이름을 아직 정하지 않은 사람(jarvis 로 처음 들어와 이름을 묻는 중)을 상대에게 부르는 말 */
 export const UNNAMED = "상대";
+
+/** 이름을 정해 주지 않은 블라썸의 이름들. 첫 것이 새로 만드는 블라썸의 이름이고, 이름을 묻는 시트는 이 이름들을 빈칸으로 연다. */
+export const UNSET_HOME_NAMES: readonly string[] = ["우리 블라썸", "우리 둥지"];

@@ -12,6 +12,8 @@ import { stamp } from "../lib/time";
 import { useToast } from "../lib/toast";
 import { josa } from "../lib/josa";
 import { Character, DRAWN } from "../life/char";
+import { wearShown } from "../life/drawn";
+import { starsShown } from "../lib/stars";
 import { ItemThumb } from "../room/Thumb";
 import { Room } from "../room/Room";
 import { useConfirm } from "../ui/confirm";
@@ -99,7 +101,10 @@ export function WardrobeSheet({ home, me, onClose, onSaved }: { home: HomeView; 
   // 입어 보는 중: 아직 없는 옷이 섞였으면 저장하지 않는다(사면 입을 수 있다)
   const pieces = [look.char, look.color, look.hood, look.hat, look.cape, look.glasses, ...SITUATIONS.map((s) => look.outfits[s])].filter(Boolean) as string[];
   const trying = pieces.filter((k) => !owned(k));
-  const list = WEARS.filter((w) => w.slot === slot && (!w.season || w.season === monthOf(Date.now()) || owned(w.key)))
+  // 손그림에 보이지 않는 옷과, 살 길이 없는 별 옷은 내놓지 않는다(가진 별 옷은 남긴다)
+  const starsOk = starsShown({ payments: home.payments, stars });
+  const slots = SLOT_NAMES.filter(([k]) => WEARS.some((w) => w.slot === k && wearShown(w.key)));
+  const list = WEARS.filter((w) => w.slot === slot && wearShown(w.key) && (starsOk || !w.stars || owned(w.key)) && (!w.season || w.season === monthOf(Date.now()) || owned(w.key)))
     .sort((a, b) => (slot === "outfit" ? Number(b.when === sit) - Number(a.when === sit) : 0));
   const selected = (k: string) => (slot === "outfit" ? look.outfits[sit] === k : look[slot as Exclude<WearSlot, "outfit">] === k);
   const choose = (k: string | null) => setLook(slot === "outfit" ? { ...look, outfits: { ...look.outfits, [sit]: k } } : { ...look, [slot]: k });
@@ -138,7 +143,7 @@ export function WardrobeSheet({ home, me, onClose, onSaved }: { home: HomeView; 
     }
   }
 
-  const together = partner && coupleLook(look, partner.look);
+  const together = partner && coupleLook(look, partner.look, DRAWN);
   const afford = (k: string) => {
     const def = wearDef(k)!;
     return def.stars ? stars >= def.stars : coins >= def.price;
@@ -149,9 +154,9 @@ export function WardrobeSheet({ home, me, onClose, onSaved }: { home: HomeView; 
     return Boolean(partner && def && !def.pair && onSale(k, Date.now()) && !ward.partnerHas.includes(k));
   };
   const GiftButton = ({ k }: { k: string }) => (
-    <button type="button" disabled={busy || !afford(k)} onClick={() => setGift(k)} className="btn btn-pill h-9 min-h-0 flex-1 px-1 text-aside" aria-label={`${wearDef(k)?.name ?? ""} 선물`}>
-      <Icon name="gift" className="size-3.5" />
-      선물
+    <button type="button" disabled={busy || !afford(k)} onClick={() => setGift(k)} className="btn btn-pill h-11 min-h-0 min-w-0 flex-1 px-1 text-aside" aria-label={`${wearDef(k)?.name ?? ""} 선물`}>
+      <Icon name="gift" className="size-4 shrink-0" />
+      <span className="max-[400px]:sr-only">선물</span>
     </button>
   );
   return (
@@ -174,31 +179,37 @@ export function WardrobeSheet({ home, me, onClose, onSaved }: { home: HomeView; 
         <div className="min-w-0 flex-1">
           <p className="text-body font-semibold">{me.name}</p>
           <p className="mt-1 text-ui text-dim">
-            {[DRAWN && wearDef(look.char)?.name, wearDef(look.color)?.name, previewOutfit && wearDef(previewOutfit)?.name, look.hat && wearDef(look.hat)?.name, look.cape && wearDef(look.cape)?.name, look.glasses && wearDef(look.glasses)?.name]
+            {[DRAWN && look.char, look.color, previewOutfit, look.hat, look.cape, look.glasses]
+              .filter((k): k is string => Boolean(k) && wearShown(k as string))
+              .map((k) => wearDef(k)?.name)
               .filter(Boolean)
               .join(", ")}
           </p>
           {partner && (
-            <p className="mt-2 text-aside text-dim">{together ? `${partner.name}님과 커플룩이에요. 둘이 가까이 서면 하트를 띄워요.` : `${partner.name}님과 같은 후드·같은 색, 또는 짝 옷을 한 벌씩 입으면 커플룩이 돼요.`}</p>
+            <p className="mt-2 text-aside text-dim">
+              {together
+                ? `${partner.name}님과 커플룩이에요. 둘이 가까이 서면 하트를 띄워요.`
+                : `${partner.name}님과 ${DRAWN ? "같은 색" : "같은 후드·같은 색"}${starsOk ? ", 또는 짝 옷을 한 벌씩" : ""} 입으면 커플룩이 돼요.`}
+            </p>
           )}
           <p className="mt-2 flex items-center gap-3 text-ui">
             <Feathers n={coins} />
-            <Stars n={stars} />
+            {starsOk && <Stars n={stars} />}
           </p>
         </div>
       </div>
-      {DRAWN && <p className="mt-3 rounded-lg bg-glass px-3 py-2 text-aside text-dim">그림에는 캐릭터·색·옷과 산타 모자·생일 고깔모자·산타 망토·외계인 선글라스가 보여요. 옷은 상황마다 골라 두면 밤·비·눈에 알아서 갈아입어요. 후드·다른 모자·안경 그림은 곧 더해요.</p>}
       <div className="scroll-row -mx-5 mt-4 flex gap-1.5 overflow-x-auto px-5 pb-1" role="tablist" aria-label="옷 종류">
-        {SLOT_NAMES.map(([k, name]) => (
+        {slots.map(([k, name]) => (
           <button key={k} type="button" role="tab" aria-selected={slot === k} onClick={() => setSlot(k)} className={`focus-ring h-11 shrink-0 rounded-full border px-4 text-ui ${slot === k ? "border-edge bg-glass-raised font-medium text-foreground" : "border-transparent text-dim"}`}>
             {name}
           </button>
         ))}
       </div>
+      {slot === "outfit" && <p className="mt-3 text-aside text-dim">상황마다 옷을 골라 두면 밤·비·눈에 알아서 갈아입어요.</p>}
       {slot === "outfit" && (
         <div className="mt-2 flex flex-wrap gap-1.5" role="radiogroup" aria-label="어느 상황의 옷">
           {SITUATIONS.map((s) => (
-            <button key={s} type="button" role="radio" aria-checked={sit === s} onClick={() => setSit(s)} className={`h-9 rounded-full px-3 text-aside ${sit === s ? "bg-glass-raised font-semibold ring-1 ring-foreground" : "bg-well text-dim"}`}>
+            <button key={s} type="button" role="radio" aria-checked={sit === s} onClick={() => setSit(s)} className={`h-11 rounded-full px-3.5 text-aside ${sit === s ? "bg-glass-raised font-semibold ring-1 ring-foreground" : "bg-well text-dim"}`}>
               {SITUATION_NAMES[s]}
             </button>
           ))}
@@ -238,12 +249,12 @@ export function WardrobeSheet({ home, me, onClose, onSaved }: { home: HomeView; 
               </button>
               {!has && (
                 <div className="mt-1.5 grid w-full gap-1">
-                  <button type="button" disabled={busy || !afford(w.key)} onClick={() => void buy(w.key)} className="btn btn-approve h-9 min-h-0 w-full text-aside">
+                  <button type="button" disabled={busy || !afford(w.key)} onClick={() => void buy(w.key)} className="btn btn-approve h-11 min-h-0 w-full text-aside">
                     <Price feathers={w.stars ? 0 : w.price} stars={w.stars ?? 0} />
                   </button>
                   <div className="flex gap-1">
                     {giftable(w.key) && <GiftButton k={w.key} />}
-                    <WishButton k={w.key} className="size-9" />
+                    <WishButton k={w.key} />
                   </div>
                 </div>
               )}
@@ -281,6 +292,7 @@ export function WardrobeSheet({ home, me, onClose, onSaved }: { home: HomeView; 
             },
             say: (m) => toast.show(m),
             tryItem: () => undefined,
+            previewTheme: () => undefined,
           }}
           onClose={() => setGift(null)}
         />
@@ -303,7 +315,12 @@ export function GiftsSheet({ actions, onClose }: { actions: HomeActions; onClose
       {!gifts ? (
         <p className="py-10 text-center text-body text-dim">여는 중</p>
       ) : gifts.length === 0 ? (
-        <p className="rounded-xl bg-glass px-4 py-6 text-center text-body text-dim">와 있는 선물이 없어요.</p>
+        <div className="rounded-xl bg-glass px-4 py-6 text-center">
+          <p className="text-body text-dim">와 있는 선물이 없어요. 상대나 이웃이 보낸 선물이 여기에 와요.</p>
+          <button type="button" className="btn btn-raised mt-3 h-11 px-5 text-ui" onClick={() => actions.openSheet({ kind: "shop" })}>
+            상점에서 선물 고르기
+          </button>
+        </div>
       ) : (
         <ul className="space-y-2.5">
           {gifts.map((g) => {
@@ -379,18 +396,18 @@ export function SendGiftSheet({ itemId, home, actions, onClose }: { itemId: stri
         </button>
       }
     >
-      <p className="text-ui text-dim">창고에서 꺼내 이웃 둥지의 우편함으로 보내요. 받은 둥지는 팔아도 깃털을 받지 않아요.</p>
+      <p className="text-ui text-dim">창고에서 꺼내 이웃 블라썸의 우편함으로 보내요. 받은 블라썸은 팔아도 깃털을 받지 않아요.</p>
       <label className="mt-3 block">
         <span className="mb-1.5 block text-ui font-semibold">한마디</span>
         <input className="field" value={note} maxLength={40} onChange={(e) => setNote(e.target.value)} placeholder="놀러 와 줘서 고마워요" />
       </label>
-      <p className="mt-4 mb-1.5 text-ui font-semibold">받을 둥지</p>
+      <p className="mt-4 mb-1.5 text-ui font-semibold">받을 블라썸</p>
       {!homes ? (
         <p className="py-6 text-center text-ui text-dim">이웃을 찾는 중</p>
       ) : homes.length === 0 ? (
         <p className="rounded-xl bg-glass px-4 py-4 text-ui text-dim">아직 선물할 이웃이 없어요. 이웃 칸에서 놀러 가 보세요.</p>
       ) : (
-        <ul className="space-y-1.5" role="radiogroup" aria-label="받을 둥지">
+        <ul className="space-y-1.5" role="radiogroup" aria-label="받을 블라썸">
           {homes.slice(0, 20).map((h) => (
             <li key={h.slug}>
               <button type="button" role="radio" aria-checked={to === h.slug} onClick={() => setTo(h.slug)} className={`flex min-h-[52px] w-full items-center gap-3 rounded-xl px-4 text-left ${to === h.slug ? "bg-glass-raised ring-2 ring-foreground" : "bg-glass"}`}>
@@ -609,19 +626,19 @@ export function LeaveSheet({ home, me, onMe, onClose }: { home: HomeView; me: Me
   const toast = useToast();
   const confirm = useConfirm();
   const [diary, setDiary] = useState<"keep" | "delete">("keep");
-  const [name, setName] = useState("새 둥지");
+  const [name, setName] = useState("새 블라썸");
   const partner = home.members.find((m) => m.id !== me.id);
   return (
     <Sheet
       open
       onClose={onClose}
-      title="둥지 떠나기"
+      title="블라썸 떠나기"
       footer={
         <button
           type="button"
           className="btn btn-refuse h-12 w-full"
           onClick={async () => {
-            const ok = await confirm({ title: `${josa(home.name, "을", "를")} 떠날까요?`, detail: "떠나면 이 둥지에 다시 들어오려면 새 초대 코드가 있어야 해요.", verb: "떠나기" });
+            const ok = await confirm({ title: `${josa(home.name, "을", "를")} 떠날까요?`, detail: "떠나면 이 블라썸에 다시 들어오려면 새 초대 코드가 있어야 해요.", verb: "떠나기" });
             if (!ok) return;
             try {
               const r = await api<{ me: Me }>("POST", "/me/leave", { diary, homeName: name });
@@ -638,14 +655,14 @@ export function LeaveSheet({ home, me, onMe, onClose }: { home: HomeView; me: Me
     >
       <div className="space-y-3 text-body">
         <p>
-          둥지(방, 물건, 깃털, 연대기)는 {partner ? `${partner.name}님에게` : "남는 사람에게"} 그대로 남아요. 나는 새 둥지에서 다시 시작하고, 내 옷과 옷장은 가져가요.
+          블라썸(방, 물건, 깃털, 연대기)은 {partner ? `${partner.name}님에게` : "남는 사람에게"} 그대로 남아요. 나는 새 블라썸에서 다시 시작하고, 내 옷과 옷장은 가져가요.
         </p>
         <fieldset className="rounded-xl bg-glass p-3">
           <legend className="sr-only">내가 쓴 일기</legend>
           <p className="mb-2 text-ui font-semibold">내가 쓴 일기와 댓글</p>
           {(
             [
-              ["keep", "둥지에 남기기", "남는 사람이 계속 볼 수 있어요"],
+              ["keep", "블라썸에 남기기", "남는 사람이 계속 볼 수 있어요"],
               ["delete", "지우기", "내가 쓴 것만 지워요. 되돌릴 수 없어요"],
             ] as const
           ).map(([k, label, hint]) => (
@@ -659,7 +676,7 @@ export function LeaveSheet({ home, me, onMe, onClose }: { home: HomeView; me: Me
           ))}
         </fieldset>
         <label className="block">
-          <span className="mb-1.5 block text-ui font-semibold">새 둥지 이름</span>
+          <span className="mb-1.5 block text-ui font-semibold">새 블라썸 이름</span>
           <input className="field" value={name} maxLength={16} onChange={(e) => setName(e.target.value)} />
         </label>
       </div>

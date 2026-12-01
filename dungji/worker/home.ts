@@ -265,6 +265,8 @@ export interface ViewExtras {
   pass?: PassView;
   peddler?: PeddlerView | null;
   birthdays?: Record<string, string | null>;
+  payments?: boolean;
+  firsts?: HomeView["firsts"];
 }
 
 /** 저장해 둔 날씨: 동네가 바뀌었으면 버린다. */
@@ -329,6 +331,8 @@ export function homeView(couple: CoupleRow, state: HomeState, now: number, extra
     if (extra.pass) view.pass = extra.pass;
     view.peddler = extra.peddler ?? null;
     view.birthdays = extra.birthdays ?? {};
+    view.payments = Boolean(extra.payments);
+    if (extra.firsts) view.firsts = extra.firsts;
   } else {
     view.helpLeft = extra.helpLeft ?? 0;
   }

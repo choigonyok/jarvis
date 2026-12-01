@@ -40,6 +40,9 @@ import {
   Download,
   Share2,
   RefreshCw,
+  Ellipsis,
+  LayoutGrid,
+  UserPlus,
   Archive,
   ArrowDownLeft,
   ArrowDownRight,
@@ -161,6 +164,9 @@ const ICONS: Record<string, LucideIcon> = {
   download: Download,
   share: Share2,
   refresh: RefreshCw,
+  more: LayoutGrid,
+  dots: Ellipsis,
+  invite: UserPlus,
 };
 
 export function Icon({ name, className = "size-5", title, strong }: { name: string; className?: string; title?: string; strong?: boolean }) {

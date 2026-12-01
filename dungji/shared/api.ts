@@ -288,6 +288,10 @@ export interface HomeView {
   pass?: PassView;
   peddler?: PeddlerView | null;
   birthdays?: Record<string, string | null>;
+  /** 주인에게만: 별을 돈으로 살 수 있나(결제가 붙었나). 아니고 별도 없으면 화면이 별로 사는 것을 감춘다. */
+  payments?: boolean;
+  /** 주인에게만, 만든 지 두 주 안의 블라썸: 첫 주 안내의 칸(물건 들이기, 첫 일기, 이웃 놀러 가기)을 했나 */
+  firsts?: { bought: boolean; diary: boolean; visited: boolean };
 }
 
 export interface Reward {
@@ -310,6 +314,8 @@ export interface Neighbor {
   cleanliness: number;
   visits: number;
   activeAt: number;
+  /** 목록에 그리는 작은 방(방에 놓인 물건만) */
+  room?: RoomSnapshot;
 }
 
 export interface DiaryEntry {

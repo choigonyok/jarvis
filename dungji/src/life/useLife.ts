@@ -155,6 +155,7 @@ export function useLife(home: HomeView | null, me: Me): Life | null {
       look: m.look,
       guest: false,
       waiting: !online.includes(m.id) && now - m.seenAt > WAIT_AFTER,
+      awake: online.includes(m.id),
     }));
     for (const g of guests) {
       if (list.some((a) => a.id === g.id)) continue;

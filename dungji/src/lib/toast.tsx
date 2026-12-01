@@ -18,7 +18,8 @@ interface ToastApi {
 const ToastCtx = createContext<ToastApi>({ show: () => undefined, feathers: () => undefined });
 export const useToast = () => useContext(ToastCtx);
 
-const SHOW_MS = 2400;
+/** 떠 있는 시간: 짧은 말은 2.4초, 긴 말은 글자 수만큼 더(5초까지) */
+const showMs = (text: string) => Math.min(5000, 2400 + Math.max(0, text.length - 18) * 70);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<Toast | null>(null);
@@ -28,7 +29,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     const id = ++seq.current;
     setToast({ ...t, id });
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => setToast((cur) => (cur?.id === id ? null : cur)), SHOW_MS);
+    timer.current = setTimeout(() => setToast((cur) => (cur?.id === id ? null : cur)), showMs(t.text));
   }, []);
   const api = useMemo<ToastApi>(
     () => ({

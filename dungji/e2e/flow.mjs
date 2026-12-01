@@ -8,6 +8,14 @@ import { DatabaseSync } from "node:sqlite";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
+/** 시험 커플은 늘 막 짝지은 둘이라 '함께 살기 시작했어요' 축하가 뜬다: 이미 본 것으로 해 둔다(src/pages/invite.tsx) */
+const SEEN_JOINED = () => {
+  const get = Storage.prototype.getItem;
+  Storage.prototype.getItem = function (key) {
+    return typeof key === "string" && key.startsWith("dungji:joined:") ? "1" : get.call(this, key);
+  };
+};
+
 const BASE = process.argv[2] ?? "http://127.0.0.1:8788";
 const PERSIST = process.argv[3] ?? ".wrangler-test";
 const ENGINE = process.argv[4] ?? "chromium";
@@ -57,6 +65,7 @@ const browser = await engine.launch(
 const errors = [];
 async function open(user, path, size = { width: 390, height: 844 }) {
   const ctx = await browser.newContext({ viewport: size, hasTouch: false, timezoneId: "Asia/Seoul", locale: "ko-KR", permissions: ENGINE === "webkit" ? [] : ["microphone"] });
+  await ctx.addInitScript(SEEN_JOINED);
   await ctx.addCookies([{ name: "dj", value: user.cookie.split("=")[1], url: BASE }]);
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(`${user.me.name}: ${e.message}`));
@@ -74,7 +83,22 @@ const toastHas = (page, text) => page.locator(".toast", { hasText: text }).first
 const dirtCount = (page) => page.evaluate(() => new Set([...document.querySelectorAll("[data-dirt]")].map((e) => e.getAttribute("data-dirt"))).size);
 /** 사람이 실제로 누를 수 있는 먼지 하나를 누른다(그 자리의 맨 위 그림이 먼지인 것). */
 async function tapDirt(page) {
-  const pt = await page.evaluate(() => {
+  // 들어와 있는 사람의 캐릭터는 깨어서 돌아다니며 먼지를 몸으로 가릴 수 있다: 비켜설 때까지 잠깐씩 다시 찾고,
+  // 그래도 가려져 있으면(한 자리에 오래 머문다) 키보드로 누른다 - 먼지는 초점을 받는 단추다.
+  for (let tries = 0; tries < 8; tries++) {
+    const pt = await freeDirt(page);
+    if (pt) return page.mouse.click(pt.x, pt.y);
+    await page.waitForTimeout(400);
+  }
+  const dirt = page.locator("[data-dirt]").last();
+  if (!(await dirt.count())) throw new Error("먼지가 없어요");
+  await dirt.focus();
+  await page.keyboard.press("Enter");
+}
+
+/** 다른 것에 가리지 않은 먼지 하나의 가운데 */
+async function freeDirt(page) {
+  return page.evaluate(() => {
     for (const el of [...document.querySelectorAll("[data-dirt]")].reverse()) {
       el.scrollIntoView({ block: "center" });
       const r = el.getBoundingClientRect();
@@ -84,8 +108,6 @@ async function tapDirt(page) {
     }
     return null;
   });
-  if (!pt) throw new Error("누를 수 있는 먼지가 없어요");
-  await page.mouse.click(pt.x, pt.y);
 }
 
 // ── 주인: 청소 ──
@@ -104,11 +126,11 @@ await a.setViewportSize({ width: 390, height: 560 });
 const hiddenBefore = await a.evaluate(() => {
   const shop = [...document.querySelectorAll("button")].find((b) => b.textContent.includes("상점"));
   window.scrollBy(0, shop.getBoundingClientRect().top - 70);
-  const nav = document.querySelector('nav[aria-label="둥지 메뉴"]').getBoundingClientRect();
+  const nav = document.querySelector('nav[aria-label="블라썸 메뉴"]').getBoundingClientRect();
   return document.querySelector(".sky").getBoundingClientRect().top < nav.bottom;
 });
 check("(준비) 상점을 열 때 방 위쪽이 화면 밖에 있다", hiddenBefore);
-await a.getByRole("button", { name: "상점" }).click();
+await a.getByRole("button", { name: "상점", exact: true }).click();
 // 시즌이 있는 달에는 '이달의 것' 칸이 먼저 열린다
 await a.getByRole("tab", { name: "가구" }).click();
 const card = a.locator("li", { hasText: "낮은 탁자" });
@@ -124,7 +146,7 @@ check("산 탁자가 골라져 있다", (await node.getAttribute("aria-pressed")
 // (시트를 닫는 뒤로가기가 그 스크롤을 끊거나 상점을 연 자리로 되돌리면 방 위쪽이 메뉴 줄 아래로 숨는다.)
 await a.waitForTimeout(900);
 const framed = await a.evaluate(() => {
-  const nav = document.querySelector('nav[aria-label="둥지 메뉴"]').getBoundingClientRect();
+  const nav = document.querySelector('nav[aria-label="블라썸 메뉴"]').getBoundingClientRect();
   const room = document.querySelector(".sky").getBoundingClientRect();
   const done = [...document.querySelectorAll("button")].find((b) => b.textContent.includes("다 꾸몄어요")).getBoundingClientRect();
   return { navBottom: Math.round(nav.bottom), roomTop: Math.round(room.top), doneBottom: Math.round(done.bottom), vh: innerHeight };
@@ -308,12 +330,12 @@ check("답글", await visible(a.getByText("고마워요").first(), 3000));
 
 // ── 이웃 찾기와 놀러 가기 ──
 await a.getByRole("button", { name: "이웃" }).first().click();
-await a.getByPlaceholder("둥지나 사람 이름").fill("달빛 다락방");
+await a.getByPlaceholder("블라썸이나 사람 이름").fill("달빛 다락방");
 await a.getByRole("link", { name: new RegExp(`달빛 다락방 ${tag}`) }).first().click();
 await a.locator("h1", { hasText: `달빛 다락방 ${tag}` }).waitFor();
 check("이웃 둥지로 놀러 간다", a.url().includes(moon.me.home));
-await a.getByRole("link", { name: "우리 둥지", exact: true }).click();
-await a.getByPlaceholder("둥지나 사람 이름").waitFor();
+await a.getByRole("link", { name: "우리 블라썸", exact: true }).click();
+await a.getByPlaceholder("블라썸이나 사람 이름").waitFor();
 check("우리 둥지로 돌아오면 보던 이웃 칸이 다시 열린다", a.url().includes(slug) && a.url().includes("tab=neighbors"), a.url());
 await a.getByRole("button", { name: "우리 방" }).first().click();
 await a.locator("h1", { hasText: `숲속 둥지 ${tag}` }).waitFor();

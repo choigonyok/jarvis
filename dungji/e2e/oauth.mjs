@@ -18,6 +18,14 @@ import { createServer } from "node:http";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
+/** 시험 커플은 늘 막 짝지은 둘이라 '함께 살기 시작했어요' 축하가 뜬다: 이미 본 것으로 해 둔다(src/pages/invite.tsx) */
+const SEEN_JOINED = () => {
+  const get = Storage.prototype.getItem;
+  Storage.prototype.getItem = function (key) {
+    return typeof key === "string" && key.startsWith("dungji:joined:") ? "1" : get.call(this, key);
+  };
+};
+
 const BASE = process.argv[2] ?? "http://localhost:8795";
 const PERSIST = process.argv[3] ?? ".wrangler-test";
 const ENGINE = process.argv[4] ?? "chromium";
@@ -360,6 +368,7 @@ const browser = await engine.launch(ENGINE === "webkit" ? {} : { channel: "chrom
 const errors = [];
 async function fresh(size = { width: 390, height: 844 }, colorScheme = "light") {
   const ctx = await browser.newContext({ viewport: size, timezoneId: "Asia/Seoul", locale: "ko-KR", colorScheme });
+  await ctx.addInitScript(SEEN_JOINED);
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
   return page;
@@ -380,7 +389,7 @@ async function consent(page, id, nickname, go = "동의하기") {
 const b = await fresh();
 await entry(b);
 const nbtn = b.getByRole("link", { name: "네이버로 로그인" });
-check("현관 카드: 둥지로 들어가기 제목 아래 네이버로 로그인", (await visible(b.getByRole("heading", { name: "둥지로 들어가기" }))) && (await visible(nbtn)));
+check("현관 카드: 블라썸으로 들어가기 제목 아래 네이버로 로그인", (await visible(b.getByRole("heading", { name: "블라썸으로 들어가기" }))) && (await visible(nbtn)));
 check(
   "아이디·비밀번호 칸도 칸 바꾸기도 없다",
   (await b.getByLabel("아이디").count()) === 0 && (await b.locator("input[type=password]").count()) === 0 && (await b.getByRole("tab").count()) === 0 && (await b.locator(".entry-main input").count()) === 0,
@@ -403,16 +412,16 @@ check("처음 보는 네이버는 둥지 고르기 칸", await visible(panel));
 check("이름 칸에 네이버 별명", (await b.getByLabel("내 이름").inputValue()) === "냇물");
 check("아이디·비밀번호 칸은 없다", (await b.getByLabel("아이디").count()) === 0 && (await b.getByLabel("비밀번호", { exact: true }).count()) === 0);
 check("주소의 naver 표시는 지운다", !new URL(b.url()).searchParams.has("oauth"));
-await b.getByRole("button", { name: "둥지 만들기" }).click();
-check("빈 둥지 이름은 브라우저가 먼저 막는다", (await b.getByLabel("둥지 이름").evaluate((el) => !el.validity.valid)));
-await b.getByLabel("둥지 이름").fill(`냇물 둥지 ${tag}`);
-await b.getByRole("button", { name: "둥지 만들기" }).click();
+await b.getByRole("button", { name: "블라썸 만들기" }).click();
+check("빈 둥지 이름은 브라우저가 먼저 막는다", (await b.getByLabel("블라썸 이름").evaluate((el) => !el.validity.valid)));
+await b.getByLabel("블라썸 이름").fill(`냇물 둥지 ${tag}`);
+await b.getByRole("button", { name: "블라썸 만들기" }).click();
 await b.waitForURL(/\/h\//, { timeout: 15000 });
 check("네이버로 지은 둥지로 들어간다", await visible(b.getByRole("heading", { name: `냇물 둥지 ${tag}` })));
-await b.getByRole("button", { name: "둥지 설정" }).click();
-const set = b.getByRole("dialog", { name: "둥지 설정" });
+await b.getByRole("button", { name: "블라썸 설정" }).click();
+const set = b.getByRole("dialog", { name: "블라썸 설정" });
 check("설정 아래: 네이버로 들어왔어요, 네이버 이어짐, 끊기는 없다", (await visible(set.getByText("네이버로 들어왔어요"))) && (await visible(set.getByText("네이버 이어짐"))) && (await set.getByRole("button", { name: "끊기" }).count()) === 0);
-await set.getByRole("button", { name: "나가기" }).click();
+await set.getByRole("button", { name: "로그아웃" }).click();
 await b.locator(".entry-scene.is-ready").waitFor({ timeout: 8000 });
 await b.waitForTimeout(900);
 await b.locator(".entry-scene.is-ready").waitFor({ timeout: 8000 });
@@ -423,7 +432,7 @@ check("나갔다가 네이버로 바로 다시 들어온다", await visible(b.ge
 
 // 밖에서 들어온 화면의 설정에서 Google 을 잇고 끊는다. 들어온 지 오래되면 다시 들어와 달라고 한다.
 const riverId = db.prepare("SELECT user_id FROM sso_links WHERE provider = 'naver' AND subject = ?").get(`river-${tag}`)?.user_id;
-await b.getByRole("button", { name: "둥지 설정" }).click();
+await b.getByRole("button", { name: "블라썸 설정" }).click();
 const gRow = set.locator("div.rounded-xl", { hasText: "Google 계정으로 들어오기" });
 check("네이버로 들어온 화면의 설정: Google 잇기 단추가 이 화면에서", await visible(gRow.getByRole("button", { name: "잇기" })));
 await gRow.getByRole("button", { name: "잇기" }).click();
@@ -431,7 +440,7 @@ await consent(b, `stone-${tag}`, "돌");
 await b.waitForURL(/\/h\//, { timeout: 15000 });
 check("설정에서 이으면 둥지로 돌아와 알린다", await visible(b.getByText("Google 계정을 이었어요. 다음부터 Google 계정으로 들어와요")));
 check("이은 Google 이 그 계정에 붙었다", db.prepare("SELECT user_id FROM sso_links WHERE provider = 'google' AND subject = ?").get(`stone-${tag}`)?.user_id === riverId);
-await b.getByRole("button", { name: "둥지 설정" }).click();
+await b.getByRole("button", { name: "블라썸 설정" }).click();
 check("둘 다 이으면 두 줄 다 끊기가 있다", (await visible(set.getByText("Google 이어짐"))) && (await set.getByRole("button", { name: "끊기" }).count()) === 2);
 await set.locator("div.rounded-xl", { hasText: "Google 이어짐" }).getByRole("button", { name: "끊기" }).click();
 check("끊으면 잇기가 다시 보인다", await visible(gRow.getByRole("button", { name: "잇기" })));
@@ -460,8 +469,8 @@ if (await visible(nameSheet, 3000)) {
   await nameSheet.getByRole("button").last().click();
   await nameSheet.waitFor({ state: "hidden" });
 }
-await j.getByRole("button", { name: "둥지 설정" }).click();
-const jset = j.getByRole("dialog", { name: "둥지 설정" });
+await j.getByRole("button", { name: "블라썸 설정" }).click();
+const jset = j.getByRole("dialog", { name: "블라썸 설정" });
 const jlink = jset.locator("div.rounded-xl", { hasText: "네이버로 들어오기" }).getByRole("link", { name: "잇기" });
 check("jarvis 안의 설정: 네이버 잇기는 새 창 주소", (await visible(jlink)) && (await jlink.getAttribute("target")) === "_blank");
 const [win] = await Promise.all([j.context().waitForEvent("page"), jlink.click()]);
@@ -492,8 +501,8 @@ await g.getByRole("link", { name: "네이버로 들어가서 잇기" }).click();
 await consent(g, `river-${tag}`, "냇물");
 await g.waitForURL(/\/h\//, { timeout: 15000 });
 check("이어 둔 네이버로 들어가 Google 을 이었다고 알린다", (await visible(g.getByRole("heading", { name: `냇물 둥지 ${tag}` }))) && (await visible(g.getByText("Google 계정을 이었어요. 다음부터 Google 계정으로 들어와요"))));
-await g.getByRole("button", { name: "둥지 설정" }).click();
-const gset = g.getByRole("dialog", { name: "둥지 설정" });
+await g.getByRole("button", { name: "블라썸 설정" }).click();
+const gset = g.getByRole("dialog", { name: "블라썸 설정" });
 check(
   "둘 다 이은 사람의 설정: 네이버나 Google 계정으로 들어왔어요, 두 줄 다 끊기가 있다",
   (await visible(gset.getByText("네이버나 Google 계정으로 들어왔어요"))) && (await visible(gset.getByText("Google 이어짐"))) && (await gset.getByRole("button", { name: "끊기" }).count()) === 2,

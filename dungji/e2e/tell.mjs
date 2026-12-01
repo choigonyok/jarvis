@@ -15,6 +15,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 
+/** 시험 커플은 늘 막 짝지은 둘이라 '함께 살기 시작했어요' 축하가 뜬다: 이미 본 것으로 해 둔다(src/pages/invite.tsx) */
+const SEEN_JOINED = () => {
+  const get = Storage.prototype.getItem;
+  Storage.prototype.getItem = function (key) {
+    return typeof key === "string" && key.startsWith("dungji:joined:") ? "1" : get.call(this, key);
+  };
+};
+
 const PORT = Number(process.argv[2] ?? 8790);
 const BASE = `http://127.0.0.1:${PORT}`;
 const PERSIST = ".wrangler-tell";
@@ -229,6 +237,7 @@ process.on("unhandledRejection", async (e) => {
 });
 browser = await chromium.launch({ channel: "chrome" });
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: "Asia/Seoul", locale: "ko-KR" });
+await ctx.addInitScript(SEEN_JOINED);
 await ctx.addCookies([{ name: "dj", value: guest.cookie.split("=")[1], url: BASE }]);
 const page = await ctx.newPage();
 const errors = [];

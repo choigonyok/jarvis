@@ -1,17 +1,23 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { FISH, ITEMS, itemDef, plantDef, THEMES, type ItemDef, type ItemGroup } from "../../shared/catalog";
 import type { HomeResponse, HomeView, LedgerRow, Me, Privacy } from "../../shared/api";
 import { PLACES } from "../../shared/places";
 import { sellPrice } from "../../shared/rules";
-import { goodOf, monthDay, monthOf, onSale, seasonDef, seasonGoods, seasonLastDay, tagLine } from "../../shared/goods";
-import { ApiError, del, get, patch, post } from "../lib/api";
+import { UNSET_HOME_NAMES } from "../../shared/news";
+import { goodOf, isBirthday, monthDay, monthOf, onSale, seasonDef, seasonGoods, seasonLastDay, tagLine } from "../../shared/goods";
+import { ApiError, del, get, patch, post, put } from "../lib/api";
+import { EMBEDDED } from "../lib/embed";
+import { setThemeChoice, themeChoice, type ThemeChoice } from "../lib/theme";
 import { josa } from "../lib/josa";
-import { OUTSIDE, OUTSIDE_HOST } from "../lib/site";
-import { stamp } from "../lib/time";
+import { starsShown } from "../lib/stars";
+import { wearShown } from "../life/drawn";
+import { OUTSIDE_HOST } from "../lib/site";
+import { stamp, todayKey } from "../lib/time";
 import { useToast } from "../lib/toast";
 import { FishThumb, ItemThumb, ThemeThumb } from "../room/Thumb";
 import { Feathers, Icon, Price as Cost, Stars } from "../ui/icons";
-import { BirthdayField, GiftNote, GoodThumb, WishButton, buyGood } from "./more";
+import { BirthdayInput, GiftNote, GoodThumb, WishButton, buyGood } from "./more";
+import { inviteHow, useInviteShare } from "./invite";
 import { OauthLinkRows } from "./oauth-link";
 import { PROVIDERS, PROVIDER_TEXT } from "../../shared/oauth";
 import { useConfirm } from "../ui/confirm";
@@ -48,12 +54,86 @@ function Price({ n, coins }: { n: number; coins: number }) {
 
 // ── 상점 ─────────────────────────────────────────────────────────
 
+/**
+ * 상점 카드 한 장: 오른쪽 위 모서리에 찜, 그림·이름·한 줄·값(가진 수), 사기, 그 아래 놓아 보기와 선물.
+ * 좁은 폰(두 줄 카드가 110px 남짓)에서도 한 줄에 들어가게 선물은 그림 단추다.
+ */
+function ShopCard({
+  k,
+  thumb,
+  name,
+  blurb,
+  price,
+  owned = 0,
+  canBuy,
+  buyLabel,
+  onBuy,
+  onTry,
+  onGift,
+}: {
+  k: string;
+  thumb: ReactNode;
+  name: string;
+  blurb?: string;
+  price: ReactNode;
+  owned?: number;
+  canBuy: boolean;
+  buyLabel: string;
+  onBuy: () => void;
+  onTry?: () => void;
+  onGift?: () => void;
+}) {
+  return (
+    <li className="relative flex flex-col items-center rounded-xl bg-glass p-3 text-center">
+      <WishButton k={k} className="absolute top-0 right-0" />
+      {thumb}
+      <p className="mt-1 text-body leading-tight font-semibold">{name}</p>
+      {blurb && <p className="mt-0.5 text-aside leading-snug text-dim">{blurb}</p>}
+      <p className="mt-1 flex flex-wrap items-center justify-center gap-x-2">
+        {price}
+        {owned > 0 && <span className="tnum text-meta text-dim">가진 것 {owned}</span>}
+      </p>
+      <button type="button" disabled={!canBuy} onClick={onBuy} className="btn btn-approve mt-2 h-11 w-full text-ui">
+        {buyLabel}
+      </button>
+      {(onTry || onGift) && (
+        <div className="mt-1.5 flex w-full gap-1">
+          {onTry && (
+            <button type="button" className="btn btn-pill h-11 min-h-0 min-w-0 flex-1 px-1 text-aside" onClick={onTry}>
+              <Icon name="eye" className="size-4 shrink-0 max-[359px]:hidden" />
+              놓아 보기
+            </button>
+          )}
+          {onGift &&
+            (onTry ? (
+              <button type="button" disabled={!canBuy} className="btn btn-pill size-11 min-h-0 shrink-0 px-0" aria-label={`${name} 선물하기`} title="선물하기" onClick={onGift}>
+                <Icon name="gift" className="size-[18px]" />
+              </button>
+            ) : (
+              <button type="button" disabled={!canBuy} className="btn btn-pill h-11 min-h-0 flex-1 px-1 text-aside" aria-label={`${name} 선물하기`} onClick={onGift}>
+                <Icon name="gift" className="size-4" />
+                선물하기
+              </button>
+            ))}
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** 상점에서 찾을 때 견줄 글: 이름과 한 줄 소개(띄어쓰기 없이) */
+const plain = (s: string) => s.replace(/\s+/g, "");
+
 export function ShopSheet({ home, actions, initialTab, tankId, onClose }: { home: HomeView; actions: HomeActions; initialTab?: ShopTab; tankId?: string; onClose: () => void }) {
   const season = seasonDef(monthOf(Date.now()));
-  const seasonKeys = seasonGoods(monthOf(Date.now())).filter((k) => onSale(k, Date.now()));
+  const stars = home.stars ?? 0;
+  const starsOk = starsShown(home);
+  // 시즌 것은 별로 산다: 별을 얻을 길이 없는 사람에게는 칸째 감춘다(그러면 처음 여는 칸은 가구).
+  const seasonKeys = seasonGoods(monthOf(Date.now())).filter((k) => onSale(k, Date.now()) && (starsOk || !goodOf(k)?.stars) && (goodOf(k)?.type !== "wear" || wearShown(k)));
   const [tab, setTab] = useState<ShopTab>(initialTab ?? (seasonKeys.length ? "season" : "furniture"));
   const [gift, setGift] = useState<string | null>(null);
-  const stars = home.stars ?? 0;
+  const [q, setQ] = useState("");
+  const [can, setCan] = useState(false);
   const partner = home.members.length > 1;
   const tabsRef = useRef<HTMLDivElement>(null);
   // 칸이 열 개라 줄이 옆으로 넘어간다: 고른 칸(처음 열 때의 물고기 칸 같은)이 늘 보이게
@@ -63,164 +143,195 @@ export function ShopSheet({ home, actions, initialTab, tankId, onClose }: { home
   const coins = home.coins ?? 0;
   const tanks = home.items.filter((i) => i.place === "room" && i.tank);
   const [tank, setTank] = useState<string | undefined>(tankId ?? tanks[0]?.id);
-  const list: ItemDef[] = ITEMS.filter((i) => onShelf(i, tab));
+  const affordable = (feathers: number, starCost = 0) => (starCost ? stars >= starCost : coins >= feathers);
+  const owned = (key: string) => home.items.filter((i) => i.key === key).length;
+  const shown = (d: ItemDef) => (starsOk || !d.stars) && (!can || affordable(d.price, d.stars));
+  const list: ItemDef[] = ITEMS.filter((i) => onShelf(i, tab) && shown(i));
+  const needle = plain(q);
+  const found = needle ? ITEMS.filter((d) => SHOP_TABS.some(([t]) => onShelf(d, t)) && shown(d) && plain(`${d.name}${d.blurb ?? ""}`).includes(needle)) : [];
+  const foundThemes = needle ? THEMES.filter((t) => plain(t.name).includes(needle) && (!can || home.themes?.includes(t.key) || coins >= t.price)) : [];
+
+  const buyItem = async (key: string) => {
+    const r = await actions.act("/shop/item", { key });
+    if (r?.added?.place === "room") actions.arrange(r.added.id);
+  };
+
+  const itemCard = (d: ItemDef) => {
+    const ok = affordable(d.price, d.stars);
+    return (
+      <ShopCard
+        key={d.key}
+        k={d.key}
+        thumb={<ItemThumb itemKey={d.key} className="h-20 w-full" />}
+        name={d.name}
+        blurb={d.blurb}
+        price={d.stars ? <Stars n={d.stars} className={`text-ui font-semibold ${ok ? "" : "text-dim"}`} /> : <Price n={d.price} coins={coins} />}
+        owned={owned(d.key)}
+        canBuy={ok}
+        buyLabel={ok ? "사기" : d.stars ? "별이 모자라요" : "깃털이 모자라요"}
+        onBuy={() => void buyItem(d.key)}
+        onTry={() => actions.tryItem(d.key)}
+        onGift={partner ? () => setGift(d.key) : undefined}
+      />
+    );
+  };
+
+  const themeCard = (t: (typeof THEMES)[number]) => {
+    const mine = home.themes?.includes(t.key);
+    const using = home.wallpaper === t.key || home.floor === t.key;
+    return (
+      <li key={t.key} className="flex flex-col items-center rounded-xl bg-glass p-3 text-center">
+        <ThemeThumb themeKey={t.key} className="size-16 rounded-lg" />
+        <p className="mt-1 text-body font-semibold">{t.name}</p>
+        <p className="text-aside text-dim">{t.kind === "wallpaper" ? "벽지" : "바닥"}</p>
+        {mine ? <p className="text-aside text-dim">가진 것</p> : <Price n={t.price} coins={coins} />}
+        <button type="button" disabled={using || (!mine && coins < t.price)} onClick={() => void actions.act("/shop/theme", { key: t.key })} className="btn btn-approve mt-2 h-11 w-full text-ui">
+          {using ? "쓰는 중" : mine ? "바르기" : coins < t.price ? "깃털이 모자라요" : "사서 바르기"}
+        </button>
+        {!using && (
+          <button type="button" className="btn btn-pill mt-1.5 h-11 w-full text-aside" onClick={() => actions.previewTheme(t.key)}>
+            <Icon name="eye" className="size-4" />
+            방에 대 보기
+          </button>
+        )}
+      </li>
+    );
+  };
 
   return (
     <Sheet
       open
       onClose={onClose}
+      drawer
       title={
         <span className="flex items-center gap-3">
-          상점 <Feathers n={coins} className="text-field font-semibold" /> <Stars n={stars} className="text-field font-semibold" />
+          상점 <Feathers n={coins} className="text-field font-semibold" /> {starsOk && <Stars n={stars} className="text-field font-semibold" />}
         </span>
       }
+      label="상점"
     >
-      <div ref={tabsRef} className="scroll-row -mx-5 mb-3 flex gap-1.5 overflow-x-auto px-5 pb-1" role="tablist" aria-label="상점 칸">
-        {SHOP_TABS.filter(([t]) => t !== "season" || seasonKeys.length).map(([t, name]) => (
-          <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`focus-ring h-11 shrink-0 rounded-full border px-4 text-ui ${tab === t ? "border-edge bg-glass-raised font-medium text-foreground" : "border-transparent text-dim hover:text-foreground"}`}>
-            {name}
-          </button>
-        ))}
+      <div className="mb-3 flex gap-2">
+        <label className="relative min-w-0 flex-1">
+          <span className="sr-only">상점에서 찾기</span>
+          <Icon name="search" className="pointer-events-none absolute top-1/2 left-3.5 size-[18px] -translate-y-1/2 text-dim" />
+          <input type="search" className="field pl-10" value={q} onChange={(e) => setQ(e.target.value)} placeholder="물건 이름으로 찾기" maxLength={20} enterKeyHint="search" />
+        </label>
+        <button
+          type="button"
+          aria-pressed={can}
+          onClick={() => setCan((v) => !v)}
+          className={`focus-ring h-12 shrink-0 rounded-full border px-3.5 text-ui ${can ? "border-edge bg-glass-raised font-medium text-foreground" : "border-edge-soft text-dim"}`}
+        >
+          살 수 있는 것만
+        </button>
       </div>
 
-      {tab !== "fish" && tab !== "theme" && tab !== "season" && (
-        <p className="mb-3 text-aside text-dim">산 물건은 방의 빈자리에 놓이고, 바로 옮길 수 있어요. 방이 꽉 차면 창고로 가요. ‘놓아 보기’로 사기 전에 방에 둬 볼 수 있어요.</p>
-      )}
-
-      {tab === "season" ? (
+      {needle ? (
         <>
-          <p className="mb-3 text-ui">
-            <b className="font-semibold">{season ? `${monthOf(Date.now())}월 · ${season.name}` : "이달의 것"}</b>
-            <span className="text-dim"> · {monthDay(seasonLastDay(Date.now()))}까지만 팔아요. 별로 사요.</span>
+          <p className="mb-3 text-ui text-dim" role="status">
+            {found.length + foundThemes.length ? `‘${q.trim()}’ 찾은 것 ${found.length + foundThemes.length}개` : `‘${q.trim()}’ 같은 물건이 없어요. 다른 이름으로 찾아보세요.`}
           </p>
-          <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-            {seasonKeys.map((k) => {
-              const g = goodOf(k)!;
-              const isItem = g.type === "item";
-              return (
-                <li key={k} className="flex flex-col items-center rounded-xl bg-glass p-3 text-center">
-                  <GoodThumb k={k} className="h-20 w-full" />
-                  <p className="mt-1 text-body leading-tight font-semibold">{g.name}</p>
-                  <p className="mt-0.5 text-aside leading-snug text-dim">{g.blurb}</p>
-                  <Cost feathers={g.feathers} stars={g.stars} className={`text-ui font-semibold ${stars < g.stars ? "text-dim" : ""}`} />
-                  <button
-                    type="button"
-                    disabled={stars < g.stars}
-                    onClick={async () => {
-                      if (isItem) {
-                        const r = await actions.act("/shop/item", { key: k });
-                        if (r?.added?.place === "room") actions.arrange(r.added.id);
-                      } else if (await buyGood(actions, k)) actions.say(`${josa(g.name, "을", "를")} 샀어요. 옷장에서 입어요`);
-                    }}
-                    className="btn btn-approve mt-2 h-11 w-full text-ui"
-                  >
-                    {stars < g.stars ? "별이 모자라요" : "사기"}
-                  </button>
-                  <div className="mt-1.5 flex w-full items-center gap-1">
-                    {isItem && (
-                      <button type="button" className="btn btn-pill h-10 min-h-0 flex-1 px-1 text-aside" onClick={() => actions.tryItem(k)}>
-                        <Icon name="eye" className="size-4" />
-                        놓아 보기
-                      </button>
-                    )}
-                    {partner && (
-                      <button type="button" disabled={stars < g.stars} className="btn btn-pill h-10 min-h-0 flex-1 px-1 text-aside" onClick={() => setGift(k)}>
-                        <Icon name="gift" className="size-4" />
-                        선물
-                      </button>
-                    )}
-                    <WishButton k={k} className="size-10" />
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </>
-      ) : tab === "fish" ? (
-        tanks.length === 0 ? (
-          <div className="rounded-xl bg-glass p-4 text-body">
-            물고기는 방에 놓인 어항에서 살아요.
-            <button type="button" className="btn btn-approve mt-3 w-full" onClick={() => setTab("tank")}>
-              어항 보러 가기
-            </button>
-          </div>
-        ) : (
-          <>
-            {tanks.length > 1 && (
-              <div className="mb-3 flex gap-2">
-                {tanks.map((t) => (
-                  <button key={t.id} type="button" onClick={() => setTank(t.id)} className={`h-10 rounded-full px-3 text-ui ${tank === t.id ? "bg-glass-raised font-semibold" : "bg-glass"}`}>
-                    {itemDef(t.key)?.name} {t.tank!.fish.length}/{t.tank!.capacity}
-                  </button>
-                ))}
-              </div>
-            )}
+          {found.length + foundThemes.length > 0 && (
             <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-              {FISH.map((f) => {
-                const target = tanks.find((t) => t.id === tank) ?? tanks[0];
-                const roomy = target.tank!.fish.length < target.tank!.capacity;
-                return (
-                  <li key={f.key} className="flex flex-col items-center rounded-xl bg-glass p-3 text-center">
-                    <FishThumb species={f.key} className="h-12 w-20" />
-                    <p className="mt-1 text-body font-semibold">{f.name}</p>
-                    <Price n={f.price} coins={coins} />
-                    <button type="button" disabled={coins < f.price || !roomy} onClick={() => void actions.act("/shop/fish", { species: f.key, tankId: target.id })} className="btn btn-approve mt-2 h-10 min-h-0 w-full text-ui">
-                      {!roomy ? "어항이 꽉 찼어요" : coins < f.price ? "깃털이 모자라요" : "들이기"}
-                    </button>
-                  </li>
-                );
-              })}
+              {found.map(itemCard)}
+              {foundThemes.map(themeCard)}
             </ul>
-          </>
-        )
-      ) : tab === "theme" ? (
-        <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-          {THEMES.map((t) => {
-            const owned = home.themes?.includes(t.key);
-            const using = home.wallpaper === t.key || home.floor === t.key;
-            return (
-              <li key={t.key} className="flex flex-col items-center rounded-xl bg-glass p-3 text-center">
-                <ThemeThumb themeKey={t.key} className="size-16 rounded-lg" />
-                <p className="mt-1 text-body font-semibold">{t.name}</p>
-                <p className="text-aside text-dim">{t.kind === "wallpaper" ? "벽지" : "바닥"}</p>
-                {owned ? <p className="text-aside text-dim">가진 것</p> : <Price n={t.price} coins={coins} />}
-                <button type="button" disabled={using || (!owned && coins < t.price)} onClick={() => void actions.act("/shop/theme", { key: t.key })} className="btn btn-approve mt-2 h-10 min-h-0 w-full text-ui">
-                  {using ? "쓰는 중" : owned ? "바르기" : coins < t.price ? "깃털이 모자라요" : "사서 바르기"}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+          )}
+        </>
       ) : (
-        <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-          {list.map((d) => (
-            <li key={d.key} className="flex flex-col items-center rounded-xl bg-glass p-3 text-center">
-              <ItemThumb itemKey={d.key} className="h-20 w-full" />
-              <p className="mt-1 text-body leading-tight font-semibold">{d.name}</p>
-              <p className="mt-0.5 text-aside leading-snug text-dim">{d.blurb}</p>
-              {d.stars ? <Stars n={d.stars} className={`text-ui font-semibold ${stars < d.stars ? "text-dim" : ""}`} /> : <Price n={d.price} coins={coins} />}
-              <button type="button" disabled={d.stars ? stars < d.stars : coins < d.price} onClick={async () => {
-                  const r = await actions.act("/shop/item", { key: d.key });
-                  if (r?.added?.place === "room") actions.arrange(r.added.id);
-                }} className="btn btn-approve mt-2 h-11 w-full text-ui">
-                {d.stars ? (stars < d.stars ? "별이 모자라요" : "사기") : coins < d.price ? "깃털이 모자라요" : "사기"}
+        <>
+          <div ref={tabsRef} className="scroll-row -mx-5 mb-3 flex gap-1.5 overflow-x-auto px-5 pb-1" role="tablist" aria-label="상점 칸">
+            {SHOP_TABS.filter(([t]) => t !== "season" || seasonKeys.length).map(([t, name]) => (
+              <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`focus-ring h-11 shrink-0 rounded-full border px-4 text-ui ${tab === t ? "border-edge bg-glass-raised font-medium text-foreground" : "border-transparent text-dim hover:text-foreground"}`}>
+                {name}
               </button>
-              <div className="mt-1.5 flex w-full items-center gap-1">
-                <button type="button" className="btn btn-pill h-10 min-h-0 flex-1 px-1 text-aside" onClick={() => actions.tryItem(d.key)}>
-                  <Icon name="eye" className="size-4" />
-                  놓아 보기
+            ))}
+          </div>
+
+          {tab !== "fish" && tab !== "theme" && tab !== "season" && (
+            <p className="mb-3 text-aside text-dim">산 물건은 방의 빈자리에 놓이고, 바로 옮길 수 있어요. 방이 꽉 차면 창고로 가요. ‘놓아 보기’로 사기 전에 방에 둬 볼 수 있어요.</p>
+          )}
+
+          {tab === "season" ? (
+            <>
+              <p className="mb-3 text-ui">
+                <b className="font-semibold">{season ? `${monthOf(Date.now())}월 · ${season.name}` : "이달의 것"}</b>
+                <span className="text-dim"> · {monthDay(seasonLastDay(Date.now()))}까지만 팔아요. 별로 사요.</span>
+              </p>
+              <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                {seasonKeys
+                  .filter((k) => !can || affordable(goodOf(k)!.feathers, goodOf(k)!.stars))
+                  .map((k) => {
+                    const g = goodOf(k)!;
+                    const isItem = g.type === "item";
+                    const ok = affordable(g.feathers, g.stars);
+                    return (
+                      <ShopCard
+                        key={k}
+                        k={k}
+                        thumb={<GoodThumb k={k} className="h-20 w-full" />}
+                        name={g.name}
+                        blurb={g.blurb}
+                        price={<Cost feathers={g.feathers} stars={g.stars} className={`text-ui font-semibold ${ok ? "" : "text-dim"}`} />}
+                        owned={isItem ? owned(k) : 0}
+                        canBuy={ok}
+                        buyLabel={ok ? "사기" : g.stars ? "별이 모자라요" : "깃털이 모자라요"}
+                        onBuy={async () => {
+                          if (isItem) await buyItem(k);
+                          else if (await buyGood(actions, k)) actions.say(`${josa(g.name, "을", "를")} 샀어요. 옷장에서 입어요`);
+                        }}
+                        onTry={isItem ? () => actions.tryItem(k) : undefined}
+                        onGift={partner ? () => setGift(k) : undefined}
+                      />
+                    );
+                  })}
+              </ul>
+            </>
+          ) : tab === "fish" ? (
+            tanks.length === 0 ? (
+              <div className="rounded-xl bg-glass p-4 text-body">
+                물고기는 방에 놓인 어항에서 살아요.
+                <button type="button" className="btn btn-approve mt-3 w-full" onClick={() => setTab("tank")}>
+                  어항 보러 가기
                 </button>
-                {partner && (
-                  <button type="button" disabled={d.stars ? stars < d.stars : coins < d.price} className="btn btn-pill h-10 min-h-0 flex-1 px-1 text-aside" aria-label={`${d.name} 선물하기`} onClick={() => setGift(d.key)}>
-                    <Icon name="gift" className="size-4" />
-                    선물
-                  </button>
-                )}
-                <WishButton k={d.key} className="size-10" />
               </div>
-            </li>
-          ))}
-        </ul>
+            ) : (
+              <>
+                {tanks.length > 1 && (
+                  <div className="mb-3 flex gap-2">
+                    {tanks.map((t) => (
+                      <button key={t.id} type="button" onClick={() => setTank(t.id)} className={`h-11 rounded-full px-3 text-ui ${tank === t.id ? "bg-glass-raised font-semibold" : "bg-glass"}`}>
+                        {itemDef(t.key)?.name} {t.tank!.fish.length}/{t.tank!.capacity}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                  {FISH.filter((f) => !can || coins >= f.price).map((f) => {
+                    const target = tanks.find((t) => t.id === tank) ?? tanks[0];
+                    const roomy = target.tank!.fish.length < target.tank!.capacity;
+                    return (
+                      <li key={f.key} className="flex flex-col items-center rounded-xl bg-glass p-3 text-center">
+                        <FishThumb species={f.key} className="h-12 w-20" />
+                        <p className="mt-1 text-body font-semibold">{f.name}</p>
+                        <Price n={f.price} coins={coins} />
+                        <button type="button" disabled={coins < f.price || !roomy} onClick={() => void actions.act("/shop/fish", { species: f.key, tankId: target.id })} className="btn btn-approve mt-2 h-11 min-h-0 w-full text-ui">
+                          {!roomy ? "어항이 꽉 찼어요" : coins < f.price ? "깃털이 모자라요" : "들이기"}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            )
+          ) : tab === "theme" ? (
+            <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">{THEMES.filter((t) => !can || home.themes?.includes(t.key) || coins >= t.price).map(themeCard)}</ul>
+          ) : list.length ? (
+            <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">{list.map(itemCard)}</ul>
+          ) : (
+            <p className="rounded-xl bg-glass px-4 py-6 text-center text-body text-dim">지금 깃털로 살 수 있는 것이 이 칸에 없어요.</p>
+          )}
+        </>
       )}
       {gift && <GiftNote k={gift} home={home} actions={actions} onClose={() => setGift(null)} onSent={onClose} />}
     </Sheet>
@@ -237,7 +348,12 @@ export function StorageSheet({ home, actions, onClose }: { home: HomeView; actio
     <Sheet open onClose={onClose} title={`창고 ${stored.length}개`}>
       <p className="mb-3 text-ui text-dim">안 쓰는 물건을 넣어 두는 곳이에요. 칸 제한이 없어 다 간직할 수 있어요. 창고에 든 화분과 어항은 꺼낼 때까지 그대로 멈춰 있어요.</p>
       {stored.length === 0 ? (
-        <p className="rounded-xl bg-glass px-4 py-6 text-center text-body text-dim">창고가 비어 있어요.</p>
+        <div className="rounded-xl bg-glass px-4 py-6 text-center">
+          <p className="text-body text-dim">창고가 비어 있어요. 꾸미기에서 물건을 고르고 ‘창고에 넣기’를 누르면 여기로 와요.</p>
+          <button type="button" className="btn btn-raised mt-3 h-11 px-5 text-ui" onClick={() => actions.openSheet({ kind: "shop" })}>
+            상점 가기
+          </button>
+        </div>
       ) : (
         <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
           {stored.map((item) => {
@@ -492,6 +608,20 @@ export function ItemSheet({ home, itemId, actions, onClose }: { home: HomeView; 
 
 // ── 설정 ─────────────────────────────────────────────────────────
 
+/** 설정의 한 묶음: 짧은 머리말 아래 칸들 */
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="space-y-3">
+      <h3 className="px-1 text-ui font-semibold text-dim">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+/**
+ * 블라썸 설정. 묶음은 함께 살 사람(혼자일 때), 우리 블라썸, 나, 이 기기, 더, 로그인, 떠나기 차례다.
+ * '우리 블라썸'과 '나'는 아래 저장 단추 하나로 함께 저장하고, '이 기기'(테마·알림)는 고르는 대로 바로 바뀐다.
+ */
 export function SettingsSheet({
   home,
   me,
@@ -516,21 +646,25 @@ export function SettingsSheet({
   const [place, setPlace] = useState(home.place ?? "");
   const [blocks, setBlocks] = useState<{ slug: string; name: string }[] | null>(null);
   const [myName, setMyName] = useState(me.name);
+  const [birthday, setBirthday] = useState<string | null | undefined>(me.birthday ?? null);
+  const [theme, setTheme] = useState<ThemeChoice>(themeChoice);
+  const invite = useInviteShare(home);
   /** 이어 둔 다른 계정으로 들어오는 말(네이버로, Google 계정으로, 둘 다면 네이버나 Google 계정으로) */
   const linked = PROVIDERS.filter((p) => me[p]);
   const linkedBy = linked.length > 1 ? "네이버나 Google 계정으로" : linked.length ? PROVIDER_TEXT[linked[0]].by : "";
   const [saving, setSaving] = useState(false);
-  const link = home.invite ? `${OUTSIDE}/signup?invite=${home.invite}` : "";
 
   async function save() {
+    if (birthday === undefined) return toast.show("생일은 월과 날을 함께 골라 주세요");
+    if (birthday !== null && !isBirthday(birthday)) return toast.show("없는 날짜예요. 생일을 다시 골라 주세요");
     setSaving(true);
     try {
       const r = await patch<HomeResponse>("/home", { name, intro, since: since || null, listed, privacy, place: place || null });
       onHome(r.home);
-      if (myName.trim() !== me.name) {
-        const m = await patch<{ me: Me }>("/me", { name: myName });
-        onMe(m.me);
-      }
+      let next: Me | null = null;
+      if (myName.trim() !== me.name) next = (await patch<{ me: Me }>("/me", { name: myName })).me;
+      if (birthday !== (me.birthday ?? null)) next = (await put<{ me: Me }>("/me/birthday", { birthday })).me;
+      if (next) onMe(next);
       toast.show("저장했어요");
       onClose();
     } catch (e) {
@@ -540,181 +674,237 @@ export function SettingsSheet({
     }
   }
 
-  async function share() {
-    const text = `블라썸에서 같이 살아요. 초대 코드 ${home.invite}`;
-    try {
-      if (navigator.share) await navigator.share({ title: "블라썸 초대", text, url: link });
-      else {
-        await navigator.clipboard.writeText(`${text}\n${link}`);
-        toast.show("초대 링크를 복사했어요");
-      }
-    } catch {
-      // 공유 창을 닫았다
-    }
-  }
-
   return (
     <Sheet
       open
       onClose={onClose}
-      title="둥지 설정"
+      title="블라썸 설정"
       footer={
         <button type="button" className="btn btn-approve h-12 w-full" disabled={saving} onClick={save}>
           {saving ? "저장하는 중" : "저장"}
         </button>
       }
     >
-      <div className="space-y-4">
+      <div className="space-y-6">
         {home.invite && (
-          <div className="rounded-xl bg-glass-raised p-4">
-            <p className="text-body font-semibold">함께 살 사람을 불러요</p>
-            <p className="mt-1 text-ui text-dim">
-              {me.via === "jarvis"
-                ? "상대가 jarvis 의 블라썸 화면을 열면 이 둥지로 바로 들어와요. jarvis 밖의 사람은 가입할 때 이 코드를 적으면 돼요."
-                : "상대가 가입할 때 \u2018초대받았어요\u2019를 고르고 이 코드를 적으면 같은 둥지에 들어와요."}
-            </p>
-            <p className="mt-3 text-center text-display font-semibold tracking-[0.35em]" aria-label={`초대 코드 ${home.invite.split("").join(" ")}`}>
-              {home.invite}
-            </p>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              <button type="button" className="btn btn-approve h-11" onClick={share}>
-                초대 보내기
-              </button>
-              <button type="button" className="btn btn-raised h-11" onClick={() => void actions.act("/home/invite")}>
-                코드 새로 받기
-              </button>
+          <Group title="함께 살 사람">
+            <div className="rounded-xl bg-glass-raised p-4">
+              <p className="text-ui text-dim">{inviteHow(me)}</p>
+              <p className="tnum mt-3 text-center text-display font-semibold tracking-[0.35em]" aria-label={`초대 코드 ${home.invite.split("").join(" ")}`}>
+                {home.invite}
+              </p>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <button type="button" className="btn btn-approve h-11" onClick={() => void invite.share()}>
+                  초대 보내기
+                </button>
+                <button type="button" className="btn btn-raised h-11" onClick={() => void actions.act("/home/invite")}>
+                  코드 새로 받기
+                </button>
+              </div>
             </div>
-          </div>
+          </Group>
         )}
-        <label className="block">
-          <span className="mb-1.5 block text-ui font-semibold">둥지 이름</span>
-          <input className="field" value={name} onChange={(e) => setName(e.target.value)} maxLength={16} />
-        </label>
-        <label className="block">
-          <span className="mb-1.5 block text-ui font-semibold">한 줄 소개</span>
-          <input className="field" value={intro} onChange={(e) => setIntro(e.target.value)} maxLength={60} placeholder="이웃이 놀러 오면 보이는 말" />
-        </label>
-        <label className="block">
-          <span className="mb-1.5 block text-ui font-semibold">처음 만난 날</span>
-          <input className="field" type="date" value={since} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setSince(e.target.value)} />
-        </label>
-        <label className="flex min-h-[52px] items-center gap-3 rounded-xl bg-glass px-4">
-          <span className="flex-1">
-            <span className="block text-body font-semibold">이웃 목록에 보이기</span>
-            <span className="block text-aside text-dim">끄면 주소를 아는 사람만 놀러 올 수 있어요</span>
-          </span>
-          <input type="checkbox" className="size-6 accent-[var(--foreground)]" checked={listed} onChange={(e) => setListed(e.target.checked)} />
-        </label>
-        <fieldset>
-          <legend className="mb-1.5 block text-ui font-semibold">누가 놀러 올 수 있나요</legend>
-          <div className="grid grid-cols-3 gap-1 rounded-xl bg-well p-1" role="radiogroup">
+
+        <Group title="우리 블라썸">
+          <label className="block">
+            <span className="mb-1.5 block text-ui font-semibold">블라썸 이름</span>
+            <input className="field" value={name} onChange={(e) => setName(e.target.value)} maxLength={16} />
+          </label>
+          <label className="block">
+            <span className="mb-1.5 block text-ui font-semibold">한 줄 소개</span>
+            <input className="field" value={intro} onChange={(e) => setIntro(e.target.value)} maxLength={60} placeholder="이웃이 놀러 오면 보이는 말" />
+          </label>
+          <label className="block">
+            <span className="mb-1.5 block text-ui font-semibold">처음 만난 날</span>
+            <input className="field" type="date" value={since} max={todayKey()} onChange={(e) => setSince(e.target.value)} />
+          </label>
+          <fieldset>
+            <legend className="mb-1.5 block text-ui font-semibold">누가 놀러 올 수 있나요</legend>
+            <div className="grid grid-cols-3 gap-1 rounded-xl bg-well p-1" role="radiogroup">
+              {(
+                [
+                  ["all", "누구나"],
+                  ["neighbors", "이웃만"],
+                  ["none", "우리만"],
+                ] as const
+              ).map(([k, label]) => (
+                <button key={k} type="button" role="radio" aria-checked={privacy === k} onClick={() => setPrivacy(k)} className={`btn h-11 min-h-0 text-ui ${privacy === k ? "btn-raised" : "text-dim"}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1.5 text-aside text-dim">
+              {privacy === "all" ? "주소를 알거나 이웃 목록에서 찾은 누구나 놀러 와요." : privacy === "neighbors" ? "우리가 먼저 놀러 간 블라썸의 사람만 들어와요. 이웃 목록과 순위에는 나오지 않아요." : "아무도 놀러 올 수 없어요. 방명록도 닫혀요."}
+            </p>
+          </fieldset>
+          {privacy === "all" && (
+            <label className="flex min-h-[56px] items-center gap-3 rounded-xl bg-glass px-4">
+              <span className="flex-1">
+                <span className="block text-body font-semibold">이웃 목록에 보이기</span>
+                <span className="block text-aside text-dim">끄면 주소를 아는 사람만 놀러 올 수 있어요</span>
+              </span>
+              <input type="checkbox" className="size-6 accent-[var(--foreground)]" checked={listed} onChange={(e) => setListed(e.target.checked)} />
+            </label>
+          )}
+          <label className="block">
+            <span className="mb-1.5 block text-ui font-semibold">창밖 날씨를 볼 동네</span>
+            <select className="field" value={place} onChange={(e) => setPlace(e.target.value)}>
+              <option value="">고르지 않기(맑은 하늘만)</option>
+              {PLACES.map((p) => (
+                <option key={p.key} value={p.key}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <span className="mt-1.5 block text-aside text-dim">도시의 가운데 날씨를 30분마다 받아 창문에 비·눈·구름을 그려요. 정확한 위치는 받지 않아요.</span>
+          </label>
+          <div className="rounded-xl bg-glass p-3">
+            <div className="flex items-center gap-2">
+              <p className="min-w-0 flex-1 pl-1 text-ui font-semibold">막은 블라썸</p>
+              {blocks === null && (
+                <button
+                  type="button"
+                  className="btn btn-pill h-11 min-h-0 text-aside"
+                  onClick={() =>
+                    void get<{ blocks: { slug: string; name: string }[] }>("/blocks")
+                      .then((r) => setBlocks(r.blocks))
+                      .catch(() => setBlocks([]))
+                  }
+                >
+                  보기
+                </button>
+              )}
+            </div>
+            {blocks !== null &&
+              (blocks.length === 0 ? (
+                <p className="mt-1 pl-1 text-aside text-dim">막은 블라썸이 없어요. 방명록 글의 '⋯ → 막기'로 막아요.</p>
+              ) : (
+                <ul className="mt-2 space-y-1">
+                  {blocks.map((b) => (
+                    <li key={b.slug} className="flex min-h-[44px] items-center gap-2 pl-1">
+                      <span className="min-w-0 flex-1 truncate text-body">{b.name}</span>
+                      <button
+                        type="button"
+                        className="btn btn-pill h-11 min-h-0 text-aside"
+                        onClick={async () => {
+                          await del(`/blocks/${b.slug}`).catch(() => undefined);
+                          setBlocks((l) => l?.filter((x) => x.slug !== b.slug) ?? null);
+                        }}
+                      >
+                        풀기
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ))}
+          </div>
+        </Group>
+
+        <Group title="나">
+          <label className="block">
+            <span className="mb-1.5 block text-ui font-semibold">내 이름</span>
+            <input className="field" value={myName} onChange={(e) => setMyName(e.target.value)} maxLength={10} />
+          </label>
+          <BirthdayInput initial={me.birthday ?? null} onChange={setBirthday} />
+        </Group>
+
+        {!EMBEDDED && (
+          <Group title="이 기기">
+            <fieldset>
+              <legend className="mb-1.5 block text-ui font-semibold">화면</legend>
+              <div className="grid grid-cols-3 gap-1 rounded-xl bg-well p-1" role="radiogroup">
+                {(
+                  [
+                    ["auto", "기기 설정대로"],
+                    ["light", "낮"],
+                    ["dark", "밤"],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    role="radio"
+                    aria-checked={theme === k}
+                    onClick={() => {
+                      setTheme(k);
+                      setThemeChoice(k);
+                    }}
+                    className={`btn h-11 min-h-0 px-1 text-ui ${theme === k ? "btn-raised" : "text-dim"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1.5 text-aside text-dim">고르는 대로 바로 바뀌고, 이 기기에만 남아요.</p>
+            </fieldset>
+          </Group>
+        )}
+
+        <Group title="더">
+          <ul className="divide-y divide-edge-soft overflow-hidden rounded-xl bg-glass">
             {(
               [
-                ["all", "누구나"],
-                ["neighbors", "이웃만"],
-                ["none", "우리만"],
+                ["roomsets", "layers", "방 저장", "지금 방을 저장해 두고 계절마다 바꿔요"],
+                ["widget", "phoneWidget", "홈 화면 위젯", "폰 홈 화면에 우리 방을 띄워요(아이폰은 Scriptable 앱)"],
               ] as const
-            ).map(([k, label]) => (
-              <button key={k} type="button" role="radio" aria-checked={privacy === k} onClick={() => setPrivacy(k)} className={`btn h-10 min-h-0 text-ui ${privacy === k ? "btn-raised" : "text-dim"}`}>
-                {label}
-              </button>
+            ).map(([kind, icon, label, line]) => (
+              <li key={kind}>
+                <button type="button" className="focus-ring flex min-h-[60px] w-full items-center gap-3 px-4 py-2.5 text-left" onClick={() => actions.openSheet({ kind })}>
+                  <Icon name={icon} className="size-5 shrink-0 text-dim" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-body font-medium">{label}</span>
+                    <span className="block text-aside text-dim">{line}</span>
+                  </span>
+                  <Icon name="forward" className="size-4 shrink-0 text-dim" />
+                </button>
+              </li>
             ))}
-          </div>
-          <p className="mt-1.5 text-aside text-dim">
-            {privacy === "all" ? "주소를 알거나 이웃 목록에서 찾은 누구나 놀러 와요." : privacy === "neighbors" ? "우리가 먼저 놀러 간 둥지의 사람만 들어와요. 이웃 목록과 순위에는 나오지 않아요." : "아무도 놀러 올 수 없어요. 방명록도 닫혀요."}
-          </p>
-        </fieldset>
-        <label className="block">
-          <span className="mb-1.5 block text-ui font-semibold">창밖 날씨를 볼 동네</span>
-          <select className="field" value={place} onChange={(e) => setPlace(e.target.value)}>
-            <option value="">고르지 않기(맑은 하늘만)</option>
-            {PLACES.map((p) => (
-              <option key={p.key} value={p.key}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          <span className="mt-1.5 block text-aside text-dim">도시의 가운데 날씨를 30분마다 받아 창문에 비·눈·구름을 그려요. 정확한 위치는 받지 않아요.</span>
-        </label>
-        <div className="rounded-xl bg-glass p-3">
-          <div className="flex items-center gap-2">
-            <p className="min-w-0 flex-1 text-ui font-semibold">막은 둥지</p>
-            {blocks === null && (
-              <button
-                type="button"
-                className="btn btn-pill h-9 min-h-0 text-aside"
-                onClick={() =>
-                  void get<{ blocks: { slug: string; name: string }[] }>("/blocks")
-                    .then((r) => setBlocks(r.blocks))
-                    .catch(() => setBlocks([]))
-                }
-              >
-                보기
-              </button>
-            )}
-          </div>
-          {blocks !== null && (blocks.length === 0 ? <p className="mt-1 text-aside text-dim">막은 둥지가 없어요. 방명록 글의 '막기'로 막아요.</p> : (
-            <ul className="mt-2 space-y-1">
-              {blocks.map((b) => (
-                <li key={b.slug} className="flex min-h-[44px] items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate text-body">{b.name}</span>
-                  <button
-                    type="button"
-                    className="btn btn-pill h-9 min-h-0 text-aside"
-                    onClick={async () => {
-                      await del(`/blocks/${b.slug}`).catch(() => undefined);
-                      setBlocks((l) => l?.filter((x) => x.slug !== b.slug) ?? null);
-                    }}
-                  >
-                    풀기
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ))}
-        </div>
-        <label className="block">
-          <span className="mb-1.5 block text-ui font-semibold">내 이름</span>
-          <input className="field" value={myName} onChange={(e) => setMyName(e.target.value)} maxLength={10} />
-        </label>
-        <BirthdayField me={me} onMe={(m) => onMe(m)} />
-        {home.members.length === 2 && (
-          <button type="button" className="btn btn-soft h-11 w-full text-ui" onClick={() => actions.openSheet({ kind: "leave" })}>
-            <Icon name="door" className="size-4" />
-            둥지 떠나기
-          </button>
-        )}
-        {me.inside ? (
-          <div className="border-t border-edge pt-4">
-            <p className="text-body font-semibold">jarvis 밖에서 들어오기</p>
-            <p className="mt-1 text-ui text-dim">
-              {linkedBy
-                ? `${OUTSIDE_HOST} 에서 ${linkedBy} 들어와요.`
-                : `네이버나 Google 계정을 이으면 jarvis 없이 ${OUTSIDE_HOST} 에서도 이 둥지로 들어와요.`}
-            </p>
-            <div className="mt-3">
-              <OauthLinkRows me={me} onMe={onMe} />
+          </ul>
+        </Group>
+
+        <Group title="로그인">
+          {me.inside ? (
+            <div>
+              <p className="text-body font-semibold">jarvis 밖에서 들어오기</p>
+              <p className="mt-1 text-ui text-dim">
+                {linkedBy
+                  ? `${OUTSIDE_HOST} 에서 ${linkedBy} 들어와요.`
+                  : `네이버나 Google 계정을 이으면 jarvis 없이 ${OUTSIDE_HOST} 에서도 이 블라썸으로 들어와요.`}
+              </p>
+              <div className="mt-3">
+                <OauthLinkRows me={me} onMe={onMe} />
+              </div>
             </div>
-          </div>
-        ) : (
-        <div className="space-y-3 border-t border-edge pt-4">
-        <OauthLinkRows me={me} onMe={onMe} />
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-ui text-dim">{linkedBy ? `${linkedBy} 들어왔어요` : ""}</p>
-          <button
-            type="button"
-            className="btn btn-pill h-10 min-h-0 text-ui"
-            onClick={async () => {
-              await post("/auth/logout");
-              onMe(null);
-              location.href = "/";
-            }}
-          >
-            <Icon name="logout" className="size-4" />
-            나가기
-          </button>
-        </div>
-        </div>
+          ) : (
+            <div className="space-y-3">
+              <OauthLinkRows me={me} onMe={onMe} />
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-ui text-dim">{linkedBy ? `${linkedBy} 들어왔어요` : ""}</p>
+                <button
+                  type="button"
+                  className="btn btn-pill h-11 min-h-0 text-ui"
+                  onClick={async () => {
+                    await post("/auth/logout");
+                    // 화면을 먼저 현관으로 바꾸지 않고 바로 첫 주소를 연다(현관 조각을 받다가 떠나면 사파리가 받기를 끊으며 오류를 낸다)
+                    location.replace("/");
+                  }}
+                >
+                  <Icon name="logout" className="size-4" />
+                  로그아웃
+                </button>
+              </div>
+            </div>
+          )}
+        </Group>
+
+        {home.members.length === 2 && (
+          <section className="border-t border-edge pt-5">
+            <button type="button" className="btn btn-refuse h-11 w-full text-ui" onClick={() => actions.openSheet({ kind: "leave" })}>
+              <Icon name="door" className="size-4" />
+              블라썸 떠나기
+            </button>
+            <p className="mt-1.5 text-center text-aside text-dim">방과 물건은 남는 사람에게 남아요. 떠나기 전에 한 번 더 물어요.</p>
+          </section>
         )}
       </div>
     </Sheet>
@@ -764,7 +954,7 @@ export function NameSheet({ home, onSaved, onMe }: { home: HomeView; onSaved: ()
   // 둥지를 처음 지은 사람(혼자 사는 동안)만 둥지 이름도 정한다.
   const first = home.members.length === 1;
   const [name, setName] = useState("");
-  const [homeName, setHomeName] = useState(home.name === "우리 둥지" ? "" : home.name);
+  const [homeName, setHomeName] = useState(UNSET_HOME_NAMES.includes(home.name) ? "" : home.name);
   const [saving, setSaving] = useState(false);
 
   async function save(e: React.FormEvent) {
@@ -786,7 +976,7 @@ export function NameSheet({ home, onSaved, onMe }: { home: HomeView; onSaved: ()
     <Sheet open onClose={() => undefined} title="블라썸에 처음 왔어요">
       <form onSubmit={save} className="space-y-4">
         <p className="text-body text-dim">
-          {first ? "둘이 함께 쓸 둥지를 지었어요. 이웃에게 보일 이름을 정해 주세요." : `${home.name}에 들어왔어요. 둥지에서 불릴 이름을 정해 주세요.`}
+          {first ? "둘이 함께 쓸 블라썸을 만들었어요. 이웃에게 보일 이름을 정해 주세요." : `${home.name}에 들어왔어요. 블라썸에서 불릴 이름을 정해 주세요.`}
         </p>
         <label className="block">
           <span className="mb-1.5 block text-ui font-semibold">내 이름</span>
@@ -794,8 +984,8 @@ export function NameSheet({ home, onSaved, onMe }: { home: HomeView; onSaved: ()
         </label>
         {first && (
           <label className="block">
-            <span className="mb-1.5 block text-ui font-semibold">둥지 이름</span>
-            <input className="field" value={homeName} onChange={(e) => setHomeName(e.target.value)} maxLength={16} placeholder="우리 둥지" />
+            <span className="mb-1.5 block text-ui font-semibold">블라썸 이름</span>
+            <input className="field" value={homeName} onChange={(e) => setHomeName(e.target.value)} maxLength={16} placeholder={UNSET_HOME_NAMES[0]} />
           </label>
         )}
         <button className="btn btn-approve h-12 w-full" disabled={saving || !name.trim()}>

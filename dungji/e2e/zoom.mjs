@@ -8,6 +8,14 @@ import { DatabaseSync } from "node:sqlite";
 import { readdirSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
+/** 시험 커플은 늘 막 짝지은 둘이라 '함께 살기 시작했어요' 축하가 뜬다: 이미 본 것으로 해 둔다(src/pages/invite.tsx) */
+const SEEN_JOINED = () => {
+  const get = Storage.prototype.getItem;
+  Storage.prototype.getItem = function (key) {
+    return typeof key === "string" && key.startsWith("dungji:joined:") ? "1" : get.call(this, key);
+  };
+};
+
 const BASE = process.argv[2] ?? "http://127.0.0.1:8788";
 const PERSIST = process.argv[3] ?? ".wrangler-test";
 const OUT = process.argv[4] && process.argv[4] !== "-" ? process.argv[4] : null;
@@ -48,6 +56,7 @@ const browser = await engine.launch(ENGINE === "webkit" ? {} : { channel: "chrom
 
 async function open(size, touch) {
   const ctx = await browser.newContext({ viewport: size, hasTouch: touch, isMobile: touch && ENGINE !== "webkit" ? true : undefined, deviceScaleFactor: 2, timezoneId: "Asia/Seoul", locale: "ko-KR" });
+  await ctx.addInitScript(SEEN_JOINED);
   await ctx.addCookies([{ name: "dj", value: sky.cookie.split("=")[1], url: BASE }]);
   const page = await ctx.newPage();
   const errs = [];
@@ -126,7 +135,7 @@ for (const [name, size, touch] of [
   check(`${name}: 100% 는 스크롤 없이 방 전체`, s1.label === "방 보기 배율 100%" && s1.sw <= s1.cw + 1 && s1.sh <= s1.ch + 1 && s1.svgX >= 0 && s1.svgY >= 0 && s1.svgX + s1.svgW <= s1.cw + 1 && s1.svgY + s1.svgH <= s1.ch + 1, s1);
   const fits = await page.evaluate(() => {
     const sky = document.querySelector(".room-view").parentElement.getBoundingClientRect();
-    const nav = document.querySelector('nav[aria-label="둥지 메뉴"]').getBoundingClientRect();
+    const nav = document.querySelector('nav[aria-label="블라썸 메뉴"]').getBoundingClientRect();
     return { sky: Math.round(sky.height), room: Math.round(innerHeight - nav.height) };
   });
   // 넓은 화면은 세로 줄 때문에 무대가 최소 720px 이라 폰·패드만

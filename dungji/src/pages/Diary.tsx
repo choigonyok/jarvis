@@ -241,10 +241,10 @@ function DayView({ day, me, home, changed, onSaved, onRewards }: { day: string; 
             <b className="flex-1 text-body">{me.name}</b>
             {mine && !editing && (
               <>
-                <button type="button" className="h-9 rounded-lg px-2 text-ui text-dim" onClick={() => (setMood(mine.mood as Mood), setBody(mine.body), setEditing(true))}>
+                <button type="button" className="focus-ring -my-1.5 h-11 rounded-lg px-2.5 text-ui text-dim" onClick={() => (setMood(mine.mood as Mood), setBody(mine.body), setEditing(true))}>
                   고치기
                 </button>
-                <button type="button" className="h-9 rounded-lg px-2 text-ui text-reject" onClick={remove}>
+                <button type="button" className="focus-ring -my-1.5 h-11 rounded-lg px-2.5 text-ui text-reject" onClick={remove}>
                   지우기
                 </button>
               </>
@@ -286,7 +286,7 @@ function DayView({ day, me, home, changed, onSaved, onRewards }: { day: string; 
         </section>
 
         {/* 상대 쪽 */}
-        <section className="rounded-xl bg-glass p-4" aria-label={partner ? `${partner.name}의 일기` : "상대의 일기"}>
+        <section className={`rounded-xl bg-glass p-4 ${theirs ? "max-sm:order-first" : ""}`} aria-label={partner ? `${partner.name}의 일기` : "상대의 일기"}>
           <div className="mb-2 flex items-center gap-2">
             <span className="size-2 rounded-full bg-partner" />
             <b className="text-body">{partner?.name ?? "아직 혼자예요"}</b>
@@ -298,7 +298,7 @@ function DayView({ day, me, home, changed, onSaved, onRewards }: { day: string; 
               <p className="mt-2 text-meta text-dim">{stamp(theirs.updatedAt)}</p>
             </>
           ) : (
-            <p className="text-body text-dim">{partner ? `${partner.name}님은 이날 일기를 아직 안 썼어요.` : "설정에서 초대 코드를 보내 상대를 불러 주세요."}</p>
+            <p className="text-body text-dim">{partner ? `${partner.name}님은 이날 일기를 아직 안 썼어요.` : "우리 방의 초대 카드로 함께 살 사람을 불러 주세요."}</p>
           )}
         </section>
       </div>
@@ -314,7 +314,7 @@ function DayView({ day, me, home, changed, onSaved, onRewards }: { day: string; 
                 {c.authorId === me.id && (
                   <button
                     type="button"
-                    className="shrink-0 text-dim"
+                    className="focus-ring -my-2.5 grid size-11 shrink-0 place-items-center rounded-lg text-dim"
                     aria-label="댓글 지우기"
                     onClick={async () => {
                       const r = await del<DiaryDay>(`/diary/comments/${c.id}`).catch(() => null);
