@@ -393,12 +393,17 @@ check("머리 줄에 통화 단추가 없다", (await a.getByRole("button", { na
   check("식탁 위에 밥그릇 아이콘이 뜬다(상대가 배고프다)", (await feedPin.count()) === 1 && (await feedPin.getAttribute("aria-label")).includes("바다에게 밥 차려 주기"), await feedPin.getAttribute("aria-label").catch(() => null));
   check("욕조 위에 거품 아이콘이 뜬다(상대가 꼬질꼬질하다)", (await washPin.count()) === 1);
   check("놀 거리 아이콘은 없다(아무도 심심하지 않다)", (await c.locator('[data-care="play"]').count()) === 0);
-  await c.locator(`.room-view [data-actor="${eun.me.id}"]`).first().focus();
-  await c.keyboard.press("Enter");
+  // 상대에게 초점을 주고 Enter 로 판을 연다. 밤에는 나가 있는 상대가 침대에 드는 순간 사람 노드가 바뀌어(서 있는 몸 →
+  // 앉은 사람의 누르는 곳) 초점이 사라질 수 있으니, 판이 안 열렸으면 다시 연다.
   const menu = c.getByRole("dialog", { name: "바다" });
-  await visible(menu);
+  for (let k = 0; k < 3 && !(await menu.isVisible().catch(() => false)); k++) {
+    await c.locator(`.room-view [data-actor="${eun.me.id}"]`).first().focus();
+    await c.keyboard.press("Enter");
+    await visible(menu, 3000);
+  }
+  check("상대에게 초점을 주고 Enter 를 누르면 사람 판이 뜬다", await menu.isVisible());
   check("사람 판에 돌봄 단추가 없다", (await menu.getByRole("button", { name: /밥 차려 주기|씻겨 주기|놀아 주기|밥 먹기/ }).count()) === 0);
-  check("사람 판이 어디를 누르면 되는지 말한다", (await menu.locator(".care-hint").innerText()).includes("식탁 위 밥그릇을 눌러요"));
+  check("사람 판이 어디를 누르면 되는지 말한다", (await menu.locator(".care-hint").innerText({ timeout: 5000 }).catch(() => "")).includes("식탁 위 밥그릇을 눌러요"));
   await c.keyboard.press("Escape");
   await feedPin.focus();
   await c.keyboard.press("Enter");

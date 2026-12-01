@@ -129,7 +129,7 @@ npm run check                              # 타입
 # 아래는 wrangler dev 를 --persist-to .wrangler-test 로 띄운 뒤
 node --experimental-sqlite e2e/api.mjs     # API 112가지(jarvis 입장권, 아이디·비밀번호를 정하는 길이 없는지 포함)
 node --experimental-sqlite e2e/entry.mjs   # 현관 65가지(네이버·Google 단추만, 초대 코드 칸, 가입 주소·초대 링크, 다녀온 까닭, 프레임 안, 나가기, 크기마다 넘침·44px·두 단추가 첫 화면에). 끝에 webkit 을 주면 사파리 엔진으로
-node --experimental-sqlite e2e/flow.mjs    # 화면 조작 51가지(크롬). 끝에 webkit 을 주면 사파리 엔진으로
+node --experimental-sqlite e2e/flow.mjs    # 화면 조작 53가지(크롬·사파리 같음). 끝에 webkit 을 주면 사파리 엔진으로
 node --experimental-sqlite e2e/hold.mjs    # 꾹 눌러 꾸미기(ⓘ 안내 판 열기·Esc·지금 꾸미기, 마우스·손가락으로 빈 바닥·사람 위 꾹, 톡·쓸기·두 손가락은 아니다) 35가지. [주소] [persist] [chromium|webkit] [촬영 폴더]
 node --experimental-sqlite e2e/camera.mjs  # 카메라 고정·자유(가운데·걸어도 따라감·손으로 안 넘어감·다시 열어도 이어짐·꾸미기 중엔 쉼·100%에서 켜면 200%), 이름표 폭, 꾸미기 ⓘ 설명 49가지(webkit 48). [주소] [persist] [chromium|webkit] [촬영 폴더]
 node --experimental-sqlite e2e/ghost.mjs   # 물건 뒤의 실루엣 6가지(앞에 옮겨 온 조리대·냉장고가 가리면 그 모양 안에만, 치우면 사라짐, 읽기·누르기 밖). [주소] [persist] [chromium|webkit] [촬영 폴더]
