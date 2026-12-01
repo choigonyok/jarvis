@@ -396,6 +396,41 @@ if (ENGINE === "chromium") {
   check("통화 줄이 사라진다", !(await b.getByText(/통화 중/).isVisible().catch(() => false)));
 }
 
+// ── 돌봄은 단추가 아니라 가구 위 아이콘으로: 식탁 위 밥그릇, 욕조 위 거품 ──
+{
+  db.prepare("UPDATE couples SET coins = coins + 400, meals = 5 WHERE id = ?").run(homeId);
+  const bought = [];
+  for (const key of ["table_dining", "bathtub"]) bought.push((await call(yun.cookie, "POST", "/shop/item", { key })).json.added?.id);
+  db.prepare("UPDATE users SET full = 20, clean = 30, mood = 100, care_t = ? WHERE id = ?").run(Date.now(), eun.me.id);
+  const c = await open(yun, `/h/${slug}`);
+  await c.locator(".room-view .room-svg").waitFor();
+  await c.waitForTimeout(800);
+  const feedPin = c.locator('[data-care="feed"]');
+  const washPin = c.locator('[data-care="wash"]');
+  check("식탁 위에 밥그릇 아이콘이 뜬다(상대가 배고프다)", (await feedPin.count()) === 1 && (await feedPin.getAttribute("aria-label")).includes("바다에게 밥 차려 주기"), await feedPin.getAttribute("aria-label").catch(() => null));
+  check("욕조 위에 거품 아이콘이 뜬다(상대가 꼬질꼬질하다)", (await washPin.count()) === 1);
+  check("놀 거리 아이콘은 없다(아무도 심심하지 않다)", (await c.locator('[data-care="play"]').count()) === 0);
+  await c.locator(`.room-view [data-actor="${eun.me.id}"]`).first().focus();
+  await c.keyboard.press("Enter");
+  const menu = c.getByRole("dialog", { name: "바다" });
+  await visible(menu);
+  check("사람 판에 돌봄 단추가 없다", (await menu.getByRole("button", { name: /밥 차려 주기|씻겨 주기|놀아 주기|밥 먹기/ }).count()) === 0);
+  check("사람 판이 어디를 누르면 되는지 말한다", (await menu.locator(".care-hint").innerText()).includes("식탁 위 밥그릇을 눌러요"));
+  await c.keyboard.press("Escape");
+  await feedPin.focus();
+  await c.keyboard.press("Enter");
+  await c.waitForTimeout(1200);
+  let sea = (await call(yun.cookie, "GET", `/homes/${slug}`)).json.home;
+  check("밥그릇을 누르면 상대에게 밥을 차려 준다(도시락 하나)", sea.members.find((m) => m.id === eun.me.id).full === 100 && sea.meals === 4, { full: sea.members.find((m) => m.id === eun.me.id).full, meals: sea.meals });
+  check("다 먹으면 밥그릇 아이콘이 사라진다", (await feedPin.count()) === 0);
+  await washPin.click({ force: true });
+  await c.waitForTimeout(1200);
+  sea = (await call(yun.cookie, "GET", `/homes/${slug}`)).json.home;
+  check("거품을 누르면 상대를 씻겨 준다", sea.members.find((m) => m.id === eun.me.id).clean === 100);
+  await c.context().close();
+  for (const id of bought) if (id) db.prepare("DELETE FROM items WHERE id = ?").run(id);
+}
+
 await browser.close();
 if (errors.length) check("화면 오류 없음", false, errors.join("\n"));
 console.log(`\n${ENGINE}: ${passed} passed, ${failed} failed`);

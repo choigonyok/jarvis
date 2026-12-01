@@ -151,6 +151,7 @@ export const ITEMS: ItemDef[] = [
   { key: "coffee_station", name: "커피 머신", kind: "floor", group: "kitchen", price: 140, w: 1, d: 1, h: 1.15, blurb: "아침의 첫 잔" },
   { key: "washer", name: "세탁기", kind: "floor", group: "kitchen", price: 170, w: 1, d: 1, h: 0.95, blurb: "빙글빙글 돌아간다" },
   { key: "washer_dryer", name: "세탁기와 건조기", kind: "floor", group: "kitchen", price: 290, w: 1, d: 1, h: 1.9, blurb: "포근한 수건이 나온다" },
+  { key: "bathtub", name: "욕조", kind: "floor", price: 160, w: 2, d: 1, h: 0.75, blurb: "꼬질꼬질해지면 거품 목욕" },
   { key: "air_purifier", name: "공기청정기", kind: "floor", group: "kitchen", price: 120, w: 1, d: 1, h: 0.85, blurb: "초록 불이면 맑음" },
   { key: "humidifier", name: "가습기", kind: "floor", group: "kitchen", price: 55, w: 1, d: 1, h: 0.55, blurb: "겨울밤의 하얀 김" },
   { key: "fan", name: "선풍기", kind: "floor", group: "kitchen", price: 60, w: 1, d: 1, h: 1.15, blurb: "회전 버튼은 꼭 누른다" },

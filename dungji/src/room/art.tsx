@@ -7,6 +7,7 @@ import { fishDef, itemDef } from "../../shared/catalog";
 import type { FishItem } from "../../shared/api";
 import { Box, mixHex, proj, shade } from "./iso";
 import { BUILDS as FURNITURE } from "./items/furniture";
+import { BUILDS as BATH } from "./items/bath";
 import { BUILDS as HOBBY } from "./items/hobby";
 import { BUILDS as HOME } from "./items/home";
 import { BUILDS as DOODLE, WALLS as DOODLE_WALLS } from "./items/doodle";
@@ -541,7 +542,7 @@ const OWN: Record<string, Build> = {
   tank_big: tankBuild(2),
 };
 
-const BUILDS: Record<string, Build> = { ...OWN, ...FURNITURE, ...HOME, ...HOBBY, ...RUGS, ...NEST, ...SEASONAL };
+const BUILDS: Record<string, Build> = { ...OWN, ...FURNITURE, ...HOME, ...BATH, ...HOBBY, ...RUGS, ...NEST, ...SEASONAL };
 const WALLS = { ...MORE_WALLS, ...NEST_WALLS, ...SEASONAL_WALLS };
 
 /** 그림이 있나(시험·점검 화면) */

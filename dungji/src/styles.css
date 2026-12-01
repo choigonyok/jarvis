@@ -2336,6 +2336,33 @@ button.chip::after {
   background: var(--foreground);
   box-shadow: none;
 }
+/* 방의 돌봄 아이콘(src/room/Room.tsx 의 carePin): 가구 위에 뜬 흰 동그라미, 누를 것이라 등불색 테두리와 꼬리 */
+.care-pin {
+  filter: drop-shadow(0 1px 1.5px rgb(59 44 37 / 30%));
+}
+.care-pin-bg {
+  fill: #ffffff;
+  stroke: var(--lamp);
+  stroke-width: 2.4;
+}
+.care-pin-tail {
+  fill: var(--lamp);
+}
+.care-pin:focus-visible .care-pin-bg {
+  stroke: var(--ring);
+  stroke-width: 3;
+}
+/* 사람 판의 돌봄 안내: 지금 필요한 돌봄을 어느 가구 위 아이콘으로 하는지 */
+.care-hint {
+  display: grid;
+  gap: 2px;
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--dim);
+}
+.care-hint > li::before {
+  content: "· ";
+}
 /* 상대를 누른 판의 행복도(src/pages/happy.tsx): 돌봄 눈금 위의 흰 판. 줄을 누르면 그 안에 행복도를 이루는 것이 펼쳐진다. */
 .happy-box {
   margin-top: 10px;

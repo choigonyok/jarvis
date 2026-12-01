@@ -5,6 +5,7 @@
 import { Fragment, memo, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import { itemDef } from "../../shared/catalog";
 import type { HomeView, ItemView } from "../../shared/api";
+import type { CareAct } from "../../shared/goods";
 import { fitsFloor, fitsWall, footprint, hiddenItems, nextTurn, occluded, type Placed } from "../../shared/rules";
 import { drawDirt, drawItem, drawItemSplit, drawWall, type DrawCtx } from "./art";
 import { ActorNode } from "../life/Actor";
@@ -59,11 +60,40 @@ interface Props {
   onPresent?: (id: string) => void;
   /** 비·눈 오는 날 찾아온 장수(수레)를 눌렀다 */
   onPeddler?: () => void;
+  /** 돌봄 아이콘: 그 돌봄을 하는 가구(item) 위에 뜬다 - 식탁 위 밥그릇, 욕조 위 거품, 놀 거리 위 공(src/pages/care.tsx) */
+  care?: { item: string; act: CareAct; label: string }[];
+  onCare?: (act: CareAct) => void;
   /** 밤이 아니어도 불을 켠 장면(현관 그림): 스탠드가 켜지고 불빛 나는 물건 둘레에 빛이 번진다. 방은 어두워지지 않는다. */
   lights?: boolean;
   /** 창밖 하늘을 시각의 색 대신 이 칠로(현관 그림의 노을, 문서 안 그라디언트의 url(#…)도 된다) */
   sky?: string;
 }
+
+/** 돌봄 아이콘의 그림(가운데 0,0, 지름 12쯤): 밥그릇, 거품, 공 */
+const CARE_GLYPH: Record<CareAct, ReactNode> = {
+  feed: (
+    <g>
+      <path d="M -5 -0.6 Q -4.4 -5.6 0 -5.6 Q 4.4 -5.6 5 -0.6 Z" fill="#FFFFFF" stroke="#D8CDBF" strokeWidth={0.6} />
+      <path d="M -6 -0.6 H 6 A 6 5.4 0 0 1 -6 -0.6 Z" fill="#E9A15A" stroke="#B9763A" strokeWidth={0.7} />
+      <path d="M -3.6 1.6 H 3.6" stroke="#F6D3A8" strokeWidth={0.9} strokeLinecap="round" />
+    </g>
+  ),
+  wash: (
+    <g fill="#FFFFFF" stroke="#5BA7D8" strokeWidth={0.9}>
+      <circle cx={-2.4} cy={1.4} r={3.6} />
+      <circle cx={2.7} cy={-1.6} r={2.8} />
+      <circle cx={3} cy={3.3} r={1.8} />
+      <circle cx={-3.4} cy={0.2} r={0.9} fill="#CFE6F4" stroke="none" />
+    </g>
+  ),
+  play: (
+    <g>
+      <circle r={5.8} fill="#FBE7A3" stroke="#C9A033" strokeWidth={0.7} />
+      <path d="M -5.6 -1.2 Q 0 -4.6 5.6 -1.2" fill="none" stroke="#E5486E" strokeWidth={1.5} />
+      <path d="M -4.9 2.9 Q 0 0.2 4.9 2.9" fill="none" stroke="#5BA7D8" strokeWidth={1.5} />
+    </g>
+  ),
+};
 
 const T = 0.18; // 벽 두께
 const SLAB = 0.32; // 바닥 두께
@@ -173,7 +203,7 @@ function depthSort(list: FloorEntry[]) {
   return out;
 }
 
-export function Room({ home, phase, now, editing, selected, onSelect, onMove, onDirt, onItem, onLift, onBlocked, poofs = [], showNeeds, label, stage, people = {}, onActor, onFloor, mailFlag, onTrace, onPresent, onPeddler, lights, sky }: Props) {
+export function Room({ home, phase, now, editing, selected, onSelect, onMove, onDirt, onItem, onLift, onBlocked, poofs = [], showNeeds, label, stage, people = {}, onActor, onFloor, mailFlag, onTrace, onPresent, onPeddler, care = [], onCare, lights, sky }: Props) {
   const uid = useId().replace(/:/g, "");
   const svgRef = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<{ id: string; to: MoveTo; valid: boolean } | null>(null);
@@ -640,6 +670,41 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
     );
   };
 
+  /** 돌봄 아이콘 하나: 가구 위에 뜬 흰 동그라미(등불색 테두리 - 누를 것)와 그 그림. 누르면 그 돌봄이 필요한 사람을 다 돌본다. */
+  const carePin = (p: { item: string; act: CareAct; label: string }): ReactNode => {
+    if (editing) return null;
+    const e = floorItems.find((f) => f.item.id === p.item);
+    const def = e && itemDef(e.item.key);
+    if (!e || !def) return null;
+    const [x, y] = proj(e.x + e.w / 2, e.y + e.d / 2, Math.max(def.h + 0.55, 1.5));
+    const run = () => onCare?.(p.act);
+    return (
+      <g
+        key={`care-${p.act}`}
+        transform={`translate(${x} ${y})`}
+        className="need-bob care-pin room-tappable"
+        role="button"
+        tabIndex={0}
+        aria-label={p.label}
+        data-care={p.act}
+        onClick={(ev) => {
+          ev.stopPropagation();
+          run();
+        }}
+        onKeyDown={(ev) => {
+          if (ev.key !== "Enter" && ev.key !== " ") return;
+          ev.preventDefault();
+          run();
+        }}
+      >
+        <circle r={22} fill="transparent" />
+        <path d="M -3.4 9.6 L 0 13.6 L 3.4 9.6 Z" className="care-pin-tail" />
+        <circle r={10.5} className="care-pin-bg" />
+        {CARE_GLYPH[p.act]}
+      </g>
+    );
+  };
+
   const sorted = depthSort(floorItems);
   const drawn = standing.length || extras.length ? depthSort([...floorItems, ...standing, ...extras]) : sorted;
   const hidden = useMemo(() => hiddenItems(placedList), [placedList]);
@@ -819,6 +884,7 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
       {/* 앉거나 누운 사람을 누르는 곳: 물건 단추 바깥에 둬야 눌리고 화면 읽기에도 따로 나온다 */}
       {[...seated.values()].flat().map((s) => actorNode(s.id, "hit"))}
       {sorted.map((e) => needs(e))}
+      {care.map((p) => carePin(p))}
 
       {/* 다른 가구에 가려진 물건, 위에 선 것들에 덮인 러그: 위에 작은 표시(누르면 그 물건) */}
       {[...unders, ...sorted]
