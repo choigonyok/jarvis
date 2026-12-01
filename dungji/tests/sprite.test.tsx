@@ -4,12 +4,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { COLORS, DEFAULT_OUTFITS, lookProblem, OUTFIT_FILLS, wearDef, type Look } from "../shared/look";
 import { Character, type CharView, type Pose } from "../src/life/char";
-import { LIE_TILT, SpriteCharacter } from "../src/life/sprite";
+import { LIE_TILT, limbMove, SpriteCharacter } from "../src/life/sprite";
 
 type Pt = [number, number];
+type WalkLayer = { at: Pt; w: number; h: number; limb?: string; pivot?: Pt; head?: boolean };
 type CharMeta = {
-  se: { w: number; h: number; anchor: Pt };
-  ne: { w: number; h: number; anchor: Pt };
+  se: { w: number; h: number; anchor: Pt; walk: WalkLayer[] };
+  ne: { w: number; h: number; anchor: Pt; walk: WalkLayer[] };
   lie: Record<"face" | "back", { w: number; h: number; head: Pt; anchor: Pt }>;
   ears: { se: { w: number; h: number; anchor: Pt } };
 };
@@ -59,20 +60,75 @@ describe("손으로 그린 사람: 누운 그림과 모자", () => {
     }
   });
 
-  it("걸으면 어느 방향이든 서 있는 그림 그대로 통통 튄다(뜨는 높이가 박자마다 바뀐다)", () => {
+  it("걸으면 걷는 그림의 층을 meta.json 의 자리에 겹치고 팔·다리 층만 움직인다(어느 방향이든, 걸음마다 살짝 뜬다)", () => {
     const placeOf = (svg: string) => svg.match(/<g transform="translate\(([-0-9.]+) ([-0-9.]+)\)/)?.slice(1).map(Number);
     for (const c of CHARS)
       for (const [dir, face] of [
         ["se", 0],
         ["ne", -Math.PI / 2],
+        ["se", Math.PI / 2],
+        ["ne", Math.PI],
       ] as const) {
-        const down = markup({ ...view(c, "walk", face), t: 0 });
-        const up = markup({ ...view(c, "walk", face), t: 130 });
-        expect(down, `${c} ${dir}`).toContain(`/chars/${c}/${dir}-color_palesky.png`);
-        expect(up, `${c} ${dir}`).toContain(`/chars/${c}/${dir}-color_palesky.png`);
-        expect(up).not.toMatch(/walk[12]-/);
-        expect(placeOf(up)![1], `${c} ${dir}`).toBeLessThan(placeOf(down)![1]);
+        const m = metaOf(c)[dir];
+        const mid = markup({ ...view(c, "walk", face), t: 0 });
+        const stride = markup({ ...view(c, "walk", face), t: 131 });
+        // 서 있는 한 장 대신 층마다 한 장
+        expect(stride).not.toContain(`/chars/${c}/${dir}-color_palesky.png`);
+        m.walk.forEach((w, i) => expect(image(stride, `/chars/${c}/${dir}-w${i}-color_palesky.png`), `${c} ${dir} w${i}`).toEqual({ x: w.at[0], y: w.at[1], w: w.w, h: w.h }));
+        // 층의 차례는 PSD 의 차례(아래에서 위로)
+        const at = m.walk.map((_, i) => stride.indexOf(`/${dir}-w${i}-`));
+        expect([...at].sort((a, b) => a - b)).toEqual(at);
+        // 팔·다리만 움직이고, 두 발이 몸 밑을 지날 때(t 0)보다 발을 벌린 때 낮다
+        const moved = (stride.match(/<g transform="(matrix|rotate)\(/g) ?? []).length;
+        expect(moved, `${c} ${dir}`).toBe(m.walk.filter((w) => w.limb).length);
+        expect(placeOf(stride)![1], `${c} ${dir}`).toBeGreaterThan(placeOf(mid)![1]);
       }
+  });
+
+  it("팔·다리: 왼다리와 오른팔이 함께, 오른다리와 왼팔이 반대로 앞뒤로 가고, 팔은 어깨를 축으로 돌고 다리는 기울며 앞으로 내딛을 때 든다", () => {
+    const m = metaOf("bear").se;
+    const idx = (limb: string) => m.walk.findIndex((w) => w.limb === limb);
+    const quarter = 1000 / 1.9 / 4;
+    /** 다리 층의 기울기(skewX 의 tan)와 든 높이, 팔 층의 돈 각도(음수면 앞으로) */
+    const skew = (limb: string, t: number) => Number(limbMove(m.walk, idx(limb), t)!.match(/^matrix\(1 0 ([-0-9.]+)/)![1]);
+    const lift = (limb: string, t: number) => -Number(limbMove(m.walk, idx(limb), t)!.match(/ ([-0-9.]+)\)$/)![1]);
+    const turn = (limb: string, t: number) => Number(limbMove(m.walk, idx(limb), t)!.match(/^rotate\(([-0-9.]+) /)![1]);
+    expect(skew("leg_l", quarter)).toBeGreaterThan(0.3);
+    expect(skew("leg_r", quarter)).toBeLessThan(-0.3);
+    expect(turn("arm_r", quarter)).toBeLessThan(-10);
+    // 먼 팔(앞모습의 왼팔)은 뒤로 조금만
+    expect(turn("arm_l", quarter)).toBeGreaterThan(0);
+    expect(turn("arm_l", quarter)).toBeLessThan(-turn("arm_r", quarter) * 0.5);
+    expect(turn("arm_l", 3 * quarter)).toBeLessThan(-10);
+    // 앞으로 가는 동안(뒤에서 앞으로) 든다: 왼다리는 t 0 에서 앞으로 가는 중, 오른다리는 땅에
+    expect(lift("leg_l", 0)).toBeGreaterThan(10);
+    expect(lift("leg_r", 0)).toBeCloseTo(0);
+    expect(lift("leg_r", 2 * quarter)).toBeGreaterThan(10);
+    // 팔은 어깨(몸에 붙은 점)를 축으로
+    const arm = m.walk[idx("arm_r")];
+    expect(limbMove(m.walk, idx("arm_r"), quarter)).toMatch(new RegExp(` ${arm.pivot![0]} ${arm.pivot![1]}\\)$`));
+    // 흔들지 않는 층(몸·머리)은 움직임이 없다
+    m.walk.forEach((w, i) => !w.limb && expect(limbMove(m.walk, i, quarter)).toBeNull());
+  });
+
+  it("걷는 그림의 층 파일이 모든 색으로, 머리만 있는 층이 아니면 모든 옷으로 있다 - 옷을 입으면 그 층은 옷 그림만", () => {
+    for (const c of CHARS)
+      for (const dir of ["se", "ne"] as const) {
+        const m = metaOf(c)[dir];
+        // 앞모습은 팔·다리 둘씩, 뒷모습은 팔 둘·다리 하나(PSD 에 하나만 그렸다)
+        expect(m.walk.filter((w) => w.limb).map((w) => w.limb).sort(), `${c} ${dir}`).toEqual(dir === "se" ? ["arm_l", "arm_r", "leg_l", "leg_r"] : ["arm_l", "arm_r", "leg_l"]);
+        expect(m.walk.at(-1)?.head, `${c} ${dir}`).toBe(true);
+        m.walk.forEach((w, i) => {
+          for (const color of Object.keys(COLORS)) expect(existsSync(`public/chars/${c}/${dir}-w${i}-${color}.png`), `${c} ${dir} w${i} ${color}`).toBe(true);
+          for (const o of Object.keys(OUTFIT_FILLS)) expect(existsSync(`public/chars/${c}/${dir}-w${i}-${o}.png`), `${c} ${dir} w${i} ${o}`).toBe(!w.head);
+        });
+      }
+    const svg = markup({ ...view("cat", "walk", 0), t: 131, outfit: "outfit_pj_stripe" });
+    const m = metaOf("cat").se;
+    m.walk.forEach((w, i) => {
+      expect(svg.includes(`/se-w${i}-outfit_pj_stripe.png`), `w${i}`).toBe(!w.head);
+      expect(svg.includes(`/se-w${i}-color_palesky.png`), `w${i}`).toBe(Boolean(w.head));
+    });
   });
 
   it("서 있으면 모자 그림의 기준점을 캐릭터 그림의 기준점에 겹친다(meta.json 과 같은 값)", () => {

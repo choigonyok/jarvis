@@ -1,39 +1,124 @@
 // 손으로 그린 캐릭터(곰·토끼·고양이, PSD 에서 뽑은 그림, scripts/char-sprites.mjs·char-poses.mjs)로 사람을 그린다.
-// 그림은 서 있는 모습과 누운 모습이고 몸짓은 그림을 움직여 낸다: 걸으면 통통 튀고 기울고, 기쁘면 폴짝, 앉으면 그 판 위에,
-// 자면 누운 그림의 머리를 베개 위에. 방향은 네 대각선: 5시(오른쪽 아래)와 1시(오른쪽 위, 뒷모습) 그림을 쓰고 7시·11시는 좌우로
+// 그림은 서 있는 모습과 누운 모습이고 몸짓은 그림을 움직여 낸다: 걸으면 팔·다리를 앞뒤로 흔들며 걸음마다 살짝 뜨고,
+// 기쁘면 폴짝, 앉으면 그 판 위에, 자면 누운 그림의 머리를 베개 위에. 방향은 네 대각선: 5시(오른쪽 아래)와 1시(오른쪽 위, 뒷모습) 그림을 쓰고 7시·11시는 좌우로
 // 뒤집는다. 안경·망토·모자는 캐릭터 그림의 기준점(anchor)에 그 그림의 기준점을 겹쳐 얹는다(몸·옷·눈 위에 안경과 망토, 그 위에 모자).
 // 앞모습에서 가까운 귀가 모자 앞에 오는 모자(산타·생일 고깔)를 쓰면 그 귀(사용자가 그린 모자 위 귀)를 같은 방식으로 모자 위에 얹는다.
 
+import { Fragment } from "react";
 import { proj } from "../../shared/iso";
 import { CHAR_ART, charArt, COLORS, OUTFIT_FILLS, outfitNow, situationOf, SITUATIONS, type Look, type Situation } from "../../shared/look";
 import { bubbleNode, type CharPart, type CharView } from "./char";
 import { headAt } from "./lie";
 
 type Pt = readonly [number, number];
-type Meta = { w: number; h: number; feet: Pt; anchor: Pt };
+type Limb = "arm_l" | "arm_r" | "leg_l" | "leg_r";
+/**
+ * 걷는 그림의 한 층(scripts/char-sprites.mjs 가 PSD 의 부위를 아래에서 위로 묶은 것): 서 있는 그림 안의 자리(at, 왼쪽 위)·크기,
+ * 팔·다리면 어느 것(캐릭터의 왼쪽 l·오른쪽 r)과 몸에 붙은 점(pivot), 머리만 있는 층이면 head(옷 덧그림이 없다).
+ */
+type WalkLayer = { at: Pt; w: number; h: number; limb?: Limb; pivot?: Pt; head?: boolean };
+type Meta = { w: number; h: number; feet: Pt; anchor: Pt; walk: WalkLayer[] };
 type LieMeta = { w: number; h: number; head: Pt; headR: number; anchor: Pt };
 type Part = { w: number; h: number; anchor: Pt };
 /**
- * 캐릭터의 그림마다(모두 그림의 px, 그림 폴더의 meta.json): 서 있는 그림은 크기·발이 닿는 점·기준점,
+ * 캐릭터의 그림마다(모두 그림의 px, 그림 폴더의 meta.json): 서 있는 그림은 크기·발이 닿는 점·기준점·걷는 그림의 층,
  * 누운 그림(face: 얼굴이 보임, 머리가 오른쪽 위 / back: 뒤통수가 보임, 머리가 왼쪽 아래)은 크기·머리 가운데·머리 반지름·기준점,
  * 모자 위 귀(ears.se: 앞모습)는 크기·기준점
  */
 const META: Record<string, { se: Meta; ne: Meta; lie: { face: LieMeta; back: LieMeta }; ears: { se: Part } }> = {
   cat: {
-    se: { w: 574, h: 912, feet: [287, 895], anchor: [281, 624] },
-    ne: { w: 569, h: 907, feet: [284, 890], anchor: [268, 624] },
+    se: {
+      w: 574,
+      h: 912,
+      feet: [287, 895],
+      anchor: [281, 624],
+      walk: [
+        { at: [381, 741], w: 94, h: 96, limb: "leg_l", pivot: [435, 786] },
+        { at: [70, 565], w: 428, h: 306 },
+        { at: [121, 801], w: 192, h: 108, limb: "leg_r", pivot: [212, 836] },
+        { at: [469, 540], w: 68, h: 109, limb: "arm_l", pivot: [499, 559] },
+        { at: [52, 637], w: 140, h: 179, limb: "arm_r", pivot: [127, 646] },
+        { at: [2, 3], w: 570, h: 667, head: true },
+      ],
+    },
+    ne: {
+      w: 569,
+      h: 907,
+      feet: [284, 890],
+      anchor: [268, 624],
+      walk: [
+        { at: [70, 559], w: 429, h: 319 },
+        { at: [95, 796], w: 177, h: 109, limb: "leg_l", pivot: [174, 820] },
+        { at: [378, 664], w: 119, h: 172 },
+        { at: [465, 531], w: 54, h: 105, limb: "arm_r", pivot: [487, 555] },
+        { at: [33, 627], w: 150, h: 187, limb: "arm_l", pivot: [114, 637] },
+        { at: [3, 3], w: 563, h: 661, head: true },
+      ],
+    },
     lie: { face: { w: 874, h: 644, head: [443, 315], headR: 280, anchor: [215, 384] }, back: { w: 872, h: 652, head: [403, 341], headR: 280, anchor: [200, 419] } },
     ears: { se: { w: 151, h: 140, anchor: [234, 435] } },
   },
   bear: {
-    se: { w: 574, h: 857, feet: [287, 840], anchor: [281, 569] },
-    ne: { w: 569, h: 850, feet: [284, 833], anchor: [268, 567] },
+    se: {
+      w: 574,
+      h: 857,
+      feet: [287, 840],
+      anchor: [281, 569],
+      walk: [
+        { at: [381, 686], w: 94, h: 96, limb: "leg_l", pivot: [435, 731] },
+        { at: [70, 510], w: 428, h: 306 },
+        { at: [121, 746], w: 192, h: 108, limb: "leg_r", pivot: [212, 781] },
+        { at: [469, 485], w: 68, h: 109, limb: "arm_l", pivot: [499, 504] },
+        { at: [52, 582], w: 140, h: 179, limb: "arm_r", pivot: [127, 591] },
+        { at: [2, 3], w: 570, h: 612, head: true },
+      ],
+    },
+    ne: {
+      w: 569,
+      h: 850,
+      feet: [284, 833],
+      anchor: [268, 567],
+      walk: [
+        { at: [70, 502], w: 429, h: 319 },
+        { at: [95, 739], w: 177, h: 109, limb: "leg_l", pivot: [174, 763] },
+        { at: [372, 694], w: 91, h: 95 },
+        { at: [465, 474], w: 54, h: 105, limb: "arm_r", pivot: [487, 498] },
+        { at: [33, 570], w: 150, h: 187, limb: "arm_l", pivot: [114, 580] },
+        { at: [3, 2], w: 563, h: 605, head: true },
+      ],
+    },
     lie: { face: { w: 808, h: 604, head: [444, 274], headR: 280, anchor: [216, 343] }, back: { w: 810, h: 632, head: [339, 343], headR: 280, anchor: [136, 421] } },
     ears: { se: { w: 207, h: 151, anchor: [234, 448] } },
   },
   rabbit: {
-    se: { w: 574, h: 985, feet: [287, 968], anchor: [281, 697] },
-    ne: { w: 569, h: 987, feet: [284, 970], anchor: [268, 704] },
+    se: {
+      w: 574,
+      h: 985,
+      feet: [287, 968],
+      anchor: [281, 697],
+      walk: [
+        { at: [381, 814], w: 94, h: 96, limb: "leg_l", pivot: [435, 859] },
+        { at: [70, 638], w: 428, h: 306 },
+        { at: [121, 874], w: 192, h: 108, limb: "leg_r", pivot: [212, 909] },
+        { at: [469, 613], w: 68, h: 109, limb: "arm_l", pivot: [499, 632] },
+        { at: [52, 710], w: 140, h: 179, limb: "arm_r", pivot: [127, 719] },
+        { at: [2, 3], w: 570, h: 740, head: true },
+      ],
+    },
+    ne: {
+      w: 569,
+      h: 987,
+      feet: [284, 970],
+      anchor: [268, 704],
+      walk: [
+        { at: [70, 639], w: 429, h: 319 },
+        { at: [95, 876], w: 177, h: 109, limb: "leg_l", pivot: [174, 900] },
+        { at: [372, 831], w: 91, h: 95 },
+        { at: [465, 611], w: 54, h: 105, limb: "arm_r", pivot: [487, 635] },
+        { at: [33, 707], w: 150, h: 187, limb: "arm_l", pivot: [114, 717] },
+        { at: [3, 2], w: 563, h: 742, head: true },
+      ],
+    },
     lie: { face: { w: 897, h: 680, head: [443, 351], headR: 280, anchor: [215, 420] }, back: { w: 905, h: 693, head: [436, 341], headR: 280, anchor: [233, 419] } },
     ears: { se: { w: 207, h: 288, anchor: [230, 585] } },
   },
@@ -121,11 +206,23 @@ export function preloadSprites(looks: Pick<Look, "char" | "color" | "outfits" | 
   for (const l of looks) {
     const dir = charDir(l.char);
     urls.push(charArt(dir, "se-eyes-open"), charArt(dir, "se-eyes-closed"));
-    if (COLORS[l.color])
-      urls.push(charArt(dir, `se-${l.color}`), charArt(dir, `ne-${l.color}`), charArt(dir, `lie-face-${l.color}`), charArt(dir, `lie-back-${l.color}`));
+    const m = metaOf(l.char);
+    /** 서 있는 그림과 걷는 그림의 층(옷이면 머리만 있는 층은 없다) */
+    const stand = (key: string, outfit: boolean) => {
+      for (const v of ["se", "ne"] as const) {
+        urls.push(charArt(dir, `${v}-${key}`));
+        m[v].walk.forEach((w, i) => {
+          if (!(outfit && w.head)) urls.push(charArt(dir, `${v}-w${i}-${key}`));
+        });
+      }
+    };
+    if (COLORS[l.color]) {
+      stand(l.color, false);
+      urls.push(charArt(dir, `lie-face-${l.color}`), charArt(dir, `lie-back-${l.color}`));
+    }
     for (const s of SITUATIONS) {
       const o = l.outfits ? outfitNow(l, s) : null;
-      if (o && OUTFIT_FILLS[o]) urls.push(charArt(dir, `se-${o}`), charArt(dir, `ne-${o}`));
+      if (o && OUTFIT_FILLS[o]) stand(o, true);
     }
     for (const key of [l.hat, l.cape, l.glasses]) {
       const art = key ? WEAR_ART[key] : undefined;
@@ -158,6 +255,40 @@ export function dirOf(face: number): Dir {
 const SEATED = new Set(["sit", "eat", "read", "floor", "wait"]);
 const SMILE = new Set(["happy", "hug", "five", "dance", "dress"]);
 
+/** 걸음의 박자: 1초에 왼발·오른발 한 번씩 내딛는 횟수(한 번 = 두 걸음) */
+const WALK_HZ = 1.9;
+/** 다리를 앞뒤로 기울이는 각도·팔을 앞뒤로 돌리는 각도(도), 앞으로 내딛는 다리를 드는 높이(그림 px) */
+const LEG_SWING = 28;
+const ARM_SWING = 24;
+const STEP_LIFT = 14;
+/** 먼 팔은 뒤로 이만큼만 간다: 몸 앞을 지나가는 것처럼 보이지 않게(먼 팔은 몸 뒤로 가야 한다) */
+const FAR_ARM_BACK = 0.35;
+
+/**
+ * 걷는 동안 팔·다리 한 층의 움직임(그림 px 의 SVG transform): 팔은 어깨(몸에 붙은 점)를 축으로 앞뒤로 돌리고, 다리는 그 점의
+ * 높이를 축으로 앞뒤로 기울인다(skewX - 돌리면 짧고 넓은 발의 윗가장자리가 몸에서 떨어져 틈이 보인다, 팔을 기울이면 늘어나 보인다).
+ * 앞은 보는 쪽(그림의 오른쪽, 7시·11시는 그림째 뒤집힌다).
+ * 왼다리와 오른팔이 함께, 오른다리와 왼팔이 함께 나가고, 앞으로 내딛는 동안 다리를 든다.
+ * 같은 종류에서 먼저(아래에) 그리는 것이 먼 쪽이다: 먼 팔은 뒤로 조금만 간다. 뒷모습처럼 다리가 하나면 그 다리가 가까운 다리.
+ */
+export function limbMove(layers: WalkLayer[], i: number, t: number): string | null {
+  const l = layers[i];
+  if (!l.limb || !l.pivot) return null;
+  const leg = l.limb.startsWith("leg");
+  const kind = leg ? "leg" : "arm";
+  const same = layers.filter((o) => o.limb?.startsWith(kind));
+  const far = same.length > 1 && same[0] === l;
+  const ph = (t / 1000) * Math.PI * 2 * WALK_HZ;
+  const sign = (l.limb.endsWith("_l") ? 1 : -1) * (leg ? 1 : -1);
+  let deg = Math.sin(ph) * sign * (leg ? LEG_SWING : ARM_SWING);
+  if (far && !leg && deg < 0) deg *= FAR_ARM_BACK;
+  if (!leg) return `rotate(${(-deg).toFixed(2)} ${l.pivot[0]} ${l.pivot[1]})`;
+  const lift = Math.max(0, Math.cos(ph) * sign) * STEP_LIFT;
+  const k = Math.tan((deg * Math.PI) / 180);
+  // x' = x + k·(y − 축 높이), y' = y − 든 높이
+  return `matrix(1 0 ${k.toFixed(4)} 1 ${(0 - k * l.pivot[1]).toFixed(2)} ${(0 - lift).toFixed(2)})`;
+}
+
 /** 쓰는 것(모자·망토·안경)의 그림 한 장: 캐릭터 그림(그림 px)의 기준점 at 에 그 그림의 기준점을 겹친다. 그 방향 그림이 없으면 없음. */
 function wearImage(key: string | null | undefined, view: WearView, at: Pt, char: string) {
   const art = key ? WEAR_ART[key] : undefined;
@@ -187,15 +318,17 @@ export function SpriteCharacter({ v, part }: { v: CharView; part?: CharPart }) {
   const lying = v.pose === "lie";
   const img = front ? "se" : "ne";
 
-  // 몸짓: 위로 뜨는 높이(방 단위), 기울기(도), 세로 눌림. 걸으면 어느 방향이든 서 있는 그림 그대로 통통 튄다.
+  // 몸짓: 위로 뜨는 높이(방 단위), 기울기(도), 세로 눌림. 걸으면 팔·다리를 흔들고(limbMove), 두 발이 몸 밑을 지날 때마다
+  // 살짝 떴다가 발을 벌린 때 내려앉으며 걸음마다 조금 기우뚱한다.
   let lift = 0;
   let tilt = 0;
   let squash = 1;
-  if (v.pose === "walk") {
-    const ph = (t / 1000) * Math.PI * 2 * 1.9;
-    lift = Math.abs(Math.sin(ph)) * 0.09;
-    tilt = Math.sin(ph) * 5;
-    squash = 1 - 0.05 * (1 - Math.abs(Math.sin(ph)));
+  const walking = v.pose === "walk";
+  if (walking) {
+    const ph = (t / 1000) * Math.PI * 2 * WALK_HZ;
+    lift = Math.abs(Math.cos(ph)) * 0.04;
+    tilt = Math.sin(ph) * 2;
+    squash = 1 - 0.025 * (1 - Math.abs(Math.cos(ph)));
   } else if (v.pose === "happy" || v.pose === "five") lift = Math.abs(Math.sin(t / 260)) * 0.2;
   else if (v.pose === "poked") lift = Math.max(0, Math.sin(Math.min(t, 500) / 160)) * 0.16;
   else if (v.pose === "dance") {
@@ -226,8 +359,27 @@ export function SpriteCharacter({ v, part }: { v: CharView; part?: CharPart }) {
           {!lying && v.pose !== "ride" && <ellipse cx={fx} cy={proj(v.x, v.y, v.z - sink)[1]} rx={11 - lift * 18} ry={5 - lift * 8} fill="rgba(40,30,20,0.2)" />}
           <g transform={place}>
             <g transform={`scale(${S})`}>
-              <image href={charArt(dirPath, `${img}-${color}`)} width={m.w} height={m.h} />
-              {outfit && <image href={charArt(dirPath, `${img}-${outfit}`)} width={m.w} height={m.h} />}
+              {walking ? (
+                m.walk.map((w, i) => {
+                  // 옷을 입으면 머리가 아닌 층은 옷 그림만: 옷 그림이 그 층을 빈틈없이 덮어, 몸 색을 밑에 깔면 팔·다리의 부드러운
+                  // 가장자리로 몸 색이 비쳐 옷 무늬에 이음새가 보인다
+                  const key = outfit && !w.head ? outfit : color;
+                  const layer = <image href={charArt(dirPath, `${img}-w${i}-${key}`)} x={w.at[0]} y={w.at[1]} width={w.w} height={w.h} />;
+                  const move = limbMove(m.walk, i, t);
+                  return move ? (
+                    <g key={i} transform={move}>
+                      {layer}
+                    </g>
+                  ) : (
+                    <Fragment key={i}>{layer}</Fragment>
+                  );
+                })
+              ) : (
+                <>
+                  <image href={charArt(dirPath, `${img}-${color}`)} width={m.w} height={m.h} />
+                  {outfit && <image href={charArt(dirPath, `${img}-${outfit}`)} width={m.w} height={m.h} />}
+                </>
+              )}
               {eyes && <image href={charArt(dirPath, `se-eyes-${eyes}`)} width={m.w} height={m.h} />}
               {wearImage(v.look.glasses, front ? "se" : "ne", m.anchor, charName(v.look.char))}
               {wearImage(v.look.cape, front ? "se" : "ne", m.anchor, charName(v.look.char))}

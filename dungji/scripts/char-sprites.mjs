@@ -1,10 +1,12 @@
 // 캐릭터 PSD 를 둥지 사람 그림(스프라이트)으로 만든다: 캐릭터(곰·토끼·고양이)·방향마다 옷장의 색으로 칠한 그림, 옷 덧그림, 눈(뜬 눈·감은 눈), 기준점.
 //   node --experimental-strip-types scripts/char-sprites.mjs <캐릭터.psd> [출력 폴더=public/chars]
-//   → <출력 폴더>/{cat,bear,rabbit}/{se,ne}-<색>.png, {se,ne}-<옷>.png, se-eyes-{open,closed}.png, meta.json 의 se·ne
+//   → <출력 폴더>/{cat,bear,rabbit}/{se,ne}-<색>.png, {se,ne}-<옷>.png, se-eyes-{open,closed}.png,
+//     걷는 그림의 층 {se,ne}-w<차례>-<색|옷>.png, meta.json 의 se·ne(걷는 층은 walk)
 //
-// PSD 의 짜임(character_1.psd): 그룹 front(5시, 오른쪽 아래를 봄)·back(1시, 오른쪽 위를 봄, 뒷모습) 안에 부위마다 칠 레이어와
+// PSD 의 짜임(character_standing.psd): 그룹 front(5시, 오른쪽 아래를 봄)·back(1시, 오른쪽 위를 봄, 뒷모습) 안에 부위마다 칠 레이어와
 // 선 레이어(이름에 line)가 아래에서 위로 쌓여 있다. 그 안의 그룹 ear_cat·ear_bear·ear_rabbit 은 캐릭터마다 귀라 그 캐릭터의
-// 것만 쓰고, 이름 끝의 괄호 "(bear,rabbit)" 는 그 캐릭터들에게만 쓴다(고양이의 뒷모습은 꼬리 없음). eyes_1·eyes_2 는 뜬 눈·감은 눈
+// 것만 쓰고, 이름 끝의 괄호 "(bear,rabbit)" 는 그 캐릭터들에게만 쓴다(뒷모습 꼬리는 고양이 것 tail(cat), 곰·토끼 것 tail(bear,rabbit)).
+// 캐릭터 몫 레이어는 숨겨져 있어도 쓴다(PSD 는 한 캐릭터만 보이게 두고 저장된다). eyes_1·eyes_2 는 뜬 눈·감은 눈
 // (코 포함), 맨 위의 anchor_stand 는 기준점(모자·망토·안경 그림의 기준점을 여기에 겹친다). 7시·11시는 화면이 좌우로 뒤집어 쓴다.
 // 세 캐릭터는 같은 몸에 머리·귀만 달라 줄이지 않고 PSD 크기 그대로(1px = 그림 1px) 뽑는다: 모든 캐릭터가 한 비율이다.
 //
@@ -13,6 +15,9 @@
 // 2px 원판으로 넓힌 선의 1.3배(scripts/outline.mjs 의 LINE_WIDTH·charThick, 사용자가 정한 선 굵기).
 // 옷(상황복·시즌 옷·짝 옷)은 원래 그림 위에 겹치는 덧그림이다: 머리·귀가 아닌 부위(몸·팔·다리·꼬리)를 옷 바탕과 무늬로, 그 선을
 // 옷 색을 LINE 만큼 어둡게 칠하고, 그 위를 덮는 머리·귀 자리는 비운다.
+// 걷는 그림: 팔·다리 레이어(arm_l·arm_line_l·leg_r… - limbOf)를 따로 떼어 PSD 의 차례대로 층으로 나눠 뽑는다(먼 다리·몸·가까운 다리·
+// 팔 둘·머리). 화면(src/life/sprite.tsx 의 limbMove)이 팔·다리 층만 몸에 붙은 점(pivot)을 축으로 앞뒤로 흔든다. 뒷모습은 PSD 에
+// 다리가 하나만 그려져 있어 그 다리만 흔든다(다른 다리를 그려 넣으면 leg_r·leg_line_r 로 저절로 층이 된다).
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -108,8 +113,19 @@ function thickenLine(p, r) {
 }
 
 /**
- * 한 캐릭터·한 방향의 부위들(아래에서 위로): kind 는 fill(칠)·line(선), head 는 머리·귀(옷이 덮지 않는 곳).
- * 눈(eyes_…)은 따로: 이름 차례로 뜬 눈·감은 눈.
+ * 걸을 때 흔드는 팔·다리: 레이어 이름이 arm_l·arm_line_l·leg_r·leg_line_r 처럼 부위와 캐릭터의 왼쪽(l)·오른쪽(r)으로 끝난다
+ * (PSD 의 led_line_r 은 leg 의 오타라 같이 읽는다). 그 밖의 레이어는 null.
+ */
+const limbOf = (name) => {
+  const m = name.match(/^(arm|leg|led)_(?:line_)?([lr])\b/);
+  return m ? `${m[1] === "arm" ? "arm" : "leg"}_${m[2]}` : null;
+};
+
+/**
+ * 한 캐릭터·한 방향의 부위들(아래에서 위로): kind 는 fill(칠)·line(선), head 는 머리·귀(옷이 덮지 않는 곳), limb 은 걸을 때
+ * 흔드는 팔·다리(limbOf). 눈(eyes_…)은 따로: 이름 차례로 뜬 눈·감은 눈.
+ * 캐릭터 몫 레이어(귀 그룹 ear_<캐릭터>, 이름 끝 괄호 "(bear,rabbit)")는 숨김과 상관없이 그 캐릭터에게 쓴다: PSD 는 한 캐릭터를
+ * 보이게 두고 저장해 다른 캐릭터의 귀·꼬리가 숨어 있다.
  */
 function partsOf(group, char) {
   const parts = [];
@@ -129,13 +145,54 @@ function partsOf(group, char) {
       }
       const only = name.match(/\(([^)]*)\)\s*$/);
       if (only && !only[1].split(",").map((s) => s.trim()).includes(char)) continue;
-      if (l.hidden) continue;
+      if (l.hidden && !only) continue;
       const line = /line/.test(name);
-      parts.push({ name, kind: line ? "line" : "fill", head: head || /^head/.test(name), raw: alphaOf(l), p: line ? thickenLine(alphaOf(l), THICK) : alphaOf(l) });
+      parts.push({ name, kind: line ? "line" : "fill", head: head || /^head/.test(name), limb: limbOf(name), raw: alphaOf(l), p: line ? thickenLine(alphaOf(l), THICK) : alphaOf(l) });
     }
   })(group.children, false);
   eyes.sort((a, b) => a.name.localeCompare(b.name));
   return { parts, eyes };
+}
+
+/**
+ * 걷는 그림의 층: 부위를 아래에서 위로 훑어 같은 팔·다리(또는 흔들지 않는 부위)가 이어지는 동안을 한 층으로 묶는다.
+ * 앞모습이면 먼 다리·몸·가까운 다리·먼 팔·가까운 팔·머리, 화면은 이 차례로 겹치고 팔·다리 층만 축(pivot)을 중심으로 돌린다.
+ */
+function layersOf(parts) {
+  const layers = [];
+  for (const q of parts) {
+    const last = layers[layers.length - 1];
+    if (last && last.limb === q.limb) last.parts.push(q);
+    else layers.push({ limb: q.limb, parts: [q] });
+  }
+  return layers;
+}
+
+/**
+ * 팔·다리가 몸에 붙은 점(돌리는 축, PSD 좌표): 칠 레이어의 무게 중심 세로줄에서 칠이 시작하는 높이. 팔은 어깨, 다리는 엉덩이 쪽이다.
+ */
+function pivotOf(fills) {
+  let sx = 0;
+  let sa = 0;
+  for (const p of fills)
+    for (let y = 0; y < p.h; y++)
+      for (let x = 0; x < p.w; x++) {
+        const a = p.a[y * p.w + x];
+        sx += (p.x0 + x) * a;
+        sa += a;
+      }
+  const cx = sx / sa;
+  let top = Infinity;
+  for (const p of fills) {
+    const x = Math.round(cx) - p.x0;
+    if (x < 0 || x >= p.w) continue;
+    for (let y = 0; y < p.h; y++)
+      if (p.a[y * p.w + x] > 0.5) {
+        top = Math.min(top, p.y0 + y);
+        break;
+      }
+  }
+  return [cx, top];
 }
 
 /** 그려진 범위(투명도 20/255 넘는 곳, PSD 좌표, 끝 포함) */
@@ -285,14 +342,52 @@ for (const char of CHARS) {
       feet: [Math.round(cx - crop.x0), Math.round(b.y1 - 8 - crop.y0)],
     };
     if (anchor) meta[dir].anchor = [Math.round(anchor[0] - crop.x0), Math.round(anchor[1] - crop.y0)];
+    // 걷는 그림: 층마다(<방향>-w<차례>-<색|옷>.png) 그 층만 잘라 뽑고, 서 있는 그림 안의 자리(at)·크기와 팔·다리의 축을 meta 에.
+    // 머리만 있는 층은 옷 덧그림이 없다(옷은 머리·귀를 덮지 않는다).
+    const walk = [];
+    layersOf(parts).forEach((layer, i) => {
+      const lb = bboxOf(layer.parts.map((q) => q.p));
+      const lc = { x0: lb.x0 - 2, y0: lb.y0 - 2, x1: lb.x1 + 3, y1: lb.y1 + 3 };
+      const head = layer.parts.every((q) => q.head);
+      for (const [key, col] of Object.entries(COLORS)) {
+        const fill = hex(col.base);
+        const line = darken(fill, LINE);
+        const layers = layer.parts.map((q) => ({ p: q.p, color: () => (q.kind === "line" ? line : fill) }));
+        writeFileSync(join(outDir, `${dir}-w${i}-${key}.png`), PNG.sync.write(compose(layers, lc)));
+      }
+      if (!head)
+        for (const [key, fill] of Object.entries(OUTFIT_FILLS)) {
+          const base = hex(fill.base);
+          const accent = fill.accent ? hex(fill.accent) : base;
+          const line = darken(base, LINE);
+          const layers = layer.parts.map((q) =>
+            q.head
+              ? { p: q.p, erase: true }
+              : { p: q.p, color: q.kind === "line" ? () => line : (x, y) => (fill.pattern && patternAt(fill.pattern, x, y, cx, b.y1) ? accent : base) },
+          );
+          writeFileSync(join(outDir, `${dir}-w${i}-${key}.png`), PNG.sync.write(compose(layers, lc)));
+        }
+      const one = { at: [lc.x0 - crop.x0, lc.y0 - crop.y0], w: lc.x1 - lc.x0, h: lc.y1 - lc.y0 };
+      if (head) one.head = true;
+      if (layer.limb) {
+        const [px, py] = pivotOf(layer.parts.filter((q) => q.kind === "fill").map((q) => q.raw));
+        one.limb = layer.limb;
+        one.pivot = [Math.round(px - crop.x0), Math.round(py - crop.y0)];
+      }
+      walk.push(one);
+    });
+    meta[dir].walk = walk;
     if (dir === "se") {
       const [open, closed] = eyes;
       if (open) writeFileSync(join(outDir, "se-eyes-open.png"), PNG.sync.write(compose([{ p: open.p, color: () => EYE }], crop)));
       if (closed) writeFileSync(join(outDir, "se-eyes-closed.png"), PNG.sync.write(compose([{ p: closed.p, color: () => EYE }], crop)));
     }
   }
-  // 걷는 그림(se-walk…)은 화면이 쓰지 않는다: 예전 그림이 남지 않게 지운다
-  for (const f of readdirSync(outDir)) if (/^se-walk\d/.test(f)) rmSync(join(outDir, f));
+  // 예전 걷기 프레임(se-walk…)과 지난번 걷는 그림의 층(층 수가 줄면 남는다)이 남지 않게: 이번에 쓴 것만 둔다
+  for (const f of readdirSync(outDir)) {
+    const w = f.match(/^(se|ne)-w(\d+)-/);
+    if (/^se-walk\d/.test(f) || (w && Number(w[2]) >= meta[w[1]].walk.length)) rmSync(join(outDir, f));
+  }
   // meta.json 에는 누운 모습·모자 위 귀(char-poses.mjs)도 있어 서 있는 모습만 바꿔 쓴다
   const metaPath = join(outDir, "meta.json");
   const old = existsSync(metaPath) ? JSON.parse(readFileSync(metaPath, "utf8")) : {};
