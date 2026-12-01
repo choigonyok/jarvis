@@ -422,6 +422,14 @@ check("고르지 않고 누르면 고르라고 한다", await visible(b.getByRol
 await panel.getByText("새 블라썸 만들기").click();
 await b.waitForTimeout(300);
 check("고르면 단추가 등불색으로 켜진다", await lamp(b));
+check(
+  "고른 칸에 키보드 손이 있어도 포커스 링이 보인다(고른 칸의 안쪽 줄과 함께)",
+  await panel.getByRole("radio", { name: /새 블라썸 만들기/ }).evaluate((el) => {
+    el.focus({ focusVisible: true });
+    const shadow = getComputedStyle(el.closest("label")).boxShadow;
+    return !el.matches(":focus-visible") || (shadow.includes("inset") && (shadow.match(/0px 0px 0px/g) ?? []).length >= 3);
+  }),
+);
 const homeBox = b.getByLabel("블라썸 이름");
 check("블라썸 이름의 자리표시는 값이 아니라 예로 읽힌다", ((await homeBox.getAttribute("placeholder")) ?? "").startsWith("예: "), await homeBox.getAttribute("placeholder"));
 await b.getByRole("button", { name: "블라썸 만들기" }).click();

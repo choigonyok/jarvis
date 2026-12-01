@@ -1223,10 +1223,30 @@ body.sheet-open {
     cursor: pointer;
     outline: none;
   }
+  /* 고른 칸(등불): 밤에는 등불색 테두리에 아주 옅은 등불 칠. 어두운 바탕에 등불색을 짙게 섞으면 흙빛이 된다. */
   .entry-choice:has(input:checked) {
+    border-color: var(--lamp);
+    box-shadow: inset 0 0 0 1px var(--lamp);
+    background: color-mix(in oklab, var(--lamp) 9%, var(--glass));
+  }
+  /* 낮에는 호두색 테두리에 옅은 등불 칠(흰 카드 위 노랑 테두리는 보이지 않는다) */
+  :root[data-theme="light"] .entry-choice:has(input:checked) {
     border-color: var(--foreground);
     box-shadow: inset 0 0 0 1px var(--foreground);
     background: color-mix(in oklab, var(--lamp) 26%, var(--glass));
+  }
+  /* 고른 칸에 키보드 손이 있으면 안쪽 줄과 포커스 링을 함께 그린다(고른 칸의 그림자가 링을 덮지 않게) */
+  .entry-choice:has(input:checked:focus-visible) {
+    box-shadow:
+      inset 0 0 0 1px var(--lamp),
+      0 0 0 2px var(--ring-gap, var(--background)),
+      0 0 0 4px color-mix(in oklab, var(--ring) 80%, transparent);
+  }
+  :root[data-theme="light"] .entry-choice:has(input:checked:focus-visible) {
+    box-shadow:
+      inset 0 0 0 1px var(--foreground),
+      0 0 0 2px var(--ring-gap, var(--background)),
+      0 0 0 4px color-mix(in oklab, var(--ring) 80%, transparent);
   }
   .entry-choice-title {
     font-size: 14.5px;
