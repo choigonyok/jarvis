@@ -6,7 +6,8 @@
 
 import { proj } from "../../shared/iso";
 import { COLORS, OUTFIT_FILLS, outfitNow, situationOf, SITUATIONS, type Look, type Situation } from "../../shared/look";
-import { bubbleNode, type CharView } from "./char";
+import { bubbleNode, type CharPart, type CharView } from "./char";
+import { headAt } from "./lie";
 
 type Pt = readonly [number, number];
 type Meta = { w: number; h: number; feet: Pt; anchor: Pt };
@@ -77,17 +78,18 @@ const WEAR_ART: Record<string, { dir: string; ears?: boolean } & Partial<Record<
     ne: { w: 474, h: 268, anchor: [226, 108] },
   },
 };
-/** 그림 1px 의 방 화면 길이: 모든 캐릭터가 한 비율로 줄어 있어 하나다(고양이 앞모습 881px 가 방에서 38) */
-const S = 38 / 881;
+/**
+ * 그림 1px 의 방 화면 길이: 모든 캐릭터가 한 비율로 줄어 있어 하나다(고양이 앞모습 881px 가 방에서 38).
+ * 손으로 그린 가구도 같은 비율로 그린다(src/room/drawn.tsx): 누운 사람과 침대의 크기가 그린 그대로다.
+ */
+export const SPRITE_PX = 38 / 881;
+const S = SPRITE_PX;
 /**
  * 누운 그림을 머리 가운데를 축으로 돌리는 각도(도, 얼굴·뒤통수 그림 기준). 음수면 발 쪽이 내려가 상체가 서서
- * 베개에 기대 앉은 듯 보인다. 뒤집어 쓰는 방향은 반대로 돌려 네 방향이 같은 자세다.
+ * 베개에 기대 앉은 듯 보인다. 뒤집어 쓰는 방향은 반대로 돌려 네 방향이 같은 자세다. 손으로 그린 침대는 그림에 그려 둔
+ * 자세(CharView 의 tilt)를 쓴다.
  */
 export const LIE_TILT = -15;
-/** 누운 머리 가운데의 높이: 자리 높이(요 위)에서 베개 두께와 머리 반지름만큼 위, 베개에 조금 묻힌다(방 단위) */
-const HEAD_Z = 0.34;
-/** 누운 머리 가운데를 자리(베개 가운데)에서 머리맡 쪽으로 옮기는 거리(방 단위): 머리는 베개 안쪽에, 몸은 요 위에 */
-const HEAD_BACK = 0.12;
 /** 캐릭터(char_bear) → 그림 폴더(/chars/bear). 모르는 캐릭터는 고양이. */
 function charDir(key: string | undefined) {
   const d = (key ?? "").replace(/^char_/, "");
@@ -170,8 +172,8 @@ function earsImage(hat: string | null | undefined, ears: Part | undefined, dirPa
   return <image href={`${dirPath}/ears-se-${color}.png`} x={at[0] - ears.anchor[0]} y={at[1] - ears.anchor[1]} width={ears.w} height={ears.h} />;
 }
 
-export function SpriteCharacter({ v }: { v: CharView }) {
-  if (v.pose === "sleep") return <SleepingSprite v={v} />;
+export function SpriteCharacter({ v, part }: { v: CharView; part?: CharPart }) {
+  if (v.pose === "sleep") return <SleepingSprite v={v} part={part} />;
   const dir = dirOf(v.face);
   const front = v.pose === "lie" || dir === "se" || dir === "sw";
   const dirPath = charDir(v.look.char);
@@ -219,19 +221,23 @@ export function SpriteCharacter({ v }: { v: CharView }) {
 
   return (
     <g opacity={v.fade ?? 1}>
-      {!lying && v.pose !== "ride" && <ellipse cx={fx} cy={proj(v.x, v.y, v.z - sink)[1]} rx={11 - lift * 18} ry={5 - lift * 8} fill="rgba(40,30,20,0.2)" />}
-      <g transform={place}>
-        <g transform={`scale(${S})`}>
-          <image href={`${dirPath}/${img}-${color}.png`} width={m.w} height={m.h} />
-          {outfit && <image href={`${dirPath}/${img}-${outfit}.png`} width={m.w} height={m.h} />}
-          {eyes && <image href={`${dirPath}/se-eyes-${eyes}.png`} width={m.w} height={m.h} />}
-          {wearImage(v.look.glasses, front ? "se" : "ne", m.anchor, charName(v.look.char))}
-          {wearImage(v.look.cape, front ? "se" : "ne", m.anchor, charName(v.look.char))}
-          {wearImage(v.look.hat, front ? "se" : "ne", m.anchor, charName(v.look.char))}
-          {front && earsImage(v.look.hat, metaOf(v.look.char).ears?.se, dirPath, color, m.anchor)}
-        </g>
-      </g>
-      {v.bubble && bubbleNode(v.bubble, fx, top, t)}
+      {part !== "bubble" && (
+        <>
+          {!lying && v.pose !== "ride" && <ellipse cx={fx} cy={proj(v.x, v.y, v.z - sink)[1]} rx={11 - lift * 18} ry={5 - lift * 8} fill="rgba(40,30,20,0.2)" />}
+          <g transform={place}>
+            <g transform={`scale(${S})`}>
+              <image href={`${dirPath}/${img}-${color}.png`} width={m.w} height={m.h} />
+              {outfit && <image href={`${dirPath}/${img}-${outfit}.png`} width={m.w} height={m.h} />}
+              {eyes && <image href={`${dirPath}/se-eyes-${eyes}.png`} width={m.w} height={m.h} />}
+              {wearImage(v.look.glasses, front ? "se" : "ne", m.anchor, charName(v.look.char))}
+              {wearImage(v.look.cape, front ? "se" : "ne", m.anchor, charName(v.look.char))}
+              {wearImage(v.look.hat, front ? "se" : "ne", m.anchor, charName(v.look.char))}
+              {front && earsImage(v.look.hat, metaOf(v.look.char).ears?.se, dirPath, color, m.anchor)}
+            </g>
+          </g>
+        </>
+      )}
+      {part !== "body" && v.bubble && bubbleNode(v.bubble, fx, top, t)}
     </g>
   );
 }
@@ -242,23 +248,26 @@ export function SpriteCharacter({ v }: { v: CharView }) {
  * 보는 쪽(발 쪽)이 왼쪽 아래면 얼굴 그림, 오른쪽 아래면 그것을 뒤집어, 오른쪽 위면 뒤통수 그림, 왼쪽 위면 그것을 뒤집어 쓴다.
  * 그림에 눈을 감은 얼굴이 들어 있다.
  */
-function SleepingSprite({ v }: { v: CharView }) {
+function SleepingSprite({ v, part }: { v: CharView; part?: CharPart }) {
   const dir = dirOf(v.face);
   const side = dir === "sw" || dir === "se" ? "face" : "back";
   const flip = dir === "se" || dir === "nw";
   const m = metaOf(v.look.char).lie[side];
   const color = COLORS[v.look.color] ? v.look.color : "color_cream";
-  const [hx, hy] = proj(v.x - Math.cos(v.face) * HEAD_BACK, v.y - Math.sin(v.face) * HEAD_BACK, v.z + HEAD_Z);
-  const place = `translate(${hx.toFixed(2)} ${hy.toFixed(2)}) rotate(${flip ? -LIE_TILT : LIE_TILT}) scale(${flip ? -S : S} ${S}) translate(${-m.head[0]} ${-m.head[1]})`;
+  const [hx, hy] = headAt(v.x, v.y, v.z, v.face);
+  const tilt = v.tilt ?? LIE_TILT;
+  const place = `translate(${hx.toFixed(2)} ${hy.toFixed(2)}) rotate(${flip ? -tilt : tilt}) scale(${flip ? -S : S} ${S}) translate(${-m.head[0]} ${-m.head[1]})`;
   return (
     <g opacity={v.fade ?? 1}>
-      <g transform={place}>
-        <image href={`${charDir(v.look.char)}/lie-${side}-${color}.png`} width={m.w} height={m.h} />
-        {wearImage(v.look.glasses, `lie-${side}`, m.anchor, charName(v.look.char))}
-        {wearImage(v.look.cape, `lie-${side}`, m.anchor, charName(v.look.char))}
-        {wearImage(v.look.hat, `lie-${side}`, m.anchor, charName(v.look.char))}
-      </g>
-      {v.bubble && bubbleNode(v.bubble, hx, hy - m.headR * S, v.t)}
+      {part !== "bubble" && (
+        <g transform={place}>
+          <image href={`${charDir(v.look.char)}/lie-${side}-${color}.png`} width={m.w} height={m.h} />
+          {wearImage(v.look.glasses, `lie-${side}`, m.anchor, charName(v.look.char))}
+          {wearImage(v.look.cape, `lie-${side}`, m.anchor, charName(v.look.char))}
+          {wearImage(v.look.hat, `lie-${side}`, m.anchor, charName(v.look.char))}
+        </g>
+      )}
+      {part !== "body" && v.bubble && bubbleNode(v.bubble, hx, hy - m.headR * S, v.t)}
     </g>
   );
 }

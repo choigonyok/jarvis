@@ -227,7 +227,7 @@ await a.getByRole("button", { name: "다 꾸몄어요" }).click();
 // ── 꾸미기 밖에서 길게 누르면 들어 올려 옮기고, 꾸미기 중엔 고르지 않은 물건도 처음 누른 채로 끈다 ──
 const taken = (items, ignore) => {
   const set = new Set();
-  const size = { bed_wood: [2, 3], table_low: [1, 1], lamp_floor: [1, 1], plant_tulip: [1, 1] };
+  const size = { bed_wood: [2, 2], table_low: [1, 1], lamp_floor: [1, 1], plant_tulip: [1, 1] };
   for (const i of items) {
     if (i.place !== "room" || i.wall || i.id === ignore || !size[i.key]) continue;
     const [w, d] = i.turn % 2 ? [...size[i.key]].reverse() : size[i.key];

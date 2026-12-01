@@ -3,11 +3,11 @@
 import { fishDef, itemDef, themeDef } from "../../shared/catalog";
 import type { ItemView } from "../../shared/api";
 import { drawItem, drawWall } from "./art";
+import { drawnBounds } from "./drawn";
 import { proj } from "./iso";
 import { FLOORS, WALLPAPER } from "./Room";
 
 const HEIGHT: Record<string, number> = {
-  bed_wood: 1.1,
   sofa_two: 0.9,
   table_low: 0.6,
   table_dining: 0.9,
@@ -39,16 +39,18 @@ export function ItemThumb({ itemKey, view, className = "size-16" }: { itemKey: s
         <g>{drawWall(def.key, 0, { id: "thumb", night: false, now, sky: "#CFE6EF" })}</g>
       </svg>
     );
+  // 틀: 손으로 그린 가구는 그 그림의 상자, 코드로 그린 물건은 넓이와 높이의 상자
   const h = def.kind === "plant" ? 1.9 : (HEIGHT[def.key] ?? Math.max(def.h + 0.08, 0.3));
   const [left] = proj(0, def.d);
   const [right] = proj(def.w, 0);
   const [, bottom] = proj(def.w, def.d);
   const top = -h * 28;
+  const [bx, by, bw, bh] = drawnBounds(def.key, 0) ?? [left, top, right - left, bottom - top];
   const pad = 6;
   const plant = view?.plant ?? (def.kind === "plant" ? { water: 90, stage: 4, maxStage: 4, ready: false, wilted: false, nextHours: null, thirsty: false } : undefined);
   const tank = view?.tank ?? (def.kind === "tank" ? { clarity: 100, capacity: 3, fish: [] } : undefined);
   return (
-    <svg viewBox={`${left - pad} ${top - pad} ${right - left + pad * 2} ${bottom - top + pad * 2}`} className={className} aria-hidden>
+    <svg viewBox={`${bx - pad} ${by - pad} ${bw + pad * 2} ${bh + pad * 2}`} className={className} aria-hidden>
       {drawItem(def.key, { id: `thumb-${view?.id ?? def.key}`, night: false, now, sky: "#CFE6EF", plant, tank })}
     </svg>
   );

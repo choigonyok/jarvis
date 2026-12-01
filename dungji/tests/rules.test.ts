@@ -111,7 +111,8 @@ describe("먼지", () => {
   it("가구 아래나 이미 먼지가 있는 칸에는 생기지 않는다", () => {
     const room = starterRoom();
     const spots = spawnDirt("h2", dirtSlot(T0), T0 + 12 * DIRT_EVERY, [], room, GRID);
-    const bed = { x: 0, y: 1, w: 2, d: 3 };
+    const start = STARTER.find((s) => s.key === "bed_wood")!;
+    const bed = { x: start.x, y: start.y, ...footprint(itemDef("bed_wood")!, start.turn ?? 0) };
     for (const s of spots) {
       const underBed = s.x >= bed.x && s.x < bed.x + bed.w && s.y >= bed.y && s.y < bed.y + bed.d;
       expect(underBed).toBe(false);

@@ -5,7 +5,7 @@
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
-# 캐릭터·옷 그림: 이름이 그대로라 오래 두지 않되, 한 시간 안에는 다시 묻지 않고 그 뒤에는 쓰면서 새로 받아 둔다
+# 캐릭터·옷·손으로 그린 가구 그림: 이름이 그대로라 오래 두지 않되, 한 시간 안에는 다시 묻지 않고 그 뒤에는 쓰면서 새로 받아 둔다
 /chars/*
   Cache-Control: public, max-age=3600, stale-while-revalidate=604800
 /entry/*
@@ -13,4 +13,6 @@
 /hats/*
   Cache-Control: public, max-age=3600, stale-while-revalidate=604800
 /capes/*
+  Cache-Control: public, max-age=3600, stale-while-revalidate=604800
+/furniture/*
   Cache-Control: public, max-age=3600, stale-while-revalidate=604800

@@ -3,7 +3,7 @@ import { PNG } from "pngjs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { COLORS, DEFAULT_OUTFITS, lookProblem, OUTFIT_FILLS, wearDef, type Look } from "../shared/look";
-import type { CharView, Pose } from "../src/life/char";
+import { Character, type CharView, type Pose } from "../src/life/char";
 import { LIE_TILT, SpriteCharacter } from "../src/life/sprite";
 
 type Pt = [number, number];
@@ -116,6 +116,35 @@ describe("손으로 그린 사람: 누운 그림과 모자", () => {
         expect(svg).not.toMatch(/\/(se|ne)-color_/);
       }
     }
+  });
+
+  it("손으로 그린 침대가 정한 기울기(tilt)가 있으면 LIE_TILT 대신 그것으로 돌린다(뒤집은 그림은 반대로)", () => {
+    for (const [face, flipped] of [
+      [Math.PI / 2, false],
+      [0, true],
+      [-Math.PI / 2, false],
+      [Math.PI, true],
+    ] as [number, boolean][]) {
+      const svg = markup({ ...view("bear", "sleep", face), tilt: 10.25 });
+      expect(svg, `${face}`).toContain(`rotate(${flipped ? -10.25 : 10.25})`);
+    }
+  });
+
+  it("나눠 그리기: body 는 몸만(말풍선 없음), bubble 은 말풍선만(그림 없음) - 이불 조각이 말풍선을 덮지 않게", () => {
+    const v: CharView = { ...view("cat", "sleep", 0), bubble: "zz" };
+    const whole = renderToStaticMarkup(<svg>{Character({ v, id: "t" })}</svg>);
+    const body = renderToStaticMarkup(<svg>{Character({ v, id: "t", part: "body" })}</svg>);
+    const bubble = renderToStaticMarkup(<svg>{Character({ v, id: "t", part: "bubble" })}</svg>);
+    expect(whole).toContain("Z z");
+    expect(whole).toContain("/chars/cat/lie-face-");
+    expect(body).toContain("/chars/cat/lie-face-");
+    expect(body).not.toContain("Z z");
+    expect(bubble).toContain("Z z");
+    expect(bubble).not.toContain("<image");
+    // 서 있는 사람도 같다
+    const stand: CharView = { ...view("bear", "stand", Math.PI / 2), bubble: "note" };
+    expect(renderToStaticMarkup(<svg>{Character({ v: stand, id: "t", part: "body" })}</svg>)).not.toContain("♪");
+    expect(renderToStaticMarkup(<svg>{Character({ v: stand, id: "t", part: "bubble" })}</svg>)).not.toContain("<image");
   });
 
   it("그림이 없는 모자와 모자를 안 쓴 사람에게는 모자 그림이 없다", () => {

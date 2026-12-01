@@ -3,7 +3,7 @@
 
 import { proj } from "../../shared/iso";
 import { petWearDef, type PetKind } from "../../shared/goods";
-import type { CharView } from "./char";
+import type { CharPart, CharView } from "./char";
 import { bubbleNode } from "./char";
 import { dirOf } from "./sprite";
 
@@ -22,7 +22,7 @@ function ink(hex: string) {
   return `rgb(${r},${g},${b})`;
 }
 
-export function PetSprite({ v }: { v: CharView }) {
+export function PetSprite({ v, part }: { v: CharView; part?: CharPart }) {
   const pet = v.pet!;
   const fur = FUR[pet.kind];
   const dir = dirOf(v.face);
@@ -130,9 +130,13 @@ export function PetSprite({ v }: { v: CharView }) {
   const [bx, by] = proj(v.x, v.y, v.z + (sleep ? 0.45 : 0.8));
   return (
     <g opacity={v.fade ?? 1}>
-      <ellipse cx={fx} cy={gy} rx={sleep ? 9 : 8} ry={3.2} fill="rgba(40,30,20,0.18)" />
-      <g transform={`translate(${fx.toFixed(2)} ${fy.toFixed(2)}) scale(${mirror ? -1 : 1} 1)`}>{body}</g>
-      {v.bubble && bubbleNode(v.bubble, bx, by, t)}
+      {part !== "bubble" && (
+        <>
+          <ellipse cx={fx} cy={gy} rx={sleep ? 9 : 8} ry={3.2} fill="rgba(40,30,20,0.18)" />
+          <g transform={`translate(${fx.toFixed(2)} ${fy.toFixed(2)}) scale(${mirror ? -1 : 1} 1)`}>{body}</g>
+        </>
+      )}
+      {part !== "body" && v.bubble && bubbleNode(v.bubble, bx, by, t)}
     </g>
   );
 }

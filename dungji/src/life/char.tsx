@@ -64,6 +64,8 @@ export interface CharView {
   outfit?: string | null;
   /** 누운 몸의 방향: 발에서 머리로 가는 화면 각도(도) */
   lie?: number;
+  /** 잠든 사람의 누운 그림 기울기(도, src/life/sprite.tsx 의 LIE_TILT 와 같은 뜻): 손으로 그린 침대가 그림대로 정한 자세. 없으면 LIE_TILT */
+  tilt?: number;
   /** 함께 키우는 동물이면 그 종류와 옷 */
   pet?: { kind: "cat" | "dog"; wear: string | null };
 }
@@ -533,14 +535,20 @@ export function bubbleNode(kind: Bubble, x: number, y: number, t: number): React
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
 /** 사람 하나를 그린다. 돌려주는 것은 방 화면 좌표의 그림 한 덩어리다. */
-export function Character({ v, id }: { v: CharView; id: string }) {
-  if (v.pet) return <PetSprite v={v} />;
-  if (DRAWN) return <SpriteCharacter v={v} />;
-  return <ShapeCharacter v={v} id={id} />;
+/**
+ * 그릴 몫: 없으면 다, body 는 몸만(앉거나 누운 가구의 그림 조각 사이에 끼울 때), bubble 은 말풍선만(그 가구 그림 위에 따로).
+ * 이불 조각이 누운 사람의 말풍선을 덮지 않게 나눠 그린다.
+ */
+export type CharPart = "body" | "bubble";
+
+export function Character({ v, id, part }: { v: CharView; id: string; part?: CharPart }) {
+  if (v.pet) return <PetSprite v={v} part={part} />;
+  if (DRAWN) return <SpriteCharacter v={v} part={part} />;
+  return <ShapeCharacter v={v} id={id} part={part} />;
 }
 
 /** 코드로 그린 사람(입체 조각): 손그림이 없는 몸짓·옷을 시험할 때 */
-function ShapeCharacter({ v, id }: { v: CharView; id: string }) {
+function ShapeCharacter({ v, id, part }: { v: CharView; id: string; part?: CharPart }) {
   const col = COLORS[v.look.color] ?? COLORS.color_cream;
   const pose = v.pose;
   const t = v.t;
@@ -576,8 +584,8 @@ function ShapeCharacter({ v, id }: { v: CharView; id: string }) {
     const [bx, by] = S(add(head.c, [0, 0, 0.5]));
     return (
       <g opacity={v.fade ?? 1}>
-        {parts.map((p) => p.node)}
-        {v.bubble && bubbleNode(v.bubble, bx, by, t)}
+        {part !== "bubble" && parts.map((p) => p.node)}
+        {part !== "body" && v.bubble && bubbleNode(v.bubble, bx, by, t)}
       </g>
     );
   }
@@ -705,9 +713,9 @@ function ShapeCharacter({ v, id }: { v: CharView; id: string }) {
   const [hx, hy] = S(add(head.c, [0, 0, HEAD_R + 0.38]));
   return (
     <g opacity={v.fade ?? 1}>
-      {shadow}
-      {parts.map((p) => p.node)}
-      {v.bubble && bubbleNode(v.bubble, hx, hy, t)}
+      {part !== "bubble" && shadow}
+      {part !== "bubble" && parts.map((p) => p.node)}
+      {part !== "body" && v.bubble && bubbleNode(v.bubble, hx, hy, t)}
     </g>
   );
 }

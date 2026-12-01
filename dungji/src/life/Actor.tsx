@@ -16,8 +16,8 @@ interface Props {
   go?: { label: string; run: () => void };
   onTap?: (id: string, at: { x: number; y: number }) => void;
   /**
-   * full: 그림과 누르는 곳을 함께. draw: 그림만(앉은 물건의 도형 사이에 끼울 때 - 물건 단추 안이라 화면 읽기에서 숨는다),
-   * hit: 누르는 곳만(그 사람을 물건 바깥 층에서 누르고 읽게).
+   * full: 그림과 누르는 곳을 함께. draw: 몸 그림만(앉은 물건의 도형 사이에 끼울 때 - 물건 단추 안이라 화면 읽기에서 숨는다),
+   * hit: 누르는 곳과 말풍선(그 사람을 물건 바깥 층에서 누르고 읽게, 말풍선은 이불 같은 물건 조각에 덮이지 않게).
    */
   mode?: "full" | "draw" | "hit";
 }
@@ -30,10 +30,11 @@ export const ActorNode = memo(function ActorNode({ stage, id, label, tag, go, on
   const [hx, hy] = proj(v.x, v.y, v.z + (v.pose === "sleep" ? 0.25 : 0.72));
   const [tx, ty] = proj(v.x, v.y, v.z + (v.pose === "sleep" ? 0.9 : 1.62));
   const tap = (x: number, y: number) => onTap?.(id, { x, y });
+  // 앉거나 누운 사람: 가구 그림 조각 사이에는 몸만, 말풍선은 가구 위의 누르는 층(hit)에
   if (mode === "draw")
     return (
       <g pointerEvents="none" aria-hidden>
-        <Character v={v} id={`a-${id}`} />
+        <Character v={v} id={`a-${id}`} part="body" />
       </g>
     );
   // 누르는 이름표: 사람 단추 안이 아니라 그 옆에 둔다(단추 안의 단추가 되지 않게). 앉아 있어 그림과 누르는 곳이 나뉘면 누르는 곳(위 층)과 함께.
@@ -94,6 +95,11 @@ export const ActorNode = memo(function ActorNode({ stage, id, label, tag, go, on
       {mode === "full" && (
         <g pointerEvents="none">
           <Character v={v} id={`a-${id}`} />
+        </g>
+      )}
+      {mode === "hit" && (
+        <g pointerEvents="none" aria-hidden>
+          <Character v={v} id={`a-${id}`} part="bubble" />
         </g>
       )}
       {mode === "full" && tag && !go && (

@@ -7,8 +7,10 @@
 import { itemDef } from "../../shared/catalog";
 import { footprint, type Placed } from "../../shared/rules";
 import type { Bounds } from "../room/model";
+import { drawnLie } from "../room/drawn";
 import { turnDir, turnPoint, asTurn } from "../room/model";
 import type { Bubble, Pose } from "./char";
+import { spotForHead } from "./lie";
 import type { Pt, WalkGrid } from "./path";
 
 export type Activity =
@@ -67,9 +69,10 @@ const seat = (x: number, y: number, z: number, from: [number, number][], pair?: 
 });
 
 const SPOTS: Record<string, SpotDef[]> = {
+  // 손으로 그린 침대(src/room/drawn.tsx): 누운 자리와 자세는 그림에 그려 둔 곰에 맞춘다(buildWorld). 이불도 그림이 덮는다.
   bed_wood: [
-    { act: "sleep", pose: "sleep", at: [0.52, 0.52], z: 0.5, face: F, from: [[-0.5, 1.3], [0.5, 3.5]], inside: true, cover: (b) => b[2] >= 0.38 && b[1] >= 1.1, lump: "#8CCFC6", bubble: "zz", pair: 1 },
-    { act: "sleep", pose: "sleep", at: [1.48, 0.52], z: 0.5, face: F, from: [[2.5, 1.3], [1.5, 3.5]], inside: true, cover: (b) => b[2] >= 0.38 && b[1] >= 1.1, lump: "#8CCFC6", bubble: "zz", pair: 0 },
+    { act: "sleep", pose: "sleep", at: [0.59, 0.75], z: 0.53, face: F, from: [[-0.5, 1.3], [0.5, 2.5]], inside: true, bubble: "zz", pair: 1 },
+    { act: "sleep", pose: "sleep", at: [1.41, 0.69], z: 0.53, face: F, from: [[2.5, 1.3], [1.5, 2.5]], inside: true, bubble: "zz", pair: 0 },
   ],
   bed_single: [{ act: "sleep", pose: "sleep", at: [0.5, 0.42], z: 0.46, face: F, from: [[-0.5, 1], [1.5, 1], [0.5, 2.5]], inside: true, cover: (b) => b[2] >= 0.28 && b[1] >= 0.7, lump: "#E7B74A", bubble: "zz" }],
   futon: [
@@ -212,6 +215,8 @@ export interface Spot {
   model: { at: [number, number]; z: number; sleep: boolean };
   cover?: (b: Bounds) => boolean;
   lump?: string;
+  /** 누운 그림의 기울기(도, src/life/sprite.tsx 의 LIE_TILT 와 같은 뜻): 손으로 그린 침대가 그림대로 정한 자세 */
+  tilt?: number;
 }
 
 export interface World extends WalkGrid {
@@ -283,9 +288,12 @@ export function buildWorld(size: number, items: Placed[]): World {
       return { x: p.x + x, y: p.y + y };
     };
     defs.forEach((sd, k) => {
-      const at = toRoom(sd.at);
       const [fx, fy] = turnDir(turn, sd.face[0], sd.face[1]);
       let face = Math.atan2(fy, fx);
+      // 손으로 그린 침대: 머리 가운데가 그림에 그려 둔 곰의 머리에 오는 자리에, 그 곰의 자세로 눕는다(모형 x 로 어느 쪽 자리인지 가린다)
+      const lie = sd.pose === "sleep" ? drawnLie(p.key, turn, sd.at[0] < def.w / 2 ? 0 : 1) : null;
+      const fit = lie ? spotForHead(lie.head[0], lie.head[1], sd.z ?? 0, face) : null;
+      const at = fit ? { x: p.x + fit.x, y: p.y + fit.y } : toRoom(sd.at);
       let act = sd.act;
       let pose = sd.pose;
       let from: Pt | null = null;
@@ -361,6 +369,7 @@ export function buildWorld(size: number, items: Placed[]): World {
         model: { at: sd.at, z: sd.z ?? 0, sleep: sd.pose === "sleep" },
         cover: sd.cover,
         lump: sd.lump,
+        ...(lie ? { tilt: lie.tilt } : {}),
       });
     });
   }

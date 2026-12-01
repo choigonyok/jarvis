@@ -74,7 +74,7 @@ export interface ThemeDef {
 
 export const ITEMS: ItemDef[] = [
   // 바닥 가구
-  { key: "bed_wood", name: "원목 침대", kind: "floor", price: 240, w: 2, d: 3, h: 1.1, blurb: "둘이 누워도 넉넉한 침대" },
+  { key: "bed_wood", name: "원목 침대", kind: "floor", price: 240, w: 2, d: 2, h: 1.2, blurb: "둘이 나란히 눕는 침대" },
   { key: "sofa_two", name: "둘이 앉는 소파", kind: "floor", price: 180, w: 2, d: 1, h: 0.9, blurb: "영화 볼 때 딱 붙어 앉는 자리" },
   { key: "table_low", name: "낮은 탁자", kind: "floor", price: 70, w: 1, d: 1, h: 0.55, blurb: "귤 까먹기 좋은 높이" },
   { key: "table_dining", name: "둘이 밥 먹는 식탁", kind: "floor", price: 150, w: 2, d: 1, h: 0.85, blurb: "마주 앉는 작은 식탁" },

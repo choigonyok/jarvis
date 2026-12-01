@@ -10,6 +10,10 @@ import { add, due, SOON } from "../worker/tell";
 import { Brain, SLOT } from "../src/life/brain";
 import { along, lengthOf, route } from "../src/life/path";
 import { buildWorld } from "../src/life/spots";
+import { headAt } from "../src/life/lie";
+import { drawnLie } from "../src/room/drawn";
+import { proj } from "../src/room/iso";
+import { asTurn } from "../src/room/model";
 
 const KST = 9 * 3_600_000;
 const at = (day: string, hour = 12) => Date.parse(`${day}T00:00:00Z`) - KST + hour * 3_600_000;
@@ -194,6 +198,30 @@ describe("방 안의 길과 자리", () => {
     const win = world.spots.filter((s) => s.key === "wall_window");
     expect(win.length).toBeGreaterThan(0);
     expect(win[0].face).toBeCloseTo(-Math.PI / 2); // 오른쪽 벽을 본다
+  });
+
+  it("손으로 그린 침대: 누운 머리는 그림에 그려 둔 곰의 머리 자리에, 자세(기울기)도 그 곰대로", () => {
+    for (const turn of [0, 1, 2, 3]) {
+      const w = buildWorld(6, [{ id: "b", key: "bed_wood", x: 1, y: 1, turn, wall: null }]);
+      const bed = w.spots.filter((s) => s.key === "bed_wood");
+      expect(bed, `${turn}`).toHaveLength(2);
+      const [ox, oy] = proj(1, 1);
+      for (const s of bed) {
+        const fit = drawnLie("bed_wood", asTurn(turn), s.index === 0 ? 0 : 1)!;
+        const [hx, hy] = headAt(s.at.x, s.at.y, s.z, s.face);
+        expect(hx - ox, `${turn} ${s.index}`).toBeCloseTo(fit.head[0], 6);
+        expect(hy - oy, `${turn} ${s.index}`).toBeCloseTo(fit.head[1], 6);
+        // 앞모습(돌림 0·1)의 곰은 5°, 뒷모습은 -10.25° 돌려 그려져 있다(LIE_TILT 의 뜻으로는 부호가 반대)
+        expect(s.tilt, `${turn}`).toBe(turn < 2 ? -5 : 10.25);
+        // 누운 자리는 침대 넓이 안
+        expect(s.at.x).toBeGreaterThan(1);
+        expect(s.at.y).toBeGreaterThan(1);
+        expect(s.at.x).toBeLessThan(3);
+        expect(s.at.y).toBeLessThan(3);
+      }
+      // 두 사람은 침대의 양쪽에
+      expect(Math.hypot(bed[0].at.x - bed[1].at.x, bed[0].at.y - bed[1].at.y), `${turn}`).toBeGreaterThan(0.6);
+    }
   });
 
   it("돌린 의자 앞에 식탁이 있으면 밥 먹는 자리", () => {

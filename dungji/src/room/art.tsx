@@ -11,6 +11,7 @@ import { BUILDS as HOBBY } from "./items/hobby";
 import { BUILDS as HOME } from "./items/home";
 import { BUILDS as DOODLE, WALLS as DOODLE_WALLS } from "./items/doodle";
 import { BUILDS as NEST, WALLS as NEST_WALLS, weatherPane } from "./items/nest";
+import { drawnItem, drawnSplit } from "./drawn";
 import { artStyle } from "./style";
 import { BUILDS as RUGS } from "./items/rugs";
 import { WALLS as MORE_WALLS } from "./items/walls";
@@ -21,17 +22,6 @@ import { Art, paint, paintSplit, type Bounds, type Turn } from "./model";
 export { C, type DrawCtx };
 
 // ── 바닥 가구 ────────────────────────────────────────────────────
-
-const bed: Build = (a) => {
-  a.shadow();
-  a.box({ w: 2, d: 0.16, h: 1.05, c: C.woodDark });
-  a.box({ y: 0.16, w: 2, d: 2.84, h: 0.32, c: C.wood });
-  a.box({ x: 0.08, y: 0.22, z: 0.32, w: 1.84, d: 2.7, h: 0.16, c: C.linen });
-  a.box({ x: 0.16, y: 0.3, z: 0.48, w: 0.74, d: 0.44, h: 0.14, c: C.white });
-  a.box({ x: 1.1, y: 0.3, z: 0.48, w: 0.74, d: 0.44, h: 0.14, c: C.white });
-  a.box({ x: 0.04, y: 1.15, z: 0.4, w: 1.92, d: 1.82, h: 0.12, c: C.egg });
-  a.box({ x: 0.04, y: 1.15, z: 0.52, w: 1.92, d: 0.2, h: 0.02, c: C.white, edge: false });
-};
 
 const sofa: Build = (a) => {
   a.shadow();
@@ -524,7 +514,6 @@ function tankBuild(w: number): Build {
 // ── 그림 고르기 ──────────────────────────────────────────────────
 
 const OWN: Record<string, Build> = {
-  bed_wood: bed,
   sofa_two: sofa,
   table_low: tableLow,
   table_dining: tableDining,
@@ -567,14 +556,22 @@ export function buildArt(key: string, ctx: DrawCtx): Art | null {
   return art;
 }
 
-/** 바닥 물건 하나를 turn 방향으로 돌려 그린다. 원점은 돌린 넓이의 안쪽 모서리. */
+/** 바닥 물건 하나를 turn 방향으로 돌려 그린다. 원점은 돌린 넓이의 안쪽 모서리. 손으로 그린 가구는 그 그림(src/room/drawn.tsx). */
 export function drawItem(key: string, ctx: DrawCtx, turn: Turn = 0): ReactNode {
+  const drawn = drawnItem(key, turn);
+  if (drawn) return drawn;
   const art = buildArt(key, ctx);
   return art ? paint(art, turn) : <Box w={1} d={1} h={0.5} c={C.slate} />;
 }
 
-/** 사람이 앉거나 누운 물건: 그림 조각 사이에 사람을 끼워 그린다(src/room/model.tsx 의 paintSplit). */
+/**
+ * 사람이 앉거나 누운 물건: 그림 조각 사이에 사람을 끼워 그린다(src/room/model.tsx 의 paintSplit).
+ * 손으로 그린 가구는 그 그림의 조각 사이에(누운 사람의 쪽은 모형 상자의 가운데 x 로 안다).
+ */
 export function drawItemSplit(key: string, ctx: DrawCtx, turn: Turn, occ: { b: Bounds; cover?: (b: Bounds) => boolean }[]) {
+  const w = itemDef(key)?.w ?? 1;
+  const drawn = drawnSplit(key, turn, occ.map((o) => ((o.b[0] + o.b[3]) / 2 < w / 2 ? 0 : 1)));
+  if (drawn) return drawn;
   const art = buildArt(key, ctx);
   if (!art) return { parts: [[<Box key="x" w={1} d={1} h={0.5} c={C.slate} />], ...occ.map(() => [])], order: occ.map((_, i) => i) };
   return paintSplit(art, turn, occ);

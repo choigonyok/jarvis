@@ -28,9 +28,6 @@ const STEEL = "#C9CCCF";
 const MUSTARD = "#EFC25E";
 const SPINES = ["#D7473E", "#4E6FB0", "#E8C04A", "#6E9E58", "#8E6BB8", "#4FA79C", "#F3EFE7", "#E58A4E"];
 
-/** 누운 사람의 이불 둔덕 색(이불과 같은 색) */
-export const LUMPS: Record<string, string> = { bed_wood: BLUE };
-
 type Pt2 = [number, number];
 
 /** 둥근 사각형(모형 바닥 좌표): 모서리마다 네 점 */
@@ -158,40 +155,6 @@ const panel = (u: number, z: number, w: number, h: number, fill: string, r = 0.0
 );
 
 // ── 침대 ────────────────────────────────────────────────────────
-
-/** 이불 자락: 면 위에서 이불 끝이 물결로 늘어진다(면 좌표, 위가 z1) */
-function hem(u0: number, u1: number, z0: number, z1: number, fill: string) {
-  const w = u1 - u0;
-  const waves = Math.max(2, Math.round(w / 0.45));
-  let d = `M ${u0} ${z1} L ${u1} ${z1} L ${u1} ${z0 + 0.06}`;
-  for (let i = waves; i > 0; i--) {
-    const a = u0 + (w * i) / waves;
-    const b = u0 + (w * (i - 1)) / waves;
-    d += ` Q ${(a + b) / 2} ${z0 - 0.05} ${b} ${z0 + (i % 2 ? 0.02 : 0.07)}`;
-  }
-  return <path d={`${d} Z`} fill={fill} stroke={INK} strokeWidth={W_DET} strokeLinejoin="round" />;
-}
-
-const bedWood: Build = (a) => {
-  for (const [x, y] of [
-    [0.06, 0.06],
-    [1.82, 0.06],
-    [0.06, 2.82],
-    [1.82, 2.82],
-  ])
-    rbox(a, { x, y, w: 0.12, d: 0.12, h: 0.14, r: 0.03, c: WOOD_D });
-  rbox(a, { x: 0.02, y: 0.12, z: 0.12, w: 1.96, d: 2.86, h: 0.22, r: 0.05, c: WOOD });
-  rbox(a, { x: 0, y: 0, w: 2, d: 0.14, h: 1.0, r: 0.04, c: WOOD });
-  rbox(a, { x: -0.02, y: -0.01, z: 1.0, w: 2.04, d: 0.16, h: 0.06, r: 0.04, c: WOOD_L });
-  rbox(a, { x: 0.08, y: 0.16, z: 0.34, w: 1.84, d: 2.76, h: 0.15, r: 0.09, c: LINEN });
-  rbox(a, { x: 0.16, y: 0.24, z: 0.49, w: 0.74, d: 0.44, h: 0.12, r: 0.16, c: BLUE_L });
-  rbox(a, { x: 1.1, y: 0.24, z: 0.49, w: 0.74, d: 0.44, h: 0.12, r: 0.16, c: BLUE_L });
-  // 이불(누운 사람 위로 다시 그리는 덮개: y ≥ 1.1, z ≥ 0.38)
-  rbox(a, { x: 0.04, y: 1.12, z: 0.4, w: 1.92, d: 1.86, h: 0.14, r: 0.24, c: BLUE });
-  rbox(a, { x: 0.06, y: 1.12, z: 0.54, w: 1.88, d: 0.26, h: 0.03, r: 0.12, c: shade(BLUE, 0.3) });
-  a.face("y", 2.98, { u: [0.04, 1.96], z: [0.16, 0.42] }, hem(0.04, 1.96, 0.18, 0.42, BLUE));
-  a.face("x", 1.98, { u: [1.12, 2.98], z: [0.16, 0.42] }, hem(1.12, 2.98, 0.18, 0.42, shade(BLUE, -0.12)));
-};
 
 const bedBunk: Build = (a) => {
   for (const [x, y] of [
@@ -396,7 +359,6 @@ const wallFrames: WallDraw = (u) => {
 };
 
 export const BUILDS: Record<string, Build> = {
-  bed_wood: bedWood,
   bed_bunk: bedBunk,
   chair_wood: chairWood,
   sofa_two: sofaTwo,

@@ -1,7 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ITEMS } from "../shared/catalog";
-import { buildArt, drawItem, drawWall } from "../src/room/art";
+import { itemDef, ITEMS } from "../shared/catalog";
+import { buildArt, drawItem, drawItemSplit, drawWall } from "../src/room/art";
+import { drawnBounds, isDrawn } from "../src/room/drawn";
+import { proj } from "../src/room/iso";
 import type { DrawCtx } from "../src/room/kit";
 import { depthOrder, View, type Bounds, type Turn } from "../src/room/model";
 
@@ -19,7 +21,7 @@ const walls = ITEMS.filter((d) => d.kind === "wall");
 
 describe("물건 그림", () => {
   it("상점의 바닥 물건마다 그림이 있고, 낮·밤과 네 방향 모두 그려진다", () => {
-    const missing = floors.filter((d) => !buildArt(d.key, ctx(false))).map((d) => d.key);
+    const missing = floors.filter((d) => !buildArt(d.key, ctx(false)) && !isDrawn(d.key)).map((d) => d.key);
     expect(missing).toEqual([]);
     for (const d of floors)
       for (const night of [false, true])
@@ -103,17 +105,50 @@ describe("손그림풍(?style=doodle)", () => {
     }
   });
 
-  it("누운 사람을 덮는 이불은 지금 그림과 같은 자리(y ≥ 1.1, z ≥ 0.38)", async () => {
-    const { setArtStyle } = await import("../src/room/style");
-    setArtStyle("doodle");
-    try {
-      const art = buildArt("bed_wood", ctx(false))!;
-      const cover = art.prims.filter((p) => p.b[2] >= 0.38 && p.b[1] >= 1.1);
-      expect(cover.length).toBeGreaterThanOrEqual(2);
-      // 베개는 덮개가 아니다(머리가 보인다)
-      expect(art.prims.some((p) => p.b[1] < 0.8 && p.b[2] >= 0.48)).toBe(true);
-    } finally {
-      setArtStyle("classic");
+});
+
+describe("손으로 그린 가구(src/room/drawn.tsx)", () => {
+  const files = (svg: string) => [...svg.matchAll(/href="\/furniture\/bed_wood\/([a-z-]+)\.webp"/g)].map((m) => m[1]);
+  /** 누운 사람의 모형 상자: 모형 x 가 그 자리의 쪽(src/life/spots.ts 의 occupantBounds 와 같은 모양) */
+  const lying = (x: number): Bounds => [x - 0.3, 0.45, 0.53, x + 0.3, 2.15, 0.83];
+
+  it("앞모습은 돌림 0·1, 뒷모습은 돌림 2·3 에 쓰고, 돌림 0·2 는 좌우로 뒤집는다", () => {
+    for (const turn of [0, 1, 2, 3] as Turn[]) {
+      const svg = markup(drawItem("bed_wood", ctx(false), turn));
+      expect(files(svg), `${turn}`).toEqual(turn < 2 ? ["front-under"] : ["back-under", "back-top"]);
+      expect(svg.includes("scale(-"), `${turn}`).toBe(turn === 0 || turn === 2);
+      // 그림 상자는 누르지 않고 윤곽만 누른다
+      expect(svg).toContain('pointer-events="none"');
+      expect(svg).toMatch(/<polygon points="[^"]+" fill="transparent"/);
     }
+  });
+
+  it("그린 침대는 넓이 안에 있고, 키는 목록의 높이 언저리다", () => {
+    const def = itemDef("bed_wood")!;
+    for (const turn of [0, 1, 2, 3] as Turn[]) {
+      const odd = turn % 2 === 1;
+      const [w, d] = odd ? [def.d, def.w] : [def.w, def.d];
+      const [x, y, bw, bh] = drawnBounds("bed_wood", turn)!;
+      expect(x, `${turn}`).toBeGreaterThanOrEqual(proj(0, d)[0] - 0.5);
+      expect(x + bw, `${turn}`).toBeLessThanOrEqual(proj(w, 0)[0] + 0.5);
+      expect(y + bh, `${turn}`).toBeLessThanOrEqual(proj(w, d)[1] + 0.5);
+      expect(-y / 28, `${turn}`).toBeLessThan(def.h + 0.3);
+    }
+  });
+
+  it("누우면 빈 침대 → 먼 사람 → 그 이불 → 가까운 사람 → 그 이불 → 앞 조각 차례로 끼워 그린다", () => {
+    const parts = (turn: Turn, xs: number[]) => {
+      const split = drawItemSplit("bed_wood", ctx(false), turn, xs.map((x) => ({ b: lying(x) })));
+      return { order: split.order, files: split.parts.map((p) => files(markup(p))) };
+    };
+    // 돌림 1(앞모습 그대로): 모형 왼쪽(x < 1) 자리가 가까운 쪽(그림의 l)
+    expect(parts(1, [0.59, 1.41])).toEqual({ order: [1, 0], files: [["front-under"], ["front-r"], ["front-l"]] });
+    // 돌림 0(뒤집음): 모형 오른쪽이 가까운 쪽
+    expect(parts(0, [0.59, 1.41])).toEqual({ order: [0, 1], files: [["front-under"], ["front-r"], ["front-l"]] });
+    // 돌림 3(뒷모습): 머리판 앞 조각은 맨 나중
+    expect(parts(3, [0.59, 1.41])).toEqual({ order: [0, 1], files: [["back-under"], ["back-r"], ["back-l", "back-top"]] });
+    // 한 사람만 누우면 그 사람 몫 이불만, 빈 자리는 빈 침대의 반듯한 이불 그대로
+    expect(parts(1, [1.41])).toEqual({ order: [0], files: [["front-under"], ["front-r"]] });
+    expect(parts(2, [0.59])).toEqual({ order: [0], files: [["back-under"], ["back-l", "back-top"]] });
   });
 });

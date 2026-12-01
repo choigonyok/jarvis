@@ -43,7 +43,7 @@ export const EMOTE_MS: Record<Emote, number> = { hug: 2400, five: 1300, poke: 15
 /** 둘이 하는 몸짓(산 둥지만): 시작한 때부터의 시각만으로 둘의 자리·자세가 정해진다 */
 const MOTIONS = new Set<Emote>(["hands", "piggyback", "lap"]);
 /** 몸짓 하나의 자리·자세(base 의 모양) */
-type Body = { x: number; y: number; z: number; face: number; pose: Pose; bubble: Bubble | null; since: number; seated: boolean; lie?: number };
+type Body = { x: number; y: number; z: number; face: number; pose: Pose; bubble: Bubble | null; since: number; seated: boolean; lie?: number; tilt?: number };
 
 interface Leg {
   key: string;
@@ -429,7 +429,9 @@ export class Stage {
     if (pose === "wait" && since % 6000 < 2400) bubble = "…";
     if (a.spec.pet && pose === "sleep" && !spot) bubble = since % 8000 < 3000 ? "zz" : null;
     if (a.spec.waiting && !spot && since % 9000 < 2600) bubble = "…";
-    return { x, y, z, face, pose, bubble, since, seated: seated || pose === "sleep" };
+    // 손으로 그린 침대의 자리는 누운 자세(기울기)도 그림대로
+    const tilt = pose === "sleep" ? spot?.tilt : undefined;
+    return { x, y, z, face, pose, bubble, since, seated: seated || pose === "sleep", ...(tilt !== undefined ? { tilt } : {}) };
   }
 
   private compute(id: string, t: number): CharView | null {
@@ -515,6 +517,7 @@ export class Stage {
       bubble: b.bubble,
       fade: Math.min(fadeIn, fadeOut),
       ...(b.lie !== undefined ? { lie: b.lie } : {}),
+      ...(b.tilt !== undefined ? { tilt: b.tilt } : {}),
       ...(a.spec.pet ? { pet: a.spec.pet } : {}),
     };
   }
