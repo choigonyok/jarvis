@@ -169,7 +169,7 @@ const TICK_MIN = 60_000;
 
 /**
  * now 까지 시간을 흘린다: 새 먼지, 방에 놓인 화분의 물·자람, 어항의 맑기와 물고기.
- * 창고에 든 것은 멈춰 있다. 쓰기는 조건부라 다른 요청이 먼저 바꿨으면 그쪽을 남긴다.
+ * 넣어 둔 것은 멈춰 있다. 쓰기는 조건부라 다른 요청이 먼저 바꿨으면 그쪽을 남긴다.
  */
 export async function tick(db: D1Database, couple: CoupleRow, now: number): Promise<HomeState> {
   const state = await loadState(db, couple.id);
@@ -265,7 +265,7 @@ function itemView(item: ItemRow, fish: FishRow[], now: number, names: Record<str
   const engrave = readEngrave(item.engrave);
   if (engrave) view.engrave = engrave;
   if (def?.kind === "plant") {
-    // 창고에 든 화분은 멈춘 그대로 보인다.
+    // 넣어 둔 화분은 멈춘 그대로 보인다.
     const s = parse<PlantState>(item.state);
     view.plant = plantView(plantDef(item.key)!, s, item.place === "room" ? now : s.t);
   } else if (def?.kind === "tank") {

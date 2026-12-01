@@ -284,6 +284,7 @@ export function WardrobeSheet({ home, me, onClose, onSaved }: { home: HomeView; 
             },
             openSheet: () => undefined,
             arrange: () => undefined,
+            putAway: async () => false,
             reload: async () => {
               onSaved();
               const r = await get<{ wardrobe: Wardrobe }>("/wardrobe").catch(() => null);
@@ -303,7 +304,8 @@ export function WardrobeSheet({ home, me, onClose, onSaved }: { home: HomeView; 
 
 // ── 선물함 ──────────────────────────────────────────────────────
 
-export function GiftsSheet({ actions, onClose }: { actions: HomeActions; onClose: () => void }) {
+/** 선물함(상점 안): 이웃이 보낸 선물과 블라썸이 준 기념 선물. 열면 방이나 수납 가구로 간다. */
+export function GiftsBody({ actions, onBrowse }: { actions: HomeActions; onBrowse: () => void }) {
   const [gifts, setGifts] = useState<GiftView[] | null>(null);
   useEffect(() => {
     get<{ gifts: GiftView[] }>("/gifts")
@@ -311,14 +313,14 @@ export function GiftsSheet({ actions, onClose }: { actions: HomeActions; onClose
       .catch(() => setGifts([]));
   }, []);
   return (
-    <Sheet open onClose={onClose} title="선물함">
+    <>
       {!gifts ? (
         <p className="py-10 text-center text-body text-dim">여는 중</p>
       ) : gifts.length === 0 ? (
         <div className="rounded-xl bg-glass px-4 py-6 text-center">
           <p className="text-body text-dim">와 있는 선물이 없어요. 상대나 이웃이 보낸 선물이 여기에 와요.</p>
-          <button type="button" className="btn btn-raised mt-3 h-11 px-5 text-ui" onClick={() => actions.openSheet({ kind: "shop" })}>
-            상점에서 선물 고르기
+          <button type="button" className="btn btn-raised mt-3 h-11 px-5 text-ui" onClick={onBrowse}>
+            선물 고르러 가기
           </button>
         </div>
       ) : (
@@ -350,7 +352,7 @@ export function GiftsSheet({ actions, onClose }: { actions: HomeActions; onClose
           })}
         </ul>
       )}
-    </Sheet>
+    </>
   );
 }
 
@@ -396,7 +398,7 @@ export function SendGiftSheet({ itemId, home, actions, onClose }: { itemId: stri
         </button>
       }
     >
-      <p className="text-ui text-dim">창고에서 꺼내 이웃 블라썸의 우편함으로 보내요. 받은 블라썸은 팔아도 깃털을 받지 않아요.</p>
+      <p className="text-ui text-dim">넣어 둔 물건을 이웃 블라썸의 우편함으로 보내요. 받은 블라썸은 팔아도 깃털을 받지 않아요.</p>
       <label className="mt-3 block">
         <span className="mb-1.5 block text-ui font-semibold">한마디</span>
         <input className="field" value={note} maxLength={40} onChange={(e) => setNote(e.target.value)} placeholder="놀러 와 줘서 고마워요" />
@@ -484,7 +486,8 @@ export function PhotoSheet({ home, itemId, actions, onHome, onClose }: { home: H
 
 // ── 도감 ────────────────────────────────────────────────────────
 
-export function CollectionSheet({ onClose }: { onClose: () => void }) {
+/** 도감(상점 안): 세트와 모은 물건 */
+export function CollectionBody() {
   const [col, setCol] = useState<CollectionView | null>(null);
   useEffect(() => {
     get<{ collection: CollectionView }>("/collection")
@@ -494,11 +497,14 @@ export function CollectionSheet({ onClose }: { onClose: () => void }) {
   const have = useMemo(() => new Set(col?.keys ?? []), [col]);
   const shelf = ITEMS.filter((i) => !i.limited || have.has(i.key));
   return (
-    <Sheet open onClose={onClose} title={col ? `도감 ${have.size}/${shelf.length}` : "도감"}>
+    <>
       {!col ? (
         <p className="py-10 text-center text-body text-dim">여는 중</p>
       ) : (
         <>
+          <p className="mb-3 text-ui text-dim">
+            모은 물건 {have.size}/{shelf.length}개
+          </p>
           <h3 className="mb-2 text-ui font-semibold">세트</h3>
           <p className="mb-2 text-aside text-dim">한 세트를 방에 다 놓으면 처음 한 번 깃털을 받고, 놓아 두는 동안 예쁨이 올라가요.</p>
           <ul className="space-y-2">
@@ -537,7 +543,7 @@ export function CollectionSheet({ onClose }: { onClose: () => void }) {
           </ul>
         </>
       )}
-    </Sheet>
+    </>
   );
 }
 

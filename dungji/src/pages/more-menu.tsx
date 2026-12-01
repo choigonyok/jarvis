@@ -1,15 +1,15 @@
-// '더 보기': 방 아래 독에 없는 칸들을 성격대로 묶어 한 시트에. 칸마다 무엇을 하는 곳인지 한 줄과, 받을 것이 있으면 그 수.
+// '더 보기': 도구 줄에 없는 칸들(연대기·네컷·동물·방 저장)을 성격대로 묶어 한 시트에. 칸마다 무엇을 하는 곳인지 한 줄.
+// 찜·선물함·도감은 상점 안에, 별·이벤트(시즌 패스·집들이)는 탭 바에 있다.
 
 import type { HomeView } from "../../shared/api";
-import { starsShown } from "../lib/stars";
 import { Icon } from "../ui/icons";
 import { Sheet } from "../ui/sheet";
 
-export type MoreKind = "chronicle" | "booth" | "collection" | "gifts" | "wishes" | "pass" | "contest" | "pets" | "roomsets" | "stars";
+export type MoreKind = "chronicle" | "booth" | "pets" | "roomsets";
 
-type Row = { kind: MoreKind; icon: string; name: string; line: string; badge?: number };
+type Row = { kind: MoreKind; icon: string; name: string; line: string };
 
-/** 시즌 패스에서 지금 받을 수 있는 칸 수 */
+/** 시즌 패스에서 지금 받을 수 있는 칸 수(탭 바 '이벤트'의 점) */
 export function passReady(home: HomeView) {
   const p = home.pass;
   if (!p) return 0;
@@ -21,33 +21,13 @@ export function passReady(home: HomeView) {
   return n;
 }
 
-/** '더 보기' 단추에 붙일 수: 열지 않은 선물과 패스에서 받을 것 */
-export const moreBadge = (home: HomeView) => (home.gifts ?? 0) + passReady(home);
-
-export function MoreSheet({ home, onOpen, onClose }: { home: HomeView; onOpen: (kind: MoreKind) => void; onClose: () => void }) {
-  const gifts = home.gifts ?? 0;
-  const ready = passReady(home);
+export function MoreSheet({ onOpen, onClose }: { onOpen: (kind: MoreKind) => void; onClose: () => void }) {
   const groups: [string, Row[]][] = [
     [
       "우리 이야기",
       [
         { kind: "chronicle", icon: "history", name: "연대기", line: "함께 지낸 날과 그날의 방" },
         { kind: "booth", icon: "booth", name: "네컷", line: "둘의 모습을 네 컷 사진으로 찍어요" },
-        { kind: "collection", icon: "collection", name: "도감", line: "모은 물건과 세트를 봐요" },
-      ],
-    ],
-    [
-      "주고받기",
-      [
-        { kind: "gifts", icon: "gift", name: "선물함", line: gifts ? `열지 않은 선물이 ${gifts}개 있어요` : "받은 선물을 여는 곳", badge: gifts },
-        { kind: "wishes", icon: "heart", name: "찜", line: "갖고 싶은 것을 모으면 상대에게 보여요" },
-      ],
-    ],
-    [
-      "이번 달",
-      [
-        { kind: "pass", icon: "ticket", name: "시즌 패스", line: ready ? `받을 것이 ${ready}개 있어요` : "함께 지내면 쌓이는 점수로 받아요", badge: ready },
-        { kind: "contest", icon: "trophy", name: "집들이", line: "이번 주 주제로 방을 내고 골라요" },
       ],
     ],
     [
@@ -58,7 +38,6 @@ export function MoreSheet({ home, onOpen, onClose }: { home: HomeView; onOpen: (
       ],
     ],
   ];
-  if (starsShown(home)) groups.push(["별", [{ kind: "stars", icon: "star", name: "별", line: "그때만·우리만 가질 수 있는 것을 사요" }]]);
 
   return (
     <Sheet open onClose={onClose} title="더 보기">
@@ -75,11 +54,6 @@ export function MoreSheet({ home, onOpen, onClose }: { home: HomeView; onOpen: (
                       <span className="block text-body font-medium">{r.name}</span>
                       <span className="block text-aside text-dim">{r.line}</span>
                     </span>
-                    {r.badge ? (
-                      <span className="tnum min-w-[22px] shrink-0 rounded-full bg-partner px-1.5 text-center text-meta leading-[22px] font-semibold text-background" aria-hidden>
-                        {r.badge}
-                      </span>
-                    ) : null}
                     <Icon name="forward" className="size-4 shrink-0 text-dim" />
                   </button>
                 </li>

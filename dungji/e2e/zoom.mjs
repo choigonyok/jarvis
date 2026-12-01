@@ -139,9 +139,11 @@ for (const [name, size, touch] of [
   await shot(page, `${name}-100`);
   check(`${name}: 100% 는 스크롤 없이 방 전체`, s1.label === "방 보기 배율 100%" && s1.sw <= s1.cw + 1 && s1.sh <= s1.ch + 1 && s1.svgX >= 0 && s1.svgY >= 0 && s1.svgX + s1.svgW <= s1.cw + 1 && s1.svgY + s1.svgH <= s1.ch + 1, s1);
   const fits = await page.evaluate(() => {
+    // 방 그림 층은 투명한 머리 줄 뒤까지 늘어나 있다: 머리 줄 아래 몫만 잰다
     const sky = document.querySelector(".room-view").parentElement.getBoundingClientRect();
+    const head = document.querySelector(".home-head").getBoundingClientRect();
     const nav = document.querySelector('nav[aria-label="블라썸 메뉴"]').getBoundingClientRect();
-    return { sky: Math.round(sky.height), room: Math.round(innerHeight - nav.height) };
+    return { sky: Math.round(sky.bottom - head.bottom), room: Math.round(innerHeight - nav.height) };
   });
   // 넓은 화면은 세로 줄 때문에 무대가 최소 720px 이라 폰·패드만
   if (size.width < 1024) check(`${name}: 방 카드가 머리 줄 아래 한 화면에 들어간다`, fits.sky <= fits.room, fits);

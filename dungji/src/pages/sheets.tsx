@@ -3,6 +3,7 @@ import { FISH, ITEMS, itemDef, plantDef, THEMES, type ItemDef, type ItemGroup } 
 import type { HomeResponse, HomeView, LedgerRow, Me, Privacy } from "../../shared/api";
 import { PLACES } from "../../shared/places";
 import { sellPrice } from "../../shared/rules";
+import { boxesOf, holdsOf, insideOf, loose } from "../../shared/storage";
 import { UNSET_HOME_NAMES } from "../../shared/news";
 import { goodOf, isBirthday, monthDay, monthOf, onSale, seasonDef, seasonGoods, seasonLastDay, tagLine } from "../../shared/goods";
 import { ApiError, del, get, patch, post, put } from "../lib/api";
@@ -16,7 +17,8 @@ import { stamp, todayKey } from "../lib/time";
 import { useToast } from "../lib/toast";
 import { FishThumb, ItemThumb, ThemeThumb } from "../room/Thumb";
 import { Feathers, Icon, Price as Cost, Stars } from "../ui/icons";
-import { BirthdayInput, GiftNote, GoodThumb, WishButton, buyGood } from "./more";
+import { BirthdayInput, GiftNote, GoodThumb, WishButton, WishBody, buyGood } from "./more";
+import { CollectionBody, GiftsBody } from "./nest-sheets";
 import { inviteHow, useInviteShare } from "./invite";
 import { OauthLinkRows } from "./oauth-link";
 import { PushSetting } from "./push-setting";
@@ -26,6 +28,8 @@ import { Sheet } from "../ui/sheet";
 import { stageName, type HomeActions } from "./Home";
 
 export type ShopTab = ItemGroup | "season" | "rug" | "plant" | "tank" | "fish" | "wall" | "theme";
+/** 상점의 네 칸: 사기, 찜, 선물함(받은 선물 열기), 도감 */
+export type ShopView = "buy" | "wishes" | "gifts" | "collection";
 const SHOP_TABS: [ShopTab, string][] = [
   ["season", "이달의 것"],
   ["furniture", "가구"],
@@ -125,7 +129,23 @@ function ShopCard({
 /** 상점에서 찾을 때 견줄 글: 이름과 한 줄 소개(띄어쓰기 없이) */
 const plain = (s: string) => s.replace(/\s+/g, "");
 
-export function ShopSheet({ home, actions, initialTab, tankId, onClose }: { home: HomeView; actions: HomeActions; initialTab?: ShopTab; tankId?: string; onClose: () => void }) {
+export function ShopSheet({
+  home,
+  actions,
+  initialTab,
+  initialView,
+  tankId,
+  onClose,
+}: {
+  home: HomeView;
+  actions: HomeActions;
+  initialTab?: ShopTab;
+  initialView?: ShopView;
+  tankId?: string;
+  onClose: () => void;
+}) {
+  const [view, setView] = useState<ShopView>(initialView ?? "buy");
+  const gifts = home.gifts ?? 0;
   const season = seasonDef(monthOf(Date.now()));
   const stars = home.stars ?? 0;
   const starsOk = starsShown(home);
@@ -211,6 +231,50 @@ export function ShopSheet({ home, actions, initialTab, tankId, onClose }: { home
       }
       label="상점"
     >
+      <div className="mb-3 flex gap-1 rounded-xl bg-well p-1" role="tablist" aria-label="상점에서 볼 것">
+        {(
+          [
+            ["buy", "사기"],
+            ["wishes", "찜"],
+            ["gifts", "선물함"],
+            ["collection", "도감"],
+          ] as const
+        ).map(([k, name]) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={view === k}
+            aria-label={k === "gifts" && gifts ? `선물함, 열지 않은 선물 ${gifts}개` : undefined}
+            onClick={() => setView(k)}
+            className={`btn relative h-11 min-h-0 flex-1 px-1 text-ui ${view === k ? "btn-raised" : "text-dim"}`}
+          >
+            {name}
+            {k === "gifts" && gifts > 0 && (
+              <span className="tnum shop-view-badge" aria-hidden>
+                {gifts}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+      {view === "wishes" ? (
+        <WishBody home={home} actions={actions} onBrowse={() => setView("buy")} onSent={onClose} />
+      ) : view === "gifts" ? (
+        <GiftsBody actions={actions} onBrowse={() => setView("buy")} />
+      ) : view === "collection" ? (
+        <CollectionBody />
+      ) : (
+        buyView()
+      )}
+      {gift && <GiftNote k={gift} home={home} actions={actions} onClose={() => setGift(null)} onSent={onClose} />}
+    </Sheet>
+  );
+
+  /** 사기 칸(렌더 도우미: 구성 요소로 두면 그릴 때마다 새로 붙어 찾기 칸이 손을 잃는다) */
+  function buyView() {
+    return (
+      <>
       <div className="mb-3 flex gap-2">
         <label className="relative min-w-0 flex-1">
           <span className="sr-only">상점에서 찾기</span>
@@ -250,7 +314,7 @@ export function ShopSheet({ home, actions, initialTab, tankId, onClose }: { home
           </div>
 
           {tab !== "fish" && tab !== "theme" && tab !== "season" && (
-            <p className="mb-3 text-aside text-dim">산 물건은 방의 빈자리에 놓이고, 바로 옮길 수 있어요. 방이 꽉 차면 창고로 가요. ‘놓아 보기’로 사기 전에 방에 둬 볼 수 있어요.</p>
+            <p className="mb-3 text-aside text-dim">산 물건은 방의 빈자리에 놓이고, 바로 옮길 수 있어요. 방이 꽉 차면 서랍장 같은 수납 가구에 들어가요. ‘놓아 보기’로 사기 전에 방에 둬 볼 수 있어요.</p>
           )}
 
           {tab === "season" ? (
@@ -279,7 +343,7 @@ export function ShopSheet({ home, actions, initialTab, tankId, onClose }: { home
                         buyLabel={ok ? "사기" : g.stars ? "별이 모자라요" : "깃털이 모자라요"}
                         onBuy={async () => {
                           if (isItem) await buyItem(k);
-                          else if (await buyGood(actions, k)) actions.say(`${josa(g.name, "을", "를")} 샀어요. 옷장에서 입어요`);
+                          else if (await buyGood(actions, k)) actions.say(`${josa(g.name, "을", "를")} 샀어요. 방의 옷장이나 옷걸이를 눌러 입어요`);
                         }}
                         onTry={isItem ? () => actions.tryItem(k) : undefined}
                         onGift={partner ? () => setGift(k) : undefined}
@@ -334,74 +398,161 @@ export function ShopSheet({ home, actions, initialTab, tankId, onClose }: { home
           )}
         </>
       )}
-      {gift && <GiftNote k={gift} home={home} actions={actions} onClose={() => setGift(null)} onSent={onClose} />}
+      </>
+    );
+  }
+}
+
+// ── 수납 가구 ───────────────────────────────────────────────────
+
+/** 수납 가구의 칸: 칸마다 한 줄, 넣은 칸은 채운다 */
+function Slots({ used, holds }: { used: number; holds: number }) {
+  return (
+    <span className="box-slots" role="img" aria-label={`${holds}칸 중 ${used}칸`}>
+      {Array.from({ length: holds }, (_, i) => (
+        <span key={i} className={i < used ? "is-full" : undefined} />
+      ))}
+    </span>
+  );
+}
+
+/** 넣어 둔 물건 한 장: 방에 두기, 이웃에게 보내기, 팔기(여기에 넣기는 어느 가구에도 들지 않은 것만) */
+function StoredCard({ item, actions, into }: { item: HomeView["items"][number]; actions: HomeActions; into?: () => void }) {
+  const confirm = useConfirm();
+  const def = itemDef(item.key)!;
+  const fish = item.tank?.fish.length ?? 0;
+  const refund = def.stars ? 0 : sellPrice(def.price);
+  return (
+    <li className="flex flex-col items-center rounded-xl bg-glass p-3 text-center">
+      <ItemThumb itemKey={item.key} view={item} className="h-16 w-full" />
+      <p className="mt-1 text-body leading-tight font-semibold">{def.name}</p>
+      {item.tag && <p className="text-meta text-dim">{tagLine(item.tag.from, item.tag.occasion)}</p>}
+      {fish > 0 && <p className="text-meta text-dim">물고기 {fish}마리와 함께</p>}
+      {into && (
+        <button type="button" onClick={into} className="btn btn-raised mt-2 h-11 w-full text-ui">
+          여기에 넣기
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={async () => {
+          const r = await actions.act(`/items/${item.id}/place`);
+          if (r) actions.arrange(item.id);
+        }}
+        className={`btn btn-approve h-11 w-full text-ui ${into ? "mt-1.5" : "mt-2"}`}
+      >
+        방에 두기
+      </button>
+      {def.kind !== "tank" && (
+        <button type="button" onClick={() => actions.openSheet({ kind: "sendGift", id: item.id })} className="btn btn-pill mt-1.5 h-11 w-full text-ui">
+          <Icon name="gift" className="size-4" />
+          이웃에게 보내기
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={async () => {
+          const ok = await confirm({
+            title: `${josa(def.name, "을", "를")} 팔까요?`,
+            detail: `${refund ? `깃털 ${refund}개를 받고` : "깃털 없이"} 사라져요.${item.tag ? " 꼬리표도 함께 사라져요." : ""}${fish > 0 ? ` 안의 물고기 ${fish}마리도 보내요.` : ""} 되돌릴 수 없어요.`,
+            verb: "팔기",
+          });
+          if (ok) void actions.act(`/items/${item.id}/sell`);
+        }}
+        className="btn btn-pill mt-1.5 h-11 w-full text-ui"
+      >
+        팔기 <Feathers n={refund} />
+      </button>
+    </li>
+  );
+}
+
+/**
+ * 수납 가구 하나: 그 안에 넣어 둔 물건(꺼내기·보내기·팔기)과 칸. 어느 가구에도 들지 않은 물건이 있으면 아래에 따로 보이고
+ * 이 가구에 넣을 수 있다. 가구 자체는 '옮기기'로 꾸미기에 들어간다(넣어 두려면 안이 비어 있어야 한다).
+ */
+export function BoxSheet({ home, boxId, actions, onClose }: { home: HomeView; boxId: string; actions: HomeActions; onClose: () => void }) {
+  const box = home.items.find((i) => i.id === boxId && i.place === "room");
+  if (!box) return null;
+  const def = itemDef(box.key)!;
+  const holds = holdsOf(box.key);
+  const kept = insideOf(home.items, box.id);
+  const strays = loose(home.items).filter((i) => i.id !== box.id);
+  const room = holds - kept.length;
+  return (
+    <Sheet open onClose={onClose} title={def.name}>
+      <div className="mb-3 flex items-center gap-3">
+        <Slots used={kept.length} holds={holds} />
+        <p className="text-ui text-dim">{room > 0 ? `${holds}칸 중 ${room}칸이 비어 있어요.` : `${holds}칸이 다 찼어요.`}</p>
+      </div>
+      {kept.length === 0 ? (
+        <div className="rounded-xl bg-glass px-4 py-6 text-center">
+          <p className="text-body text-dim">아직 비어 있어요. 방에서 물건을 누르고 ‘넣어 두기’를 고르면 여기에 들어와요.</p>
+        </div>
+      ) : (
+        <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          {kept.map((item) => (
+            <StoredCard key={item.id} item={item} actions={actions} />
+          ))}
+        </ul>
+      )}
+      {strays.length > 0 && (
+        <section className="mt-5" aria-labelledby="box-strays">
+          <h3 id="box-strays" className="text-ui font-semibold">
+            어느 가구에도 들지 않은 물건 {strays.length}개
+          </h3>
+          <p className="mt-0.5 mb-2.5 text-aside text-dim">넣어 둔 가구가 방에 없어요. 이 {def.name}에 넣거나 방에 두세요.</p>
+          <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+            {strays.map((item) => (
+              <StoredCard key={item.id} item={item} actions={actions} into={room > 0 ? () => void actions.act(`/items/${item.id}/store`, { into: box.id }) : undefined} />
+            ))}
+          </ul>
+        </section>
+      )}
+      <p className="mt-4 text-aside text-dim">넣어 둔 화분과 어항은 꺼낼 때까지 그대로 멈춰 있어요.</p>
+      <button type="button" className="btn btn-pill mt-3 h-12 w-full" onClick={() => actions.arrange(box.id)}>
+        <Icon name="decorate" className="size-[18px]" />
+        {josa(def.name, "을", "를")} 옮기기
+      </button>
     </Sheet>
   );
 }
 
-// ── 창고 ─────────────────────────────────────────────────────────
-
-export function StorageSheet({ home, actions, onClose }: { home: HomeView; actions: HomeActions; onClose: () => void }) {
-  const stored = home.items.filter((i) => i.place === "storage");
-  const confirm = useConfirm();
-
+/** 넣어 두기: 어느 수납 가구에 넣을지 고른다(빈 칸이 있는 가구가 둘 넘을 때) */
+export function PutSheet({ home, itemId, actions, onClose }: { home: HomeView; itemId: string; actions: HomeActions; onClose: () => void }) {
+  const item = home.items.find((i) => i.id === itemId);
+  if (!item) return null;
+  const def = itemDef(item.key)!;
+  const boxes = boxesOf(home.items).filter((b) => b.id !== item.id);
   return (
-    <Sheet open onClose={onClose} title={`창고 ${stored.length}개`}>
-      <p className="mb-3 text-ui text-dim">안 쓰는 물건을 넣어 두는 곳이에요. 칸 제한이 없어 다 간직할 수 있어요. 창고에 든 화분과 어항은 꺼낼 때까지 그대로 멈춰 있어요.</p>
-      {stored.length === 0 ? (
-        <div className="rounded-xl bg-glass px-4 py-6 text-center">
-          <p className="text-body text-dim">창고가 비어 있어요. 꾸미기에서 물건을 고르고 ‘창고에 넣기’를 누르면 여기로 와요.</p>
-          <button type="button" className="btn btn-raised mt-3 h-11 px-5 text-ui" onClick={() => actions.openSheet({ kind: "shop" })}>
-            상점 가기
-          </button>
-        </div>
-      ) : (
-        <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-          {stored.map((item) => {
-            const def = itemDef(item.key)!;
-            const fish = item.tank?.fish.length ?? 0;
-            const refund = def.stars ? 0 : sellPrice(def.price);
-            return (
-              <li key={item.id} className="flex flex-col items-center rounded-xl bg-glass p-3 text-center">
-                <ItemThumb itemKey={item.key} view={item} className="h-16 w-full" />
-                <p className="mt-1 text-body leading-tight font-semibold">{def.name}</p>
-                {item.tag && <p className="text-meta text-dim">{tagLine(item.tag.from, item.tag.occasion)}</p>}
-                {fish > 0 && <p className="text-meta text-dim">물고기 {fish}마리와 함께</p>}
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const r = await actions.act(`/items/${item.id}/place`);
-                    if (r) actions.arrange(item.id);
-                  }}
-                  className="btn btn-approve mt-2 h-11 w-full text-ui"
-                >
-                  방에 두기
-                </button>
-                {def.kind !== "tank" && (
-                  <button type="button" onClick={() => actions.openSheet({ kind: "sendGift", id: item.id })} className="btn btn-pill mt-1.5 h-11 w-full text-ui">
-                    <Icon name="gift" className="size-4" />
-                    이웃에게 보내기
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const ok = await confirm({
-                      title: `${josa(def.name, "을", "를")} 팔까요?`,
-                      detail: `${refund ? `깃털 ${refund}개를 받고` : "깃털 없이"} 창고에서 사라져요.${item.tag ? " 꼬리표도 함께 사라져요." : ""}${fish > 0 ? ` 안의 물고기 ${fish}마리도 보내요.` : ""} 되돌릴 수 없어요.`,
-                      verb: "팔기",
-                    });
-                    if (ok) void actions.act(`/items/${item.id}/sell`);
-                  }}
-                  className="btn btn-pill mt-1.5 h-11 w-full text-ui"
-                >
-                  팔기 <Feathers n={refund} />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+    <Sheet open onClose={onClose} title={`${josa(def.name, "을", "를")} 어디에 넣을까요`}>
+      <ul className="grid gap-2">
+        {boxes.map((b) => {
+          const full = b.used >= b.holds;
+          return (
+            <li key={b.id}>
+              <button
+                type="button"
+                disabled={full}
+                className="box-pick focus-ring"
+                onClick={async () => {
+                  const r = await actions.act(`/items/${item.id}/store`, { into: b.id });
+                  if (r) onClose();
+                }}
+              >
+                <ItemThumb itemKey={b.key} className="h-12 w-14 shrink-0" />
+                <span className="min-w-0 flex-1 text-left">
+                  <span className="block text-body font-semibold">{itemDef(b.key)!.name}</span>
+                  <span className="mt-1 flex items-center gap-2 text-aside text-dim">
+                    <Slots used={b.used} holds={b.holds} />
+                    {full ? "다 찼어요" : `${b.holds - b.used}칸 비어 있어요`}
+                  </span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
     </Sheet>
   );
 }
@@ -595,12 +746,11 @@ export function ItemSheet({ home, itemId, actions, onClose }: { home: HomeView; 
           type="button"
           className="btn btn-raised h-12"
           onClick={async () => {
-            const r = await actions.act(`/items/${item.id}/store`);
-            if (r) onClose();
+            if ((await actions.putAway(item.id)) === true) onClose();
           }}
         >
           <Icon name="box" className="size-[18px]" />
-          창고에 넣기
+          넣어 두기
         </button>
       </div>
     </Sheet>

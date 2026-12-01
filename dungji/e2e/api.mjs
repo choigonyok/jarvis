@@ -105,7 +105,7 @@ check("맞는 비밀번호", right.status === 200 && right.me?.home === slugA, r
 const noHeader = await fetch(BASE + "/api/auth/logout", { method: "POST", headers: { cookie: login.cookie } });
 check("우리 머리글 없는 쓰기는 막는다", noHeader.status === 403);
 
-// ── 상점·창고 ──
+// ── 상점·넣어 두기 ──
 let r = await a.post("/shop/item", { key: "desk" });
 check("책상 사기 → 방의 빈자리에", r.status === 200 && r.home.items.some((i) => i.key === "desk" && i.place === "room") && r.added?.place === "room", r);
 check("깃털이 줄었다(340-160)", r.home.coins === 180 + allowanceA, r.home.coins);
@@ -261,7 +261,7 @@ check("이미 치운 먼지", r.status === 404, r);
 
 // ── 놀러 가기 ──
 let visit = await c.get(`/homes/${slugA}`);
-check("이웃이 놀러 오면 방은 보이지만 창고·깃털은 안 보인다", visit.status === 200 && visit.home.coins === undefined && visit.home.items.every((i) => i.place === "room"), visit.home);
+check("이웃이 놀러 오면 방은 보이지만 넣어 둔 것·깃털은 안 보인다", visit.status === 200 && visit.home.coins === undefined && visit.home.items.every((i) => i.place === "room"), visit.home);
 check("놀러 온 수", visit.home.visits.today === 1 && visit.home.visits.total === 1 && visit.home.visits.recent[0]?.slug === slugC, visit.home.visits);
 visit = await c.get(`/homes/${slugA}`);
 check("같은 날 다시 와도 한 번", visit.home.visits.total === 1);

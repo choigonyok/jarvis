@@ -63,7 +63,11 @@ await call(yun.cookie, "POST", `/items/${id("shelf_book")}/move`, { x: 2, y: 0, 
 await call(yun.cookie, "POST", `/items/${id("tank_small")}/move`, { x: 6, y: 2, turn: 0 });
 await call(yun.cookie, "POST", `/items/${id("plant_sunflower")}/move`, { x: 6, y: 0, turn: 0 });
 for (const species of ["fish_gold", "fish_neon", "fish_betta"]) await call(yun.cookie, "POST", "/shop/fish", { species, tankId: id("tank_small") });
-for (const key of ["desk", "cat_tower"]) await call(yun.cookie, "POST", "/shop/item", { key }); // 창고에 둔다
+for (const key of ["desk", "cat_tower"]) {
+  // 서랍장에 넣어 둔다
+  const r = await call(yun.cookie, "POST", "/shop/item", { key });
+  if (r.json.added?.place === "room") await call(yun.cookie, "POST", `/items/${r.json.added.id}/store`);
+}
 // 해바라기는 다 폈고, 튤립은 목마르게
 db.prepare("UPDATE items SET state = ? WHERE id = ?").run(JSON.stringify({ water: 80, growth: 96, dryAt: null, t: Date.now() }), id("plant_sunflower"));
 db.prepare("UPDATE items SET state = ? WHERE id = ?").run(JSON.stringify({ water: 12, growth: 30, dryAt: null, t: Date.now() }), id("plant_tulip"));
@@ -124,7 +128,13 @@ await shoot(chrome, yun, VIEWS[0], `/h/${slug}?tab=neighbors`, "phone-neighbors"
 await shoot(chrome, moon, VIEWS[0], `/h/${slug}`, "phone-visit");
 await shoot(chrome, moon, VIEWS[1], `/h/${slug}?tab=guestbook`, "pad-visit-guestbook");
 await shoot(chrome, yun, VIEWS[0], `/h/${slug}`, "phone-shop", { before: (p) => p.getByRole("button", { name: "상점", exact: true }).click().then(() => p.waitForTimeout(400)) });
-await shoot(chrome, yun, VIEWS[0], `/h/${slug}`, "phone-storage", { before: (p) => p.getByRole("button", { name: /^창고/ }).filter({ visible: true }).first().click().then(() => p.waitForTimeout(400)) });
+await shoot(chrome, yun, VIEWS[0], `/h/${slug}`, "phone-box", {
+  before: async (p) => {
+    await p.locator(`[data-item="${id("dresser")}"]`).focus();
+    await p.keyboard.press("Enter");
+    await p.waitForTimeout(400);
+  },
+});
 await shoot(chrome, yun, VIEWS[1], `/h/${slug}`, "pad-care-tank", {
   before: async (p) => {
     await p.locator(".room-tappable").filter({ has: p.locator("ellipse") }).nth(0).waitFor();

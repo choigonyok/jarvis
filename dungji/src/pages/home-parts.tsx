@@ -13,15 +13,17 @@ import { Sheet } from "../ui/sheet";
 import { FirstWeek, InviteCard, nextFirst, useInviteShare } from "./invite";
 import { NestPanel } from "./life";
 
-export type Tab = "room" | "diary" | "guestbook" | "neighbors";
+export type Tab = "room" | "diary" | "guestbook" | "neighbors" | "stars" | "events";
 
 export const TAB_NAMES: Record<Tab, (owner: boolean) => string> = {
   room: (owner) => (owner ? "우리 방" : "방"),
   diary: () => "일기",
   guestbook: () => "방명록",
   neighbors: () => "이웃",
+  stars: () => "별",
+  events: () => "이벤트",
 };
-const TAB_ICONS: Record<Tab, string> = { room: "home", diary: "book", guestbook: "chat", neighbors: "people" };
+const TAB_ICONS: Record<Tab, string> = { room: "home", diary: "book", guestbook: "chat", neighbors: "people", stars: "star", events: "ticket" };
 
 /** 화면 너비: 폰(48rem 아래), 패드(80rem 아래 - 가로로 놓은 패드까지), 넓은 화면. styles.css 의 우리 방 구획과 같은 경계다. */
 export type Width = "phone" | "pad" | "wide";
@@ -104,14 +106,15 @@ export function subLine(home: HomeView, owner: boolean) {
   return home.since ? `${pair}, 함께한 지 ${daysSince(home.since).toLocaleString("ko-KR")}일째` : pair;
 }
 
-/** 오른쪽 유리 도구 줄: 매일 쓰는 넷과 '더 보기' */
-export function ToolRail({ storage, badge, onDecorate, onOpen }: { storage: number; badge: number; onDecorate: () => void; onOpen: (kind: "shop" | "wardrobe" | "storage" | "more") => void }) {
+/**
+ * 오른쪽 유리 도구 줄: 꾸미기·상점과 '더 보기'. 넣어 두기와 옷 갈아입기는 방의 수납 가구·옷장(옷걸이)을 눌러 한다.
+ * 상점 단추의 수는 열지 않은 선물(선물함은 상점 안에 있다).
+ */
+export function ToolRail({ badge, onDecorate, onOpen }: { badge: number; onDecorate: () => void; onOpen: (kind: "shop" | "more") => void }) {
   const items: [string, string, () => void, string?][] = [
     ["decorate", "꾸미기", onDecorate],
-    ["bag", "상점", () => onOpen("shop")],
-    ["shirt", "옷장", () => onOpen("wardrobe")],
-    ["box", storage ? `창고 ${storage}` : "창고", () => onOpen("storage")],
-    ["more", "더 보기", () => onOpen("more"), badge > 0 ? `더 보기, 받을 것 ${badge}개` : undefined],
+    ["bag", "상점", () => onOpen("shop"), badge > 0 ? `상점, 열지 않은 선물 ${badge}개` : undefined],
+    ["more", "더 보기", () => onOpen("more")],
   ];
   return (
     <div className="rail frost" role="group" aria-label="블라썸에서 할 것">
@@ -119,7 +122,7 @@ export function ToolRail({ storage, badge, onDecorate, onOpen }: { storage: numb
         <button key={icon} type="button" className="rail-btn focus-ring" onClick={run} aria-label={aria}>
           <Icon name={icon} className="rail-icon" />
           <span className="tnum rail-label">{label}</span>
-          {icon === "more" && badge > 0 && (
+          {icon === "bag" && badge > 0 && (
             <span className="tnum rail-badge" aria-hidden>
               {badge}
             </span>

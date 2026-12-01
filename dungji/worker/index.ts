@@ -994,7 +994,7 @@ app.get("/ledger", async (c) => {
   return c.json({ rows: rows.results });
 });
 
-// ── 방 꾸미기·창고 ───────────────────────────────────────────────
+// ── 방 꾸미기·넣어 두기 ──────────────────────────────────────────
 
 /**
  * 요청의 돌린 정도(0~3, 위에서 보아 시계 반대 방향으로 90도씩). 좌우 뒤집기만 알던 화면은 flip 을 보낸다(참이면 1).
@@ -1645,7 +1645,7 @@ app.get("/neighbors", async (c) => {
       lately: number;
       members: string | null;
     }>();
-  // 목록의 작은 방 그림: 방에 놓인 물건만(창고는 보이지 않는다)
+  // 목록의 작은 방 그림: 방에 놓인 물건만(넣어 둔 것은 보이지 않는다)
   const ids = rows.results.map((r) => r.id);
   const items = ids.length
     ? await c.env.DB.prepare(`SELECT * FROM items WHERE place = 'room' AND couple_id IN (${ids.map(() => "?").join(",")})`)

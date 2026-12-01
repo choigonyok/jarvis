@@ -122,7 +122,7 @@ export function GoodThumb({ k, className = "h-16 w-16" }: { k: string; className
   );
 }
 
-/** 사기: 물건은 방(또는 창고)으로, 옷은 옷장으로, 몸짓·꾸밈은 둥지에. 상대에게면 포장 상자로. */
+/** 사기: 물건은 방(또는 수납 가구 안)으로, 옷은 옷장으로, 몸짓·꾸밈은 둥지에. 상대에게면 포장 상자로. */
 export async function buyGood(actions: HomeActions, key: string, forWho: "me" | "partner" = "me", note = "") {
   const g = goodOf(key);
   if (!g) return false;
@@ -155,7 +155,8 @@ function canAfford(home: HomeView, g: Pick<Good, "feathers" | "stars">) {
 
 // ── 별 ──────────────────────────────────────────────────────────
 
-export function StarsSheet({ onClose }: { onClose: () => void }) {
+/** 별(탭 바의 '별' 칸): 내 별, 충전 꾸러미, 별 내역. 별은 사서만 얻는다. */
+export function StarsBody() {
   const toast = useToast();
   const [view, setView] = useState<StarsView | null>(null);
   useEffect(() => {
@@ -164,7 +165,7 @@ export function StarsSheet({ onClose }: { onClose: () => void }) {
       .catch(() => toast.show("별을 불러오지 못했어요."));
   }, [toast]);
   return (
-    <Sheet open onClose={onClose} title="별">
+    <>
       {!view ? (
         <p className="py-10 text-center text-body text-dim">별을 세는 중</p>
       ) : (
@@ -173,7 +174,7 @@ export function StarsSheet({ onClose }: { onClose: () => void }) {
             <span className="text-body">내 별</span>
             <Stars n={view.stars} className="text-heading font-semibold" />
           </div>
-          <p className="mt-3 text-aside text-dim">별은 그때만·우리만 가질 수 있는 것에 써요: 시즌 물건과 옷, 날씨 장수의 물건, 짝 옷, 커플 몸짓, 각인 물건, 시즌 패스. 깃털로 사는 것은 별로 사지 않아요.</p>
+          <p className="mt-3 text-aside text-dim">별은 충전해서만 생겨요. 그때만·우리만 가질 수 있는 것에 써요: 시즌 물건과 옷, 날씨 장수의 물건, 짝 옷, 커플 몸짓, 각인 물건, 시즌 패스. 깃털로 사는 것은 별로 사지 않아요.</p>
           <ul className="mt-4 grid grid-cols-3 gap-2">
             {view.packs.map((p) => (
               <li key={p.key} className="flex flex-col items-center rounded-xl bg-glass p-3 text-center">
@@ -215,19 +216,20 @@ export function StarsSheet({ onClose }: { onClose: () => void }) {
           )}
         </>
       )}
-    </Sheet>
+    </>
   );
 }
 
 // ── 찜한 것 ─────────────────────────────────────────────────────
 
-export function WishSheet({ home, actions, onClose }: { home: HomeView; actions: HomeActions; onClose: () => void }) {
+/** 찜(상점 안): 내 찜과 상대의 찜. 상대의 찜은 바로 선물한다. */
+export function WishBody({ home, actions, onBrowse, onSent }: { home: HomeView; actions: HomeActions; onBrowse: () => void; onSent: () => void }) {
   const w = useWishes();
   const [tab, setTab] = useState<"mine" | "partner">(w.partner.length ? "partner" : "mine");
   const [gift, setGift] = useState<string | null>(null);
   const list = tab === "mine" ? [...w.mine] : w.partner;
   return (
-    <Sheet open onClose={onClose} title={<span className="flex items-center justify-between gap-3">찜 <Wallet home={home} /></span>}>
+    <>
       <div className="mb-3 flex gap-1 rounded-xl bg-well p-1" role="tablist" aria-label="누구의 찜">
         {(
           [
@@ -246,8 +248,8 @@ export function WishSheet({ home, actions, onClose }: { home: HomeView; actions:
         tab === "mine" ? (
           <div className="rounded-xl bg-glass px-4 py-6 text-center">
             <p className="text-body text-dim">아직 찜한 것이 없어요. 상점에서 마음에 드는 것의 하트를 눌러 모아요.</p>
-            <button type="button" className="btn btn-approve mt-3 h-11 px-5 text-ui" onClick={() => actions.openSheet({ kind: "shop" })}>
-              상점 둘러보기
+            <button type="button" className="btn btn-approve mt-3 h-11 px-5 text-ui" onClick={onBrowse}>
+              둘러보러 가기
             </button>
           </div>
         ) : (
@@ -280,8 +282,8 @@ export function WishSheet({ home, actions, onClose }: { home: HomeView; actions:
           })}
         </ul>
       )}
-      {gift && <GiftNote k={gift} home={home} actions={actions} onClose={() => setGift(null)} onSent={onClose} />}
-    </Sheet>
+      {gift && <GiftNote k={gift} home={home} actions={actions} onClose={() => setGift(null)} onSent={onSent} />}
+    </>
   );
 }
 
@@ -522,7 +524,7 @@ export function RoomSetsSheet({ home, actions, onClose }: { home: HomeView; acti
   }, []);
   return (
     <Sheet open onClose={onClose} title="방 저장">
-      <p className="mb-3 text-ui text-dim">지금 방을 통째로 저장해 두고, 계절마다 갈아 끼워요. 저장한 방으로 바꾸면 그 방에 없던 물건은 창고로 가요(창고는 칸 제한이 없어요).</p>
+      <p className="mb-3 text-ui text-dim">지금 방을 통째로 저장해 두고, 계절마다 갈아 끼워요. 저장한 방으로 바꾸면 그 방에 없던 물건은 바뀐 방의 수납 가구에 들어가요(칸이 모자라면 바꾸지 않아요).</p>
       <form
         className="flex gap-2"
         onSubmit={async (e) => {
@@ -562,7 +564,7 @@ export function RoomSetsSheet({ home, actions, onClose }: { home: HomeView; acti
                     type="button"
                     className="btn btn-approve h-11 min-h-0 px-3 text-ui"
                     onClick={async () => {
-                      const ok = await confirm({ title: `'${s.name}'으로 바꿀까요?`, detail: "지금 방에서 그 방에 없던 물건은 창고로 가요. 지금 방도 남기려면 먼저 저장해 두세요.", verb: "바꾸기" });
+                      const ok = await confirm({ title: `'${s.name}'으로 바꿀까요?`, detail: "지금 방에서 그 방에 없던 물건은 수납 가구에 들어가요. 지금 방도 남기려면 먼저 저장해 두세요.", verb: "바꾸기" });
                       if (ok && (await actions.act(`/rooms/sets/${s.id}/apply`))) onClose();
                     }}
                   >

@@ -221,12 +221,12 @@ let teddy = (await sky.get(`/homes/${slug}`)).home.items.find((i) => i.key === "
 check("방에 있는 물건은 보내지 못한다", (await sky.post(`/items/${teddy.id}/gift`, { to: moonSlug, note: "고마워요" })).status === 409);
 await sky.post(`/items/${teddy.id}/store`);
 r = await sky.post(`/items/${teddy.id}/gift`, { to: moonSlug, note: "놀러 와 줘서 고마워요" });
-check("창고의 물건을 이웃에게 보낸다", r.status === 200 && !r.home.items.some((i) => i.id === teddy.id), r);
+check("넣어 둔 물건을 이웃에게 보낸다", r.status === 200 && !r.home.items.some((i) => i.id === teddy.id), r);
 gifts = (await moon.get("/gifts")).gifts;
 check("받은 둥지의 선물함(보낸 둥지와 한마디)", gifts.length === 1 && gifts[0].key === "teddy_big" && gifts[0].from?.slug === slug && gifts[0].note.includes("고마워요"), gifts);
 check("받은 둥지의 집에 선물 수", (await moon.get(`/homes/${moonSlug}`)).home.gifts === 1);
 r = await moon.post(`/gifts/${gifts[0].id}/open`);
-check("열면 방이나 창고로", r.status === 200 && r.added, r);
+check("열면 방이나 수납 가구로", r.status === 200 && r.added, r);
 check("다시 열 수 없다", (await moon.post(`/gifts/${gifts[0].id}/open`)).status === 404);
 await moon.post(`/items/${r.added.id}/store`);
 const moonCoins = one("SELECT coins FROM couples WHERE id = ?", moonId).coins;

@@ -182,7 +182,7 @@ check("지금 방을 저장한다", r.status === 200 && r.sets[0].name === "겨�
 const setId = r.sets[0].id;
 const bed = (await home()).items.find((i) => i.key === "bed_wood");
 await sky.post(`/items/${bed.id}/store`);
-check("(준비) 침대를 창고에", (await home()).items.find((i) => i.id === bed.id).place === "storage");
+check("(준비) 침대를 넣어 두기", (await home()).items.find((i) => i.id === bed.id).place === "storage");
 r = await sky.post(`/rooms/sets/${setId}/apply`);
 const bedBack = r.home?.items.find((i) => i.id === bed.id);
 check("저장한 방으로 바꾸면 그 자리로 돌아온다", r.status === 200 && bedBack.place === "room" && bedBack.x === bed.x && bedBack.y === bed.y, bedBack);

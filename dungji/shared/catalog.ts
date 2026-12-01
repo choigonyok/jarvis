@@ -303,5 +303,5 @@ export const STARTER: { key: string; x: number; y: number; turn?: number; wall?:
   { key: "wall_clock", x: 4, y: 0, wall: "left" },
   // 넣어 두기와 옷 갈아입기는 이 둘로 한다(서랍장 8칸, 옷걸이가 있어야 옷을 갈아입는다)
   { key: "dresser", x: 2, y: 0 },
-  { key: "coat_rack", x: 1, y: 0 },
+  { key: "coat_rack", x: 0, y: 3 },
 ];

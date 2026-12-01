@@ -120,17 +120,22 @@ await a.waitForTimeout(300);
 check("먼지가 두 개로", (await dirtCount(a)) === 2, await dirtCount(a));
 
 // ── 상점에서 사면 방에 놓이고 바로 고른 채 꾸미기 ──
-// 우리 방 칸은 화면이 넘어가지 않는다: 낮은 폰에서도 방이 머리 줄 바로 아래부터 화면 끝까지 채운다(이 대목만 화면을 낮춘다).
+// 우리 방 칸은 화면이 넘어가지 않는다: 낮은 폰에서도 방 그림이 화면 맨 위(투명한 머리 줄 뒤)부터 끝까지 채운다(이 대목만 화면을 낮춘다).
 await a.setViewportSize({ width: 390, height: 560 });
 await a.waitForTimeout(200);
 const filled = await a.evaluate(() => ({
   scroll: document.documentElement.scrollHeight - innerHeight,
   head: Math.round(document.querySelector(".home-head").getBoundingClientRect().bottom),
+  headBg: getComputedStyle(document.querySelector(".home-head")).backgroundColor,
   sky: Math.round(document.querySelector(".sky").getBoundingClientRect().top),
   bottom: Math.round(document.querySelector(".sky").getBoundingClientRect().bottom),
   vh: innerHeight,
 }));
-check("우리 방은 넘어가지 않고 방이 머리 줄 아래를 다 채운다", filled.scroll <= 0 && Math.abs(filled.sky - filled.head) <= 1 && filled.bottom === filled.vh, filled);
+check(
+  "우리 방은 넘어가지 않고 방 그림이 투명한 머리 줄 뒤부터 화면 끝까지 채운다",
+  filled.scroll <= 0 && filled.sky === 0 && filled.head > 40 && filled.headBg === "rgba(0, 0, 0, 0)" && filled.bottom === filled.vh,
+  filled,
+);
 await a.getByRole("button", { name: "상점", exact: true }).click();
 // 시즌이 있는 달에는 '이달의 것' 칸이 먼저 열린다
 await a.getByRole("tab", { name: "가구" }).click();
@@ -148,7 +153,8 @@ check("산 탁자가 골라져 있다", (await node.getAttribute("aria-pressed")
 await a.waitForTimeout(900);
 const framed = await a.evaluate(() => {
   const nav = document.querySelector(".home-head").getBoundingClientRect();
-  const room = document.querySelector(".sky").getBoundingClientRect();
+  // 방 그림(하늘 층)은 투명한 머리 줄 뒤까지 늘어나 있다: 칩·줄이 서는 방 층이 머리 줄 아래에서 시작하는지 본다
+  const room = document.querySelector(".home-room").getBoundingClientRect();
   const done = [...document.querySelectorAll("button")].find((b) => b.textContent.includes("다 꾸몄어요")).getBoundingClientRect();
   return { navBottom: Math.round(nav.bottom), roomTop: Math.round(room.top), doneBottom: Math.round(done.bottom), vh: innerHeight };
 });
@@ -214,13 +220,16 @@ await a.waitForTimeout(500);
 state = (await call(yun.cookie, "GET", `/homes/${slug}`)).json.home;
 check("키보드 R 로 돌리기", state.items.find((i) => i.id === table.id).turn === 0, state.items.find((i) => i.id === table.id));
 
-// ── 창고에 넣었다가 꺼내면 다시 고른 채 꾸미기 ──
-await a.getByRole("button", { name: "창고에 넣기" }).click();
-await a.waitForTimeout(500);
+// ── 넣어 두면 서랍장 안에, 서랍장을 눌러 꺼내면 다시 고른 채 꾸미기 ──
+await a.getByRole("button", { name: "넣어 두기" }).click();
+check("넣어 두면 하나뿐인 수납 가구(서랍장)에 바로 넣고 알린다", await toastHas(a, "서랍장에 넣었어요"));
 await a.getByRole("button", { name: "다 꾸몄어요" }).click();
-check("창고 1(칸 제한 없음)", await visible(a.getByRole("button", { name: "창고 1", exact: true })));
-await a.getByRole("button", { name: "창고 1", exact: true }).click();
-await a.getByRole("button", { name: "방에 두기" }).click();
+const dresser = (await call(yun.cookie, "GET", `/homes/${slug}`)).json.home.items.find((i) => i.key === "dresser");
+await a.locator(`[data-item="${dresser.id}"]`).focus();
+await a.keyboard.press("Enter");
+const box = a.getByRole("dialog", { name: "서랍장" });
+check("서랍장을 누르면 안에 든 물건과 칸", (await visible(box)) && (await visible(box.getByRole("img", { name: "8칸 중 1칸" }))));
+await box.getByRole("button", { name: "방에 두기" }).click();
 check("꺼내면 바로 꾸미기", await visible(a.getByRole("button", { name: "다 꾸몄어요" })));
 await a.getByRole("button", { name: "다 꾸몄어요" }).click();
 
@@ -281,7 +290,7 @@ check(
 );
 await a.getByRole("button", { name: "다 꾸몄어요" }).click();
 
-// ── 가구를 누르면 옮기기·창고에 넣기 시트 ──
+// ── 가구를 누르면 옮기기·넣어 두기 시트 ──
 await a.locator(`[data-item="${table.id}"]`).focus();
 await a.keyboard.press("Enter");
 check("가구 시트", await visible(a.getByRole("dialog", { name: "낮은 탁자" })));

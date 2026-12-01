@@ -1,4 +1,4 @@
-// 상점·창고·돌보기에 쓰는 물건 하나의 작은 그림.
+// 상점·수납 가구·돌보기에 쓰는 물건 하나의 작은 그림.
 
 import { fishDef, itemDef, themeDef } from "../../shared/catalog";
 import type { ItemView } from "../../shared/api";

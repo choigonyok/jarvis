@@ -20,40 +20,39 @@ import { RoomZoom } from "../room/zoom";
 import { useLife } from "../life/useLife";
 import { SKY_NAME } from "../../shared/places";
 import { ActorMenu, VisitActions, type MenuAction } from "./life";
-import { ChronicleSheet, CollectionSheet, GiftsSheet, LeaveSheet, PhotoSheet, SendGiftSheet, WardrobeSheet } from "./nest-sheets";
+import { ChronicleSheet, LeaveSheet, PhotoSheet, SendGiftSheet, WardrobeSheet } from "./nest-sheets";
+import { EventsPanel, StarsPanel } from "./events";
 import { Feathers, Icon, Stars as StarCount } from "../ui/icons";
 import { setRoomSky, situationNow } from "../life/sprite";
 import { uploadRoomImage } from "../lib/snap";
 import { BoothSheet } from "./booth";
 import { ContestSheet } from "./contest";
-import { InspectSheet, OpenedSheet, PassSheet, PeddlerSheet, PetsSheet, RoomSetsSheet, StarsSheet, UnlockSheet, WidgetSheet, WishSheet, type Opened } from "./more";
+import { InspectSheet, OpenedSheet, PassSheet, PeddlerSheet, PetsSheet, RoomSetsSheet, UnlockSheet, WidgetSheet, type Opened } from "./more";
 import { DiaryPanel } from "./Diary";
 import { GuestbookPanel } from "./Guestbook";
 import { NeighborsPanel } from "./Neighbors";
-import { CareSheet, ItemSheet, LedgerSheet, NameSheet, SettingsSheet, ShopSheet, StorageSheet, type ShopTab } from "./sheets";
+import { BoxSheet, CareSheet, ItemSheet, LedgerSheet, NameSheet, PutSheet, SettingsSheet, ShopSheet, type ShopTab, type ShopView } from "./sheets";
+import { boxesOf, canDress, holdsOf, isDressing } from "../../shared/storage";
 import { JoinedSheet, joinedToCelebrate, nextFirst } from "./invite";
 import { Faces, FirstLead, InviteLead, NestSheet, partOfDay, PersonCard, StatChips, subLine, TAB_NAMES, TabNav, TodayCard, TodaySheet, ToolRail, useWidth, type Tab, type Task } from "./home-parts";
-import { MoreSheet, moreBadge } from "./more-menu";
+import { MoreSheet, passReady } from "./more-menu";
 import { starsShown } from "../lib/stars";
 
 type SheetState =
   | null
-  | { kind: "shop"; tab?: ShopTab; tankId?: string }
-  | { kind: "storage" }
+  | { kind: "shop"; tab?: ShopTab; tankId?: string; view?: ShopView }
+  | { kind: "box"; id: string }
+  | { kind: "put"; id: string }
   | { kind: "care"; id: string }
   | { kind: "item"; id: string }
   | { kind: "settings" }
   | { kind: "ledger" }
   | { kind: "wardrobe" }
-  | { kind: "gifts" }
   | { kind: "photo"; id: string }
-  | { kind: "collection" }
   | { kind: "chronicle" }
   | { kind: "sendGift"; id: string }
   | { kind: "leave" }
   | { kind: "unlock"; key: string }
-  | { kind: "stars" }
-  | { kind: "wishes" }
   | { kind: "pass" }
   | { kind: "roomsets" }
   | { kind: "peddler" }
@@ -72,8 +71,13 @@ export interface HomeActions {
   /** 서버에 쓰고 돌아온 둥지로 화면을 바꾼다. 실패하면 이유를 알리고 null. */
   act: (path: string, body?: unknown, method?: "POST" | "PATCH" | "DELETE") => Promise<HomeResponse | null>;
   openSheet: (s: SheetState) => void;
-  /** 방에 놓인 물건 하나를 고른 채 꾸미기로 들어간다(산 물건, 창고에서 꺼낸 물건, '옮기기'). */
+  /** 방에 놓인 물건 하나를 고른 채 꾸미기로 들어간다(산 물건, 수납 가구에서 꺼낸 물건, '옮기기'). */
   arrange: (itemId: string) => void;
+  /**
+   * 넣어 두기: 빈 칸이 있는 수납 가구가 하나면 바로 넣고(true), 둘 넘으면 어디에 넣을지 묻는다("pick").
+   * 수납 가구가 없거나 다 찼으면 그렇다고 말한다(false).
+   */
+  putAway: (itemId: string) => Promise<boolean | "pick">;
   /** 둥지를 서버에서 다시 읽는다 */
   reload: () => Promise<void>;
   /** 화면 아래 한 줄 알림 */
@@ -150,7 +154,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
 
   const tabParam = loc.query.get("tab") as Tab | null;
   const owner = home?.owner ?? slug === me.home;
-  const tabs: Tab[] = owner ? ["room", "diary", "guestbook", "neighbors"] : ["room", "guestbook"];
+  const tabs: Tab[] = owner ? ["room", "diary", "guestbook", "neighbors", "stars", "events"] : ["room", "guestbook"];
   const tab: Tab = tabParam && tabs.includes(tabParam) ? tabParam : "room";
 
   const showRewards = useCallback(
@@ -306,6 +310,25 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
     setSelected(itemId);
   }, []);
 
+  const putAway = useCallback(
+    async (itemId: string): Promise<boolean | "pick"> => {
+      const boxes = home ? boxesOf(home.items).filter((b) => b.id !== itemId) : [];
+      if (!boxes.length) {
+        toast.show("방에 수납 가구가 없어요. 서랍장 같은 수납 가구를 들이면 넣어 둘 수 있어요");
+        return false;
+      }
+      const open = boxes.filter((b) => b.used < b.holds);
+      if (!open.length) {
+        toast.show("수납 가구가 모두 꽉 찼어요. 물건을 팔거나 수납 가구를 들여 주세요");
+        return false;
+      }
+      if (open.length === 1) return Boolean(await act(`/items/${itemId}/store`, { into: open[0].id }));
+      setSheet({ kind: "put", id: itemId });
+      return "pick";
+    },
+    [home, act, toast],
+  );
+
   const tryItem = useCallback(
     (key: string) => {
       const def = itemDef(key);
@@ -332,8 +355,8 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
   }, []);
 
   const actions: HomeActions = useMemo(
-    () => ({ act, openSheet: setSheet, arrange, reload: load, say: (m: string) => toast.show(m), tryItem, previewTheme }),
-    [act, arrange, load, toast, tryItem, previewTheme],
+    () => ({ act, openSheet: setSheet, arrange, putAway, reload: load, say: (m: string) => toast.show(m), tryItem, previewTheme }),
+    [act, arrange, putAway, load, toast, tryItem, previewTheme],
   );
 
   const setTab = (t: Tab) => {
@@ -347,6 +370,34 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
   // 상황복: 방의 창밖 날씨(비·눈)로 옷을 고른다
   const sky = home?.weather?.sky ?? null;
   useEffect(() => setRoomSky(sky), [sky]);
+
+  // 머리 줄은 바탕이 투명하다. 우리 방에서는 방 그림 층이 머리 줄 높이(--head-h)만큼 위로 늘어 머리 줄 뒤까지 보인다.
+  // 넘기는 칸(일기·방명록…)은 글이 머리 줄 밑을 지나갈 때만 번진 유리를 깐다(data-stuck).
+  const headRef = useRef<HTMLElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [stuck, setStuck] = useState(false);
+  const loaded = Boolean(home);
+  useEffect(() => {
+    const head = headRef.current;
+    const root = rootRef.current;
+    if (!head || !root) return;
+    const set = () => root.style.setProperty("--head-h", `${head.offsetHeight}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(head);
+    return () => ro.disconnect();
+  }, [loaded]);
+  const roomNow = tab === "room";
+  useEffect(() => {
+    if (roomNow) {
+      setStuck(false);
+      return;
+    }
+    const on = () => setStuck(window.scrollY > 4);
+    on();
+    window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
+  }, [roomNow]);
 
   // 위젯: 위젯 주소를 만든 둥지면 한 시간에 한 번 우리 방을 그려 올린다
   const homeId = home?.id;
@@ -395,7 +446,6 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
   const onlineIds = owner ? live.online : home.members.filter((m) => m.online).map((m) => m.id);
   const partner = owner ? home.members.find((m) => m.id !== me.id) : undefined;
   const partnerOnline = Boolean(partner && onlineIds.includes(partner.id));
-  const storageUsed = home.items.filter((i) => i.place === "storage").length;
   // 별로만 파는 날씨 장수는 별을 얻을 길이 있는 사람에게만 찾아온다(수레와 알림)
   const starsOk = !owner || starsShown(home);
   const base: HomeView = starsOk || !home.peddler ? home : { ...home, peddler: null };
@@ -429,7 +479,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
     // 우편함: 선물이 와 있으면 선물함, 아니면 방명록
     if (item.key === "mailbox") {
       life?.use(item.id);
-      if (owner && (home.gifts ?? 0) > 0) setSheet({ kind: "gifts" });
+      if (owner && (home.gifts ?? 0) > 0) setSheet({ kind: "shop", view: "gifts" });
       else setTab("guestbook");
       return;
     }
@@ -441,6 +491,17 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
     if (owner && (def.kind === "plant" || def.kind === "tank")) {
       life?.use(item.id);
       setSheet({ kind: "care", id: item.id });
+      return;
+    }
+    // 수납 가구: 그 안에 넣어 둔 물건. 옷장·옷걸이: 옷 갈아입기. 내 사람이 그 앞으로 간다.
+    if (owner && holdsOf(item.key) > 0) {
+      life?.use(item.id);
+      setSheet({ kind: "box", id: item.id });
+      return;
+    }
+    if (owner && isDressing(item.key)) {
+      life?.use(item.id);
+      setSheet({ kind: "wardrobe" });
       return;
     }
     // 사람이 쓸 수 있는 물건(앉기, 눕기, 창밖 보기…)이면 내 사람이 그리로 간다. 이웃 방이면 그 물건의 카드도 띄운다.
@@ -521,7 +582,12 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
         { label: "손 흔들기", icon: "hand", onClick: () => life.emote("wave"), primary: true },
         { label: "춤추기", icon: "party", onClick: () => life.emote("dance") },
       ];
-      if (owner) acts.push({ label: "옷 갈아입기", icon: "shirt", onClick: () => setSheet({ kind: "wardrobe" }) });
+      if (owner)
+        acts.push({
+          label: "옷 갈아입기",
+          icon: "shirt",
+          onClick: () => (canDress(home.items) ? setSheet({ kind: "wardrobe" }) : toast.show("옷장이나 옷걸이 스탠드가 방에 있어야 갈아입을 수 있어요. 상점의 가구 칸에 있어요")),
+        });
       return { title: `${member?.name ?? guest?.name ?? "나"}(나)`, actions: acts };
     }
     if (member && owner) {
@@ -623,8 +689,8 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
 
   const when = partOfDay(now);
   const roomTab = tab === "room";
-  const dot = (t: Tab) => (t === "guestbook" || t === "diary") && owner && tab !== t && fresh(t);
-  const openTool = (kind: "shop" | "wardrobe" | "storage" | "more") => setSheet({ kind });
+  const dot = (t: Tab) => owner && tab !== t && (t === "guestbook" || t === "diary" ? fresh(t) : t === "events" ? passReady(home) > 0 : false);
+  const openTool = (kind: "shop" | "more") => setSheet({ kind });
   const openToday = () => setSheet({ kind: "today" });
   // 우리 블라썸의 상대: 머리 위 이름표를 누르면 콕 찌른다
   const people =
@@ -668,8 +734,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
           setSelected(null);
           return;
         }
-        const r = await act(`/items/${selectedItem.id}/store`);
-        if (r) setSelected(null);
+        if ((await putAway(selectedItem.id)) === true) setSelected(null);
       }}
       onBuy={async () => {
         if (!trial) return;
@@ -702,10 +767,10 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
   const calm = owner && !editing && !preview;
 
   return (
-    <div className={`home ${roomTab ? "is-room" : "is-page"}`} data-embedded={EMBEDDED ? "" : undefined}>
+    <div ref={rootRef} className={`home ${roomTab ? "is-room" : "is-page"}`} data-embedded={EMBEDDED ? "" : undefined}>
       {/* 머리 줄: 블라썸 이름(누르면 우리 블라썸 시트)과 둘의 이름·함께한 날, 둘의 얼굴, 통화, 설정. 놀러 간 방은 앞에 돌아가는 길.
-          탭은 넓은 화면과 jarvis 안에서 이 줄에, 그 밖에는 화면 아래 유리 막대에 선다. */}
-      <header className="home-head">
+          탭은 넓은 화면과 jarvis 안에서 이 줄에, 그 밖에는 화면 아래 유리 막대에 선다. 바탕은 투명하다. */}
+      <header ref={headRef} className="home-head" data-stuck={stuck ? "" : undefined}>
         <div className="home-head-row">
           {!owner ? (
             <a
@@ -812,8 +877,8 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
                   return m ? <ActorMenu at={menu} title={m.title} detail={m.detail} actions={m.actions} onClose={() => setMenu(null)} /> : null;
                 })()}
             </div>
-            <StatChips home={shown} owner={owner} starsOn={starsShown(home)} onLedger={() => setSheet({ kind: "ledger" })} onStars={() => setSheet({ kind: "stars" })} onPeddler={() => setSheet({ kind: "peddler" })} />
-            {calm && <ToolRail storage={storageUsed} badge={moreBadge(home)} onDecorate={startEditing} onOpen={openTool} />}
+            <StatChips home={shown} owner={owner} starsOn={starsShown(home)} onLedger={() => setSheet({ kind: "ledger" })} onStars={() => setTab("stars")} onPeddler={() => setSheet({ kind: "peddler" })} />
+            {calm && <ToolRail badge={home.gifts ?? 0} onDecorate={startEditing} onOpen={openTool} />}
             <div className="home-bottom">
               {!big && <div className="home-zoom" ref={setZoomSlot} />}
               <span id="after-room" tabIndex={-1} className="sr-only">
@@ -844,6 +909,16 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
           {tab === "diary" && owner && <DiaryPanel me={me} home={home} stamp={stamps.diary} onRewards={showRewards} />}
           {tab === "guestbook" && <GuestbookPanel home={home} me={me} stamp={stamps.guestbook} />}
           {tab === "neighbors" && owner && <NeighborsPanel home={home} />}
+          {tab === "stars" && owner && <StarsPanel />}
+          {tab === "events" && owner && (
+            <EventsPanel
+              home={home}
+              onPass={() => setSheet({ kind: "pass" })}
+              onSeason={() => setSheet({ kind: "shop", tab: "season" })}
+              onContest={() => setSheet({ kind: "contest" })}
+              onPeddler={() => setSheet({ kind: "peddler" })}
+            />
+          )}
         </main>
       )}
 
@@ -864,8 +939,9 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
         />
       )}
       {sheet?.kind === "nest" && <NestSheet home={home} visitors={<VisitorsToday home={home} line={visitorsLine} />} onGrow={() => void act("/home/grow")} onClose={() => setSheet(null)} />}
-      {sheet?.kind === "shop" && <ShopSheet home={home} actions={actions} initialTab={sheet.tab} tankId={sheet.tankId} onClose={() => setSheet(null)} />}
-      {sheet?.kind === "storage" && <StorageSheet home={home} actions={actions} onClose={() => setSheet(null)} />}
+      {sheet?.kind === "shop" && <ShopSheet home={home} actions={actions} initialTab={sheet.tab} initialView={sheet.view} tankId={sheet.tankId} onClose={() => setSheet(null)} />}
+      {sheet?.kind === "box" && <BoxSheet home={home} boxId={sheet.id} actions={actions} onClose={() => setSheet(null)} />}
+      {sheet?.kind === "put" && <PutSheet home={home} itemId={sheet.id} actions={actions} onClose={() => setSheet(null)} />}
       {sheet?.kind === "care" && <CareSheet home={home} itemId={sheet.id} actions={actions} onClose={() => setSheet(null)} />}
       {sheet?.kind === "item" && <ItemSheet home={home} itemId={sheet.id} actions={actions} onClose={() => setSheet(null)} />}
       {sheet?.kind === "settings" && <SettingsSheet home={home} me={me} actions={actions} onHome={setHome} onMe={onMe} onClose={() => setSheet(null)} />}
@@ -883,15 +959,11 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
           }}
         />
       )}
-      {sheet?.kind === "gifts" && <GiftsSheet actions={actions} onClose={() => setSheet(null)} />}
       {sheet?.kind === "sendGift" && <SendGiftSheet itemId={sheet.id} home={home} actions={actions} onClose={() => setSheet(null)} />}
       {sheet?.kind === "photo" && <PhotoSheet home={home} itemId={sheet.id} actions={actions} onHome={setHome} onClose={() => setSheet(null)} />}
-      {sheet?.kind === "collection" && <CollectionSheet onClose={() => setSheet(null)} />}
       {sheet?.kind === "chronicle" && <ChronicleSheet home={home} onClose={() => setSheet(null)} />}
       {sheet?.kind === "leave" && <LeaveSheet home={home} me={me} onMe={onMe} onClose={() => setSheet(null)} />}
       {sheet?.kind === "unlock" && <UnlockSheet k={sheet.key} home={home} actions={actions} onClose={() => setSheet(null)} />}
-      {sheet?.kind === "stars" && <StarsSheet onClose={() => setSheet(null)} />}
-      {sheet?.kind === "wishes" && <WishSheet home={home} actions={actions} onClose={() => setSheet(null)} />}
       {sheet?.kind === "pass" && <PassSheet home={home} actions={actions} onClose={() => setSheet(null)} />}
       {sheet?.kind === "roomsets" && <RoomSetsSheet home={home} actions={actions} onClose={() => setSheet(null)} />}
       {sheet?.kind === "peddler" && <PeddlerSheet home={home} actions={actions} onClose={() => setSheet(null)} />}
@@ -901,7 +973,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
       {sheet?.kind === "contest" && <ContestSheet home={home} onClose={() => setSheet(null)} />}
       {sheet?.kind === "inspect" && <InspectSheet keys={sheet.keys} title={sheet.title} tag={sheet.tag} onClose={() => setSheet(null)} />}
       {sheet?.kind === "opened" && <OpenedSheet opened={sheet.opened} onClose={() => setSheet(null)} />}
-      {sheet?.kind === "more" && <MoreSheet home={home} onOpen={(kind) => setSheet({ kind } as SheetState)} onClose={() => setSheet(null)} />}
+      {sheet?.kind === "more" && <MoreSheet onOpen={(kind) => setSheet({ kind } as SheetState)} onClose={() => setSheet(null)} />}
       {sheet?.kind === "joined" && (
         <JoinedSheet
           home={home}
@@ -1033,7 +1105,7 @@ function EditBar({
         ) : def ? (
           <button type="button" className="btn btn-raised h-11 px-2 text-ui" onClick={onStore}>
             <Icon name="box" className="size-[18px]" />
-            창고에 넣기
+            넣어 두기
           </button>
         ) : (
           <span />
