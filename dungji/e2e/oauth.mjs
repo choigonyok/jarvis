@@ -367,7 +367,8 @@ const engine = ENGINE === "webkit" ? webkit : chromium;
 const browser = await engine.launch(ENGINE === "webkit" ? {} : { channel: "chrome" });
 const errors = [];
 async function fresh(size = { width: 390, height: 844 }, colorScheme = "light") {
-  const ctx = await browser.newContext({ viewport: size, timezoneId: "Asia/Seoul", locale: "ko-KR", colorScheme });
+  // 웹 푸시의 서비스 워커를 쓰지 않는다. 서비스 워커가 페이지를 맡으면 웹킷의 page.route 가 요청을 잡지 못한다.
+  const ctx = await browser.newContext({ viewport: size, timezoneId: "Asia/Seoul", locale: "ko-KR", colorScheme, serviceWorkers: "block" });
   await ctx.addInitScript(SEEN_JOINED);
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
@@ -413,12 +414,33 @@ check("이름 칸에 네이버 별명", (await b.getByLabel("내 이름").inputV
 check("아이디·비밀번호 칸은 없다", (await b.getByLabel("아이디").count()) === 0 && (await b.getByLabel("비밀번호", { exact: true }).count()) === 0);
 check("주소의 naver 표시는 지운다", !new URL(b.url()).searchParams.has("oauth"));
 check("코드 없이 온 처음 계정은 길을 미리 고르지 않는다(블라썸이 둘 생기지 않게)", (await panel.getByRole("radio", { checked: true }).count()) === 0);
+/** 가입 카드의 보내기 단추가 등불색인가(길을 고르기 전에는 켜지 않는다) */
+const lamp = (page) => page.locator(".entry-go").evaluate((el) => !el.classList.contains("is-idle") && getComputedStyle(el).backgroundColor === "rgb(242, 213, 140)");
+check("고르기 전 보내기 단추는 등불을 켜지 않는다(지금 할 일은 고르기)", !(await lamp(b)));
 await b.getByRole("button", { name: "시작하기", exact: true }).click();
 check("고르지 않고 누르면 고르라고 한다", await visible(b.getByRole("alert").filter({ hasText: "새 블라썸을 만들지, 상대가 만든 블라썸에 들어갈지 골라 주세요." })));
 await panel.getByText("새 블라썸 만들기").click();
+await b.waitForTimeout(300);
+check("고르면 단추가 등불색으로 켜진다", await lamp(b));
+const homeBox = b.getByLabel("블라썸 이름");
+check("블라썸 이름의 자리표시는 값이 아니라 예로 읽힌다", ((await homeBox.getAttribute("placeholder")) ?? "").startsWith("예: "), await homeBox.getAttribute("placeholder"));
 await b.getByRole("button", { name: "블라썸 만들기" }).click();
-check("빈 둥지 이름은 브라우저가 먼저 막는다", (await b.getByLabel("블라썸 이름").evaluate((el) => !el.validity.valid)));
-await b.getByLabel("블라썸 이름").fill(`냇물 둥지 ${tag}`);
+check(
+  "빈 블라썸 이름은 브라우저 말풍선 대신 칸 아래에서 말하고 그 칸으로",
+  (await visible(b.getByRole("alert").filter({ hasText: "블라썸 이름을 적어 주세요." }))) &&
+    (await homeBox.getAttribute("aria-invalid")) === "true" &&
+    (await homeBox.evaluate((el) => el === document.activeElement && el.form?.noValidate === true)),
+);
+await homeBox.fill(`냇물 둥지 ${tag}`);
+check("적기 시작하면 그 칸의 말은 지운다", (await b.getByText("블라썸 이름을 적어 주세요.").count()) === 0 && (await homeBox.getAttribute("aria-invalid")) === null);
+const nameBox = b.getByLabel("내 이름");
+await nameBox.fill("  ");
+await b.getByRole("button", { name: "블라썸 만들기" }).click();
+check(
+  "빈칸만 적은 이름도 칸 아래에서 말하고 그 칸으로",
+  (await visible(b.getByRole("alert").filter({ hasText: "내 이름을 적어 주세요." }))) && (await nameBox.evaluate((el) => el === document.activeElement)),
+);
+await nameBox.fill("냇물");
 await b.getByRole("button", { name: "블라썸 만들기" }).click();
 await b.waitForURL(/\/h\//, { timeout: 15000 });
 check("네이버로 지은 둥지로 들어간다", await visible(b.getByRole("heading", { name: `냇물 둥지 ${tag}` })));
@@ -462,6 +484,28 @@ await e.getByRole("region", { name: "네이버로 확인했어요" }).waitFor();
 await e.getByRole("button", { name: "처음 화면으로 돌아가기" }).click();
 check("처음 화면으로 돌아가기: 큰 제목과 시작하기 단추", (await visible(e.getByRole("heading", { name: "해 질 무렵, 같이 돌아오는 방" }))) && (await visible(e.getByRole("link", { name: "네이버로 시작하기" }))));
 check("확인한 네이버는 잊는다", (await e.evaluate(() => fetch("/api/auth/pending").then((r) => r.status))) === 401);
+
+// 가입 카드에 오래 머물러 확인한 계정의 시간이 지났다: 카드에는 고칠 길이 없으니 처음 화면의 단추 위에서 말한다
+{
+  const x = await fresh();
+  await entry(x);
+  await x.getByRole("link", { name: "네이버로 시작하기" }).click();
+  await consent(x, `dew-${tag}`, "이슬");
+  const card = x.getByRole("region", { name: "네이버로 확인했어요" });
+  await card.waitFor();
+  await card.getByText("새 블라썸 만들기").click();
+  await x.getByLabel("블라썸 이름").fill(`이슬 둥지 ${tag}`);
+  await x.route("**/api/auth/pending/signup", (r) =>
+    r.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: "oauth_expired", message: "확인한 계정의 시간이 지났어요. 로그인 단추를 다시 눌러 주세요." }) }),
+  );
+  await x.getByRole("button", { name: "블라썸 만들기" }).click();
+  check(
+    "확인한 지 오래되면 처음 화면으로 돌아가 단추 위에서 다시 누르라고 한다",
+    (await visible(x.getByRole("alert").filter({ hasText: "네이버로 확인한 지 시간이 지났어요. 아래 '네이버로 시작하기'를 한 번 더 눌러 주세요." }))) &&
+      (await visible(x.getByRole("link", { name: "네이버로 시작하기" }))),
+  );
+  await x.context().close();
+}
 
 // jarvis 안: 새 창으로 잇는다
 const j = await fresh();

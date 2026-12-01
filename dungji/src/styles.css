@@ -1245,6 +1245,9 @@ body.sheet-open {
     font-size: 16px;
     font-weight: 700;
     outline: none;
+    transition:
+      background-color 0.2s ease,
+      color 0.2s ease;
   }
   .entry-go:active:not(:disabled) {
     transform: translateY(1px);
@@ -1252,9 +1255,18 @@ body.sheet-open {
   .entry-go:disabled {
     opacity: 0.7;
   }
+  /* 가입 카드에서 길을 고르기 전: 등불을 켜지 않은 단추(지금 할 일은 고르기다). 고르면 등불색으로 켜진다. */
+  .entry-go.is-idle {
+    border: 1px solid var(--edge);
+    background: var(--well);
+    color: var(--foreground);
+  }
   @media (hover: hover) {
     .entry-go:hover:not(:disabled) {
       background: var(--lamp-hover);
+    }
+    .entry-go.is-idle:hover:not(:disabled) {
+      background: color-mix(in oklab, var(--foreground) 9%, transparent);
     }
     .entry-oauth:hover {
       opacity: 0.9;

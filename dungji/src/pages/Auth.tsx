@@ -239,8 +239,9 @@ export function AuthPage({
     };
   }, [pending, mark.via]);
 
-  function leavePending() {
+  function leavePending(why = "") {
     void del("/auth/pending").catch(() => undefined);
+    setNote(why);
     setPending(null);
   }
 
@@ -560,9 +561,12 @@ function OauthButtons({
   );
 }
 
+type SignupField = "homeName" | "invite" | "name";
+
 /**
  * 네이버·Google 에서 처음 보는 계정이 돌아왔다: 새 블라썸을 만들거나, 초대 코드로 들어가거나, 이미 이어 둔 다른 계정으로 들어가
  * 그 사람에게 이 계정을 잇는다(start?keep=1). 이름 칸에는 그쪽의 별명·이름을 먼저 채운다.
+ * 빈 칸은 브라우저 말풍선이 아니라 그 칸 아래에 말하고 그 칸으로 손을 옮긴다. 고친 칸의 말은 적기 시작하면 지운다.
  */
 function OauthSignupForm({
   onDone,
@@ -578,7 +582,8 @@ function OauthSignupForm({
   /** 이미 이어 둔 계정으로 들어가 잇는 길(켜져 있는 다른 공급자) */
   others: readonly Provider[];
   nickname: string;
-  onLeave: () => void;
+  /** 처음 화면으로 돌아간다. note 는 그 화면의 단추 위에 남길 말(확인한 지 오래됐을 때) */
+  onLeave: (note?: string) => void;
 }) {
   const t = PROVIDER_TEXT[provider];
   // 코드 없이 온 계정은 길을 미리 고르지 않는다: 상대가 먼저 만든 사람이 '새로 만들기'를 그대로 눌러 블라썸이 둘 생기지 않게.
@@ -588,11 +593,19 @@ function OauthSignupForm({
   const [code, setCode] = useState(invited);
   const [lookup, retry] = useInvite(how === "join" ? code : "");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{ at?: "how" | "homeName" | "invite" | "name"; text: string } | null>(null);
-  const refs = useRef<Partial<Record<"homeName" | "invite" | "name", HTMLInputElement | null>>>({});
+  const [error, setError] = useState<{ at?: "how" | SignupField; text: string } | null>(null);
+  const refs = useRef<Partial<Record<SignupField, HTMLInputElement | null>>>({});
   const firstChoice = useRef<HTMLInputElement>(null);
   const title = useId();
   const howNote = useId();
+
+  /** 보내기 전에 빈 칸을 위에서부터 하나 찾는다(서버도 같은 것을 다시 본다) */
+  function missing(): { at: SignupField; text: string } | null {
+    if (how === "create" && !homeName.trim()) return { at: "homeName", text: "블라썸 이름을 적어 주세요." };
+    if (how === "join" && codeOf(code).length < 6) return { at: "invite", text: "초대 코드 여섯 글자를 적어 주세요." };
+    if (!name.trim()) return { at: "name", text: "내 이름을 적어 주세요." };
+    return null;
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -600,6 +613,18 @@ function OauthSignupForm({
     if (!how) {
       setError({ at: "how", text: "새 블라썸을 만들지, 상대가 만든 블라썸에 들어갈지 골라 주세요." });
       firstChoice.current?.focus();
+      return;
+    }
+    const empty = missing();
+    if (empty) {
+      setError(empty);
+      refs.current[empty.at]?.focus();
+      return;
+    }
+    // 이미 없는 코드라고 들은 코드는 보내지 않는다: 칸 아래의 그 말로 손을 옮긴다
+    if (how === "join" && (lookup.at === "none" || lookup.at === "typo")) {
+      setError(null);
+      refs.current.invite?.focus();
       return;
     }
     setError(null);
@@ -610,6 +635,9 @@ function OauthSignupForm({
       onDone(r.me);
     } catch (err) {
       setBusy(false);
+      // 확인한 계정이 쓸 수 없게 됐다: 이 카드에는 고칠 길이 없으니 처음 화면의 단추 위에서 말한다
+      if (err instanceof ApiError && err.code === "oauth_expired") return onLeave(`${t.by} 확인한 지 시간이 지났어요. 아래 '${t.start}'를 한 번 더 눌러 주세요.`);
+      if (err instanceof ApiError && err.code === "oauth_taken") return onLeave(err.message);
       const at = err instanceof ApiError && err.code === "bad_invite" ? "invite" : undefined;
       const text = !(err instanceof ApiError) ? "가입하지 못했어요. 다시 해 주세요." : err.code === "offline" ? "인터넷에 연결되지 않았어요. 연결되면 다시 눌러 주세요." : err.message;
       setError({ at, text });
@@ -617,7 +645,11 @@ function OauthSignupForm({
     }
   }
 
-  const bind = (f: "homeName" | "invite" | "name") => ({
+  /** 칸을 고치기 시작하면 그 칸의 말을 지운다 */
+  const edited = (f: SignupField) => {
+    if (error?.at === f) setError(null);
+  };
+  const bind = (f: SignupField) => ({
     error: error?.at === f ? error.text : undefined,
     inputRef: (el: HTMLInputElement | null) => {
       refs.current[f] = el;
@@ -653,7 +685,7 @@ function OauthSignupForm({
           </button>
         </div>
       ) : (
-        <form onSubmit={submit} className="entry-form">
+        <form onSubmit={submit} className="entry-form" noValidate>
           <fieldset className="entry-how" aria-describedby={error?.at === "how" ? howNote : undefined}>
             <legend className="entry-label">어떻게 시작할까요</legend>
             <div className="entry-choices">
@@ -688,17 +720,57 @@ function OauthSignupForm({
             )}
           </fieldset>
           {how === "create" ? (
-            <TextField key="homeName" label="블라썸 이름" hint="이웃에게 보이는 이름이에요. 나중에 바꿀 수 있어요." value={homeName} onChange={(e) => setHomeName(e.target.value)} maxLength={16} placeholder="햇살 드는 방" required {...bind("homeName")} />
+            <TextField
+              key="homeName"
+              label="블라썸 이름"
+              hint="이웃에게 보이는 이름이에요. 나중에 바꿀 수 있어요."
+              value={homeName}
+              onChange={(e) => {
+                setHomeName(e.target.value);
+                edited("homeName");
+              }}
+              maxLength={16}
+              placeholder="예: 햇살 드는 방"
+              required
+              {...bind("homeName")}
+            />
           ) : (
-            how === "join" && <InviteCodeField key="invite" lookup={lookup} onRetry={retry} after="들어가면 그 블라썸에 함께 살아요." value={code} onChange={setCode} required {...bind("invite")} />
+            how === "join" && (
+              <InviteCodeField
+                key="invite"
+                lookup={lookup}
+                onRetry={retry}
+                after="들어가면 그 블라썸에 함께 살아요."
+                value={code}
+                onChange={(v) => {
+                  setCode(v);
+                  edited("invite");
+                }}
+                required
+                {...bind("invite")}
+              />
+            )
           )}
-          <TextField label="내 이름" hint="블라썸에서 불릴 이름이에요." value={name} onChange={(e) => setName(e.target.value)} maxLength={10} autoComplete="nickname" required {...bind("name")} />
+          <TextField
+            label="내 이름"
+            hint="블라썸에서 불릴 이름이에요."
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              edited("name");
+            }}
+            maxLength={10}
+            autoComplete="nickname"
+            required
+            {...bind("name")}
+          />
           {error && !error.at && (
             <p className="entry-error" role="alert">
               {error.text}
             </p>
           )}
-          <button className="entry-go" disabled={busy}>
+          {/* 길을 고르기 전에는 지금 할 일이 고르기라서 단추가 등불을 켜지 않는다(누르면 고르라고 한다) */}
+          <button className={`entry-go${how ? "" : " is-idle"}`} disabled={busy}>
             {busy ? (how === "create" ? "블라썸을 만드는 중" : "들어가는 중") : how === "create" ? "블라썸 만들기" : how === "join" ? "블라썸에 들어가기" : "시작하기"}
           </button>
           {others.length > 0 && (
@@ -708,7 +780,7 @@ function OauthSignupForm({
           )}
         </form>
       )}
-      <button type="button" className="entry-link is-quiet" onClick={onLeave}>
+      <button type="button" className="entry-link is-quiet" onClick={() => onLeave()}>
         처음 화면으로 돌아가기
       </button>
     </section>
