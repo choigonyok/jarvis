@@ -1148,6 +1148,14 @@ body.sheet-open {
   .entry-hint {
     color: var(--dim);
   }
+  /* 코드 탓이 아닌 까닭으로 확인하지 못했다: 잘못이 아니라서 빨강이 아니고, 흐린 안내보다는 또렷하게. 다시 확인하기는 그 아래 왼쪽. */
+  .entry-hint.is-unsure {
+    color: var(--foreground);
+  }
+  .entry-link.is-retry {
+    margin: 2px 0 0;
+    padding-left: 0;
+  }
   .entry-error {
     color: var(--reject);
   }

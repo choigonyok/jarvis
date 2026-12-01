@@ -8,6 +8,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type InputHTMLAttri
 import type { Me } from "../../shared/api";
 import { isProvider, PROVIDER_TEXT, type Provider } from "../../shared/oauth";
 import { ApiError, del, get, post } from "../lib/api";
+import { HANGUL, tidyCode } from "../lib/invite-code";
 import { takeOauthMark } from "../lib/oauth";
 import { Logo } from "../ui/logo";
 import { ProviderMark } from "../ui/oauth-marks";
@@ -42,31 +43,70 @@ function oauthStart(p: Provider, invite: string, keep = false) {
 const codeOf = (code: string) => code.trim().toUpperCase();
 
 type Invite = { home: string; by: string | null };
-/** 초대 코드를 찾은 결과: 여섯 글자가 아니면 idle, 서버에 묻는 동안 looking, 있으면 found, 없는 코드면 none */
-type Lookup = { at: "idle" } | { at: "looking" } | { at: "found"; invite: Invite } | { at: "none" };
+/**
+ * 초대 코드를 찾은 결과: 여섯 글자가 아니면 idle, 서버에 묻는 동안 looking, 있으면 found, 없는 코드면 none.
+ * busy(한 인터넷 주소의 하루 조회 수를 넘었다)·offline(연결이 끊겼다)·down(서버 문제)은 코드 탓이 아니라서
+ * 단추가 그 코드를 그대로 들고 갈 수 있다(가입할 때 서버가 다시 확인한다).
+ */
+type Lookup = { at: "idle" | "looking" | "none" | "busy" | "offline" | "down" } | { at: "found"; invite: Invite };
+/** 코드 탓이 아닌 실패 */
+const UNSURE = new Set<Lookup["at"]>(["busy", "offline", "down"]);
 
-/** 초대 코드가 어느 블라썸의 것인지(worker 의 GET /invite/:code). 지금 적힌 코드의 답만 쓴다. */
-function useInvite(code: string): Lookup {
+/** 한 번 들은 답(있다·없다)은 다시 묻지 않는다: 한 인터넷 주소의 하루 조회 수를 아낀다 */
+const heard = new Map<string, Lookup>();
+
+/**
+ * 초대 코드가 어느 블라썸의 것인지(worker 의 GET /invite/:code). 지금 적힌 코드의 답만 쓰고, 연결이 끊겨 못 물었으면
+ * 다시 이어질 때 저절로 다시 묻는다. 두 번째 값은 다시 묻기.
+ */
+function useInvite(code: string): [Lookup, () => void] {
   const c = codeOf(code);
   const ready = /^[A-Z0-9]{6}$/.test(c);
-  const [got, setGot] = useState<{ code: string; lookup: Lookup } | null>(null);
+  const known = ready ? heard.get(c) : undefined;
+  const [tries, setTries] = useState(0);
+  const [got, setGot] = useState<{ code: string; tries: number; lookup: Lookup } | null>(null);
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || heard.has(c)) return;
     let on = true;
     get<{ invite: Invite }>(`/invite/${c}`).then(
-      (r) => on && setGot({ code: c, lookup: { at: "found", invite: r.invite } }),
-      () => on && setGot({ code: c, lookup: { at: "none" } }),
+      (r) => {
+        const lookup: Lookup = { at: "found", invite: r.invite };
+        heard.set(c, lookup);
+        if (on) setGot({ code: c, tries, lookup });
+      },
+      (err) => {
+        const status = err instanceof ApiError ? err.status : -1;
+        const lookup: Lookup = { at: status === 404 ? "none" : status === 429 ? "busy" : status === 0 ? "offline" : "down" };
+        if (lookup.at === "none") heard.set(c, lookup);
+        if (on) setGot({ code: c, tries, lookup });
+      },
     );
     return () => {
       on = false;
     };
-  }, [c, ready]);
-  if (!ready) return { at: "idle" };
-  return got?.code === c ? got.lookup : { at: "looking" };
+  }, [c, ready, tries]);
+  const lookup: Lookup = !ready ? { at: "idle" } : (known ?? (got?.code === c && got.tries === tries ? got.lookup : { at: "looking" }));
+  useEffect(() => {
+    if (lookup.at !== "offline") return;
+    const again = () => setTries((n) => n + 1);
+    window.addEventListener("online", again);
+    return () => window.removeEventListener("online", again);
+  }, [lookup.at]);
+  return [lookup, () => setTries((n) => n + 1)];
+}
+
+/** 코드 탓이 아닌 까닭으로 확인하지 못했을 때의 한 줄(무엇을: 코드를·초대를) */
+function unsureText(at: Lookup["at"], what: "코드" | "초대") {
+  if (at === "offline") return "인터넷에 연결되지 않았어요. 연결되면 다시 확인해요.";
+  if (at === "busy") return `지금은 ${what}를 확인할 수 없어요. 이대로 들어오면 가입할 때 확인해요.`;
+  return `잠깐 문제가 생겨 ${what}를 확인하지 못했어요. 이대로 들어오면 가입할 때 확인해요.`;
 }
 
 export function AuthPage({ onDone, providers = [] }: { onDone: (me: Me) => void; /** 단추를 세울 다른 계정 로그인(켜져 있는 것) */ providers?: readonly Provider[] }) {
-  const invited = new URLSearchParams(location.search).get("invite") ?? "";
+  /** 초대 링크의 코드. 찾지 못한 링크는 코드 칸으로 넘겨 고쳐 적게 한다(broken). */
+  const [linkCode] = useState(() => tidyCode(new URLSearchParams(location.search).get("invite") ?? ""));
+  const [broken, setBroken] = useState(false);
+  const invited = broken ? "" : linkCode;
   const [mark] = useState(takeOauthMark);
   /** 네이버·Google 에서 방금 확인한 처음 보는 계정(별명). undefined 면 묻는 중. */
   const [pending, setPending] = useState<{ provider: Provider; nickname: string } | null | undefined>(mark.why === "new" ? undefined : null);
@@ -74,15 +114,19 @@ export function AuthPage({ onDone, providers = [] }: { onDone: (me: Me) => void;
   /** 초대 코드 칸을 열었나(초대 링크로 온 사람은 이미 코드가 있다) */
   const [asking, setAsking] = useState(false);
   const [code, setCode] = useState("");
-  const lookup = useInvite(invited || (asking ? code : ""));
+  const [lookup, retry] = useInvite(invited || (asking ? code : ""));
   const title = useId();
   const codeRef = useRef<HTMLInputElement>(null);
   const fieldRef = useRef<HTMLDivElement>(null);
+  /** 코드 칸을 사람이 열었다: 그때만 칸에 손을 준다(찾지 못한 링크로 저절로 열린 칸은 키보드를 띄우지 않는다) */
+  const opened = useRef(false);
   // 프레임(jarvis 안) 속에서는 네이버·Google 화면이 뜨지 않는다. jarvis 사람은 jarvis 에서 블라썸을 다시 열면 입장권으로 들어온다.
   const framed = window.top !== window.self;
   const shown = framed ? [] : providers;
-  /** 단추가 들고 갈 초대 코드: 링크의 코드, 아니면 적어서 찾은 코드 */
-  const carry = invited || (asking && lookup.at === "found" ? codeOf(code) : "");
+  /** 단추가 들고 갈 초대 코드: 링크의 코드, 아니면 적은 코드(찾았거나, 코드 탓이 아닌 까닭으로 확인하지 못했을 때) */
+  const carry = invited || (asking && (lookup.at === "found" || UNSURE.has(lookup.at)) ? codeOf(code) : "");
+  /** 찾지 못한 초대 링크의 코드를 고쳐 적는 중 */
+  const fixing = broken && asking;
   /** 초대 코드를 적는 중: 폰에서는 그림을 줄이고 부제를 접어 칸과 단추를 위로 올린다 */
   const coding = asking && !invited && !pending;
 
@@ -92,6 +136,14 @@ export function AuthPage({ onDone, providers = [] }: { onDone: (me: Me) => void;
     if (lookup.at !== "found" || document.activeElement !== codeRef.current) return;
     fieldRef.current?.parentElement?.querySelector<HTMLElement>(".entry-oauths a")?.focus();
   }, [lookup.at]);
+
+  // 찾지 못한 초대 링크: 그 코드를 칸에 넣어 연다(고쳐 적거나 코드 없이 들어간다). 단추는 그 코드를 들고 가지 않는다.
+  useEffect(() => {
+    if (!linkCode || broken || lookup.at !== "none") return;
+    setBroken(true);
+    setCode(linkCode);
+    setAsking(true);
+  }, [linkCode, broken, lookup.at]);
 
   // 폰에서 코드를 적는 동안 칸과 그 아래 알림(초대장·오류)이 키보드 위에 보이게 한다. 사파리는 칸만 겨우 보이게 올리고,
   // iOS 26 의 주소창 알약은 키보드 위를 덮으면서 visualViewport 에 잡히지 않아 그만큼(64px) 더 띄운다.
@@ -114,15 +166,31 @@ export function AuthPage({ onDone, providers = [] }: { onDone: (me: Me) => void;
     };
   }, [coding, lookup.at]);
 
+  // 네이버·Google 에서 방금 확인한 계정을 묻는다. 연결이 끊겨 못 물었으면 시간이 지난 것이 아니라서, 다시 이어지면 이어서 묻는다.
   useEffect(() => {
     if (pending !== undefined) return;
+    let on = true;
     get<{ provider: string; nickname: string }>("/auth/pending").then(
-      (r) => setPending(isProvider(r.provider) ? { provider: r.provider, nickname: r.nickname } : null),
-      () => {
+      (r) => on && setPending(isProvider(r.provider) ? { provider: r.provider, nickname: r.nickname } : null),
+      (err) => {
+        if (!on) return;
         setPending(null);
-        setNote(noteOf("expired", mark.via));
+        if (err instanceof ApiError && err.code === "offline") {
+          setNote("인터넷에 연결되지 않았어요. 연결되면 이어서 할게요.");
+          window.addEventListener(
+            "online",
+            () => {
+              setNote("");
+              setPending(undefined);
+            },
+            { once: true },
+          );
+        } else setNote(noteOf("expired", mark.via));
       },
     );
+    return () => {
+      on = false;
+    };
   }, [pending, mark.via]);
 
   function leavePending() {
@@ -150,8 +218,10 @@ export function AuthPage({ onDone, providers = [] }: { onDone: (me: Me) => void;
           ) : (
             <section className="entry-start" aria-labelledby={title}>
               <h1 id={title} className="entry-title">
-                {invited ? (
+                {invited || (fixing && lookup.at === "found") ? (
                   "초대받았어요"
+                ) : fixing ? (
+                  "초대 링크가 맞지 않아요"
                 ) : (
                   <>
                     해 질 무렵,
@@ -161,16 +231,22 @@ export function AuthPage({ onDone, providers = [] }: { onDone: (me: Me) => void;
                 )}
               </h1>
               {invited ? (
-                // 초대 링크로 왔다: 찾으면 초대장 한 장(어느 블라썸에 누가 불렀는지), 답이 오면 화면 낭독기도 읽는다
+                // 초대 링크로 왔다: 찾으면 초대장 한 장(어느 블라썸에 누가 불렀는지), 답이 오면 화면 낭독기도 읽는다.
+                // 코드 탓이 아닌 까닭으로 확인하지 못했으면 그대로 들어올 수 있다고 말하고 다시 확인할 길을 둔다.
                 <div className="entry-invited" aria-live="polite">
                   {lookup.at === "found" ? (
                     <InviteSlip invite={lookup.invite}>네이버나 Google 계정으로 들어오면 함께 살아요.</InviteSlip>
                   ) : (
-                    <p className="entry-sub">
-                      {lookup.at === "none" ? "이 초대 링크로는 블라썸을 찾지 못했어요. 상대에게 새 링크를 받아 주세요." : "네이버나 Google 계정으로 들어오면 초대한 블라썸에 함께 살아요."}
-                    </p>
+                    <p className="entry-sub">{UNSURE.has(lookup.at) ? unsureText(lookup.at, "초대") : "네이버나 Google 계정으로 들어오면 초대한 블라썸에 함께 살아요."}</p>
+                  )}
+                  {UNSURE.has(lookup.at) && (
+                    <button type="button" className="entry-link" onClick={retry}>
+                      다시 확인하기
+                    </button>
                   )}
                 </div>
+              ) : fixing ? (
+                lookup.at !== "found" && <p className="entry-sub">코드를 고쳐 적거나, 상대에게 새 링크를 받아 주세요.</p>
               ) : (
                 <p className="entry-sub">
                   둘이 꾸미고 돌보는 작은 방이에요.
@@ -189,6 +265,7 @@ export function AuthPage({ onDone, providers = [] }: { onDone: (me: Me) => void;
                     fieldRef={fieldRef}
                     inputRef={codeRef}
                     lookup={lookup}
+                    onRetry={retry}
                     after="아래 단추로 들어오면 함께 살아요."
                     value={code}
                     onChange={setCode}
@@ -196,7 +273,7 @@ export function AuthPage({ onDone, providers = [] }: { onDone: (me: Me) => void;
                     onKeyDown={(e) => {
                       if (e.key === "Enter") e.currentTarget.blur();
                     }}
-                    autoFocus
+                    autoFocus={opened.current}
                   />
                 )}
                 {shown.length ? (
@@ -210,7 +287,15 @@ export function AuthPage({ onDone, providers = [] }: { onDone: (me: Me) => void;
                   </p>
                 )}
                 {!invited && shown.length > 0 && (
-                  <button type="button" className="entry-link" aria-expanded={asking} onClick={() => setAsking((v) => !v)}>
+                  <button
+                    type="button"
+                    className="entry-link"
+                    aria-expanded={asking}
+                    onClick={() => {
+                      opened.current = true;
+                      setAsking((v) => !v);
+                    }}
+                  >
                     <TicketIcon />
                     {asking ? "초대 코드 없이 들어가기" : "초대 코드로 들어가기"}
                   </button>
@@ -270,13 +355,15 @@ function TextField({
 }
 
 /**
- * 초대 코드 칸. 여섯 글자를 다 적으면 어느 블라썸의 코드인지 찾아 칸 바로 아래 한 자리에 알린다: 적는 동안은 안내, 찾으면
- * 초대장 한 장, 없으면 오류(칸도 잘못된 것으로 표시). 그 자리는 aria-live 라 화면 낭독기도 바로 읽는다.
+ * 초대 코드 칸. 여섯 글자를 다 적으면 어느 블라썸의 코드인지 찾아 칸 바로 아래 한 자리에 알린다: 적는 동안은 안내(한글 자판이면
+ * 영문으로 바꾸라고), 찾으면 초대장 한 장, 없으면 오류(칸도 잘못된 것으로 표시), 코드 탓이 아닌 까닭으로 확인하지 못했으면 그
+ * 까닭과 다시 확인하기. 그 자리는 aria-live 라 화면 낭독기도 바로 읽는다. 붙여 넣은 하이픈·빈칸은 저절로 뺀다(lib/invite-code).
  */
 function InviteCodeField({
   lookup,
   error,
   after,
+  onRetry,
   inputRef,
   fieldRef,
   onChange,
@@ -287,12 +374,15 @@ function InviteCodeField({
   error?: string;
   /** 찾은 초대장 끝에 붙일 다음 할 일 */
   after?: string;
+  /** 코드 탓이 아닌 까닭으로 확인하지 못했을 때 다시 묻기 */
+  onRetry?: () => void;
   inputRef?: Ref<HTMLInputElement>;
   fieldRef?: Ref<HTMLDivElement>;
   onChange: (code: string) => void;
 } & Omit<InputHTMLAttributes<HTMLInputElement>, "onChange">) {
   const id = useId();
   const bad = error ?? (lookup.at === "none" ? "이 코드로는 블라썸을 찾지 못했어요. 상대에게 다시 받아 주세요." : undefined);
+  const hangul = HANGUL.test(String(input.value ?? ""));
   return (
     <div ref={fieldRef} className="entry-field">
       <label className="entry-label" htmlFor={id}>
@@ -302,8 +392,7 @@ function InviteCodeField({
         ref={inputRef}
         id={id}
         className="entry-input is-code"
-        onChange={(e) => onChange(e.target.value.toUpperCase())}
-        maxLength={6}
+        onChange={(e) => onChange(tidyCode(e.target.value))}
         autoCapitalize="characters"
         autoComplete="off"
         autoCorrect="off"
@@ -317,8 +406,19 @@ function InviteCodeField({
           <p className="entry-error">{bad}</p>
         ) : lookup.at === "found" ? (
           <InviteSlip invite={lookup.invite}>{after}</InviteSlip>
+        ) : UNSURE.has(lookup.at) ? (
+          <>
+            <p className="entry-hint is-unsure">{unsureText(lookup.at, "코드")}</p>
+            {onRetry && (
+              <button type="button" className="entry-link is-retry" onClick={onRetry}>
+                다시 확인하기
+              </button>
+            )}
+          </>
         ) : (
-          <p className="entry-hint">{lookup.at === "looking" ? "어느 블라썸의 코드인지 찾고 있어요." : "상대의 블라썸 설정이나 초대 카드에 있는 여섯 글자예요."}</p>
+          <p className="entry-hint">
+            {hangul ? "한글 자판으로 적고 있어요. 영문으로 바꿔서 적어 주세요." : lookup.at === "looking" ? "어느 블라썸의 코드인지 찾고 있어요." : "상대의 블라썸 설정이나 초대 카드에 있는 여섯 글자예요."}
+          </p>
         )}
       </div>
     </div>
@@ -379,19 +479,27 @@ function OauthSignupForm({
   onLeave: () => void;
 }) {
   const t = PROVIDER_TEXT[provider];
-  const [how, setHow] = useState<"create" | "join" | "have">(invited ? "join" : "create");
+  // 코드 없이 온 계정은 길을 미리 고르지 않는다: 상대가 먼저 만든 사람이 '새로 만들기'를 그대로 눌러 블라썸이 둘 생기지 않게.
+  const [how, setHow] = useState<"create" | "join" | "have" | null>(invited ? "join" : null);
   const [name, setName] = useState(nickname);
   const [homeName, setHomeName] = useState("");
   const [code, setCode] = useState(invited);
-  const invite = useInvite(how === "join" ? code : "");
+  const [lookup, retry] = useInvite(how === "join" ? code : "");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{ at?: "homeName" | "invite" | "name"; text: string } | null>(null);
+  const [error, setError] = useState<{ at?: "how" | "homeName" | "invite" | "name"; text: string } | null>(null);
   const refs = useRef<Partial<Record<"homeName" | "invite" | "name", HTMLInputElement | null>>>({});
+  const firstChoice = useRef<HTMLInputElement>(null);
   const title = useId();
+  const howNote = useId();
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
+    if (!how) {
+      setError({ at: "how", text: "새 블라썸을 만들지, 상대가 만든 블라썸에 들어갈지 골라 주세요." });
+      firstChoice.current?.focus();
+      return;
+    }
     setError(null);
     setBusy(true);
     try {
@@ -401,7 +509,8 @@ function OauthSignupForm({
     } catch (err) {
       setBusy(false);
       const at = err instanceof ApiError && err.code === "bad_invite" ? "invite" : undefined;
-      setError({ at, text: err instanceof ApiError ? err.message : "가입하지 못했어요. 다시 해 주세요." });
+      const text = !(err instanceof ApiError) ? "가입하지 못했어요. 다시 해 주세요." : err.code === "offline" ? "인터넷에 연결되지 않았어요. 연결되면 다시 눌러 주세요." : err.message;
+      setError({ at, text });
       if (at) refs.current[at]?.focus();
     }
   }
@@ -443,7 +552,7 @@ function OauthSignupForm({
         </div>
       ) : (
         <form onSubmit={submit} className="entry-form">
-          <fieldset className="entry-how">
+          <fieldset className="entry-how" aria-describedby={error?.at === "how" ? howNote : undefined}>
             <legend className="entry-label">어떻게 시작할까요</legend>
             <div className="entry-choices">
               {(
@@ -451,19 +560,35 @@ function OauthSignupForm({
                   ["create", "새 블라썸 만들기", "내가 먼저 만들고 상대를 불러요"],
                   ["join", "초대받았어요", "상대가 먼저 만들었으면 코드로 들어가요"],
                 ] as const
-              ).map(([v, label, sub]) => (
+              ).map(([v, label, sub], i) => (
                 <label key={v} className="entry-choice">
-                  <input type="radio" name="oauth-how" value={v} checked={how === v} onChange={() => setHow(v)} className="sr-only" />
+                  <input
+                    ref={i === 0 ? firstChoice : undefined}
+                    type="radio"
+                    name="oauth-how"
+                    value={v}
+                    checked={how === v}
+                    onChange={() => {
+                      setHow(v);
+                      if (error?.at === "how") setError(null);
+                    }}
+                    className="sr-only"
+                  />
                   <span className="entry-choice-title">{label}</span>
                   <span className="entry-choice-sub">{sub}</span>
                 </label>
               ))}
             </div>
+            {error?.at === "how" && (
+              <p id={howNote} className="entry-error" role="alert">
+                {error.text}
+              </p>
+            )}
           </fieldset>
           {how === "create" ? (
             <TextField key="homeName" label="블라썸 이름" hint="이웃에게 보이는 이름이에요. 나중에 바꿀 수 있어요." value={homeName} onChange={(e) => setHomeName(e.target.value)} maxLength={16} placeholder="햇살 드는 방" required {...bind("homeName")} />
           ) : (
-            <InviteCodeField key="invite" lookup={invite} after="들어가면 그 블라썸에 함께 살아요." value={code} onChange={setCode} required {...bind("invite")} />
+            how === "join" && <InviteCodeField key="invite" lookup={lookup} onRetry={retry} after="들어가면 그 블라썸에 함께 살아요." value={code} onChange={setCode} required {...bind("invite")} />
           )}
           <TextField label="내 이름" hint="블라썸에서 불릴 이름이에요." value={name} onChange={(e) => setName(e.target.value)} maxLength={10} autoComplete="nickname" required {...bind("name")} />
           {error && !error.at && (
@@ -472,7 +597,7 @@ function OauthSignupForm({
             </p>
           )}
           <button className="entry-go" disabled={busy}>
-            {busy ? (how === "create" ? "블라썸을 만드는 중" : "들어가는 중") : how === "create" ? "블라썸 만들기" : "블라썸에 들어가기"}
+            {busy ? (how === "create" ? "블라썸을 만드는 중" : "들어가는 중") : how === "create" ? "블라썸 만들기" : how === "join" ? "블라썸에 들어가기" : "시작하기"}
           </button>
           {others.length > 0 && (
             <button type="button" className="entry-link" onClick={() => setHow("have")}>

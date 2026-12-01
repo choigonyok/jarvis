@@ -23,6 +23,8 @@ const PERSIST = process.argv[3] ?? ".wrangler-test";
 const ENGINE = process.argv[4] ?? "chromium";
 const d1dir = join(PERSIST, "v3/d1/miniflare-D1DatabaseObject");
 const db = new DatabaseSync(join(d1dir, readdirSync(d1dir).find((f) => f.endsWith(".sqlite") && f !== "metadata.sqlite")));
+// 초대 코드 조회는 한 인터넷 주소에서 하루 60번까지다. 이 시험을 여러 번 돌려도 같은 답을 보게 오늘 센 수를 비우고 시작한다.
+db.prepare("DELETE FROM claims WHERE kind = 'invite'").run();
 // 시험은 같은 주소에서 여러 번 가입한다: 하루 가입 시도 수를 비운다. jarvis 의 두 자리도 새로 시작한다.
 db.prepare("DELETE FROM claims WHERE kind = 'signup'").run();
 db.prepare("DELETE FROM sso_links").run();
@@ -53,7 +55,8 @@ const engine = ENGINE === "webkit" ? webkit : chromium;
 const browser = await engine.launch(ENGINE === "webkit" ? {} : { channel: "chrome" });
 const errors = [];
 async function fresh(size = { width: 390, height: 844 }, colorScheme = "light") {
-  const ctx = await browser.newContext({ viewport: size, timezoneId: "Asia/Seoul", locale: "ko-KR", colorScheme });
+  // 현관 시험은 웹 푸시의 서비스 워커를 쓰지 않는다. 서비스 워커가 페이지를 맡으면 웹킷의 page.route 가 요청을 잡지 못한다.
+  const ctx = await browser.newContext({ viewport: size, timezoneId: "Asia/Seoul", locale: "ko-KR", colorScheme, serviceWorkers: "block" });
   await ctx.addInitScript(SEEN_JOINED);
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
@@ -111,6 +114,24 @@ check(
   "없는 코드는 찾지 못했다고 하고(칸도 잘못으로 표시), 단추는 코드를 들고 가지 않는다",
   (await visible(a.getByText("이 코드로는 블라썸을 찾지 못했어요."))) && (await codeBox.getAttribute("aria-invalid")) === "true" && !(await hrefOf(a, "네이버로 시작하기")).searchParams.has("invite"),
 );
+await codeBox.fill("ㅁㅠㅊ");
+check("한글 자판으로 적으면 영문으로 바꾸라고 한다", await visible(a.getByText("한글 자판으로 적고 있어요. 영문으로 바꿔서 적어 주세요.")));
+// 코드 탓이 아닌 실패(한도·연결 끊김)는 그렇게 말하고, 칸을 잘못으로 표시하지 않고, 단추가 코드를 그대로 들고 간다
+await a.route("**/api/invite/**", (r) => r.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ error: "too_many", message: "잠시 뒤에 다시 해 주세요." }) }));
+await codeBox.fill("bcd-345");
+check(
+  "붙여 넣은 하이픈은 빼고 대문자로, 한도에 걸리면 지금은 확인할 수 없다고 하고 단추가 코드를 들고 간다",
+  (await codeBox.inputValue()) === "BCD345" &&
+    (await visible(a.getByText("지금은 코드를 확인할 수 없어요."))) &&
+    (await codeBox.getAttribute("aria-invalid")) === null &&
+    (await hrefOf(a, "네이버로 시작하기")).searchParams.get("invite") === "BCD345",
+  await codeBox.inputValue(),
+);
+await a.unroute("**/api/invite/**");
+await a.route("**/api/invite/**", (r) => r.abort("internetdisconnected"));
+await codeBox.fill("CDE456");
+check("연결이 끊기면 그렇게 말하고 다시 확인하기를 둔다", (await visible(a.getByText("인터넷에 연결되지 않았어요."))) && (await visible(a.getByRole("button", { name: "다시 확인하기" }))));
+await a.unroute("**/api/invite/**");
 await a.getByRole("button", { name: "초대 코드 없이 들어가기" }).click();
 check("칸을 닫으면 처음대로", (await a.locator(".entry-panel input").count()) === 0 && (await visible(a.getByRole("button", { name: "초대 코드로 들어가기" }))));
 
@@ -120,13 +141,28 @@ check(
   "가입 주소는 단추가 시작하기",
   (await visible(a.getByRole("link", { name: "네이버로 시작하기" }))) && (await visible(a.getByRole("link", { name: "Google 계정으로 계속하기" }))),
 );
-await entry(a, "/signup?invite=ABC234");
+await a.route("**/api/invite/ABC234", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ invite: { home: "봄날의 방", by: "하늘" } }) }));
+await entry(a, "/signup?invite=abc-234");
 const invited = await hrefOf(a, "네이버로 시작하기");
 check(
-  "초대 링크는 초대받았어요, 단추가 초대 코드를 들고 간다",
-  (await visible(a.getByRole("heading", { name: "초대받았어요" }))) && invited.searchParams.get("invite") === "ABC234" && (await hrefOf(a, "Google 계정으로 계속하기")).searchParams.get("invite") === "ABC234",
+  "초대 링크는 초대받았어요와 초대장, 단추가 초대 코드를 들고 간다",
+  (await visible(a.getByRole("heading", { name: "초대받았어요" }))) &&
+    (await visible(a.locator(".entry-slip").getByText("봄날의 방"))) &&
+    invited.searchParams.get("invite") === "ABC234" &&
+    (await hrefOf(a, "Google 계정으로 계속하기")).searchParams.get("invite") === "ABC234",
   invited.href,
 );
+await a.unroute("**/api/invite/ABC234");
+await entry(a, "/signup?invite=ZZZ999");
+const linkBox = a.getByLabel("초대 코드");
+check(
+  "찾지 못한 초대 링크: 제목이 맞지 않다고 하고, 그 코드를 칸에 넣어 열고(잘못 표시), 단추는 들고 가지 않는다",
+  (await visible(a.getByRole("heading", { name: "초대 링크가 맞지 않아요" }))) &&
+    (await linkBox.inputValue()) === "ZZZ999" &&
+    (await linkBox.getAttribute("aria-invalid")) === "true" &&
+    !(await hrefOf(a, "네이버로 시작하기")).searchParams.has("invite"),
+);
+check("저절로 열린 칸은 손을 가져가지 않는다(키보드를 띄우지 않는다)", await linkBox.evaluate((el) => el !== document.activeElement));
 await entry(a, "/h/abc234");
 check("이웃 둥지 주소로 온 사람: 들어간 뒤 그 둥지로 가게 단추가 주소를 들고 간다", (await hrefOf(a, "네이버로 시작하기")).searchParams.get("next") === "/h/abc234");
 
