@@ -966,7 +966,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
               home={shown}
               owner={owner}
               starsOn={starsShown(home)}
-              happy={owner ? home.members.find((m) => m.id === me.id)?.happy : undefined}
+              mine={owner ? home.members.find((m) => m.id === me.id) : undefined}
               onLedger={() => setSheet({ kind: "ledger" })}
               onStars={() => setTab("stars")}
               onPeddler={() => setSheet({ kind: "peddler" })}

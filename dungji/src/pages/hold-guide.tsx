@@ -1,9 +1,10 @@
 // 도구 줄 ⓘ 의 안내 판: 꾸미기는 방을 꾹 눌러 연다(src/room/hold.tsx). 길게 누를 수 없는 손(키보드·화면 읽기)도
 // 꾸밀 수 있게 `지금 꾸미기` 단추를 둔다. 도구 줄 옆에 붙어 뜨고, 바깥을 누르거나 Esc·닫기 단추로 닫는다.
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { HoldHint } from "../room/hold";
+import { useDismiss } from "../ui/dismiss";
 import { Icon } from "../ui/icons";
 
 /** anchor: ⓘ 단추. onClose(back) - back 이면 초점을 ⓘ 로 돌린다(Esc·닫기 단추). */
@@ -25,30 +26,7 @@ export function HoldGuide({ anchor, onDecorate, onClose }: { anchor: HTMLElement
     setPlace(toLeft ? { right: W - rail.left + 10, top, width, transformOrigin: "right top" } : { left: rail.right + 10, top, width, transformOrigin: "left top" });
   }, [anchor]);
 
-  // 처음 한 번 판에 초점을 둔다(화면 읽기가 제목부터 읽고, Tab 으로 단추에 간다). 방이 다시 그려져도 초점을 다시 가져오지 않는다.
-  useEffect(() => ref.current?.focus({ preventScroll: true }), []);
-
-  const close = useRef(onClose);
-  close.current = onClose;
-  useEffect(() => {
-    const away = (e: PointerEvent) => {
-      const t = e.target as Node;
-      if (ref.current?.contains(t) || anchor?.contains(t)) return;
-      close.current(false);
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close.current(true);
-    };
-    const resize = () => close.current(false);
-    document.addEventListener("pointerdown", away, true);
-    document.addEventListener("keydown", key);
-    window.addEventListener("resize", resize);
-    return () => {
-      document.removeEventListener("pointerdown", away, true);
-      document.removeEventListener("keydown", key);
-      window.removeEventListener("resize", resize);
-    };
-  }, [anchor]);
+  useDismiss(ref, anchor, onClose);
 
   return createPortal(
     <div

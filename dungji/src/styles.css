@@ -2336,23 +2336,47 @@ button.chip::after {
   background: var(--foreground);
   box-shadow: none;
 }
-/* 상대를 누른 판의 행복도 한 줄(src/pages/happy.tsx): 돌봄 눈금 위, 판 안의 흰 줄 */
+/* 상대를 누른 판의 행복도(src/pages/happy.tsx): 돌봄 눈금 위의 흰 판. 줄을 누르면 그 안에 행복도를 이루는 것이 펼쳐진다. */
+.happy-box {
+  margin-top: 10px;
+  border-radius: 12px;
+  background: var(--glass);
+}
 .happy-line {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-top: 10px;
+  width: 100%;
+  min-height: 44px;
   padding: 8px 12px;
   border-radius: 12px;
-  background: var(--glass);
   color: var(--foreground);
   font-size: 13px;
   font-weight: 600;
+  text-align: left;
 }
 .happy-value {
   margin-left: auto;
   font-size: 15px;
   font-weight: 800;
+}
+.happy-chev {
+  color: var(--dim);
+  transition: rotate 0.2s ease;
+}
+.happy-line[aria-expanded="true"] .happy-chev {
+  rotate: 180deg;
+}
+.happy-box > .happy-parts {
+  padding: 0 12px 10px;
+}
+/* 칩 아래의 판: 행복도와 그것을 이루는 것 */
+.happy-panel {
+  animation: pop 0.22s ease-out;
+  transform-origin: left top;
+}
+.happy-panel > .happy-parts {
+  margin-top: 12px;
 }
 /* 넣을 수납 가구 고르기: 가구 그림, 이름, 칸 */
 .box-pick {

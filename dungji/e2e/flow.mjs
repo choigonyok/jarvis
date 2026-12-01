@@ -120,11 +120,20 @@ await a.waitForTimeout(300);
 check("먼지가 두 개로", (await dirtCount(a)) === 2, await dirtCount(a));
 
 // ── 행복도: 내 것은 칩 줄에 늘, 상대 것은 상대를 누른 판에 ──
-check("칩 줄에 내 캐릭터의 행복도", await visible(a.locator(".chip", { hasText: "행복도 100" })));
+const happyChip = a.locator(".chip", { hasText: "행복도 100" });
+check("칩 줄에 내 캐릭터의 행복도", await visible(happyChip));
+await happyChip.click();
+const happyPanel = a.getByRole("dialog", { name: "행복도" });
+check("내 행복도를 누르면 배고픔이 보인다(지금은 그것 하나)", (await visible(happyPanel)) && (await happyPanel.locator(".happy-parts li").count()) === 1 && (await happyPanel.innerText()).includes("배고픔") && (await happyPanel.innerText()).includes("배불러요"));
+await a.keyboard.press("Escape");
+check("Esc 로 닫으면 초점이 행복도 칩으로", !(await happyPanel.isVisible()) && (await a.evaluate(() => document.activeElement?.getAttribute("title"))) === "내 캐릭터 행복도");
 await a.locator(`.room-view [data-actor="${eun.me.id}"]`).first().focus();
 await a.keyboard.press("Enter");
 const partnerMenu = a.getByRole("dialog", { name: "바다" });
-check("상대를 누르면 그 판에 상대의 행복도", (await visible(partnerMenu)) && (await partnerMenu.locator(".happy-line").innerText()).replace(/\s+/g, " ").includes("행복도 100"));
+const partnerHappy = partnerMenu.locator(".happy-line");
+check("상대를 누르면 그 판에 상대의 행복도", (await visible(partnerMenu)) && (await partnerHappy.innerText()).replace(/\s+/g, " ").includes("행복도 100"));
+await partnerHappy.click();
+check("상대의 행복도를 누르면 배고픔이 펼쳐진다", (await partnerHappy.getAttribute("aria-expanded")) === "true" && (await partnerMenu.locator(".happy-box .happy-parts").innerText()).includes("배고픔"));
 await a.keyboard.press("Escape");
 
 // ── 상점에서 사면 방에 놓이고 바로 고른 채 꾸미기 ──

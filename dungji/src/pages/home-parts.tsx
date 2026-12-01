@@ -10,6 +10,7 @@ import { josa } from "../lib/josa";
 import { daysSince, lastSeenLine } from "../lib/time";
 import { Petals, Icon, Stars as StarCount } from "../ui/icons";
 import { Sheet } from "../ui/sheet";
+import { HappyChip } from "./happy";
 import { HoldGuide } from "./hold-guide";
 import { FirstWeek, InviteCard, nextFirst, useInviteShare } from "./invite";
 import { NestPanel } from "./life";
@@ -256,7 +257,7 @@ export function StatChips({
   home,
   owner,
   starsOn,
-  happy,
+  mine,
   onLedger,
   onStars,
   onPeddler,
@@ -264,8 +265,8 @@ export function StatChips({
   home: HomeView;
   owner: boolean;
   starsOn: boolean;
-  /** 내 캐릭터의 행복도(우리 블라썸에서만) */
-  happy?: number;
+  /** 내 캐릭터(행복도 칩, 우리 블라썸에서만) */
+  mine?: Member;
   onLedger: () => void;
   onStars: () => void;
   onPeddler?: () => void;
@@ -290,19 +291,7 @@ export function StatChips({
           <StarCount n={home.stars} />
         </button>
       )}
-      {owner && happy !== undefined && (
-        <span className="chip" title="내 캐릭터 행복도">
-          <Icon name="happy" className="size-4" />
-          {/* 폰·패드는 꽃잎·별 칩처럼 아이콘과 수만(네 칩이 한 줄에 들게), 넓은 화면은 '행복도' 글자도 */}
-          <span className="tnum">
-            <span className="sr-only">내 캐릭터 행복도 </span>
-            <span className="hidden lg:inline" aria-hidden>
-              행복도{" "}
-            </span>
-            {happy}
-          </span>
-        </span>
-      )}
+      {owner && mine && <HappyChip who={mine} />}
       {home.anniversary && (
         <span className="chip">
           <Icon name="party" className="size-4" />

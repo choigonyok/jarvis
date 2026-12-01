@@ -25,7 +25,7 @@ const STATS = [
 ] as const;
 
 /** 다섯 칸 눈금(수납 가구의 칸과 같은 모양): 20 마다 한 칸, 조금이라도 남았으면 한 칸은 칠한다 */
-function Pips({ v, label }: { v: number; label: string }) {
+export function Pips({ v, label }: { v: number; label: string }) {
   const on = v <= 0 ? 0 : Math.max(1, Math.round(v / 20));
   return (
     <span className="care-pips" role="meter" aria-label={label} aria-valuenow={Math.round(v)} aria-valuemin={0} aria-valuemax={100}>
