@@ -116,8 +116,31 @@ export interface StarsView {
   stars: number;
   packs: StarPack[];
   history: { delta: number; reason: string; at: number }[];
-  /** 결제를 받을 수 있나(결제 대행사가 붙었나) */
+  /** 충전할 수 있나(결제 대행사가 붙었거나 시험 결제를 켠 둥지) */
   payments: boolean;
+  /** 시험 결제를 켠 둥지: 충전하면 블라썸 안의 시험 결제창이 뜨고 돈은 나가지 않는다(worker/pay.ts) */
+  test: boolean;
+}
+
+/** 별 충전 주문(POST /stars/charge 의 답). 결제창을 열기 전에 서버에 남긴 무엇·얼마 */
+export interface ChargeView {
+  id: string;
+  pack: string;
+  won: number;
+  stars: number;
+  provider: string;
+  /** 시험 결제: 화면이 대행사 대신 블라썸 안의 시험 결제창을 연다 */
+  test: boolean;
+}
+
+/** 결제를 마친 답(POST /stars/charge/:id/pay) */
+export interface ChargeDone {
+  /** 그 주문으로 받은 별 */
+  added: number;
+  /** 지금 내 별 */
+  stars: number;
+  /** 이미 결제를 마친 주문이었다(두 번 눌렀다): 별은 그때 한 번만 들어왔다 */
+  already: boolean;
 }
 
 export interface ContestEntryView {

@@ -36,7 +36,7 @@ import { boxesOf, canDress, holdsOf, isDressing } from "../../shared/storage";
 import { JoinedSheet, joinedToCelebrate, nextFirst } from "./invite";
 import { Faces, FirstLead, InviteLead, NestSheet, partOfDay, PersonCard, StatChips, subLine, TAB_NAMES, TabNav, TodayCard, TodaySheet, ToolRail, useWidth, type Tab, type Task } from "./home-parts";
 import { MoreSheet, passReady } from "./more-menu";
-import { starsShown } from "../lib/stars";
+import { onStarsChanged, starsShown } from "../lib/stars";
 
 type SheetState =
   | null
@@ -215,6 +215,9 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
       clearTimeout(timer);
     };
   }, [owner, live, me.id, load, toast]);
+
+  // 별을 충전하면 칩의 별을 다시 읽는다(src/pages/pay.tsx).
+  useEffect(() => (owner ? onStarsChanged(() => void load()) : undefined), [owner, load]);
 
   // 다시 화면으로 돌아오면 그사이 쌓인 먼지·마른 화분을 본다.
   useEffect(() => {

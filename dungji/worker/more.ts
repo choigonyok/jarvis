@@ -26,7 +26,6 @@ import {
   petWearDef,
   seasonGoods,
   seasonKey,
-  starPack,
   STAR_PACKS,
   tagLine,
   themeOf,
@@ -42,6 +41,7 @@ import { boxesOf, holdsOf, insideOf } from "../shared/storage";
 import { getCouple, landing, NO_SPACE, tick, type CoupleRow, type ItemRow, type Landing } from "./home";
 import { insideJarvis } from "./auth";
 import type { AppEnv, Env, Helpers } from "./index";
+import { payMode } from "./paymode";
 import { tellOne } from "./push";
 import { fail, josa, newId, text } from "./util";
 import { channelOf } from "./webpush";
@@ -116,28 +116,18 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
       db.prepare("SELECT stars FROM users WHERE id = ?").bind(user.id),
       db.prepare("SELECT delta, reason, at FROM star_ledger WHERE user_id = ? ORDER BY at DESC, id DESC LIMIT 30").bind(user.id),
     ]);
+    const mode = payMode(c.env, user.couple_id);
     const view: StarsView = {
       stars: (me.results[0] as { stars: number } | undefined)?.stars ?? 0,
       packs: STAR_PACKS,
       history: rows.results as StarsView["history"],
-      payments: Boolean(c.env.PAY_PROVIDER),
+      payments: mode !== null,
+      test: mode === "test",
     };
     return c.json({ stars: view });
   });
 
-  /** 충전: 결제 대행사가 붙기 전에는 '준비 중'. 붙으면 주문(ready)을 만들고 대행사의 확인(paid)에서 별을 넣는다. */
-  app.post("/stars/charge", async (c) => {
-    const user = h.requireUser(c);
-    const b = await h.body<{ pack: string }>(c);
-    const pack = starPack(String(b.pack ?? ""));
-    if (!pack) fail(404, "no_pack", "그런 꾸러미는 없어요.");
-    if (!c.env.PAY_PROVIDER) fail(503, "no_payments", "별 충전은 아직 준비 중이에요.");
-    const id = newId();
-    await c.env.DB.prepare("INSERT INTO charges (id, user_id, pack, won, stars, status, provider, at) VALUES (?, ?, ?, ?, ?, 'ready', ?, ?)")
-      .bind(id, user.id, pack.key, pack.won, pack.stars, c.env.PAY_PROVIDER, h.now())
-      .run();
-    return c.json({ charge: { id, won: pack.won, stars: pack.stars, provider: c.env.PAY_PROVIDER } });
-  });
+  // 충전(주문·결제·그만두기)은 worker/pay.ts
 
   /** 운영자가 별을 넣어 준다(머리글 x-admin 이 ADMIN_SECRET 과 같을 때만): 결제 오류 보상, 시험 */
   app.post("/admin/stars", async (c) => {

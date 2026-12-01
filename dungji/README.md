@@ -49,7 +49,7 @@ jarvis 로 들어온 사람도 jarvis 없이 들어올 수 있어요. 콘솔 안
 | 액자 사진·창밖 날씨·우편함 | 사진 액자(벽 장식)에 우리 사진을 넣어요. 화면이 긴 변 640px 로 줄여 D1 에 두고, 둘에게만 보내요(이웃에게는 흐린 빛깔만). 동네(도시 18곳)를 고르면 30분마다 Open-Meteo 에서 날씨를 받아 창문에 구름·비·눈·안개·번개를 그려요. 우편함 물건은 새 방명록이나 선물이 오면 깃발이 서요. |
 | 연대기 | 둥지를 지은 날, 함께 살기 시작한 날, 방을 넓힌 날, 기념일, 다 모은 세트, 그리고 하루 한 번 남기는 '오늘의 방'을 그때의 방 그림과 함께 모아요. |
 | 둥지 떠나기 | 둘 중 한 사람이 떠나면 둥지(방, 물건, 깃털, 연대기)는 남는 사람에게 그대로 있고, 떠나는 사람은 새 둥지에서 다시 시작해요(옷장은 가져가요). 내가 쓴 일기·댓글은 남기거나 지우기를 골라요. 남는 둥지에는 새 초대 코드가 생기고, 방을 넓힐 함께한 날은 다시 세요. |
-| 별(돈으로 사는 재화) | 깃털(둥지 공용, 지내면서 번다)과 따로, 사람마다 별이 있어요. 별은 사서만 생겨요(패스·집들이·행사는 깃털과 물건을 줘요). 탭 바의 ‘별’ 칸에 내 별, 충전 꾸러미, 별 내역이 있어요. 별로는 그때만·우리만 가질 수 있는 것만 팔아요: 시즌 물건·옷, 날씨 장수의 물건, 짝 옷, 커플 몸짓, 각인 물건, 시즌 패스. 충전 꾸러미(별 30·110·350)는 결제 대행사를 붙이면 열려요(`PAY_PROVIDER`). 그 전에는 운영자가 `ADMIN_SECRET` 머리글로 넣어 줄 수 있어요. 확률로 뽑는 것은 팔지 않아요. 결제가 붙지 않았고 가진 별도 없는 사람에게는 별로 사는 것(지갑의 별, ‘이달의 것’, 날씨 장수, 패스의 별 줄, 커플 몸짓을 사는 판)을 화면에서 감춰요(`src/lib/stars.ts`, 홈 응답의 `payments`). |
+| 별(돈으로 사는 재화) | 깃털(둥지 공용, 지내면서 번다)과 따로, 사람마다 별이 있어요. 별은 사서만 생겨요(패스·집들이·행사는 깃털과 물건을 줘요). 탭 바의 ‘별’ 칸에 내 별, 충전 꾸러미, 별 내역이 있어요. 별로는 그때만·우리만 가질 수 있는 것만 팔아요: 시즌 물건·옷, 날씨 장수의 물건, 짝 옷, 커플 몸짓, 각인 물건, 시즌 패스. 충전 꾸러미(별 30·110·350)는 결제 대행사를 붙이면 열려요(`PAY_PROVIDER`). 그 전에는 운영자가 `ADMIN_SECRET` 머리글로 넣어 줄 수 있어요. 시험 결제를 켠 둥지(`PAY_TEST_COUPLES`, 아래 '시험 결제')는 충전하면 블라썸 안의 시험 결제창이 떠서(무엇·얼마·주문 번호, `결제하기`·`실패해 보기`·`그만두기`, '돈이 나가지 않아요') 돈 없이 별을 받아요(`worker/pay.ts`, `src/pages/pay.tsx`). 충전은 주문(ready)을 먼저 남기고, 결제하기에서 금액을 주문과 대조해 paid 로 바꾸며 별을 한 번만 넣어요(두 번·동시에 눌러도 한 번). 확률로 뽑는 것은 팔지 않아요. 결제가 붙지 않았고 가진 별도 없는 사람에게는 별로 사는 것(지갑의 별, ‘이달의 것’, 날씨 장수, 패스의 별 줄, 커플 몸짓을 사는 판)을 화면에서 감춰요(`src/lib/stars.ts`, 홈 응답의 `payments`). |
 | 시즌·패스 | 달마다 그 달에만 파는 물건과 옷(12월 벽난로·양말 걸이·산타 옷, 1월 떡국 상·복주머니·설빔, 2월 초콜릿 분수·하트 깃발·하트 옷)이 상점의 ‘이달의 것’에 나와요. 둘이 지내면(첫 방문, 일기, 청소, 물 주기, 먹이, 물 갈기, 방명록, 집들이 투표, 선물 풀기) 이달의 패스 점수가 함께 쌓여 10단계까지 올라요. 누구나 받는 줄은 깃털, 한 사람이 별 100으로 패스를 열면 둘 다 아래 줄(깃털·시즌 물건)을 받고, 이미 닿은 단계도 바로 받아요. 이달의 패스는 탭 바 ‘이벤트’ 칸 맨 위의 배너이고, 그 아래에 기간 한정 행사(이달의 것, 주제 집들이, 날씨 장수)가 모여요. 패스에서 받을 것이 있으면 ‘이벤트’ 탭에 빨간 점이 서요. |
 | 날씨 장수 | 창밖이 비나 눈이면 방 앞쪽에 장수의 수레가 와요. 그날만 파는 물건 둘(비: 우산꽂이·장화·무지개 모빌, 눈: 눈사람·썰매·눈꽃)을 둥지마다 다르게 가져오고, 그해 첫눈이 온 날은 눈사람을 꼭 가져와요. 보이는 것을 사면 그것을 받아요(뽑기가 아니에요). |
 | 상황복·짝 옷 | 옷장의 ‘옷’ 칸에서 상황(평소·밤·비 오는 날·눈 오는 날)마다 옷을 골라 두면 방이 시각과 창밖 날씨를 보고 알아서 갈아입혀요(밤 10시~아침 7시는 밤). 잠옷·우비·패딩은 한 벌씩 누구나 가졌어요. 짝 옷(케첩·머스터드, 반쪽 하트)은 한 번 사면 둘이 한 벌씩 받고(상대 몫은 포장 상자로), 둘이 입고 가까이 서면 하트가 떠요. 안 가진 옷도 골라 입어 볼 수 있어요(사야 입어요). |
@@ -84,7 +84,7 @@ jarvis 로 들어온 사람도 jarvis 없이 들어올 수 있어요. 콘솔 안
 
 ```
 shared/    화면과 서버가 같이 쓰는 것: 상점 목록(catalog), 규칙(rules: 먼지·화분·어항·배치), 옷(look), 넓어지는 방과 기념일(growth), 예쁨·세트(beauty), 날씨 동네(places), 응답 모양(api), 좌표(iso), 한 일을 알리는 말(news)
-worker/    Cloudflare Worker: Hono API(index), 로그인(auth), 네이버·Google 로 들어오기(oauth), 시간 흐르기와 화면 모양(home), 실시간 통로(live, Durable Object), 상대에게 알릴 것을 모으는 장부(tell), 이 기기로 알림 받기(push, 암호화·서명은 webpush)
+worker/    Cloudflare Worker: Hono API(index), 로그인(auth), 네이버·Google 로 들어오기(oauth), 시간 흐르기와 화면 모양(home), 실시간 통로(live, Durable Object), 상대에게 알릴 것을 모으는 장부(tell), 이 기기로 알림 받기(push, 암호화·서명은 webpush), 별 충전(pay, 어느 둥지가 무엇으로 충전하나는 paymode)
 src/       React 화면: 방 그림(room/: 돌려 그리는 바탕 model, 물건 그림 art 와 items/), 방 안의 사람(life/: 그림 char, 자리 spots, 길 path, 스스로 지내기 brain, 움직임 stage), 쪽(pages/: 현관 Auth 와 그 그림 entry-scene, 둥지 Home), 실시간·통화·알림(lib/), 그림 점검 화면(dev/, art.html, chars.html, bedsheet.html)
 migrations D1 표
 tests/     규칙 단위 시험(vitest)
@@ -132,6 +132,9 @@ node --experimental-sqlite e2e/life.mjs    # 둘이 사는 둥지의 API 104가�
 # 네이버·Google 로 들어오기: 시험이 가짜 네이버·Google(8796)을 띄운다. Worker 는 위 값으로 npx wrangler dev --port 8795 --persist-to .wrangler-test
 node --experimental-sqlite e2e/oauth.mjs http://localhost:8795 .wrangler-test [chromium|webkit]   # 100가지(돌려보내기·state·서명·한 번 쓰는 주소, 가입·초대·잇기·끊기, 10분 지난 화면, 다른 공급자로 잇기, 현관과 설정 화면)
 node --experimental-sqlite e2e/more.mjs    # 76가지(별, 생일·찜, 시즌, 포장 선물·꼬리표, 각인, 몸짓·네컷, 짝 옷·상황복, 패스, 방 저장, 날씨 장수, 동물, 위젯, 집들이 투표·정산)
+# 시험 결제: 모든 둥지에 시험 결제를 켠 Worker(PAY_TEST_COUPLES=* 는 TEST_PASSWORD_AUTH=1 일 때만 켜진다)를 따로 띄운다
+#   npx wrangler dev --port 8788 --persist-to .wrangler-test --var 'PAY_TEST_COUPLES:*'
+node --experimental-sqlite e2e/pay.mjs [주소] [.wrangler-test] [chromium|webkit] [촬영 폴더]   # 57가지(주문·결제하기·두 번과 동시에·실패·그만두기·남의 주문·금액 대조, 폰·패드·넓은 화면의 시험 결제창)
 # 사람 그림 점검: vite 개발 서버의 /chars.html?poses=stand,walk,sit&looks=0,1(몸짓마다 여덟 방향, &hat=hat_santa·&cape=·&glasses=glasses_alien 면 모두 그것을)
 # 잠든 사람 점검: /bedsheet.html(침대·싱글 침대·요를 네 방향으로, 자리마다 눕힌다. &hat=hat_santa, &glasses=glasses_alien, &night=1, &chars=classic, &sleepers=0 은 빈 침대·1 은 한 사람)
 # 테두리 진하기: 캐릭터·옷·누운 그림·모자 위 귀의 선은 몸(옷) 색을 48% 어둡게(LINE), 사용자가 칠한 테두리(모자·망토·안경·가구)는
@@ -191,6 +194,18 @@ npm run deploy      # vite build → wrangler deploy
 아침 9시(한국 시각) 기념일 알림은 Worker 의 cron(`wrangler.jsonc` 의 `triggers`)이 돌려요. 배포하면 같이 걸려요.
 
 이 기기로 알림 받기(웹 푸시)의 서버 열쇠는 한 번만 만들어 Worker 비밀로 넣어요: `node scripts/vapid-keys.mjs` 가 찍는 두 값을 `npx wrangler secret put VAPID_PUBLIC`, `npx wrangler secret put VAPID_PRIVATE` 로(문제를 알릴 곳을 바꾸려면 `VAPID_SUBJECT`, 기본 `https://blossome.choigonyok.com`). 열쇠를 바꾸면 켜 둔 기기마다 다시 켜야 하니 그대로 둬요. 표 `push_subs`(`migrations/0005_push.sql`)는 배포보다 먼저 올려요: 상대에게 알리기, 아침 알림, 나가기가 이 표를 읽어요.
+
+### 시험 결제
+
+결제 대행사를 붙이기 전에 충전부터 별로 사기까지를 실제 화면에서 시험하는 길이에요. Worker 비밀 `PAY_TEST_COUPLES` 에 둥지 id 를 쉼표로 적으면 그 둥지의 사람만 충전 판이 열리고 시험 결제창이 떠요. 다른 둥지는 그대로 '준비 중'이에요. `*`(모든 둥지)는 `TEST_PASSWORD_AUTH=1` 인 로컬에서만 받아서, 운영에 잘못 넣어도 아무에게나 별이 생기지 않아요.
+
+```sh
+npx wrangler d1 execute dungji --remote --command "SELECT id, name FROM couples ORDER BY created_at"   # 둥지 id 찾기
+npx wrangler secret put PAY_TEST_COUPLES      # 켜기(둥지 id 를 적는다)
+npx wrangler secret delete PAY_TEST_COUPLES   # 끄기(남은 시험 주문은 더는 결제되지 않는다)
+```
+
+시험으로 받은 별은 별 내역에 '시험 충전'으로, 주문은 `charges` 에 `provider = 'test'` 로 남아요.
 
 ### 신고 읽기
 

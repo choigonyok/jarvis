@@ -84,6 +84,8 @@ import {
 } from "./home";
 import { boxesOf, canDress, holdsOf, insideOf, roomiest } from "../shared/storage";
 import { mountMore, starStmts, tellWishes, settleContests } from "./more";
+import { mountPay } from "./pay";
+import { payMode } from "./paymode";
 import { mountOauth, oauthOn } from "./oauth";
 import { mountPush, tellOne } from "./push";
 import type { HomeView, PassView, PeddlerView, PetView, PresentView } from "../shared/api";
@@ -117,6 +119,11 @@ export interface Env {
   CF_TURN_KEY_TOKEN?: string;
   /** 별 충전을 받는 결제 대행사(정해지면 이름). 없으면 충전 판이 '준비 중'이다. */
   PAY_PROVIDER?: string;
+  /**
+   * 시험 결제를 켤 둥지의 id, 쉼표로 여럿("a1b2…,c3d4…"). 그 둥지의 사람은 충전하면 블라썸 안의 시험 결제창이 떠서
+   * 돈 없이 별을 받는다(worker/pay.ts). "*"(모든 둥지)는 TEST_PASSWORD_AUTH=1 인 로컬 시험에서만 켜진다.
+   */
+  PAY_TEST_COUPLES?: string;
   /** 운영자가 별을 넣어 주는 비밀(머리글 x-admin). 없으면 그 길이 닫혀 있다. */
   ADMIN_SECRET?: string;
   /** 네이버 로그인 앱(developers.naver.com)의 Client ID·Secret. 둘 다 있어야 네이버로 들어오기가 켜진다(worker/oauth.ts). */
@@ -417,8 +424,8 @@ async function respondHome(c: C, coupleId: string, rewards: Reward[] = [], added
     occasion: p.occasion,
   }));
   const pets = petRows.results as unknown as PetView[];
-  // payments: 별을 돈으로 살 수 있나(결제 대행사가 붙었나). 아니면 별이 없는 사람에게 화면이 별 것을 감춘다.
-  const ownerExtras = owner ? { ...(await ownerView(db, couple, user, t)), payments: Boolean(c.env.PAY_PROVIDER) } : {};
+  // payments: 별을 충전할 수 있나(결제 대행사가 붙었거나 시험 결제를 켠 둥지). 아니면 별이 없는 사람에게 화면이 별 것을 감춘다.
+  const ownerExtras = owner ? { ...(await ownerView(db, couple, user, t)), payments: payMode(c.env, couple.id) !== null } : {};
   const view = homeView(couple, state, t, {
     owner,
     members: await members(db, couple.id, online),
@@ -2268,6 +2275,7 @@ const H = {
 };
 export type Helpers = typeof H;
 mountMore(app, H);
+mountPay(app, H);
 mountOauth(app, H);
 mountPush(app, H);
 

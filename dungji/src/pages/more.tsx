@@ -27,7 +27,7 @@ import {
 import { wearDef, type Look } from "../../shared/look";
 import { ApiError, del, get, post, put } from "../lib/api";
 import { josa } from "../lib/josa";
-import { starsShown } from "../lib/stars";
+import { onStarsChanged, starsShown } from "../lib/stars";
 import { useToast } from "../lib/toast";
 import { ItemThumb } from "../room/Thumb";
 import { Feathers, Icon, Price, Stars } from "../ui/icons";
@@ -35,6 +35,7 @@ import { useConfirm } from "../ui/confirm";
 import { Sheet } from "../ui/sheet";
 import type { HomeActions } from "./Home";
 import { Portrait } from "./nest-sheets";
+import { ChargePacks } from "./pay";
 
 // ── 찜 ──────────────────────────────────────────────────────────
 
@@ -160,9 +161,12 @@ export function StarsBody() {
   const toast = useToast();
   const [view, setView] = useState<StarsView | null>(null);
   useEffect(() => {
-    get<{ stars: StarsView }>("/stars")
-      .then((r) => setView(r.stars))
-      .catch(() => toast.show("별을 불러오지 못했어요."));
+    const load = () =>
+      get<{ stars: StarsView }>("/stars")
+        .then((r) => setView(r.stars))
+        .catch(() => toast.show("별을 불러오지 못했어요."));
+    void load();
+    return onStarsChanged(() => void load());
   }, [toast]);
   return (
     <>
@@ -175,29 +179,7 @@ export function StarsBody() {
             <Stars n={view.stars} className="text-heading font-semibold" />
           </div>
           <p className="mt-3 text-aside text-dim">별은 충전해서만 생겨요. 그때만·우리만 가질 수 있는 것에 써요: 시즌 물건과 옷, 날씨 장수의 물건, 짝 옷, 커플 몸짓, 각인 물건, 시즌 패스. 깃털로 사는 것은 별로 사지 않아요.</p>
-          <ul className="mt-4 grid grid-cols-3 gap-2">
-            {view.packs.map((p) => (
-              <li key={p.key} className="flex flex-col items-center rounded-xl bg-glass p-3 text-center">
-                <Stars n={p.stars} className="text-title font-semibold" />
-                <span className="tnum mt-1 text-aside text-dim">{p.won.toLocaleString("ko-KR")}원</span>
-                <button
-                  type="button"
-                  disabled={!view.payments}
-                  className="btn btn-approve mt-2 h-11 min-h-0 w-full text-ui"
-                  onClick={async () => {
-                    try {
-                      await post("/stars/charge", { pack: p.key });
-                    } catch (e) {
-                      toast.show(e instanceof ApiError ? e.message : "충전하지 못했어요.");
-                    }
-                  }}
-                >
-                  충전
-                </button>
-              </li>
-            ))}
-          </ul>
-          {!view.payments && <p className="mt-2 text-aside text-dim">별 충전은 결제를 붙이는 대로 열려요.</p>}
+          <ChargePacks view={view} />
           {view.history.length > 0 && (
             <>
               <h3 className="mt-5 mb-2 text-ui font-semibold">별 내역</h3>
