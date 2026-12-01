@@ -212,8 +212,8 @@ describe("방 안의 길과 자리", () => {
         const [hx, hy] = headAt(s.at.x, s.at.y, s.z, s.face);
         expect(hx - ox, `${turn} ${s.index}`).toBeCloseTo(fit.head[0], 6);
         expect(hy - oy, `${turn} ${s.index}`).toBeCloseTo(fit.head[1], 6);
-        // 누운 그림을 앞모습(돌림 0·1)에서는 -10°, 뒷모습에서는 1.75° 돌려야 그림 속 곰 자리에 맞는다(LIE_TILT 의 뜻으로는 부호가 반대)
-        expect(s.tilt, `${turn}`).toBe(turn < 2 ? 10 : -1.75);
+        // 누운 그림을 앞모습(돌림 0·1)에서는 -9°, 뒷모습에서는 1.25° 돌려야 그림 속 곰 자리에 맞는다(LIE_TILT 의 뜻으로는 부호가 반대)
+        expect(s.tilt, `${turn}`).toBe(turn < 2 ? 9 : -1.25);
         // 누운 자리는 침대 넓이 안
         expect(s.at.x).toBeGreaterThan(1);
         expect(s.at.y).toBeGreaterThan(1);

@@ -1,5 +1,5 @@
 // 사용자가 그린 그림의 테두리를 더 어둡게, 더 굵게 한다(char-poses.mjs 의 쓰는 것, furniture-art.mjs 의 가구). 캐릭터 선의
-// 굵기(char-sprites.mjs·char-poses.mjs 의 THICK)도 여기의 LINE_WIDTH·charThick 로 정한다.
+// 굵기는 여기의 CHAR_THICK 이다(char-sprites.mjs·char-poses.mjs 가 정수 원판으로 넓힌다, LINE_WIDTH 를 곱하지 않는다).
 // 사용자는 칠한 곳마다 같은 색 계열의 조금 어두운 색으로 테두리를 그린다(빨강 238,50,50 에 217,42,42, 흰 털 255 에 244,
 // 나무 209,169,133 에 183,141,104). 그림의 주된 색들 가운데, 같은 색 계열의 더 밝은 색 바로 곁에 붙어 있는 더 어두운 색을
 // 테두리 색으로 보고, 그 화소를 OUTLINE 만큼 어둡게 한다. 두 색이 섞인 가장자리 화소는 테두리 색이 섞인 만큼만 어둡게 한다.
@@ -134,10 +134,10 @@ export function darkenOutlines(rgba, w, h, k = OUTLINE) {
 
 // ── 선 굵기 ──────────────────────────────────────────────────────
 
-/** 사용자가 정한 선 굵기: 그림에 보이는 선(캐릭터는 그린 선을 BASE_THICK 만큼 넓힌 선, 소품·가구는 칠한 테두리)의 1.3배(면적으로) */
+/** 사용자가 정한 소품·가구 테두리 굵기: 칠한 테두리의 1.3배(면적으로). 캐릭터 선은 CHAR_THICK 그대로다. */
 export const LINE_WIDTH = Number(process.env.LINE_WIDTH ?? 1.3);
-/** 캐릭터 선을 그린 것보다 먼저 넓히던 반지름(px): 방을 작게 볼 때도 보이게. LINE_WIDTH 는 이 위에 곱한다. */
-export const BASE_THICK = 2;
+/** 캐릭터 선(서 있는·걷는·누운 모습, 모자 위 귀)을 그린 것보다 넓히는 반지름(px, 정수 원판): 방을 작게 볼 때도 보이게 */
+export const CHAR_THICK = 2;
 
 /** inside 가 1 인 곳마다 inside 가 0 인 가장 가까운 화소까지의 제곱 거리(Felzenszwalb 거리 변환) */
 function insideDistance(inside, w, h) {
@@ -236,35 +236,7 @@ export function thickenSoft(a, w, h, r) {
   return out;
 }
 
-/** 몫(0~1)을 반지름 r(정수) 픽셀 원판 안의 가장 진한 값으로 넓힌다: 캐릭터 선을 BASE_THICK 만큼 넓히던 방식 */
-export function thickenDisc(a, w, h, r) {
-  const offs = [];
-  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (dx * dx + dy * dy <= r * r) offs.push([dx, dy]);
-  const out = new Float32Array(w * h);
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const v = a[y * w + x];
-      if (!v) continue;
-      for (const [dx, dy] of offs) {
-        const X = x + dx;
-        const Y = y + dy;
-        if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
-        const j = Y * w + X;
-        if (out[j] < v) out[j] = v;
-      }
-    }
-  return out;
-}
-
 const areaOf = (a) => a.reduce((s, v) => s + v, 0);
-/** 둘레를 pad 칸 비워 넓힐 자리를 둔다 */
-function padded({ a, w, h }, pad) {
-  const W = w + 2 * pad;
-  const out = new Float32Array(W * (h + 2 * pad));
-  for (let y = 0; y < h; y++) out.set(a.subarray(y * w, (y + 1) * w), (y + pad) * W + pad);
-  return { a: out, w: W, h: h + 2 * pad };
-}
-
 /**
  * 선들(몫 0~1)을 thickenSoft 로 넓힌 면적의 합이 target 이 되는 반지름(이분 탐색, 0.01px 안).
  * 굵기는 폭 대신 면적으로 맞춘다: 선의 길이는 그대로라 면적의 비가 곧 폭의 비이고, 방향마다 다른 픽셀 원판의 폭에 휘둘리지 않는다.
@@ -279,13 +251,6 @@ export function radiusFor(maps, target) {
     else hi = r;
   }
   return (lo + hi) / 2;
-}
-
-/** 캐릭터 선(그린 선 레이어들의 투명도 { a, w, h })의 넓히는 반지름: BASE_THICK 원판으로 넓히던 선 면적의 LINE_WIDTH 배 */
-export function charThick(lines, k = LINE_WIDTH) {
-  const maps = lines.map((l) => padded(l, 16));
-  const base = maps.reduce((s, m) => s + areaOf(thickenDisc(m.a, m.w, m.h, BASE_THICK)), 0);
-  return radiusFor(maps, k * base);
 }
 
 /** 칠한 테두리로 보지 않는 폭(px): 이보다 두꺼운 '테두리 색'은 선이 아니라 그늘·무늬로 칠한 곳이다 */

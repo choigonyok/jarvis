@@ -1,6 +1,6 @@
 // 서 있는 그림(char-sprites.mjs) 밖의 그림을 PSD 에서 뽑는다: 침대에 누운 모습과, 머리에 쓰거나 몸에 두르는 것(모자·망토).
-// 서 있는 그림과 같은 비율 K, 같은 선 굵기(그린 선을 2px 원판으로 넓힌 선 면적의 1.3배: outline.mjs 의 charThick), 같은 선 색
-// (몸 색을 LINE 만큼 어둡게)으로 만든다. 쓰는 것은 사용자가 칠한 테두리를 어둡게 하고 1.3배로 굵게 한다(darkenOutlines·thickenOutlines).
+// 서 있는 그림과 같은 비율 K, 같은 선 굵기(2px 원판: outline.mjs 의 CHAR_THICK), 같은 선 색(몸 색을 LINE 만큼 어둡게)으로
+// 만든다. 쓰는 것은 사용자가 칠한 테두리를 어둡게 하고 1.3배로 굵게 한다(darkenOutlines·thickenOutlines).
 //
 //   누운 모습: node --experimental-strip-types scripts/char-poses.mjs lie <character_lying.psd>
 //     그룹 lay_front(얼굴이 보임)·lay_back(뒤통수 쪽이 보임) 안에 부위마다 칠 레이어와 선 레이어(이름에 line)가 아래에서
@@ -9,7 +9,7 @@
 //     사용자는 침대 그림(furniture-art.mjs)에 누운 곰처럼 머리가 왼쪽 위(lay_front)·오른쪽 아래(lay_back)로 그렸다. 화면은
 //     얼굴 그림을 머리가 오른쪽 위·발이 왼쪽 아래, 뒤통수 그림을 머리가 왼쪽 아래·발이 오른쪽 위로 쓰므로(src/life/sprite.tsx 의
 //     SleepingSprite) 좌우로 뒤집어 뽑는다. 그린 방향의 침대(돌림 1·3)에서는 화면이 다시 뒤집어 그린 그대로 보인다.
-//     칠·선·눈은 서 있는 그림(char-sprites.mjs)과 같다: 선 색은 몸 색을 LINE 만큼 어둡게, 선은 charThick 만큼, 눈은 1px 두껍게.
+//     칠·선·눈은 서 있는 그림(char-sprites.mjs)과 같다: 선 색은 몸 색을 LINE 만큼 어둡게, 선은 THICK(2px) 만큼, 눈은 1px 두껍게.
 //     → public/chars/{bear,rabbit,cat}/lie-{face,back}-<색>.png, 각 폴더 meta.json 의 lie(크기·머리 가운데와 반지름·기준점)
 //   모자 위 귀: node --experimental-strip-types scripts/char-poses.mjs ears <모자위귀.psd>
 //     레이어 "곰귀·토끼귀·고양귀"(앞모습에서 모자에 가려지는 쪽 귀를 모자 위로 다시 그린 것)
@@ -37,10 +37,12 @@ import { join } from "node:path";
 import { initializeCanvas, readPsd } from "ag-psd";
 import { PNG } from "pngjs";
 import { COLORS } from "../shared/look.ts";
-import { charThick, darkenOutlines, thickenOutlines, thickenSoft } from "./outline.mjs";
+import { CHAR_THICK, darkenOutlines, thickenOutlines } from "./outline.mjs";
 
 /** PSD 1px → 그림 K px(서 있는 그림과 같다) */
 const K = 881 / 881;
+/** 선을 두껍게 하는 반지름(원본 px, 서 있는 그림과 같다) */
+const THICK = CHAR_THICK;
 /** 선 색: 몸 색을 LINE 만큼 어둡게(char-sprites.mjs 와 같은 값: 몸 색의 0.8배) */
 const LINE = Number(process.env.LINE ?? 0.2);
 /** 눈 색(서 있는 그림의 눈과 같다) */
@@ -324,13 +326,6 @@ function paint(rgba, thick, c, eyes) {
   return out;
 }
 
-/** 선 마스크(0/1)를 캐릭터 선 굵기로: 반지름은 charThick(그린 선 면적으로 정한다) */
-function thickLine(mask, W, H) {
-  const a = Float32Array.from(mask);
-  const r = charThick([{ a, w: W, h: H }]);
-  return { r, thick: thickenSoft(a, W, H, r) };
-}
-
 /** 누운 모습의 방향 → PSD 그룹 */
 const LIE_VIEWS = [
   ["face", "lay_front"],
@@ -346,14 +341,13 @@ function alphaOf(l) {
   return { x0: l.left ?? 0, y0: l.top ?? 0, w, h, a };
 }
 
-/** 원 모양으로 넓힌다. soft 면 반지름 r(소수도)의 가장자리 한 칸은 걸친 만큼(선, outline.mjs 의 thickenSoft), 아니면 정수 원판(눈). 레이어는 그만큼 커진다. */
-function widen(p, r, soft) {
+/** 반지름 r(정수) 원판 안의 가장 진한 값으로 넓힌다(선·눈): 선이 두꺼워지고 가장자리의 부드러움은 그대로. 레이어는 그만큼 커진다. */
+function widen(p, r) {
   const R = Math.ceil(r);
   const w = p.w + 2 * R;
   const h = p.h + 2 * R;
   const a = new Float32Array(w * h);
   for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) a[(y + R) * w + x + R] = p.a[y * p.w + x];
-  if (soft) return { x0: p.x0 - R, y0: p.y0 - R, w, h, a: thickenSoft(a, w, h, r) };
   const out = new Float32Array(w * h);
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
@@ -392,7 +386,7 @@ function boundsOf(ps) {
  * (귀 그룹 ear_<캐릭터> 는 그 캐릭터의 것만, 숨긴 레이어는 빼고, 이름 끝의 "(bear,rabbit)" 은 그 캐릭터들에게만). 눈도 쌓인 차례대로
  * 그린다(귀가 눈 위에 오는 캐릭터가 있다).
  */
-function lieParts(group, char, thick) {
+function lieParts(group, char) {
   const parts = [];
   (function walk(ls) {
     for (const l of ls ?? []) {
@@ -407,7 +401,7 @@ function lieParts(group, char, thick) {
       if (only && !only[1].split(",").map((s) => s.trim()).includes(char)) continue;
       const raw = alphaOf(l);
       const kind = /^eyes/.test(name) ? "eye" : /line/.test(name) ? "line" : "fill";
-      parts.push({ name, kind, raw, p: kind === "eye" ? widen(raw, 1, false) : kind === "line" ? widen(raw, thick, true) : raw });
+      parts.push({ name, kind, raw, p: kind === "eye" ? widen(raw, 1) : kind === "line" ? widen(raw, THICK) : raw });
     }
   })(group.children);
   return parts;
@@ -460,16 +454,6 @@ function lie(file) {
     if (!g) throw new Error(`그룹 ${name} 이 없어요`);
     return g;
   };
-  // 선 굵기: 두 방향의 모든 선 레이어(모든 캐릭터의 귀까지)로 서 있는 그림과 같은 규칙(charThick)
-  const lines = [];
-  (function walk(ls) {
-    for (const l of ls ?? []) {
-      if (l.children) walk(l.children);
-      else if (/line/.test(l.name ?? "") && l.imageData?.width) lines.push(alphaOf(l));
-    }
-  })(LIE_VIEWS.map(([, g]) => group(g)));
-  const thick = charThick(lines);
-  console.log(`선을 넓히는 반지름 ${thick.toFixed(2)}px`);
   const anchorLayer = top.find((l) => /^anchor_lay/.test(l.name ?? "") && l.imageData);
   if (!anchorLayer) throw new Error("기준점 레이어 anchor_lay 가 없어요");
   const ab = boundsOf([alphaOf(anchorLayer)]);
@@ -480,11 +464,11 @@ function lie(file) {
     mkdirSync(outDir, { recursive: true });
     const lieMeta = {};
     for (const [pose, groupName] of LIE_VIEWS) {
-      const parts = lieParts(group(groupName), char, thick);
+      const parts = lieParts(group(groupName), char);
       const headPart = parts.find((q) => q.kind === "fill" && q.name === "head");
       if (!headPart) throw new Error(`${groupName} 에 칠 레이어 head 가 없어요`);
       const b = boundsOf(parts.map((q) => q.raw));
-      const pad = Math.ceil(thick) + 4;
+      const pad = THICK + 4;
       const crop = { x0: b.x0 - pad, y0: b.y0 - pad, x1: b.x1 + 1 + pad, y1: b.y1 + 1 + pad };
       for (const [key, col] of Object.entries(COLORS)) {
         const fill = hex(col.base);
@@ -518,9 +502,9 @@ function ears(file) {
   const anchor = anchorOf(canvas(/^head_anchor/), W, H);
   for (const [char, layer] of EAR_LAYERS) {
     const rgba = canvas(layer);
-    const { thick, r } = thickLine(inkOf(rgba, W * H), W, H);
+    const thick = dilate(inkOf(rgba, W * H), W, H, THICK);
     const b = bbox(rgba, W, H);
-    const pad = Math.ceil(r) + 4;
+    const pad = THICK + 4;
     const crop = { x0: b.x0 - pad, y0: b.y0 - pad, x1: b.x1 + pad, y1: b.y1 + pad };
     const outDir = join("public/chars", char);
     for (const [key, col] of Object.entries(COLORS))
