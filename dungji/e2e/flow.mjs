@@ -120,16 +120,17 @@ await a.waitForTimeout(300);
 check("먼지가 두 개로", (await dirtCount(a)) === 2, await dirtCount(a));
 
 // ── 상점에서 사면 방에 놓이고 바로 고른 채 꾸미기 ──
-// 방이 메뉴 줄 위로 넘어갈 만큼 내린 채로 상점을 연다: 사고 나면 방이 다시 보이는 데까지 올라와야 한다.
-// (작은 폰 높이에서만 그만큼 내려가므로 이 대목만 화면을 낮춘다.)
+// 우리 방 칸은 화면이 넘어가지 않는다: 낮은 폰에서도 방이 머리 줄 바로 아래부터 화면 끝까지 채운다(이 대목만 화면을 낮춘다).
 await a.setViewportSize({ width: 390, height: 560 });
-const hiddenBefore = await a.evaluate(() => {
-  const shop = [...document.querySelectorAll("button")].find((b) => b.textContent.includes("상점"));
-  window.scrollBy(0, shop.getBoundingClientRect().top - 70);
-  const nav = document.querySelector('nav[aria-label="블라썸 메뉴"]').getBoundingClientRect();
-  return document.querySelector(".sky").getBoundingClientRect().top < nav.bottom;
-});
-check("(준비) 상점을 열 때 방 위쪽이 화면 밖에 있다", hiddenBefore);
+await a.waitForTimeout(200);
+const filled = await a.evaluate(() => ({
+  scroll: document.documentElement.scrollHeight - innerHeight,
+  head: Math.round(document.querySelector(".home-head").getBoundingClientRect().bottom),
+  sky: Math.round(document.querySelector(".sky").getBoundingClientRect().top),
+  bottom: Math.round(document.querySelector(".sky").getBoundingClientRect().bottom),
+  vh: innerHeight,
+}));
+check("우리 방은 넘어가지 않고 방이 머리 줄 아래를 다 채운다", filled.scroll <= 0 && Math.abs(filled.sky - filled.head) <= 1 && filled.bottom === filled.vh, filled);
 await a.getByRole("button", { name: "상점", exact: true }).click();
 // 시즌이 있는 달에는 '이달의 것' 칸이 먼저 열린다
 await a.getByRole("tab", { name: "가구" }).click();
@@ -146,12 +147,12 @@ check("산 탁자가 골라져 있다", (await node.getAttribute("aria-pressed")
 // (시트를 닫는 뒤로가기가 그 스크롤을 끊거나 상점을 연 자리로 되돌리면 방 위쪽이 메뉴 줄 아래로 숨는다.)
 await a.waitForTimeout(900);
 const framed = await a.evaluate(() => {
-  const nav = document.querySelector('nav[aria-label="블라썸 메뉴"]').getBoundingClientRect();
+  const nav = document.querySelector(".home-head").getBoundingClientRect();
   const room = document.querySelector(".sky").getBoundingClientRect();
   const done = [...document.querySelectorAll("button")].find((b) => b.textContent.includes("다 꾸몄어요")).getBoundingClientRect();
   return { navBottom: Math.round(nav.bottom), roomTop: Math.round(room.top), doneBottom: Math.round(done.bottom), vh: innerHeight };
 });
-check("산 뒤 방 전체와 옮기기 줄이 한 화면에 보인다", framed.roomTop >= framed.navBottom && framed.doneBottom <= framed.vh, framed);
+check("산 뒤 방과 옮기기 줄이 한 화면에 보인다", framed.roomTop >= framed.navBottom && framed.doneBottom <= framed.vh, framed);
 await a.setViewportSize({ width: 390, height: 844 });
 await a.waitForTimeout(200);
 
@@ -317,6 +318,7 @@ const c = await open(moon, `/h/${slug}`);
 check("놀러 온 이웃에게 도움 안내", await c.getByText("오늘 3개 더 치워 줄 수 있어요").isVisible());
 await tapDirt(c);
 check("이웃 청소 +2", await toastHas(c, "이웃 방 청소"));
+await c.getByRole("button", { name: "한마디 남기기" }).click();
 await c.getByLabel("방명록에 남길 말").fill("탁자가 귀여워요!");
 await c.getByRole("button", { name: "남기기" }).click();
 check("방명록 +5", await toastHas(c, "방명록"));

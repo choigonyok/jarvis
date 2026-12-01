@@ -80,7 +80,9 @@ const art = await a.evaluate(() => {
 });
 check("해와 방 그림이 받아졌다", art.room && art.sun, art);
 check("그림은 화면 읽기에서 뺀다", (await a.locator(".entry-scene").getAttribute("aria-hidden")) === "true");
-check("글꼴은 프리텐다드 하나", await a.evaluate(() => getComputedStyle(document.querySelector("h1")).fontFamily.startsWith('"Pretendard Variable"') && getComputedStyle(document.querySelector(".entry-oauth")).fontFamily.startsWith('"Pretendard Variable"')));
+// 웹킷은 글꼴 이름을 따옴표 없이 돌려준다
+const pretendard = (el) => /^"?Pretendard Variable"?,/.test(getComputedStyle(el).fontFamily);
+check("글꼴은 프리텐다드 하나", await a.evaluate(`(${pretendard})(document.querySelector("h1")) && (${pretendard})(document.querySelector(".entry-oauth"))`));
 check("주소창 색이 현관의 바탕색", (await a.locator('meta[name="theme-color"]').getAttribute("content")) === "#f6e6da");
 
 // ── 처음 판: 네이버·Google 만 ──

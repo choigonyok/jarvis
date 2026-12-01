@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { itemDef, plantDef, themeDef } from "../../shared/catalog";
 import type { HomeResponse, HomeView, ItemView, Me, Member, Reward } from "../../shared/api";
 import { liveLine, UNNAMED } from "../../shared/news";
@@ -11,7 +11,7 @@ import { useCall } from "../lib/call";
 import { EMBEDDED, tellParent } from "../lib/embed";
 import { useLive } from "../lib/live";
 import { go, goBackTo, linkTo, useLocation } from "../lib/router";
-import { daysSince, phaseOf, todayKey } from "../lib/time";
+import { phaseOf, todayKey } from "../lib/time";
 import { useToast } from "../lib/toast";
 import { josa } from "../lib/josa";
 import { Room, SKY, type MoveTo } from "../room/Room";
@@ -19,7 +19,7 @@ import { proj, roomBox } from "../room/iso";
 import { RoomZoom } from "../room/zoom";
 import { useLife } from "../life/useLife";
 import { SKY_NAME } from "../../shared/places";
-import { ActorMenu, NestPanel, VisitActions, type MenuAction } from "./life";
+import { ActorMenu, VisitActions, type MenuAction } from "./life";
 import { ChronicleSheet, CollectionSheet, GiftsSheet, LeaveSheet, PhotoSheet, SendGiftSheet, WardrobeSheet } from "./nest-sheets";
 import { Feathers, Icon, Stars as StarCount } from "../ui/icons";
 import { setRoomSky, situationNow } from "../life/sprite";
@@ -27,16 +27,14 @@ import { uploadRoomImage } from "../lib/snap";
 import { BoothSheet } from "./booth";
 import { ContestSheet } from "./contest";
 import { InspectSheet, OpenedSheet, PassSheet, PeddlerSheet, PetsSheet, RoomSetsSheet, StarsSheet, UnlockSheet, WidgetSheet, WishSheet, type Opened } from "./more";
-import { afterSheets } from "../ui/sheet";
 import { DiaryPanel } from "./Diary";
 import { GuestbookPanel } from "./Guestbook";
 import { NeighborsPanel } from "./Neighbors";
 import { CareSheet, ItemSheet, LedgerSheet, NameSheet, SettingsSheet, ShopSheet, StorageSheet, type ShopTab } from "./sheets";
-import { FirstWeek, InviteCard, JoinedSheet, joinedToCelebrate } from "./invite";
+import { JoinedSheet, joinedToCelebrate, nextFirst } from "./invite";
+import { Faces, FirstLead, InviteLead, NestSheet, partOfDay, PersonCard, StatChips, subLine, TAB_NAMES, TabNav, TodayCard, TodaySheet, ToolRail, useWidth, type Tab, type Task } from "./home-parts";
 import { MoreSheet, moreBadge } from "./more-menu";
 import { starsShown } from "../lib/stars";
-
-type Tab = "room" | "diary" | "guestbook" | "neighbors";
 
 type SheetState =
   | null
@@ -66,7 +64,9 @@ type SheetState =
   | { kind: "inspect"; keys: string[]; title: string; tag?: string | null }
   | { kind: "opened"; opened: Opened }
   | { kind: "more" }
-  | { kind: "joined" };
+  | { kind: "joined" }
+  | { kind: "today" }
+  | { kind: "nest" };
 
 export interface HomeActions {
   /** 서버에 쓰고 돌아온 둥지로 화면을 바꾼다. 실패하면 이유를 알리고 null. */
@@ -141,28 +141,12 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
   const moveFailed = useRef(false);
   const told = useRef(false);
   const roomRef = useRef<HTMLDivElement>(null);
-  const navRef = useRef<HTMLElement>(null);
-  const barRef = useRef<HTMLDivElement>(null);
-  const [framing, setFraming] = useState(0);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [trial, setTrial] = useState<Trial | null>(null);
+  /** 배율 단추를 둘 자리(폰은 방 아래 카드 위, 패드는 오른쪽 아래, 넓은 화면은 방 판 왼쪽 아래) */
+  const [zoomSlot, setZoomSlot] = useState<HTMLDivElement | null>(null);
+  const width = useWidth();
   const life = useLife(home, me);
-
-  // 꾸미기를 시작하면 방과 그 아래 옮기기 줄이 한 화면에 들어오게 옮긴다(이미 보이면 그대로).
-  // 둘 다 들어가지 않는 작은 화면이면 방 위쪽을 메뉴 줄 바로 아래에 맞추고, 줄은 내려서 본다.
-  useEffect(() => {
-    if (!framing) return;
-    afterSheets(() => {
-      const room = roomRef.current?.getBoundingClientRect();
-      if (!room) return;
-      const top = (navRef.current?.getBoundingClientRect().bottom ?? 0) + 8;
-      const bottom = (barRef.current?.getBoundingClientRect().bottom ?? room.bottom) + 12;
-      const need = bottom - window.innerHeight;
-      const most = room.top - top;
-      const dy = need > most ? most : Math.min(Math.max(0, need), most);
-      if (Math.abs(dy) > 1) window.scrollBy({ top: dy, behavior: "smooth" });
-    });
-  }, [framing]);
 
   const tabParam = loc.query.get("tab") as Tab | null;
   const owner = home?.owner ?? slug === me.home;
@@ -320,7 +304,6 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
     setSheet(null);
     setEditing(true);
     setSelected(itemId);
-    setFraming((n) => n + 1);
   }, []);
 
   const tryItem = useCallback(
@@ -336,7 +319,6 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
       setSheet(null);
       setEditing(true);
       setSelected("trial");
-      setFraming((n) => n + 1);
       toast.show(`${josa(def.name, "을", "를")} 놓아 봤어요. 옮겨 보고 마음에 들면 사요`);
     },
     [home, toast],
@@ -347,7 +329,6 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
     setEditing(false);
     setSelected(null);
     setPreview(key);
-    setFraming((n) => n + 1);
   }, []);
 
   const actions: HomeActions = useMemo(
@@ -421,8 +402,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
   const shown: HomeView = preview ? withTheme(base, preview) : base;
   const view: HomeView = trial ? { ...shown, items: [...shown.items, { id: "trial", key: trial.key, place: "room", x: trial.x, y: trial.y, turn: trial.turn, wall: trial.wall }] } : shown;
   const solo = owner && home.members.length < 2;
-  const showRoom = () => roomRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
-  const care = owner ? careTasks({ home, wroteToday, actions, onDiary: () => setTab("diary"), onRoom: showRoom }) : [];
+  const care = owner ? careTasks({ home, wroteToday, actions, onDiary: () => setTab("diary"), onRoom: () => setSheet(null) }) : [];
   const selectedItem = view.items.find((i) => i.id === selected);
   const fresh = (what: "guestbook" | "diary") => Boolean(home.news?.[what] && home.news[what]! > seenAt(home.id, what));
 
@@ -626,10 +606,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
     toast.show("저쪽 벽에는 자리가 없어요");
   }
 
-  const startEditing = () => {
-    setEditing(true);
-    setFraming((n) => n + 1);
-  };
+  const startEditing = () => setEditing(true);
 
   /** 상대가 들어와 있으면 통화, 아니면 부르는 길(방에서 콕 찌르기)을 알린다 */
   const callPartner = () => {
@@ -638,59 +615,100 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
     else toast.show(`${partner.name}님이 들어오면 통화할 수 있어요. 방에서 ${partner.name}님을 눌러 콕 찔러 불러 보세요`);
   };
 
-  /** 초대 카드로 내려가 '초대 보내기'에 손이 가게 */
-  const showInvite = () => {
-    const card = document.getElementById("invite-card");
-    card?.scrollIntoView({ behavior: "smooth", block: "center" });
-    card?.querySelector<HTMLButtonElement>(".btn-approve")?.focus({ preventScroll: true });
-  };
-
-  /** 넓은 화면의 '돌볼 것': 방 아래의 목록으로 */
-  const showCare = () => document.getElementById("care")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  /** 초대 카드가 있는 '오늘' 시트를 연다 */
+  const showInvite = () => setSheet({ kind: "today" });
 
   const visitorsLine =
     home.visits.today > 0 ? `오늘 이웃 ${home.visits.today}명이 다녀갔어요` : "오늘은 아직 다녀간 이웃이 없어요";
 
-  const tools = owner ? (
-    <div className="flex shrink-0 items-center gap-1">
-      {home.coins !== undefined && (
-        <button
-          type="button"
-          onClick={() => setSheet({ kind: "ledger" })}
-          className="focus-ring flex h-11 items-center rounded-full bg-glass px-3.5 text-ui font-medium"
-          aria-label={`깃털 ${home.coins}개, 내역 보기`}
-        >
-          <Feathers n={home.coins} />
+  const when = partOfDay(now);
+  const roomTab = tab === "room";
+  const dot = (t: Tab) => (t === "guestbook" || t === "diary") && owner && tab !== t && fresh(t);
+  const openTool = (kind: "shop" | "wardrobe" | "storage" | "more") => setSheet({ kind });
+  const openToday = () => setSheet({ kind: "today" });
+  // 우리 블라썸의 상대: 머리 위 이름표를 누르면 콕 찌른다
+  const people =
+    owner && partner && life?.people
+      ? { ...life.people, [partner.id]: { label: life.people[partner.id]?.label ?? partner.name, tag: partner.name, go: { label: `${partner.name} 콕 찌르기`, run: () => void poke(partner.id) } } }
+      : life?.people;
+  // 접힌 할 일 카드의 첫머리: 혼자면 초대, 할 일이 없고 처음 두 주면 처음 할 것
+  const first = owner && !solo && !care.length ? nextFirst(home) : null;
+  const firstGo: Record<string, () => void> = { partner: showInvite, buy: () => setSheet({ kind: "shop" }), diary: () => setTab("diary"), visit: () => setTab("neighbors") };
+  const lead = solo ? <InviteLead home={home} onOpen={openToday} /> : first ? <FirstLead step={first} onOpen={openToday} onGo={firstGo[first.key]} /> : undefined;
+  const today = (open: boolean) => <TodayCard tasks={care} when={when} open={open} lead={open ? undefined : lead} onAll={openToday} onNeighbors={() => setTab("neighbors")} />;
+  const visitCard = (
+    <section className="visit float-card" aria-label="놀러 와서 할 것">
+      <VisitActions home={home} life={life} me={me.id} onHome={setHome} />
+      <div className="mt-2 flex items-center gap-2 pl-1">
+        <p className="min-w-0 flex-1 text-aside text-dim">
+          {(home.helpLeft ?? 0) > 0 && home.dirt.length > 0
+            ? `먼지를 누르면 청소를 도와줄 수 있어요. 오늘 ${home.helpLeft}개 더 치워 줄 수 있어요.`
+            : home.dirt.length === 0
+              ? "깨끗한 방이에요. 방명록에 한마디 남겨 보세요."
+              : "오늘은 충분히 도와줬어요. 방명록에 한마디 남겨 보세요."}
+        </p>
+        <button type="button" className="btn btn-pill h-11 shrink-0 px-3.5 text-ui" onClick={() => setTab("guestbook")}>
+          <Icon name="chat" className="size-4" />
+          한마디 남기기
         </button>
-      )}
-      {home.stars !== undefined && starsShown(home) && (
-        <button type="button" onClick={() => setSheet({ kind: "stars" })} className="focus-ring flex h-11 items-center rounded-full bg-glass px-3.5 text-ui font-medium" aria-label={`별 ${home.stars}개, 별 보기`}>
-          <StarCount n={home.stars} />
-        </button>
-      )}
-      <button type="button" className="icon-btn" onClick={() => setSheet({ kind: "settings" })} aria-label="블라썸 설정">
-        <Icon name="gear" />
-      </button>
-    </div>
+      </div>
+    </section>
+  );
+  const bar = editing ? (
+    <EditBar
+      item={selectedItem}
+      trial={selectedItem?.id === "trial" ? { coins: home.coins ?? 0, stars: home.stars ?? 0 } : undefined}
+      onNudge={nudge}
+      onSwitchWall={switchWall}
+      onTurn={turn}
+      onStore={async () => {
+        if (!selectedItem) return;
+        if (selectedItem.id === "trial") {
+          setTrial(null);
+          setSelected(null);
+          return;
+        }
+        const r = await act(`/items/${selectedItem.id}/store`);
+        if (r) setSelected(null);
+      }}
+      onBuy={async () => {
+        if (!trial) return;
+        const r = await act("/shop/item", { key: trial.key, at: { x: trial.x, y: trial.y, turn: trial.turn, wall: trial.wall } });
+        if (r) {
+          setTrial(null);
+          setSelected(r.added?.place === "room" ? r.added.id : null);
+        }
+      }}
+      onDone={() => {
+        setEditing(false);
+        setSelected(null);
+        setTrial(null);
+      }}
+    />
+  ) : preview ? (
+    <PreviewBar
+      home={home}
+      themeKey={preview}
+      onCancel={() => setPreview(null)}
+      onApply={async () => {
+        const r = await act("/shop/theme", { key: preview });
+        if (r) setPreview(null);
+      }}
+    />
   ) : null;
+  // 방 아래쪽에 뜨는 것: 꾸미기·대 보기 줄, 놀러 온 방의 할 것(넓은 화면은 오른쪽 칸), 폰은 접힌 할 일 카드
+  const bottom = bar ?? (width === "wide" ? null : !owner ? visitCard : width === "phone" ? today(false) : null);
+  const calm = owner && !editing && !preview;
 
   return (
-    <div className="min-h-dvh pb-10">
-      {/* 맨 위 낱말 줄: 이 둥지의 칸들(콘솔 머리글처럼 지금 칸은 굵게). 손님은 앞에 '우리 둥지'로 돌아가는 길. */}
-      <nav
-        ref={navRef}
-        className="sticky top-0 z-30 border-b border-edge-soft bg-background pt-[env(safe-area-inset-top)]"
-        aria-label="블라썸 메뉴"
-      >
-        <div className="mx-auto flex h-12 max-w-page-wide items-center gap-1 px-2 lg:px-6">
-          {!EMBEDDED && owner && (
-            <a className="focus-ring mr-0.5 inline-grid size-11 shrink-0 place-items-center rounded-lg" {...linkTo(`/h/${me.home}`)} aria-label="블라썸 - 우리 방">
-              <img src="/favicon.svg" alt="" width={28} height={28} />
-            </a>
-          )}
-          {!owner && (
+    <div className={`home ${roomTab ? "is-room" : "is-page"}`} data-embedded={EMBEDDED ? "" : undefined}>
+      {/* 머리 줄: 블라썸 이름(누르면 우리 블라썸 시트)과 둘의 이름·함께한 날, 둘의 얼굴, 통화, 설정. 놀러 간 방은 앞에 돌아가는 길.
+          탭은 넓은 화면과 jarvis 안에서 이 줄에, 그 밖에는 화면 아래 유리 막대에 선다. */}
+      <header className="home-head">
+        <div className="home-head-row">
+          {!owner ? (
             <a
-              className="focus-ring inline-flex h-11 items-center gap-0.5 rounded-lg pr-2 pl-1 text-title text-dim"
+              className="home-back focus-ring"
               href={`/h/${me.home}`}
               onClick={(e) => {
                 if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
@@ -701,279 +719,151 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
               <Icon name="back" className="size-4" />
               우리 블라썸
             </a>
-          )}
-          {tabs.map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setTab(t)}
-              aria-current={tab === t ? "page" : undefined}
-              className={`focus-ring relative h-11 min-w-11 rounded-lg px-2.5 text-title ${tab === t ? "font-semibold text-foreground" : "text-dim"}`}
-            >
-              {TAB_NAMES[t](owner)}
-              {tab === t && <span className="absolute inset-x-2.5 bottom-1 h-[2px] rounded-full bg-foreground" aria-hidden />}
-              {(t === "guestbook" || t === "diary") && owner && tab !== t && fresh(t) && (
-                <span className="absolute top-2.5 right-0.5 size-[6px] rounded-full bg-partner" aria-label="새 글" />
-              )}
-            </button>
-          ))}
-        </div>
-      </nav>
-
-      <main className={`mx-auto max-w-page-wide px-4 pt-4 ${tab === "room" ? "lg:max-w-none lg:px-0 lg:pt-0" : "lg:max-w-[46rem] lg:px-8 lg:pt-8"}`}>
-        {/* 방: 폰·패드는 이름판·방·그 아래 단추가 차례로. 넓은 화면은 칸을 나누지 않고 방이 머리 줄 아래 화면을 다 채우며,
-            이름판·단추는 그 위에 뜬다(위: 이름판과 지갑, 아래 가운데: 독, 오른쪽: 세로 줄). */}
-        <section className={tab === "room" ? "relative" : "hidden"} aria-label="방">
-          <div className="lg:pointer-events-none lg:absolute lg:inset-x-0 lg:top-0 lg:z-20">
-            <div className="lg:mx-auto lg:flex lg:max-w-page-wide lg:items-start lg:justify-between lg:gap-4 lg:px-6 lg:pt-4">
-              <div className="hud-lg lg:pointer-events-auto lg:max-w-[30rem] lg:px-5 lg:py-3.5">
-                <Nameplate home={home} onlineIds={onlineIds} meId={me.id} tools={tools && <div className="lg:hidden">{tools}</div>} onInvite={solo ? showInvite : undefined} />
-              </div>
-              {tools && <div className="hud-lg hidden lg:pointer-events-auto lg:block lg:p-1.5">{tools}</div>}
-            </div>
-          </div>
-          <a href="#after-room" className="skip-link">
-            방 건너뛰기
-          </a>
-          <div
-            ref={roomRef}
-            className="sky relative mt-4 overflow-hidden rounded-2xl px-2 pt-5 pb-3 lg:mt-0 lg:h-[max(720px,calc(100dvh-3rem))] lg:rounded-none lg:px-32 lg:pt-40 lg:pb-32"
-            style={{ background: SKY[phase] }}
-          >
-            {phase === "night" && <Stars />}
-            <RoomZoom box={roomBox(home.size)} focus={proj(home.size / 2, home.size / 2, 0.8)} onMove={() => setMenu(null)}>
-              <Room
-                home={view}
-                phase={phase}
-                now={now}
-                editing={editing}
-                selected={selected}
-                onSelect={setSelected}
-                onMove={move}
-                onDirt={clean}
-                onItem={tapItem}
-                onBlocked={() => toast.show("다른 물건이 있는 자리라 놓지 못했어요")}
-                onLift={
-                  owner
-                    ? (id) => {
-                        setEditing(true);
-                        setSelected(id);
-                      }
-                    : undefined
-                }
-                poofs={poofs}
-                showNeeds={owner}
-                label={`${home.name}의 방. 청결 ${home.cleanliness}퍼센트, 먼지 ${home.dirt.length}개`}
-                stage={life?.stage}
-                people={life?.people}
-                onActor={(id, at) => setMenu({ id, ...at })}
-                onFloor={(x, y) => void life?.walk(x, y)}
-                mailFlag={owner && ((home.gifts ?? 0) > 0 || fresh("guestbook"))}
-                onTrace={(id) => {
-                  const tr = home.traces.find((t) => t.id === id);
-                  if (tr) toast.show(`${tr.home}의 ${tr.name}님이 두고 간 꽃이에요`);
-                }}
-                onPresent={(id) => void openPresent(id)}
-                onPeddler={owner ? () => setSheet({ kind: "peddler" }) : undefined}
-              />
-            </RoomZoom>
-            {menu &&
-              (() => {
-                const m = actorMenu(menu.id);
-                return m ? <ActorMenu at={menu} title={m.title} detail={m.detail} actions={m.actions} onClose={() => setMenu(null)} /> : null;
-              })()}
-          </div>
-
-          {/* 방 아래 */}
-          <span id="after-room" tabIndex={-1} className="sr-only">
-            방 아래
-          </span>
-          {editing ? (
-            <div ref={barRef} className="hud-lg lg:absolute lg:bottom-5 lg:left-1/2 lg:z-20 lg:w-[min(36rem,calc(100%-2rem))] lg:-translate-x-1/2 lg:p-1">
-              <EditBar
-                item={selectedItem}
-                trial={selectedItem?.id === "trial" ? { coins: home.coins ?? 0, stars: home.stars ?? 0 } : undefined}
-                onNudge={nudge}
-                onSwitchWall={switchWall}
-                onTurn={turn}
-                onStore={async () => {
-                  if (!selectedItem) return;
-                  if (selectedItem.id === "trial") {
-                    setTrial(null);
-                    setSelected(null);
-                    return;
-                  }
-                  const r = await act(`/items/${selectedItem.id}/store`);
-                  if (r) setSelected(null);
-                }}
-                onBuy={async () => {
-                  if (!trial) return;
-                  const r = await act("/shop/item", { key: trial.key, at: { x: trial.x, y: trial.y, turn: trial.turn, wall: trial.wall } });
-                  if (r) {
-                    setTrial(null);
-                    setSelected(r.added?.place === "room" ? r.added.id : null);
-                  }
-                }}
-                onDone={() => {
-                  setEditing(false);
-                  setSelected(null);
-                  setTrial(null);
-                }}
-              />
-            </div>
-          ) : preview ? (
-            <div ref={barRef} className="hud-lg lg:absolute lg:bottom-5 lg:left-1/2 lg:z-20 lg:w-[min(34rem,calc(100%-2rem))] lg:-translate-x-1/2 lg:p-1">
-              <PreviewBar
-                home={home}
-                themeKey={preview}
-                onCancel={() => setPreview(null)}
-                onApply={async () => {
-                  const r = await act("/shop/theme", { key: preview });
-                  if (r) setPreview(null);
-                }}
-              />
-            </div>
           ) : (
-            <>
-              {/* 폰·패드: 청결과 통화, 그 아래 한 줄의 독 */}
-              <div className="mt-3 space-y-3 lg:hidden">
-                <div className="flex items-center gap-3 rounded-xl bg-glass px-4 py-3">
-                  <CleanMeter value={home.cleanliness} spots={home.dirt.length} />
-                  {owner && partner && (
-                    <button
-                      type="button"
-                      onClick={callPartner}
-                      aria-disabled={!partnerOnline || call.state.s !== "idle"}
-                      className={`btn h-11 shrink-0 px-3.5 ${partnerOnline ? "btn-approve" : "btn-soft"}`}
-                      aria-label={partnerOnline ? `${partner.name}님과 통화하기` : `통화: ${partner.name}님이 나가 있어요`}
-                    >
-                      <Icon name="phone" className="size-[18px]" />
-                      통화
-                    </button>
-                  )}
-                </div>
-                {owner ? (
-                  <Dock storage={storageUsed} badge={moreBadge(home)} onDecorate={startEditing} onOpen={(kind) => setSheet({ kind })} />
-                ) : (
-                  <VisitActions home={home} life={life} me={me.id} onHome={setHome} />
-                )}
-                {owner && shown.peddler && (
-                  <button type="button" onClick={() => setSheet({ kind: "peddler" })} className="flex w-full items-center gap-3 rounded-xl bg-glass px-4 py-3 text-left">
-                    <Icon name={shown.peddler.sky === "snow" ? "snow" : "umbrella"} className="size-5 shrink-0" />
-                    <span className="min-w-0 flex-1 text-body">
-                      {shown.peddler.firstSnow ? "첫눈이에요! " : ""}
-                      {shown.peddler.sky === "snow" ? "눈 오는 날의 장수" : "비 오는 날의 장수"}가 왔어요. 오늘만 파는 물건을 보세요.
-                    </span>
-                    <Icon name="forward" className="size-4 shrink-0 text-dim" />
-                  </button>
-                )}
-                {!owner && (
-                  <p className="rounded-xl bg-glass px-4 py-3 text-body text-dim">
-                    {(home.helpLeft ?? 0) > 0 && home.dirt.length > 0
-                      ? `먼지를 누르면 청소를 도와줄 수 있어요. 오늘 ${home.helpLeft}개 더 치워 줄 수 있어요.`
-                      : home.dirt.length === 0
-                        ? "깨끗한 방이에요. 아래 방명록에 한마디 남겨 보세요."
-                        : "오늘은 충분히 도와줬어요. 아래 방명록에 한마디 남겨 보세요."}
-                  </p>
-                )}
-              </div>
-
-              {/* 넓은 화면: 방 위 아래 가운데에 뜨는 독 하나(나머지 칸은 '더 보기') */}
-              <div className="hidden lg:block">
-                {owner && shown.peddler && (
-                  <button
-                    type="button"
-                    onClick={() => setSheet({ kind: "peddler" })}
-                    className="hud-lg focus-ring absolute bottom-[7.25rem] left-1/2 z-20 flex -translate-x-1/2 items-center gap-2.5 px-4 py-2.5 text-ui"
-                  >
-                    <Icon name={shown.peddler.sky === "snow" ? "snow" : "umbrella"} className="size-[18px]" />
-                    {shown.peddler.firstSnow ? "첫눈이에요! " : ""}
-                    {shown.peddler.sky === "snow" ? "눈 오는 날의 장수" : "비 오는 날의 장수"}가 왔어요
-                    <Icon name="forward" className="size-4 text-dim" />
-                  </button>
-                )}
-                {/* 1280px 아래에서는 왼쪽 아래 배율 단추와 닿지 않게 독을 줄인다('돌볼 것'은 아래 목록으로만) */}
-                <div className="hud-lg absolute bottom-5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 px-3 py-2.5 xl:gap-3">
-                  <div className="w-32 pl-1.5 xl:w-52">
-                    <CleanMeter value={home.cleanliness} spots={home.dirt.length} />
-                  </div>
-                  {owner ? (
-                    <>
-                      {care.length > 0 && (
-                        <button type="button" className="btn btn-soft hidden h-14 w-[4.75rem] shrink-0 flex-col gap-0.5 px-1 text-ui xl:flex" onClick={showCare}>
-                          <Icon name="sparkle" className="size-[18px]" />
-                          <span className="tnum">돌볼 것 {care.length}</span>
-                        </button>
-                      )}
-                      {partner && (
-                        <button
-                          type="button"
-                          onClick={callPartner}
-                          aria-disabled={!partnerOnline || call.state.s !== "idle"}
-                          className={`btn h-14 w-14 shrink-0 flex-col gap-0.5 px-1 text-ui xl:w-16 ${partnerOnline ? "btn-approve" : "btn-soft"}`}
-                          aria-label={partnerOnline ? `${partner.name}님과 통화하기` : `통화: ${partner.name}님이 나가 있어요`}
-                        >
-                          <Icon name="phone" className="size-[18px]" />
-                          통화
-                        </button>
-                      )}
-                      <span className="h-10 w-px shrink-0 bg-edge" aria-hidden />
-                      <Dock wide storage={storageUsed} badge={moreBadge(home)} onDecorate={startEditing} onOpen={(kind) => setSheet({ kind })} />
-                    </>
-                  ) : (
-                    <div className="w-[24rem]">
-                      <VisitActions home={home} life={life} me={me.id} onHome={setHome} />
-                    </div>
-                  )}
-                </div>
-              </div>
-            </>
+            !EMBEDDED && (
+              <a className="home-mark focus-ring" {...linkTo(`/h/${me.home}`)} aria-label="블라썸 - 우리 방">
+                <img src="/favicon.svg" alt="" width={30} height={30} />
+              </a>
+            )
           )}
-        </section>
+          <div className="home-title">
+            <h1>
+              {owner ? (
+                <button type="button" className="home-name focus-ring" onClick={() => setSheet({ kind: "nest" })}>
+                  {home.name}
+                </button>
+              ) : (
+                <span className="home-name">{home.name}</span>
+              )}
+            </h1>
+            <p className="home-sub">{subLine(home, owner)}</p>
+          </div>
+          <TabNav place="top" tabs={tabs} tab={tab} owner={owner} dot={dot} onTab={setTab} />
+          <div className="home-tools">
+            <Faces members={home.members} onlineIds={onlineIds} meId={me.id} />
+            {owner && partner && (
+              <button
+                type="button"
+                onClick={callPartner}
+                aria-disabled={!partnerOnline || call.state.s !== "idle"}
+                className={`icon-btn home-call focus-ring${partnerOnline ? " is-on" : ""}`}
+                aria-label={partnerOnline ? `${partner.name}님과 통화하기` : `통화: ${partner.name}님이 나가 있어요`}
+              >
+                <Icon name="phone" className="size-5" />
+              </button>
+            )}
+            {owner && (
+              <button type="button" className="icon-btn home-gear focus-ring" onClick={() => setSheet({ kind: "settings" })} aria-label="블라썸 설정">
+                <Icon name="gear" className="size-5" />
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
 
-        {tab !== "room" && (
-          <h1 className="sr-only">
-            {home.name} {TAB_NAMES[tab](owner)}
-          </h1>
-        )}
-        {/* 넓은 화면의 다른 칸: 맨 위에 지금 방의 그림 띠(누르면 방으로). 칸이 검은 바탕의 글만 되지 않게. */}
-        {tab !== "room" && (
-          <a
-            className="focus-ring mb-6 hidden overflow-hidden rounded-2xl lg:block"
-            style={{ background: SKY[phase] }}
-            {...linkTo(`/h/${slug}`)}
-            aria-label={`${home.name}의 방 보기`}
-          >
-            <div className="pointer-events-none mx-auto w-[22rem] py-3" inert>
-              <Room home={view} phase={phase} now={now} label={`${home.name}의 방`} />
+      {roomTab ? (
+        <main className="home-stage">
+          {/* 방: 머리 줄 아래를 다 채운다(넓은 화면은 왼쪽의 둥근 판). 칩·도구 줄·카드는 그 위에 뜬다. */}
+          <section className={`home-room${owner ? " has-rail" : ""}`} aria-label="방">
+            <a href="#after-room" className="skip-link">
+              방 건너뛰기
+            </a>
+            <div ref={roomRef} className="sky home-sky" style={{ background: SKY[phase] }}>
+              {phase === "night" && <Stars />}
+              <RoomZoom box={roomBox(home.size)} focus={proj(home.size / 2, home.size / 2, 0.8)} onMove={() => setMenu(null)} fill controls={zoomSlot}>
+                <Room
+                  home={view}
+                  phase={phase}
+                  now={now}
+                  editing={editing}
+                  selected={selected}
+                  onSelect={setSelected}
+                  onMove={move}
+                  onDirt={clean}
+                  onItem={tapItem}
+                  onBlocked={() => toast.show("다른 물건이 있는 자리라 놓지 못했어요")}
+                  onLift={
+                    owner
+                      ? (id) => {
+                          setEditing(true);
+                          setSelected(id);
+                        }
+                      : undefined
+                  }
+                  poofs={poofs}
+                  showNeeds={owner}
+                  label={`${home.name}의 방. 청결 ${home.cleanliness}퍼센트, 먼지 ${home.dirt.length}개`}
+                  stage={life?.stage}
+                  people={people}
+                  onActor={(id, at) => setMenu({ id, ...at })}
+                  onFloor={(x, y) => void life?.walk(x, y)}
+                  mailFlag={owner && ((home.gifts ?? 0) > 0 || fresh("guestbook"))}
+                  onTrace={(id) => {
+                    const tr = home.traces.find((t) => t.id === id);
+                    if (tr) toast.show(`${tr.home}의 ${tr.name}님이 두고 간 꽃이에요`);
+                  }}
+                  onPresent={(id) => void openPresent(id)}
+                  onPeddler={owner ? () => setSheet({ kind: "peddler" }) : undefined}
+                />
+              </RoomZoom>
+              {menu &&
+                (() => {
+                  const m = actorMenu(menu.id);
+                  return m ? <ActorMenu at={menu} title={m.title} detail={m.detail} actions={m.actions} onClose={() => setMenu(null)} /> : null;
+                })()}
             </div>
-          </a>
-        )}
-        {/* 칸의 내용 */}
-        <section className={`${tab === "room" ? "mt-6 lg:mx-auto lg:mt-10 lg:max-w-[46rem] lg:px-8" : ""} space-y-6`}>
-          {tab === "room" && (
-            <>
-              {solo && <InviteCard home={home} me={me} />}
-              {owner && (
-                <FirstWeek home={home} onInvite={showInvite} onShop={() => setSheet({ kind: "shop" })} onDiary={() => setTab("diary")} onNeighbors={() => setTab("neighbors")} />
+            <StatChips home={shown} owner={owner} starsOn={starsShown(home)} onLedger={() => setSheet({ kind: "ledger" })} onStars={() => setSheet({ kind: "stars" })} onPeddler={() => setSheet({ kind: "peddler" })} />
+            {calm && <ToolRail storage={storageUsed} badge={moreBadge(home)} onDecorate={startEditing} onOpen={openTool} />}
+            {calm && width === "pad" && <div className="home-today">{today(true)}</div>}
+            <div className="home-bottom">
+              {width === "phone" && <div className="home-zoom" ref={setZoomSlot} />}
+              <span id="after-room" tabIndex={-1} className="sr-only">
+                방 아래
+              </span>
+              {bottom}
+            </div>
+            {width !== "phone" && <div className="home-zoom" ref={setZoomSlot} />}
+          </section>
+          {width === "wide" && (
+            <aside className="home-side" aria-label={owner ? "둘의 오늘" : "놀러 와서 할 것"}>
+              {owner ? (
+                <>
+                  <PersonCard partner={partner} online={partnerOnline} onPoke={() => partner && void poke(partner.id)} onCall={callPartner} onInvite={showInvite} />
+                  {lead && <section className="today float-card is-open">{lead}</section>}
+                  {today(true)}
+                </>
+              ) : (
+                visitCard
               )}
-              {owner && (
-                // 매일 하는 일(돌볼 것)이 먼저, 그다음 블라썸의 형편. 패드는 둘을 나란히 둔다.
-                <div className="space-y-6 md:grid md:grid-cols-2 md:items-start md:gap-5 md:space-y-0 lg:block lg:space-y-6">
-                  <CarePanel tasks={care} onNeighbors={() => setTab("neighbors")} />
-                  <NestPanel home={home} onGrow={() => void act("/home/grow")} />
-                </div>
-              )}
-              {!owner && <GuestbookPanel home={home} me={me} stamp={stamps.guestbook} compact />}
-              <VisitorsToday home={home} line={visitorsLine} />
-            </>
+            </aside>
           )}
+        </main>
+      ) : (
+        <main className="home-page">
+          <h2 className="sr-only">{TAB_NAMES[tab](owner)}</h2>
           {tab === "diary" && owner && <DiaryPanel me={me} home={home} stamp={stamps.diary} onRewards={showRewards} />}
           {tab === "guestbook" && <GuestbookPanel home={home} me={me} stamp={stamps.guestbook} />}
           {tab === "neighbors" && owner && <NeighborsPanel home={home} />}
-        </section>
-      </main>
+        </main>
+      )}
 
+      {!EMBEDDED && <TabNav place="bottom" tabs={tabs} tab={tab} owner={owner} dot={dot} onTab={setTab} />}
+
+      {sheet?.kind === "today" && (
+        <TodaySheet
+          home={home}
+          me={me}
+          tasks={care}
+          when={when}
+          solo={solo}
+          onInvite={showInvite}
+          onShop={() => setSheet({ kind: "shop" })}
+          onDiary={() => setTab("diary")}
+          onNeighbors={() => setTab("neighbors")}
+          onClose={() => setSheet(null)}
+        />
+      )}
+      {sheet?.kind === "nest" && <NestSheet home={home} visitors={<VisitorsToday home={home} line={visitorsLine} />} onGrow={() => void act("/home/grow")} onClose={() => setSheet(null)} />}
       {sheet?.kind === "shop" && <ShopSheet home={home} actions={actions} initialTab={sheet.tab} tankId={sheet.tankId} onClose={() => setSheet(null)} />}
       {sheet?.kind === "storage" && <StorageSheet home={home} actions={actions} onClose={() => setSheet(null)} />}
       {sheet?.kind === "care" && <CareSheet home={home} itemId={sheet.id} actions={actions} onClose={() => setSheet(null)} />}
@@ -1029,116 +919,30 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
   );
 }
 
-/** 처음 열 때 올 것의 자리(움직이지 않는다): 낱말 줄, 이름, 방, 청결 줄, 독 */
+/** 처음 열 때 올 것의 자리(움직이지 않는다): 머리 줄과 방이 설 자리 */
 function HomeSkeleton() {
   return (
-    <div className="min-h-dvh" aria-busy="true" aria-label="블라썸을 여는 중">
-      <div className="h-12 border-b border-edge-soft" />
-      <div className="mx-auto max-w-page-wide px-4 pt-5">
-        <div className="h-8 w-44 rounded-lg bg-glass-raised" />
-        <div className="mt-3 flex gap-2">
-          <div className="h-8 w-20 rounded-full bg-glass" />
-          <div className="h-8 w-20 rounded-full bg-glass" />
+    <div className="home is-room" aria-busy="true" aria-label="블라썸을 여는 중">
+      <header className="home-head">
+        <div className="home-head-row">
+          <div className="home-title">
+            <div className="h-7 w-40 rounded-lg bg-glass-raised" />
+            <div className="mt-1.5 h-3.5 w-52 rounded bg-glass-raised" />
+          </div>
         </div>
-        <div className="mt-5 aspect-[420/340] rounded-2xl bg-glass" />
-        <div className="mt-3 h-16 rounded-xl bg-glass" />
-        <div className="mt-3 grid grid-cols-5 gap-2">
-          {Array.from({ length: 5 }, (_, i) => (
-            <div key={i} className="h-14 rounded-lg bg-glass" />
-          ))}
+      </header>
+      <div className="home-stage">
+        <div className="home-room">
+          <div className="home-sky bg-glass-raised" />
         </div>
       </div>
     </div>
   );
 }
-
-const TAB_NAMES: Record<Tab, (owner: boolean) => string> = {
-  room: (owner) => (owner ? "우리 방" : "방"),
-  diary: () => "일기",
-  guestbook: () => "방명록",
-  neighbors: () => "이웃",
-};
 
 export function stageName(key: string, stage: number) {
   const bloom = plantDef(key)?.harvest === "열매" ? "열매가 익었어요" : key === "plant_monstera" ? "새 잎이 났어요" : "꽃이 폈어요";
   return ["씨앗에서 싹이 났어요", "새싹이 자라요", "잎이 무성해요", key === "plant_monstera" ? "잎이 커지고 있어요" : "봉오리가 맺혔어요", bloom][stage] ?? "";
-}
-
-/**
- * 첫 줄은 블라썸 이름과 지갑. 이름은 자르지 않는다: 좁은 폰에서 둘이 한 줄에 안 들어가면 지갑이 아랫줄로 내려간다.
- * 혼자인 블라썸이면 두 사람 이름표 자리에 '함께 살 사람' 칩이 서서 초대 카드로 데려간다.
- */
-function Nameplate({ home, onlineIds, meId, tools, onInvite }: { home: HomeView; onlineIds: string[]; meId: string; tools: ReactNode; onInvite?: () => void }) {
-  return (
-    <div>
-      <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1.5">
-        <h1 className="max-w-full min-w-0 text-display leading-tight font-semibold tracking-tight break-keep">{home.name}</h1>
-        {tools}
-      </div>
-      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        {home.members.map((m) => {
-          const on = onlineIds.includes(m.id);
-          return (
-            <span key={m.id} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-glass px-3 text-ui" title={on ? "들어와 있어요" : "나가 있어요"}>
-              <span className={`size-[7px] rounded-full ${on ? "bg-online" : "bg-faint/50"}`} />
-              <span className="font-medium">{m.name}</span>
-              {m.id === meId && <span className="text-dim">나</span>}
-              <span className="sr-only">{on ? "들어와 있음" : "나가 있음"}</span>
-            </span>
-          );
-        })}
-        {onInvite && (
-          <button
-            type="button"
-            onClick={onInvite}
-            className="focus-ring relative inline-flex h-8 items-center gap-1.5 rounded-full border border-dashed border-edge px-3 text-ui text-dim before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-['']"
-          >
-            <Icon name="invite" className="size-4" />
-            함께 살 사람
-          </button>
-        )}
-        {home.since && <span className="tnum px-1.5 text-ui text-dim">함께한 지 {daysSince(home.since).toLocaleString("ko-KR")}일</span>}
-        {home.anniversary && (
-          <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-glass px-3 text-ui font-medium">
-            <Icon name="party" className="size-4" />
-            오늘은 {home.anniversary}
-          </span>
-        )}
-        {home.weather && (
-          <span className="tnum inline-flex h-8 items-center gap-1.5 px-1.5 text-ui text-dim">
-            <Icon name="weather" className="size-4" />
-            {home.weather.place} {home.weather.temp}° {SKY_NAME[home.weather.sky]}
-          </span>
-        )}
-      </div>
-      {home.intro && <p className="mt-2 text-body text-ink">{home.intro}</p>}
-    </div>
-  );
-}
-
-function CleanMeter({ value, spots }: { value: number; spots: number }) {
-  // 막대의 채움은 무채색, 치울 때가 가까우면 '곧'의 색(caution). 빨강은 반려·실패의 색이라 쓰지 않는다.
-  const tone = value >= 60 ? "bg-foreground/70" : "bg-caution";
-  const word = value >= 85 ? "반짝반짝" : value >= 60 ? "괜찮아요" : value >= 35 ? "먼지가 보여요" : "치울 때가 됐어요";
-  return (
-    <div className="min-w-0 flex-1">
-      <div className="flex items-baseline justify-between gap-2 text-ui">
-        <span className="tnum shrink-0 font-medium whitespace-nowrap">청결 {value}%</span>
-        <span className="min-w-0 truncate text-dim">
-          {spots > 0 ? (
-            <>
-              <span className="max-[380px]:hidden">{word}, </span>먼지 {spots}개
-            </>
-          ) : (
-            word
-          )}
-        </span>
-      </div>
-      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-glass-raised" role="meter" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} aria-label="청결도">
-        <div className={`h-full rounded-full ${tone}`} style={{ width: `${Math.max(4, value)}%` }} />
-      </div>
-    </div>
-  );
 }
 
 function EditBar({
@@ -1177,7 +981,7 @@ function EditBar({
         ["downRight", "오른쪽 아래로", 1, 0],
       ];
   return (
-    <div className="edit-bar mt-3 rounded-xl bg-glass p-3">
+    <div className="edit-bar float-card">
       <p className="px-1 text-ui text-dim">
         {def ? (
           <>
@@ -1243,8 +1047,6 @@ function EditBar({
   );
 }
 
-type Task = { key: string; icon: string; text: string; action?: { label: string; run: () => void } };
-
 /** 오늘 돌볼 것: 거둘 꽃·열매, 목마른 화분, 배고픈 물고기, 탁한 어항, 빈 어항, 먼지, 오늘의 일기 */
 function careTasks({ home, wroteToday, actions, onDiary, onRoom }: { home: HomeView; wroteToday: boolean | null; actions: HomeActions; onDiary: () => void; onRoom: () => void }): Task[] {
   const tasks: Task[] = [];
@@ -1277,68 +1079,6 @@ function careTasks({ home, wroteToday, actions, onDiary, onRoom }: { home: HomeV
   return tasks;
 }
 
-function CarePanel({ tasks, onNeighbors }: { tasks: Task[]; onNeighbors: () => void }) {
-  return (
-    <section id="care" aria-labelledby="care-title" className="scroll-mt-16">
-      <h2 id="care-title" className="mb-2 text-title font-semibold">
-        오늘 돌볼 것{tasks.length > 0 && <span className="tnum ml-1.5 font-normal text-dim">{tasks.length}</span>}
-      </h2>
-      {tasks.length === 0 ? (
-        <div className="flex items-center gap-3 rounded-xl bg-glass px-4 py-3">
-          <p className="min-w-0 flex-1 text-body text-dim">다 돌봤어요. 이웃 블라썸에 놀러 가 볼까요?</p>
-          <button type="button" className="btn btn-pill h-11 shrink-0 px-3.5 text-ui" onClick={onNeighbors}>
-            이웃 보기
-          </button>
-        </div>
-      ) : (
-        <ul className="divide-y divide-edge-soft overflow-hidden rounded-xl bg-glass">
-          {tasks.map((t) => (
-            <li key={t.key} className="flex min-h-[60px] items-center gap-3 px-4 py-2.5">
-              <Icon name={t.icon} className="size-5 shrink-0 text-dim" />
-              <span className="min-w-0 flex-1 text-body">{t.text}</span>
-              {t.action && (
-                <button type="button" onClick={t.action.run} className="btn btn-pill h-11 shrink-0 px-3.5 text-ui">
-                  {t.action.label}
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-/** 방 아래 독: 매일 쓰는 넷(꾸미기·상점·옷장·창고)과 '더 보기'. 넓은 화면에서는 떠 있는 판 안의 한 줄이다. */
-function Dock({ storage, badge, onDecorate, onOpen, wide = false }: { storage: number; badge: number; onDecorate: () => void; onOpen: (kind: "shop" | "wardrobe" | "storage" | "more") => void; wide?: boolean }) {
-  const items: [string, string, () => void][] = [
-    ["decorate", "꾸미기", onDecorate],
-    ["bag", "상점", () => onOpen("shop")],
-    ["shirt", "옷장", () => onOpen("wardrobe")],
-    ["box", storage ? `창고 ${storage}` : "창고", () => onOpen("storage")],
-  ];
-  const size = wide ? "h-14 w-16 shrink-0 px-1 xl:w-[4.75rem]" : "h-14 min-w-0 px-0.5";
-  return (
-    <div className={wide ? "flex items-center gap-2" : "grid grid-cols-5 gap-2"} role="group" aria-label="블라썸에서 할 것">
-      {items.map(([icon, label, run]) => (
-        <button key={icon} type="button" className={`btn btn-raised flex-col gap-0.5 text-ui ${size}`} onClick={run}>
-          <Icon name={icon} className="size-[18px]" />
-          <span className="tnum max-w-full truncate">{label}</span>
-        </button>
-      ))}
-      <button type="button" className={`btn btn-soft relative flex-col gap-0.5 text-ui ${size}`} onClick={() => onOpen("more")} aria-label={badge > 0 ? `더 보기, 받을 것 ${badge}개` : undefined}>
-        <Icon name="more" className="size-[18px]" />
-        <span className="max-w-full truncate">더 보기</span>
-        {badge > 0 && (
-          <span className="tnum absolute top-1 right-1 min-w-[18px] rounded-full bg-partner px-1 text-tiny leading-[18px] font-semibold text-background" aria-hidden>
-            {badge}
-          </span>
-        )}
-      </button>
-    </div>
-  );
-}
-
 /** 벽지·바닥을 방에 대 보는 동안 방 아래 줄: 그만 보거나 바른다(없으면 사서) */
 function PreviewBar({ home, themeKey, onApply, onCancel }: { home: HomeView; themeKey: string; onApply: () => void; onCancel: () => void }) {
   const def = themeDef(themeKey);
@@ -1346,7 +1086,7 @@ function PreviewBar({ home, themeKey, onApply, onCancel }: { home: HomeView; the
   const mine = home.themes?.includes(themeKey);
   const short = !mine && (home.coins ?? 0) < def.price;
   return (
-    <div className="edit-bar mt-3 rounded-xl bg-glass p-3">
+    <div className="edit-bar float-card">
       <p className="px-1 text-ui text-dim">
         <b className="font-medium text-ink">{def.name}</b> {def.kind === "wallpaper" ? "벽지를" : "바닥을"} 방에 대 봤어요. 아직 바르지 않았어요.
       </p>

@@ -48,7 +48,7 @@ interface Props {
   /** 방 안의 사람들(src/life). 없으면 사람 없이 그린다(연대기의 지난 방). */
   stage?: Stage | null;
   /** 사람마다 화면 읽기 이름과 머리 위 이름표 */
-  people?: Record<string, { label: string; tag?: string }>;
+  people?: Record<string, { label: string; tag?: string; go?: { label: string; run: () => void } }>;
   onActor?: (id: string, at: { x: number; y: number }) => void;
   /** 꾸미기 밖에서 빈 바닥(러그 포함)을 눌렀다: 방 좌표 */
   onFloor?: (x: number, y: number) => void;
@@ -418,7 +418,7 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
 
   const actorNode = (id: string, mode: "full" | "draw" | "hit" = "full") => {
     const who = people[id];
-    return stage ? <ActorNode key={`actor-${mode}-${id}`} stage={stage} id={id} label={who?.label ?? "사람"} tag={who?.tag} onTap={onActor} mode={mode} /> : null;
+    return stage ? <ActorNode key={`actor-${mode}-${id}`} stage={stage} id={id} label={who?.label ?? "사람"} tag={who?.tag} go={who?.go} onTap={onActor} mode={mode} /> : null;
   };
 
   const itemNode = (e: FloorEntry, ghost = false): ReactNode => {

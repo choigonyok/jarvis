@@ -714,9 +714,19 @@ body.sheet-open {
   .call-bar {
     top: calc(env(safe-area-inset-top) + 10px);
   }
-  /* 알림은 맨 위 낱말 줄(48px) 바로 아래에 뜬다: 칸 이름을 가리지 않는다. 현관처럼 그 줄이 없는 화면도 같은 자리. */
+  /* 알림은 머리 줄(64px, 넓은 화면 76px, jarvis 안은 탭 줄까지) 바로 아래에 뜬다: 블라썸 이름과 탭을 가리지 않는다.
+     현관처럼 그 줄이 없는 화면도 같은 자리. */
   .toasts {
-    top: calc(env(safe-area-inset-top) + 3.5rem);
+    top: calc(env(safe-area-inset-top) + 4.5rem);
+  }
+  body:has(.home[data-embedded]) .toasts {
+    top: calc(env(safe-area-inset-top) + 7.75rem);
+  }
+  @media (width >= 80rem) {
+    .toasts,
+    body:has(.home[data-embedded]) .toasts {
+      top: calc(env(safe-area-inset-top) + 5.25rem);
+    }
   }
   .toast {
     animation: rise 0.22s ease;
@@ -1383,22 +1393,720 @@ body.sheet-open {
   display: none;
 }
 
-/* 넓은 화면의 둥지(src/pages/Home.tsx): 칸을 나누지 않고 방이 머리 줄 아래 화면을 다 채운다. 방 그림은 가장 작게 볼 때 그 높이에
-   맞고(src/room/zoom.tsx), 이름판·독·세로 줄·옮기기 줄·배율 단추는 하늘 위에 뜬다. 하늘이 밤이어도 글자가 읽히게 바탕색을 거의
-   불투명하게 깐다. (층 밖에 두어야 옮기기 줄·배율 단추의 tailwind 칸 값을 이 화면에서만 덮는다.) */
-@media (width >= 64rem) {
-  .hud-lg {
-    background: color-mix(in oklab, var(--background) 86%, transparent);
-    -webkit-backdrop-filter: blur(18px) saturate(160%);
-    backdrop-filter: blur(18px) saturate(160%);
-    border: 1px solid var(--edge);
-    border-radius: 1.25rem;
-    box-shadow:
-      0 16px 36px -18px oklch(0 0 0 / 45%),
-      0 4px 10px -6px oklch(0 0 0 / 25%);
+/* ── 우리 방 화면(src/pages/Home.tsx, home-parts.tsx, DESIGN.md '화면 구조') ──
+   우리 방 칸은 화면이 넘어가지 않는다: 머리 줄 아래를 방이 다 채우고(넓은 화면은 왼쪽 둥근 판), 칩·도구 줄·카드·탭이 그 위에 뜬다.
+   다른 칸(일기·방명록·이웃)은 머리 줄 아래로 글이 흐른다. 층 밖에 두어 같은 요소에 적은 버튼 모양(.btn)과 tailwind 값을 덮는다. */
+.home {
+  /* 아래 유리 탭 바(64px)와 그 아래 여백만큼: 방 위의 아래쪽 것들이 그 위에 선다 */
+  --tabbar-space: calc(env(safe-area-inset-bottom) + 92px);
+  --rail-w: 64px;
+}
+.home[data-embedded] {
+  --tabbar-space: 12px;
+}
+.home.is-room {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.home.is-page {
+  min-height: 100dvh;
+  padding-bottom: calc(var(--tabbar-space) + 20px);
+}
+
+/* 머리 줄 */
+.home-head {
+  flex: none;
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  padding-top: env(safe-area-inset-top);
+  background: var(--background);
+  border-bottom: 1px solid var(--edge-soft);
+}
+.home-head-row {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-height: 64px;
+  padding: 8px max(10px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
+}
+.home-mark {
+  display: none;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-left: -6px;
+  border-radius: 12px;
+}
+.home-back {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  margin-left: -6px;
+  padding: 0 8px 0 2px;
+  border-radius: 12px;
+  color: var(--dim);
+  font-size: var(--text-title);
+  font-weight: 600;
+}
+.home-title {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.home-title h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+}
+.home-name {
+  display: inline;
+  padding: 0;
+  border-radius: 8px;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.home-sub {
+  margin: 2px 0 0;
+  overflow: hidden;
+  color: var(--dim);
+  font-size: 12.5px;
+  line-height: 1.4;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.home-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+.home-call.is-on {
+  background: var(--lamp);
+  color: var(--lamp-ink);
+}
+
+/* 둘의 얼굴(머리 줄, 넓은 화면의 두 사람 카드) */
+.faces {
+  display: flex;
+  align-items: center;
+  padding-right: 4px;
+}
+.face {
+  position: relative;
+  display: inline-block;
+  flex: none;
+}
+.face + .face {
+  margin-left: -8px;
+}
+.face-clip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--glass);
+  box-shadow: 0 0 0 2px var(--background);
+}
+.face-art {
+  position: absolute;
+  left: var(--art-x);
+  top: var(--art-y);
+  height: var(--art-h);
+}
+.face-dot {
+  display: none;
+  position: absolute;
+  z-index: 2;
+  right: -1px;
+  bottom: -1px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--online);
+  box-shadow: 0 0 0 2px var(--background);
+}
+.face-dot.is-on {
+  display: block;
+}
+
+/* 탭: 아래 유리 막대(폰·패드) */
+.tabs-bottom {
+  position: fixed;
+  z-index: 30;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) + 16px);
+  translate: -50% 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: center;
+  width: min(calc(100% - 40px), 350px);
+  height: 64px;
+  padding: 0 6px;
+  border-radius: 999px;
+}
+.tabs-bottom[data-count="2"] {
+  width: min(calc(100% - 40px), 220px);
+}
+.tabs-bottom .tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 52px;
+  border-radius: 999px;
+  color: var(--foreground);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.tabs-bottom .tab:not(.is-on) {
+  background: none;
+  box-shadow: none;
+}
+.tabs-bottom .tab.is-on {
+  font-weight: 800;
+}
+.tab-icon {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.tab.is-on .tab-icon {
+  fill: color-mix(in oklab, var(--lamp) 75%, transparent);
+}
+.tab-dot {
+  position: absolute;
+  top: 7px;
+  left: calc(50% + 7px);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--badge);
+  box-shadow: 0 0 0 2px var(--glass);
+}
+/* 탭: 머리 줄 안의 알약(넓은 화면, jarvis 안) */
+.tabs-top {
+  display: none;
+  gap: 2px;
+  width: max-content;
+  max-width: 100%;
+  padding: 3px;
+  border: 1px solid var(--edge-soft);
+  border-radius: 999px;
+  background: var(--glass);
+}
+.home[data-embedded] .tabs-top {
+  display: flex;
+  order: 10;
+  margin: 2px auto 0;
+}
+.tabs-top .tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  color: var(--dim);
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.tabs-top .tab.is-on {
+  background: var(--lamp);
+  box-shadow: none;
+  color: var(--lamp-ink);
+  font-weight: 800;
+}
+.tabs-top .tab-icon {
+  width: 18px;
+  height: 18px;
+}
+.tabs-top .tab.is-on .tab-icon {
+  fill: none;
+}
+.tabs-top .tab-dot {
+  position: static;
+  box-shadow: none;
+}
+@media (width < 25rem) {
+  .tabs-top .tab-icon {
+    display: none;
   }
-  .hud-lg > .edit-bar {
-    margin-top: 0;
-    background: transparent;
+  .tabs-top .tab {
+    padding: 0 12px;
+  }
+}
+
+/* 방이 서는 자리 */
+.home-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.home-room {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+/* 하늘의 안쪽 여백 = 가장 작게(100%) 볼 때 방 둘레: 위는 칩, 아래는 카드와 탭 바, 오른쪽은 도구 줄을 비킨다 */
+.home-sky {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  padding: 58px 8px calc(var(--tabbar-space) + 150px) 8px;
+}
+.home-room.has-rail .home-sky {
+  padding-right: calc(var(--rail-w) + 20px);
+}
+
+/* 방 위의 칩 줄(왼쪽 위) */
+.chips {
+  position: absolute;
+  z-index: 10;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  pointer-events: none;
+}
+.chips::-webkit-scrollbar {
+  display: none;
+}
+.chip {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: var(--glass);
+  box-shadow: 0 1px 3px rgb(59 44 37 / 8%);
+  color: var(--foreground);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+/* 누르는 칩은 위아래로 누르는 자리를 넓힌다(44px) */
+button.chip::after {
+  content: "";
+  position: absolute;
+  inset: -5px 0;
+}
+.chip.is-feather {
+  color: var(--feather);
+}
+.chip-meter {
+  width: 40px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--glass-raised);
+}
+.chip-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--clean);
+}
+
+/* 오른쪽 유리 도구 줄 */
+.rail {
+  position: absolute;
+  z-index: 10;
+  top: 60px;
+  right: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: var(--rail-w);
+  padding: 8px 4px;
+  border-radius: 32px;
+}
+.rail-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 56px;
+  padding: 6px 0 5px;
+  border-radius: 18px;
+  color: var(--foreground);
+  font-size: 11px;
+  font-weight: 700;
+}
+.rail-icon {
+  width: 23px;
+  height: 23px;
+  fill: color-mix(in oklab, var(--lamp) 75%, transparent);
+}
+.rail-label {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rail-badge {
+  position: absolute;
+  top: 1px;
+  right: 5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--badge);
+  color: var(--badge-ink);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 18px;
+  text-align: center;
+}
+@media (hover: hover) {
+  .rail-btn:hover {
+    background: var(--frost-pick);
+  }
+}
+
+/* 아래쪽: 폰은 배율 단추와 접힌 카드(또는 꾸미기 줄·놀러 온 방의 할 것)를 한 줄기로, 패드부터는 가운데 한 장 */
+.home-bottom {
+  position: absolute;
+  z-index: 15;
+  left: 12px;
+  right: 12px;
+  bottom: var(--tabbar-space);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: none;
+}
+.home-bottom > * {
+  pointer-events: auto;
+}
+.home-zoom {
+  align-self: flex-start;
+}
+.zoom-ctl {
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 999px;
+  color: var(--foreground);
+}
+
+/* 할 일 카드 */
+.today {
+  padding: 10px 10px 10px 12px;
+  border-radius: 22px;
+}
+.today-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.task-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--link) 13%, transparent);
+  color: var(--link);
+}
+.today-open {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  min-width: 0;
+  min-height: 44px;
+  border-radius: 10px;
+  text-align: left;
+}
+.today-kicker {
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 700;
+}
+.today-line {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 2px 0 0;
+  color: var(--foreground);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.task-go {
+  flex: none;
+  min-height: 44px;
+  height: 44px;
+  padding: 0 15px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 800;
+}
+.today.is-open {
+  padding: 16px 16px 8px;
+}
+.today-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 4px;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.today-count {
+  color: var(--dim);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.today-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.task {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 0;
+  border-top: 1px solid var(--edge-soft);
+}
+.task:first-child {
+  border-top: 0;
+}
+.today-list.is-sheet .task {
+  padding: 8px 14px;
+}
+.task-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.today-more {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 12px;
+  color: var(--link);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+/* 꾸미기·대 보기 줄, 놀러 온 방의 할 것 */
+.edit-bar,
+.visit {
+  padding: 12px;
+  border-radius: 22px;
+}
+
+/* 넓은 화면의 오른쪽 칸 */
+.home-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 4px;
+}
+.home-side .float-card {
+  border-color: var(--edge);
+  box-shadow: none;
+}
+.person {
+  padding: 16px;
+  border-radius: 22px;
+}
+.person-line {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+}
+.person-sub {
+  margin: 2px 0 0;
+  color: var(--dim);
+  font-size: 12.5px;
+}
+
+/* 방 안 상대의 머리 위 이름표(src/life/Actor.tsx): 흰 알약에 등불색 단추, 누르면 콕 찌르기 */
+.actor-tag-pill {
+  fill: var(--glass);
+  stroke: var(--edge);
+  stroke-width: 0.8;
+  filter: drop-shadow(0 3px 5px rgb(59 44 37 / 18%));
+}
+.actor-tag-name {
+  fill: var(--foreground);
+}
+.actor-tag-go {
+  fill: var(--lamp);
+}
+.actor-tag-icon {
+  color: var(--lamp-ink);
+}
+
+/* 다른 칸(일기·방명록·이웃): 가운데 한 줄기 */
+.home-page {
+  width: 100%;
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 16px 16px 0;
+}
+
+/* 패드: 머리 줄이 넓어지고, '오늘 저녁' 카드는 왼쪽 위에 펼쳐 뜨고, 도구 줄은 오른쪽 가운데, 배율은 오른쪽 아래 */
+@media (width >= 48rem) {
+  .home-mark {
+    display: grid;
+  }
+  .home-head-row {
+    padding-left: max(24px, env(safe-area-inset-left));
+    padding-right: max(20px, env(safe-area-inset-right));
+  }
+  .home-title h1 {
+    font-size: 26px;
+  }
+  .home-sky {
+    padding: 24px calc(var(--rail-w) + 36px) calc(var(--tabbar-space) + 24px) 24px;
+  }
+  .home-room:not(.has-rail) .home-sky {
+    padding-right: 24px;
+  }
+  .chips {
+    top: 16px;
+    left: 20px;
+    right: calc(var(--rail-w) + 36px);
+  }
+  .rail {
+    top: 50%;
+    right: 20px;
+    translate: 0 -50%;
+  }
+  .home-today {
+    position: absolute;
+    z-index: 10;
+    top: 64px;
+    left: 20px;
+    width: min(22rem, calc(100% - var(--rail-w) - 96px));
+  }
+  .home-bottom {
+    left: 50%;
+    right: auto;
+    width: min(36rem, calc(100% - 2 * (var(--rail-w) + 40px)));
+    translate: -50% 0;
+  }
+  .home-zoom {
+    position: absolute;
+    z-index: 15;
+    right: 20px;
+    bottom: var(--tabbar-space);
+  }
+  .home-page {
+    padding: 32px 32px 0;
+  }
+}
+/* 가로로 눕힌 폰처럼 낮은 패드 화면: '오늘 저녁' 카드는 접는다(아래 탭 바에서 오늘 시트로) */
+@media (width >= 48rem) and (height < 560px) {
+  .home-today {
+    display: none;
+  }
+}
+
+/* 넓은 화면(80rem 부터, 가로로 놓은 패드는 패드 배치): 머리 줄 가운데에 탭 알약, 방은 왼쪽 둥근 판, 오른쪽 칸(23rem)에 두 사람 카드와 '오늘 저녁' */
+@media (width >= 80rem) {
+  .home {
+    --tabbar-space: 20px;
+  }
+  .home-head-row {
+    min-height: 76px;
+    padding: 10px 32px;
+  }
+  .home-title h1 {
+    font-size: 28px;
+  }
+  .home-title {
+    flex: 0 1 auto;
+    max-width: calc(50% - 15rem);
+  }
+  .home-tools {
+    margin-left: auto;
+  }
+  .home-call {
+    display: none;
+  }
+  .tabs-top,
+  .home[data-embedded] .tabs-top {
+    display: flex;
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    order: 0;
+    margin: 0;
+    translate: -50% -50%;
+  }
+  .tabs-bottom {
+    display: none;
+  }
+  .home-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 23rem;
+    gap: 24px;
+    padding: 4px 32px 28px;
+  }
+  .home-room {
+    position: relative;
+    inset: auto;
+    border-radius: 28px;
+  }
+  .home-sky,
+  .home-room:not(.has-rail) .home-sky {
+    padding: 72px 40px 40px 40px;
+  }
+  .home-room.has-rail .home-sky {
+    padding-right: calc(var(--rail-w) + 48px);
+  }
+  .chips {
+    top: 16px;
+    left: 16px;
+  }
+  .rail {
+    right: 16px;
+  }
+  .home-zoom {
+    left: 16px;
+    right: auto;
+    bottom: 16px;
+  }
+  .home-bottom {
+    bottom: 16px;
   }
 }

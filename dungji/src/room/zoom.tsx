@@ -4,6 +4,7 @@
 // 손짓 중에는 React 를 다시 그리지 않고 크기와 스크롤만 직접 바꾼다(방 그림은 다시 그려지지 않는다).
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Icon } from "../ui/icons";
 
 export const MIN_ZOOM = 1;
@@ -45,6 +46,10 @@ type Props = {
   focus: readonly [number, number];
   /** 넘기거나 배율이 바뀌었다(방 위에 띄운 판을 닫는 데 쓴다) */
   onMove?: () => void;
+  /** 하늘의 높이를 부모가 정한다(방이 화면을 채우는 우리 방): 방 비율의 숨은 받침을 두지 않는다 */
+  fill?: boolean;
+  /** 배율 단추를 둘 곳. 주면 그 안에 그리고(아직 없으면 null), 안 주면 틀 오른쪽 아래에 그린다. */
+  controls?: HTMLElement | null;
   children: ReactNode;
 };
 
@@ -52,7 +57,7 @@ type Props = {
  * 하늘(부모, position: relative·padding 이 방 둘레 여백) 안에 둔다. 폰처럼 부모 높이가 정해지지 않은 곳에서는
  * 숨은 받침이 방 비율만큼 높이를 잡는다(넓은 화면은 부모가 높이를 정하고 받침은 숨는다).
  */
-export function RoomZoom({ box, focus, onMove, children }: Props) {
+export function RoomZoom({ box, focus, onMove, fill = false, controls, children }: Props) {
   const portRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const artRef = useRef<HTMLDivElement>(null);
@@ -389,10 +394,29 @@ export function RoomZoom({ box, focus, onMove, children }: Props) {
   const canIn = level < MAX_ZOOM - 0.01;
   const pct = Math.round(level * 100);
 
+  /** 배율 단추: −, (넓은 화면은 배율 숫자), + */
+  const zoomButtons = (
+    <div
+      role="group"
+      aria-label={`방 보기 배율 ${pct}%`}
+      className={`zoom-ctl float-card${controls === undefined ? " absolute right-2 bottom-2 z-10" : ""}`}
+    >
+      <button type="button" className="focus-ring grid size-11 place-items-center rounded-full disabled:opacity-35" disabled={!canOut} aria-label="방 작게 보기" onClick={() => step(-1)}>
+        <Icon name="zoomOut" className="size-[18px]" />
+      </button>
+      <span className="tnum hidden w-11 text-center text-aside font-medium lg:block" aria-hidden>
+        {pct}%
+      </span>
+      <button type="button" className="focus-ring grid size-11 place-items-center rounded-full disabled:opacity-35" disabled={!canIn} aria-label="방 크게 보기" onClick={() => step(1)}>
+        <Icon name="zoomIn" className="size-[18px]" />
+      </button>
+    </div>
+  );
+
   return (
     <>
-      {/* 폰·패드의 방 높이: 방 비율대로, 다만 가로로 눕힌 폰에서도 머리 줄 아래 한 화면을 넘지 않게(그러면 방이 높이에 맞춰 가운데에 선다) */}
-      <div aria-hidden className="pointer-events-none max-h-[calc(100dvh-6.5rem)] lg:hidden" style={{ aspectRatio: `${box[2]} / ${box[3]}` }} />
+      {/* 부모가 높이를 정하지 않으면(폰·패드의 방 카드) 방 비율대로, 다만 가로로 눕힌 폰에서도 머리 줄 아래 한 화면을 넘지 않게 */}
+      {!fill && <div aria-hidden className="pointer-events-none max-h-[calc(100dvh-6.5rem)] lg:hidden" style={{ aspectRatio: `${box[2]} / ${box[3]}` }} />}
       <div
         ref={portRef}
         className="room-view"
@@ -416,21 +440,7 @@ export function RoomZoom({ box, focus, onMove, children }: Props) {
           </div>
         </div>
       </div>
-      <div
-        role="group"
-        aria-label={`방 보기 배율 ${pct}%`}
-        className="hud-lg absolute right-2 bottom-2 z-10 flex items-center rounded-full bg-[rgba(255,255,255,.92)] p-0.5 text-[#2E3438] shadow-[0_1px_3px_rgba(0,0,0,.18)] lg:right-auto lg:bottom-5 lg:left-6 lg:z-20 lg:p-1 lg:text-foreground"
-      >
-        <button type="button" className="focus-ring grid size-11 place-items-center rounded-full disabled:opacity-35" disabled={!canOut} aria-label="방 작게 보기" onClick={() => step(-1)}>
-          <Icon name="zoomOut" className="size-[18px]" />
-        </button>
-        <span className="tnum hidden w-11 text-center text-aside font-medium lg:block" aria-hidden>
-          {pct}%
-        </span>
-        <button type="button" className="focus-ring grid size-11 place-items-center rounded-full disabled:opacity-35" disabled={!canIn} aria-label="방 크게 보기" onClick={() => step(1)}>
-          <Icon name="zoomIn" className="size-[18px]" />
-        </button>
-      </div>
+      {controls === undefined ? zoomButtons : controls && createPortal(zoomButtons, controls)}
     </>
   );
 }

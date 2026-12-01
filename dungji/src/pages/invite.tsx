@@ -84,27 +84,45 @@ export function InviteCard({ home, me }: { home: HomeView; me: Me }) {
 
 const hiddenKey = (homeId: string) => `dungji:firsts-hidden:${homeId}`;
 
+function firstsHidden(homeId: string) {
+  try {
+    return localStorage.getItem(hiddenKey(homeId)) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** '처음 할 것' 넷과 한 것. 상대를 불렀는지만 사람 수로 안다(나머지는 서버의 firsts). */
+function firstSteps(home: HomeView) {
+  const firsts = home.firsts;
+  if (!firsts) return null;
+  return [
+    { key: "partner", done: home.members.length > 1, text: "함께 살 사람 부르기", go: "초대 보내기" },
+    { key: "buy", done: firsts.bought, text: "상점에서 물건 하나 들이기", go: "상점 가기" },
+    { key: "diary", done: firsts.diary, text: "첫 일기 쓰기", go: "쓰러 가기" },
+    { key: "visit", done: firsts.visited, text: "이웃 블라썸에 놀러 가기", go: "이웃 보기" },
+  ] as const;
+}
+
+/** 아직 하지 않은 '처음 할 것'의 다음 한 걸음(다 했거나 숨겼거나 두 주가 지났으면 null). 접힌 할 일 카드가 쓴다. */
+export function nextFirst(home: HomeView) {
+  const steps = firstSteps(home);
+  if (!steps || firstsHidden(home.id)) return null;
+  const step = steps.find((s) => !s.done);
+  return step ? { key: step.key, text: step.text, go: step.go, done: steps.filter((s) => s.done).length, total: steps.length } : null;
+}
+
 /**
  * 처음 두 주의 '처음 할 것': 차례대로 하면 블라썸이 어떤 곳인지 다 지나간다. 다 하거나 숨기면 사라진다.
  * 무엇을 했는지는 서버가 알려 준다(firsts) - 상대를 불렀는지만 사람 수로 안다.
  */
 export function FirstWeek({ home, onInvite, onShop, onDiary, onNeighbors }: { home: HomeView; onInvite: () => void; onShop: () => void; onDiary: () => void; onNeighbors: () => void }) {
   const title = useId();
-  const [hidden, setHidden] = useState(() => {
-    try {
-      return localStorage.getItem(hiddenKey(home.id)) === "1";
-    } catch {
-      return false;
-    }
-  });
-  const firsts = home.firsts;
-  if (!firsts || hidden) return null;
-  const steps: { key: string; done: boolean; text: string; go: [string, () => void] }[] = [
-    { key: "partner", done: home.members.length > 1, text: "함께 살 사람 부르기", go: ["초대 보내기", onInvite] },
-    { key: "buy", done: firsts.bought, text: "상점에서 물건 하나 들이기", go: ["상점 가기", onShop] },
-    { key: "diary", done: firsts.diary, text: "첫 일기 쓰기", go: ["쓰러 가기", onDiary] },
-    { key: "visit", done: firsts.visited, text: "이웃 블라썸에 놀러 가기", go: ["이웃 보기", onNeighbors] },
-  ];
+  const [hidden, setHidden] = useState(() => firstsHidden(home.id));
+  const listed = firstSteps(home);
+  if (!listed || hidden) return null;
+  const runs: Record<string, () => void> = { partner: onInvite, buy: onShop, diary: onDiary, visit: onNeighbors };
+  const steps = listed.map((s) => ({ ...s, go: [s.go, runs[s.key]] as const }));
   const done = steps.filter((s) => s.done).length;
   if (done === steps.length) return null;
   function hide() {

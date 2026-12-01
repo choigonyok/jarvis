@@ -102,7 +102,12 @@ const offCenter = (page) =>
     const r = port.getBoundingClientRect();
     const mx = r.left + parseFloat(cs.paddingLeft) + (r.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) / 2;
     const my = r.top + parseFloat(cs.paddingTop) + (r.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)) / 2;
-    return Math.round(Math.hypot(q.x - mx, q.y - my));
+    // 방이 틀보다 낮아 위아래로 넘길 수 없거나(폰은 200% 에서도 방 전체 높이가 보인다) 넘길 수 있는 끝에 닿았으면
+    // 그 방향은 더 옮길 수 없다: 그 방향은 재지 않는다
+    const stuck = (pos, max) => max <= 1 || pos <= 0 || pos >= max - 1;
+    const dx = stuck(port.scrollLeft, port.scrollWidth - port.clientWidth) ? 0 : q.x - mx;
+    const dy = stuck(port.scrollTop, port.scrollHeight - port.clientHeight) ? 0 : q.y - my;
+    return Math.round(Math.hypot(dx, dy));
   });
 const visBtn = (page, name) => page.getByRole("button", { name, exact: true }).filter({ visible: true }).first();
 
@@ -249,11 +254,15 @@ for (const [name, size, touch] of [
     // 두 손가락 벌리기(크롬 CDP 터치)
     if (ENGINE === "chromium") {
       const cdp = await ctx.newCDPSession(page);
+      // 손가락은 방 위에만: 오른쪽 유리 도구 줄(뜬 것)에 닿으면 그 손가락은 방이 받지 못한다
       const port = await page.locator(".room-view").boundingBox();
-      const cx = port.x + port.width / 2;
+      const rail = await page.locator(".rail").boundingBox().catch(() => null);
+      const right = rail ? rail.x - 8 : port.x + port.width;
+      const cx = (port.x + right) / 2;
       const cy = port.y + port.height / 2;
+      const reach = Math.min(90, (right - port.x) / 2 - 6);
       const z0 = (await state(page)).svgW;
-      const touches = (d) => [ { x: cx - d, y: cy, id: 1 }, { x: cx + d, y: cy, id: 2 } ];
+      const touches = (d) => [ { x: cx - Math.min(d, reach), y: cy, id: 1 }, { x: cx + Math.min(d, reach), y: cy, id: 2 } ];
       await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: touches(30) });
       for (let d = 34; d <= 90; d += 4) {
         await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: touches(d) });
@@ -273,7 +282,7 @@ for (const [name, size, touch] of [
       await page.waitForTimeout(300);
       const s1b = await state(page);
       check(`${name}: 오므리면 100% 에서 멈춘다`, s1b.label === "방 보기 배율 100%" && s1b.sw <= s1b.cw + 1, s1b);
-      // 한 손가락으로 쓸면(100%) 페이지가 내려간다
+      // 우리 방은 넘어가지 않는다: 한 손가락으로 쓸어도(100%) 페이지는 그대로
       await page.evaluate(() => window.scrollTo(0, 0));
       await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: cx, y: cy + 40, id: 1 }] });
       for (let y = cy + 30; y >= cy - 120; y -= 10) {
@@ -283,7 +292,7 @@ for (const [name, size, touch] of [
       await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
       await page.waitForTimeout(400);
       const sy = await page.evaluate(() => window.scrollY);
-      check(`${name}: 100% 에서 방 위를 쓸면 페이지가 내려간다`, sy > 50, { scrollY: sy });
+      check(`${name}: 100% 에서 방 위를 쓸어도 페이지는 그대로(우리 방은 넘어가지 않는다)`, sy === 0, { scrollY: sy });
     }
   }
   check(`${name}: 페이지 오류 없음`, errs.length === 0, errs);
