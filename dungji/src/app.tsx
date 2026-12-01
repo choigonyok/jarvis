@@ -31,6 +31,8 @@ const fresh = <T,>(load: () => Promise<T>) => () =>
   });
 const AuthPage = lazy(fresh(() => import("./pages/Auth").then((m) => ({ default: m.AuthPage }))));
 const HomePage = lazy(fresh(() => import("./pages/Home").then((m) => ({ default: m.HomePage }))));
+/** 결제 페이지(/pay/:id): 로그인 없이 주문 번호로 연다(토스 결제창을 여는 자리이자 돌아오는 자리) */
+const PayPage = lazy(fresh(() => import("./pages/checkout").then((m) => ({ default: m.PayPage }))));
 
 /** 앱을 받는 동안의 화면: index.html 의 첫 화면과 같다(바탕색과 두 송이) */
 function Boot() {
@@ -90,10 +92,19 @@ export function App() {
     return () => window.removeEventListener("online", again);
   }, [failed]);
 
-  // 로그인했으면 첫 화면은 우리 블라썸
+  // 로그인했으면 첫 화면은 우리 블라썸(결제 페이지는 그대로)
   useEffect(() => {
-    if (me && !loc.path.startsWith("/h/")) go(`/h/${me.home}`, { replace: true });
+    if (me && !loc.path.startsWith("/h/") && !loc.path.startsWith("/pay/")) go(`/h/${me.home}`, { replace: true });
   }, [me, loc.path]);
+
+  if (loc.path.startsWith("/pay/"))
+    return (
+      <ToastProvider>
+        <Suspense fallback={<Boot />}>
+          <PayPage id={decodeURIComponent(loc.path.slice(5).split("/")[0])} />
+        </Suspense>
+      </ToastProvider>
+    );
 
   if (me === undefined) return <Boot />;
 

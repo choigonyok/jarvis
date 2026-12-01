@@ -122,7 +122,8 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
       packs: STAR_PACKS,
       history: rows.results as StarsView["history"],
       payments: mode !== null,
-      test: mode === "test",
+      test: mode?.test ?? false,
+      via: mode?.via ?? null,
     };
     return c.json({ stars: view });
   });

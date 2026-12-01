@@ -116,10 +116,12 @@ export interface StarsView {
   stars: number;
   packs: StarPack[];
   history: { delta: number; reason: string; at: number }[];
-  /** 충전할 수 있나(결제 대행사가 붙었거나 시험 결제를 켠 둥지) */
+  /** 충전할 수 있나(토스페이먼츠가 붙었거나 시험 결제를 켠 둥지) */
   payments: boolean;
-  /** 시험 결제를 켠 둥지: 충전하면 블라썸 안의 시험 결제창이 뜨고 돈은 나가지 않는다(worker/pay.ts) */
+  /** 돈이 나가지 않는 충전(시험 둥지): 블라썸 안의 시험 결제창이거나 토스페이먼츠 테스트 결제창(worker/paymode.ts) */
   test: boolean;
+  /** 어느 결제창으로 받나: 블라썸 안의 시험 결제창(mock), 토스페이먼츠 결제창(toss). 충전할 수 없으면 null */
+  via: "mock" | "toss" | null;
 }
 
 /** 별 충전 주문(POST /stars/charge 의 답). 결제창을 열기 전에 서버에 남긴 무엇·얼마 */
@@ -128,9 +130,29 @@ export interface ChargeView {
   pack: string;
   won: number;
   stars: number;
-  provider: string;
-  /** 시험 결제: 화면이 대행사 대신 블라썸 안의 시험 결제창을 연다 */
+  via: "mock" | "toss";
+  /** 돈이 나가지 않는 충전 */
   test: boolean;
+  /** 결제창에 적는 주문 이름 */
+  orderName: string;
+  /** 토스 결제창을 여는 클라이언트 키(공개 값). 블라썸 안의 시험 결제창이면 null */
+  clientKey: string | null;
+}
+
+/** 결제 페이지(/pay/:id)가 읽는 주문(GET /pay/:id, POST /pay/:id/check). 로그인 없이 주문 번호로 읽는다. */
+export interface PayView {
+  id: string;
+  stars: number;
+  won: number;
+  orderName: string;
+  status: "ready" | "paid" | "failed" | "refunded";
+  via: "mock" | "toss";
+  /** 돈이 나가지 않는 결제(블라썸 안의 시험 결제창, 토스페이먼츠 테스트 키) */
+  test: boolean;
+  /** 지금 토스 결제창을 열 수 있으면 그 클라이언트 키(공개 값) */
+  clientKey: string | null;
+  /** 주문한 사람이 보고 있으면 돌아갈 곳(그 블라썸의 별 칸) */
+  back: string | null;
 }
 
 /** 결제를 마친 답(POST /stars/charge/:id/pay) */

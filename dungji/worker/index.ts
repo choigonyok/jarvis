@@ -117,13 +117,18 @@ export interface Env {
   /** Cloudflare Realtime TURN 키가 있으면 통화마다 짧은 자격을 만든다. */
   CF_TURN_KEY_ID?: string;
   CF_TURN_KEY_TOKEN?: string;
-  /** 별 충전을 받는 결제 대행사(정해지면 이름). 없으면 충전 판이 '준비 중'이다. */
+  /** 모든 둥지의 별 충전을 받는 결제 대행사: "toss" 이고 토스페이먼츠 라이브 키가 있어야 열린다(worker/paymode.ts). 없으면 '준비 중'이다. */
   PAY_PROVIDER?: string;
   /**
-   * 시험 결제를 켤 둥지의 id, 쉼표로 여럿("a1b2…,c3d4…"). 그 둥지의 사람은 충전하면 블라썸 안의 시험 결제창이 떠서
-   * 돈 없이 별을 받는다(worker/pay.ts). "*"(모든 둥지)는 TEST_PASSWORD_AUTH=1 인 로컬 시험에서만 켜진다.
+   * 시험 결제를 켤 둥지의 id, 쉼표로 여럿("a1b2…,c3d4…"). 그 둥지의 사람은 돈 없이 충전한다: 토스페이먼츠 테스트 키가 있으면
+   * 토스의 결제창(가상 승인), 없으면 블라썸 안의 시험 결제창(worker/pay.ts). "*"(모든 둥지)는 TEST_PASSWORD_AUTH=1 인 로컬에서만.
    */
   PAY_TEST_COUPLES?: string;
+  /** 토스페이먼츠 결제창(API 개별 연동)의 클라이언트 키·시크릿 키. 테스트 키(test_ck_·test_sk_)는 시험 둥지만, 라이브 키는 PAY_PROVIDER=toss 일 때 모두가 쓴다. */
+  TOSS_CLIENT_KEY?: string;
+  TOSS_SECRET_KEY?: string;
+  /** 시험용: api.tosspayments.com 대신 부르는 가짜 토스(TEST_PASSWORD_AUTH=1 일 때만) */
+  TOSS_TEST_ORIGIN?: string;
   /** 운영자가 별을 넣어 주는 비밀(머리글 x-admin). 없으면 그 길이 닫혀 있다. */
   ADMIN_SECRET?: string;
   /** 네이버 로그인 앱(developers.naver.com)의 Client ID·Secret. 둘 다 있어야 네이버로 들어오기가 켜진다(worker/oauth.ts). */

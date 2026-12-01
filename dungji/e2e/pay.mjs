@@ -77,7 +77,7 @@ let r = await sky.post("/stars/charge", { pack: "pack_nope" });
 check("없는 꾸러미는 주문하지 않는다", r.status === 404 && r.error === "no_pack", r);
 r = await sky.post("/stars/charge", { pack: "pack_110" });
 const c1 = r.charge;
-check("주문: 무엇·얼마와 시험 결제", r.status === 200 && c1.stars === 110 && c1.won === 11_000 && c1.test === true && c1.provider === "test", r);
+check("주문: 무엇·얼마와 시험 결제", r.status === 200 && c1.stars === 110 && c1.won === 11_000 && c1.test === true && c1.via === "mock" && c1.clientKey === null, r);
 check("주문은 ready 로 남고 별은 아직", one("SELECT status FROM charges WHERE id = ?", c1.id).status === "ready" && (await starsOf(sky)).stars === 0);
 r = await sea.post(`/stars/charge/${c1.id}/pay`);
 check("남의 주문은 결제하지 못한다", r.status === 404 && r.error === "no_charge", r);
