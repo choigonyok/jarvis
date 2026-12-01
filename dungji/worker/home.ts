@@ -3,7 +3,7 @@
 import { fishDef, itemDef, plantDef, tankDef, type ItemDef } from "../shared/catalog";
 import type { Engrave, FishItem, HomeView, ItemView, Member, PassView, PeddlerView, PetView, PresentView, Privacy, Trace, Visitor } from "../shared/api";
 import { beauty } from "../shared/beauty";
-import { tickPet, type PetCare, type PetKind } from "../shared/goods";
+import { tickCare, type Care } from "../shared/goods";
 import { anniversaryOn, nextAnniversary, togetherDays } from "../shared/growth";
 import { placeDef, type Weather } from "../shared/places";
 import { boxesOf, roomiest } from "../shared/storage";
@@ -53,30 +53,25 @@ export interface CoupleRow {
   place: string | null;
   /** 마지막으로 받아 온 날씨(JSON, shared/places.ts 의 Weather) */
   weather: string | null;
-  /** 남은 사료(끼니) */
-  pet_food: number;
+  /** 남은 도시락(캐릭터 밥) */
+  meals: number;
 }
 
-/** 함께 키우는 동물 한 줄(돌봄 값은 care_t 에 잰 값) */
-export interface PetRow {
-  id: string;
-  kind: PetKind;
-  name: string;
-  wear: string | null;
+/** 사람의 돌봄 값이 든 줄(care_t 에 잰 값, 아직 잰 적 없으면 들어온 때부터 센다) */
+export interface CareRow {
   full: number;
   clean: number;
   mood: number;
   care_t: number;
-  at: number;
+  created_at: number;
 }
 
-/** 동물의 돌봄 값(잰 때가 없으면 데려온 때부터 센다) */
-export const petCare = (p: PetRow): PetCare => ({ full: p.full, clean: p.clean, mood: p.mood, t: p.care_t || p.at });
+export const careOf = (r: CareRow): Care => ({ full: r.full, clean: r.clean, mood: r.mood, t: r.care_t || r.created_at });
 
-/** 답할 때의 동물: 지금까지 흐른 만큼 줄인 값(정수) */
-export function petView(p: PetRow, now: number): PetView {
-  const c = tickPet(petCare(p), now);
-  return { id: p.id, kind: p.kind, name: p.name, wear: p.wear, full: Math.round(c.full), clean: Math.round(c.clean), mood: Math.round(c.mood) };
+/** 답할 때의 돌봄 값: 지금까지 흐른 만큼 줄인 값(정수) */
+export function careNow(r: CareRow, now: number) {
+  const c = tickCare(careOf(r), now);
+  return { full: Math.round(c.full), clean: Math.round(c.clean), mood: Math.round(c.mood) };
 }
 
 export interface ItemRow {
@@ -398,7 +393,7 @@ export function homeView(couple: CoupleRow, state: HomeState, now: number, extra
     view.peddler = extra.peddler ?? null;
     view.birthdays = extra.birthdays ?? {};
     view.payments = Boolean(extra.payments);
-    view.petFood = couple.pet_food ?? 0;
+    view.meals = couple.meals ?? 0;
     if (extra.firsts) view.firsts = extra.firsts;
   } else {
     view.helpLeft = extra.helpLeft ?? 0;

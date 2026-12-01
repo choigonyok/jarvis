@@ -121,13 +121,13 @@ export const PET_WEARS: PetWearDef[] = [
 ];
 export const petWearDef = (key: string) => PET_WEARS.find((w) => w.key === key);
 
-// ── 동물 돌보기 ─────────────────────────────────────────────────
+// ── 캐릭터 돌보기 ───────────────────────────────────────────────
 //
-// 동물마다 배부름·깨끗함·기분(0~100)이 시간이 지나며 줄고, 밥 주기·씻기기·놀아 주기로 채운다. 밥은 둥지가 꽃잎으로 산
-// 사료를 한 끼씩 쓴다. 다 떨어져도 아프거나 떠나지 않는다: 말풍선과 얼룩, 처진 꼬리로 보일 뿐이고 한 번 돌보면 풀린다.
-// 값은 마지막으로 잰 값과 그때(t)만 두고, 읽을 때 지금까지 흐른 만큼 계산한다.
+// 둘의 캐릭터마다 배부름·깨끗함·기분(0~100)이 시간이 지나며 줄고, 밥 먹이기·씻기기·놀아 주기로 채운다. 내 캐릭터도
+// 상대 캐릭터도 돌본다. 밥은 둥지가 꽃잎으로 산 도시락을 하나씩 쓴다. 다 떨어져도 아프거나 떠나지 않는다: 말풍선과
+// 날파리로 보일 뿐이고 한 번 돌보면 풀린다. 값은 마지막으로 잰 값과 그때(t)만 두고, 읽을 때 지금까지 흐른 만큼 계산한다.
 
-export interface PetCare {
+export interface Care {
   full: number;
   clean: number;
   mood: number;
@@ -136,60 +136,58 @@ export interface PetCare {
 }
 
 /** 다 차 있던 것이 다 비기까지 걸리는 시간 */
-export const PET_EMPTY_HOURS = { full: 24, clean: 72, mood: 24 } as const;
+export const CARE_EMPTY_HOURS = { full: 24, clean: 72, mood: 24 } as const;
 /** 이 아래로 내려가야 할 수 있다: 배가 덜 찼을 때 밥, 꼬질꼬질할 때 씻기기, 신나 있지 않을 때 놀기 */
-export const PET_FEED_BELOW = 70;
-export const PET_WASH_BELOW = 60;
-export const PET_PLAY_BELOW = 80;
-/** 한 번 놀아 주면 오르는 기분(밥과 씻기기는 다 채운다) */
-export const PET_PLAY_GAIN = 40;
+export const FEED_BELOW = 70;
+export const WASH_BELOW = 60;
+export const PLAY_BELOW = 80;
+/** 한 번 놀면 오르는 기분(밥과 씻기기는 다 채운다) */
+export const PLAY_GAIN = 40;
 /** 이 아래면 '오늘 돌볼 것'에 놀아 달라는 줄이 선다 */
-export const PET_BORED_BELOW = 50;
-/** 새로 데려온 동물: 조금 출출하게 온다 */
-export const NEW_PET_CARE = { full: 80, clean: 100, mood: 100 } as const;
+export const BORED_BELOW = 50;
 
 const careRound = (n: number) => Math.round(Math.max(0, Math.min(100, n)) * 100) / 100;
 
 /** now 까지 흐른 만큼 줄인 값 */
-export function tickPet(s: PetCare, now: number): PetCare {
+export function tickCare(s: Care, now: number): Care {
   const hours = Math.max(0, (now - s.t) / HOUR);
   if (hours === 0) return s;
   return {
-    full: careRound(s.full - (hours * 100) / PET_EMPTY_HOURS.full),
-    clean: careRound(s.clean - (hours * 100) / PET_EMPTY_HOURS.clean),
-    mood: careRound(s.mood - (hours * 100) / PET_EMPTY_HOURS.mood),
+    full: careRound(s.full - (hours * 100) / CARE_EMPTY_HOURS.full),
+    clean: careRound(s.clean - (hours * 100) / CARE_EMPTY_HOURS.clean),
+    mood: careRound(s.mood - (hours * 100) / CARE_EMPTY_HOURS.mood),
     t: now,
   };
 }
 
-export type PetCareAct = "feed" | "wash" | "play";
+export type CareAct = "feed" | "wash" | "play";
 
 /** 돌보고 난 값. 아직 할 때가 아니면 null(배부르다, 깨끗하다, 신나 있다). */
-export function carePet(s: PetCare, act: PetCareAct, now: number): PetCare | null {
-  const c = tickPet(s, now);
-  if (act === "feed") return c.full < PET_FEED_BELOW ? { ...c, full: 100 } : null;
-  if (act === "wash") return c.clean < PET_WASH_BELOW ? { ...c, clean: 100 } : null;
-  return c.mood < PET_PLAY_BELOW ? { ...c, mood: careRound(c.mood + PET_PLAY_GAIN) } : null;
+export function applyCare(s: Care, act: CareAct, now: number): Care | null {
+  const c = tickCare(s, now);
+  if (act === "feed") return c.full < FEED_BELOW ? { ...c, full: 100 } : null;
+  if (act === "wash") return c.clean < WASH_BELOW ? { ...c, clean: 100 } : null;
+  return c.mood < PLAY_BELOW ? { ...c, mood: careRound(c.mood + PLAY_GAIN) } : null;
 }
 
 /** 지금 해 줄 돌봄: 밥(배가 덜 참), 씻기기(꼬질꼬질), 놀기(심심함). '오늘 돌볼 것'과 등불색 단추가 읽는다. */
-export function petNeeds(c: Pick<PetCare, "full" | "clean" | "mood">) {
-  return { hungry: c.full < PET_FEED_BELOW, dirty: c.clean < PET_WASH_BELOW, bored: c.mood < PET_BORED_BELOW };
+export function careNeeds(c: Pick<Care, "full" | "clean" | "mood">) {
+  return { hungry: c.full < FEED_BELOW, dirty: c.clean < WASH_BELOW, bored: c.mood < BORED_BELOW };
 }
 
 /**
- * 수치를 말로(해 줄 때가 된 경계에서 말이 바뀐다): 배불러요·출출해요·배고파요, 깨끗해요·꼬질꼬질해요·씻겨 줘요,
+ * 수치를 말로(해 줄 때가 된 경계에서 말이 바뀐다): 배불러요·출출해요·배고파요, 깨끗해요·꼬질꼬질해요·씻고 싶어요,
  * 신나요·괜찮아요·심심해요·시무룩해요
  */
 export function careWord(kind: "full" | "clean" | "mood", v: number) {
-  if (kind === "full") return v >= PET_FEED_BELOW ? "배불러요" : v >= 30 ? "출출해요" : "배고파요";
-  if (kind === "clean") return v >= PET_WASH_BELOW ? "깨끗해요" : v >= 25 ? "꼬질꼬질해요" : "씻겨 줘요";
-  return v >= 70 ? "신나요" : v >= PET_BORED_BELOW ? "괜찮아요" : v >= 30 ? "심심해요" : "시무룩해요";
+  if (kind === "full") return v >= FEED_BELOW ? "배불러요" : v >= 30 ? "출출해요" : "배고파요";
+  if (kind === "clean") return v >= WASH_BELOW ? "깨끗해요" : v >= 25 ? "꼬질꼬질해요" : "씻고 싶어요";
+  return v >= 70 ? "신나요" : v >= BORED_BELOW ? "괜찮아요" : v >= 30 ? "심심해요" : "시무룩해요";
 }
 
-/** 동물의 지금 모습 한 줄: 가장 급한 것 하나(없으면 기분이 좋다고) */
-export function petLine(c: Pick<PetCare, "full" | "clean" | "mood">) {
-  const n = petNeeds(c);
+/** 캐릭터의 지금 모습 한 줄: 가장 급한 것 하나(없으면 기분이 좋다고) */
+export function careLine(c: Pick<Care, "full" | "clean" | "mood">) {
+  const n = careNeeds(c);
   if (n.hungry && c.full < 30) return "배고파해요";
   if (c.mood < 30) return "시무룩해요";
   if (n.hungry) return "출출해해요";
@@ -198,8 +196,8 @@ export function petLine(c: Pick<PetCare, "full" | "clean" | "mood">) {
   return c.mood >= 70 ? "기분 좋아요" : "잘 지내요";
 }
 
-/** 사료: 둥지가 한 봉지씩 꽃잎으로 사서 한 끼씩 쓴다. 너무 쌓이지 않게 끼니 수에 한도가 있다. */
-export const PET_FOOD = { name: "사료 한 봉지", meals: 5, price: 30, max: 50 } as const;
+/** 도시락: 둥지가 꽃잎으로 몇 개씩 사서 밥 먹일 때 하나씩 쓴다. 너무 쌓이지 않게 개수에 한도가 있다. */
+export const MEALS = { name: "도시락", count: 5, price: 30, max: 50 } as const;
 
 // ── 시즌 ────────────────────────────────────────────────────────
 
@@ -269,9 +267,9 @@ export const PASS_XP = {
   scrub: 3,
   vote: 1,
   present: 10,
-  petFeed: 2,
-  petWash: 3,
-  petPlay: 2,
+  careFeed: 2,
+  careWash: 3,
+  carePlay: 2,
 } as const;
 
 /** 패스 칸의 보상. 별은 사서만 얻는다(별 칸에서 충전): 패스는 꽃잎과 시즌 물건·옷을 준다. */

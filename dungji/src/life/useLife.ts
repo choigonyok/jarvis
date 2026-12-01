@@ -5,26 +5,24 @@
 // 잇는다(worker/index.ts 의 /api/live?home=). 놀러 간 동안 내 사람은 그 방에 나타난다.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Emote, Guest, HomeView, LiveMessage, Me, PetView, Plan } from "../../shared/api";
-import { PET_FEED_BELOW, PET_WASH_BELOW } from "../../shared/goods";
+import type { Emote, Guest, HomeView, LiveMessage, Me, Member, Plan } from "../../shared/api";
+import { FEED_BELOW, WASH_BELOW } from "../../shared/goods";
 import { useLive } from "../lib/live";
 import { DEFAULT_LOOKS, DEFAULT_OUTFITS } from "../../shared/look";
 import { buildWorld, type Spot } from "./spots";
 import { CARE_EMOTES, EMOTE_MS, Stage, type ActorSpec } from "./stage";
-import type { PetLook } from "./char";
+import type { CareCond } from "./char";
 import { route, lengthOf } from "./path";
 
 /** 이만큼 둥지에 오지 않은 사람은 창가에서 기다린다 */
 const WAIT_AFTER = 3 * 86_400_000;
 
-/** 방에 그릴 동물의 모습: 종류·옷과 돌봄 상태(배고픔·얼룩 두 단계, 시무룩) */
-export function petLook(p: PetView): PetLook {
+/** 방에 그릴 캐릭터의 돌봄 상태: 배고픔·꼬질꼬질 두 단계, 시무룩 */
+export function careCond(m: Pick<Member, "full" | "clean" | "mood">): CareCond {
   return {
-    kind: p.kind,
-    wear: p.wear,
-    hungry: p.full < 30 ? 2 : p.full < PET_FEED_BELOW ? 1 : 0,
-    dirt: p.clean < 25 ? 2 : p.clean < PET_WASH_BELOW ? 1 : 0,
-    sad: p.mood < 30,
+    hungry: m.full < 30 ? 2 : m.full < FEED_BELOW ? 1 : 0,
+    dirt: m.clean < 25 ? 2 : m.clean < WASH_BELOW ? 1 : 0,
+    sad: m.mood < 30,
   };
 }
 
@@ -171,12 +169,13 @@ export function useLife(home: HomeView | null, me: Me): Life | null {
       guest: false,
       waiting: !online.includes(m.id) && now - m.seenAt > WAIT_AFTER,
       awake: online.includes(m.id),
+      cond: careCond(m),
     }));
     for (const g of guests) {
       if (list.some((a) => a.id === g.id)) continue;
       list.push({ id: g.id, name: g.name, look: g.look, guest: true, waiting: false, home: g.home, slug: g.slug });
     }
-    for (const p of home.pets ?? []) list.push({ id: `pet-${p.id}`, name: p.name, look: DEFAULT_LOOKS[0], guest: false, waiting: false, pet: petLook(p) });
+    for (const p of home.pets ?? []) list.push({ id: `pet-${p.id}`, name: p.name, look: DEFAULT_LOOKS[0], guest: false, waiting: false, pet: { kind: p.kind, wear: p.wear } });
     return list;
     // 날마다 한 번이면 충분한 waiting 계산: now 는 일부러 뺐다
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -238,7 +237,7 @@ export function useLife(home: HomeView | null, me: Me): Life | null {
         stage.applyEmote({ from: mine, e, to, at });
         send({ type: "emote", e, ...(to ? { to } : {}) });
       };
-      // 안기·하이파이브·동물 돌보기는 다가가서: 도착할 즈음 상대가 있을 자리 옆의 빈 곳으로
+      // 안기·하이파이브·상대 돌보기는 다가가서: 도착할 즈음 상대가 있을 자리 옆의 빈 곳으로
       if (to && (e === "hug" || e === "five" || CARE_EMOTES.has(e))) {
         const here = stage.positionOf(mine);
         const now = stage.now();

@@ -1,5 +1,5 @@
 // 볼 사람·갖고 싶은 것·사는 길·남는 것의 API 시험: 별, 생일, 찜, 시즌 물건, 포장 선물과 꼬리표, 둥지가 가진 것(몸짓·네컷),
-// 각인, 시즌 패스, 방 통째로 저장, 날씨 장수, 함께 키우는 동물과 돌보기(밥·씻기기·놀기, 사료), 위젯, 주제 집들이(투표·정산).
+// 각인, 시즌 패스, 방 통째로 저장, 날씨 장수, 함께 키우는 동물, 캐릭터 돌보기(밥·씻기기·놀기, 도시락), 위젯, 주제 집들이(투표·정산).
 // 별 충전은 결제가 붙기 전이라 로컬 D1 파일에 별을 넣어 시험한다. 날씨·패스 점수·지난주 출품작도 파일을 고쳐 앞당긴다.
 //
 //   node --experimental-sqlite e2e/more.mjs [http://127.0.0.1:8788] [.wrangler-test]
@@ -213,46 +213,49 @@ check("동물 옷을 들여 입히고 이름을 바꾼다", r.status === 200 && 
 await sea.post("/pets", { kind: "dog", name: "콩이" });
 check("셋째는 데려오지 못한다(둘까지)", (await sky.post("/pets", { kind: "cat", name: "셋째" })).status === 409);
 
-// ── 동물 돌보기: 밥(사료)·씻기기·놀기 ──
-const petOf = (view, id = pet.id) => view.pets.find((p) => p.id === id);
-let ph = await home();
-check("새로 온 동물: 배부름 80·깨끗함 100·기분 100, 사료는 없다", petOf(ph).full === 80 && petOf(ph).clean === 100 && petOf(ph).mood === 100 && ph.petFood === 0, { pet: petOf(ph), food: ph.petFood });
-check("이웃에게는 사료 수가 가지 않고 돌봄 값은 간다", (await moon.get(`/homes/${slug}`)).home.petFood === undefined && typeof petOf((await moon.get(`/homes/${slug}`)).home).full === "number");
-r = await sky.post(`/pets/${pet.id}/feed`);
-check("아직 배부르면 밥을 주지 못한다", r.status === 409 && r.error === "full", r);
-sql("UPDATE pets SET full = 80, clean = 100, mood = 100, care_t = ? WHERE id = ?", Date.now() - 10 * 3_600_000, pet.id);
-ph = await home();
-check("열 시간이 지나면 배부름·기분이 줄고 깨끗함은 천천히 준다", petOf(ph).full >= 37 && petOf(ph).full <= 39 && petOf(ph).mood >= 57 && petOf(ph).mood <= 59 && petOf(ph).clean >= 85 && petOf(ph).clean <= 87, petOf(ph));
-r = await sky.post(`/pets/${pet.id}/feed`);
-check("사료가 없으면 밥을 주지 못한다", r.status === 409 && r.error === "no_food", r);
-check("동물이 없는 둥지는 사료를 사지 않는다", (await moon.post("/pet-food")).error === "no_pet");
-const coinsBeforeFood = one("SELECT coins FROM couples WHERE id = ?", homeId).coins;
-r = await sky.post("/pet-food");
-check("사료 한 봉지를 산다(꽃잎 30, 다섯 끼)", r.status === 200 && r.home.petFood === 5 && one("SELECT coins FROM couples WHERE id = ?", homeId).coins === coinsBeforeFood - 30, { status: r.status, food: r.home?.petFood });
-check("꽃잎 장부에 사료가 남는다", one("SELECT delta, reason FROM ledger WHERE couple_id = ? ORDER BY rowid DESC LIMIT 1", homeId)?.reason === "사료 한 봉지");
+// ── 캐릭터 돌보기: 밥(도시락)·씻기기·놀기, 나도 상대도 ──
+check("동물에는 돌봄 수치가 없다", !("full" in (await home()).pets[0]));
+const memberOf = (view, id) => view.members.find((m) => m.id === id);
+let mh = await home();
+check("둘의 캐릭터에 배부름·깨끗함·기분이 있다(처음은 다 참), 도시락은 없다", [meSky.id, meSea.id].every((id) => memberOf(mh, id).full === 100 && memberOf(mh, id).clean === 100 && memberOf(mh, id).mood === 100) && mh.meals === 0, { members: mh.members, meals: mh.meals });
+check("이웃에게는 도시락 수가 가지 않고 돌봄 값은 간다", (await moon.get(`/homes/${slug}`)).home.meals === undefined && typeof memberOf((await moon.get(`/homes/${slug}`)).home, meSky.id).full === "number");
+r = await sky.post(`/members/${meSky.id}/feed`);
+check("아직 배부르면 밥을 먹지 못한다", r.status === 409 && r.error === "full", r);
+sql("UPDATE users SET full = 80, clean = 100, mood = 100, care_t = ? WHERE id = ?", Date.now() - 10 * 3_600_000, meSky.id);
+mh = await home();
+check("열 시간이 지나면 배부름·기분이 줄고 깨끗함은 천천히 준다", memberOf(mh, meSky.id).full >= 37 && memberOf(mh, meSky.id).full <= 39 && memberOf(mh, meSky.id).mood >= 57 && memberOf(mh, meSky.id).mood <= 59 && memberOf(mh, meSky.id).clean >= 85 && memberOf(mh, meSky.id).clean <= 87, memberOf(mh, meSky.id));
+r = await sky.post(`/members/${meSky.id}/feed`);
+check("도시락이 없으면 밥을 먹지 못한다", r.status === 409 && r.error === "no_meal", r);
+const coinsBeforeMeals = one("SELECT coins FROM couples WHERE id = ?", homeId).coins;
+r = await sky.post("/meals");
+check("도시락 다섯 개를 산다(꽃잎 30)", r.status === 200 && r.home.meals === 5 && one("SELECT coins FROM couples WHERE id = ?", homeId).coins === coinsBeforeMeals - 30, { status: r.status, meals: r.home?.meals });
+check("꽃잎 장부에 도시락이 남는다", one("SELECT delta, reason FROM ledger WHERE couple_id = ? ORDER BY rowid DESC LIMIT 1", homeId)?.reason === "도시락 5개");
 const xpBeforeCare = one("SELECT xp FROM passes WHERE couple_id = ? AND season = ?", homeId, season)?.xp ?? 0;
-r = await sky.post(`/pets/${pet.id}/feed`);
-check("밥을 주면 배가 다 차고 사료가 한 끼 준다", r.status === 200 && petOf(r.home).full === 100 && r.home.petFood === 4 && r.rewards?.[0]?.reason === "나비야가 밥을 먹었어요", { pet: r.home && petOf(r.home), food: r.home?.petFood, rewards: r.rewards });
-check("돌보면 패스 점수가 오르고(밥 2) 꽃잎은 그대로", one("SELECT xp FROM passes WHERE couple_id = ? AND season = ?", homeId, season).xp === xpBeforeCare + 2 && one("SELECT coins FROM couples WHERE id = ?", homeId).coins === coinsBeforeFood - 30);
-check("상대도 밥 준 것을 본다", petOf(await home(sea)).full === 100);
-check("깨끗하면 씻기지 못한다", (await sky.post(`/pets/${pet.id}/wash`)).error === "clean");
-sql("UPDATE pets SET clean = 30 WHERE id = ?", pet.id);
-r = await sea.post(`/pets/${pet.id}/wash`);
-check("상대가 씻기면 깨끗함이 다 찬다", r.status === 200 && petOf(r.home).clean === 100, r.home && petOf(r.home));
-const moodBefore = petOf(r.home).mood;
-r = await sky.post(`/pets/${pet.id}/play`);
-check("놀아 주면 기분이 40 오른다", r.status === 200 && Math.abs(petOf(r.home).mood - Math.min(100, moodBefore + 40)) <= 1, { before: moodBefore, after: r.home && petOf(r.home).mood });
-check("신나 있으면 또 놀지 못한다", (await sky.post(`/pets/${pet.id}/play`)).error === "happy");
-check("이웃은 우리 동물을 돌보지 못한다", (await moon.post(`/pets/${pet.id}/play`)).status === 404);
-sql("UPDATE couples SET pet_food = 48 WHERE id = ?", homeId);
-r = await sky.post("/pet-food");
-check("사료는 50끼까지만 둔다", r.status === 409 && r.error === "too_much", r);
-// 사료가 다 떨어지면 배고파도 밥 주기는 아무것도 바꾸지 않는다
-sql("UPDATE couples SET pet_food = 0 WHERE id = ?", homeId);
-sql("UPDATE pets SET full = 20, care_t = ? WHERE id = ?", Date.now(), pet.id);
-r = await sky.post(`/pets/${pet.id}/feed`);
-check("사료가 0 이면 밥 주기는 아무것도 바꾸지 않는다", r.status === 409 && r.error === "no_food" && one("SELECT full FROM pets WHERE id = ?", pet.id).full === 20, r);
-sql("UPDATE couples SET pet_food = 3 WHERE id = ?", homeId);
+r = await sky.post(`/members/${meSky.id}/feed`);
+check("내가 밥을 먹으면 배가 다 차고 도시락이 하나 준다", r.status === 200 && memberOf(r.home, meSky.id).full === 100 && r.home.meals === 4 && r.rewards?.[0]?.reason === "밥을 먹었어요", { me: r.home && memberOf(r.home, meSky.id), meals: r.home?.meals, rewards: r.rewards });
+check("돌보면 패스 점수가 오르고(밥 2) 꽃잎은 그대로", one("SELECT xp FROM passes WHERE couple_id = ? AND season = ?", homeId, season).xp === xpBeforeCare + 2 && one("SELECT coins FROM couples WHERE id = ?", homeId).coins === coinsBeforeMeals - 30);
+sql("UPDATE users SET full = 20, care_t = ? WHERE id = ?", Date.now(), meSea.id);
+r = await sky.post(`/members/${meSea.id}/feed`);
+check("상대에게 밥을 차려 준다(상대 배가 차고 도시락이 준다)", r.status === 200 && memberOf(r.home, meSea.id).full === 100 && r.home.meals === 3 && r.rewards?.[0]?.reason === "바다에게 밥을 차려 줬어요", { sea: r.home && memberOf(r.home, meSea.id), rewards: r.rewards });
+check("상대도 그것을 본다", memberOf(await home(sea), meSea.id).full === 100);
+check("깨끗하면 씻지 못한다", (await sea.post(`/members/${meSea.id}/wash`)).error === "clean");
+sql("UPDATE users SET clean = 30 WHERE id = ?", meSky.id);
+r = await sea.post(`/members/${meSky.id}/wash`);
+check("상대가 씻겨 주면 깨끗함이 다 찬다", r.status === 200 && memberOf(r.home, meSky.id).clean === 100 && r.rewards?.[0]?.reason === "하늘을 씻겨 줬어요", { sky: r.home && memberOf(r.home, meSky.id), rewards: r.rewards });
+const moodBefore = memberOf(r.home, meSky.id).mood;
+r = await sky.post(`/members/${meSky.id}/play`);
+check("놀면 기분이 40 오른다", r.status === 200 && Math.abs(memberOf(r.home, meSky.id).mood - Math.min(100, moodBefore + 40)) <= 1, { before: moodBefore, after: r.home && memberOf(r.home, meSky.id).mood });
+check("신나 있으면 또 놀지 못한다", (await sky.post(`/members/${meSky.id}/play`)).error === "happy");
+check("이웃은 우리 캐릭터를 돌보지 못한다", (await moon.post(`/members/${meSky.id}/play`)).status === 404);
+check("다른 블라썸 사람은 돌보지 못한다", (await sky.post(`/members/${meMoon.id}/play`)).status === 404);
+sql("UPDATE couples SET meals = 48 WHERE id = ?", homeId);
+r = await sky.post("/meals");
+check("도시락은 50개까지만 둔다", r.status === 409 && r.error === "too_much", r);
+sql("UPDATE couples SET meals = 0 WHERE id = ?", homeId);
+sql("UPDATE users SET full = 20, care_t = ? WHERE id = ?", Date.now(), meSky.id);
+r = await sky.post(`/members/${meSky.id}/feed`);
+check("도시락이 0 이면 배고파도 밥 먹기는 아무것도 바꾸지 않는다", r.status === 409 && r.error === "no_meal" && one("SELECT full FROM users WHERE id = ?", meSky.id).full === 20, r);
+sql("UPDATE couples SET meals = 3 WHERE id = ?", homeId);
 
 // ── 위젯 ──
 r = await sky.get("/widget");

@@ -6,10 +6,12 @@ import { createPortal } from "react-dom";
 import type { HomeResponse, HomeView } from "../../shared/api";
 import { allowance } from "../../shared/beauty";
 import { nextRoom } from "../../shared/growth";
+import { MEALS } from "../../shared/goods";
 import { api, ApiError } from "../lib/api";
 import { useToast } from "../lib/toast";
 import type { Life } from "../life/useLife";
 import { Petals, Icon } from "../ui/icons";
+import { mealLine } from "./care";
 
 export interface MenuAction {
   label: string;
@@ -123,12 +125,22 @@ export function VisitActions({ home, life, me, onHome }: { home: HomeView; life:
 
 // ── 우리 블라썸: 예쁨과 용돈, 방 넓히기, 다음 기념일 ─────────────────────
 
-export function NestPanel({ home, onGrow }: { home: HomeView; onGrow: () => void }) {
+export function NestPanel({ home, onGrow, onMeals }: { home: HomeView; onGrow: () => void; onMeals?: () => void }) {
   const step = nextRoom(home.size);
   const coins = home.coins ?? 0;
+  const meals = home.meals ?? 0;
   const rows: { key: string; icon: string; text: string; sub?: string; progress?: number; action?: { label: string; run: () => void; disabled?: boolean } }[] = [
     { key: "beauty", icon: "sparkle", text: `예쁨 ${home.beauty}점 · 내일 용돈 꽃잎 ${allowance(home.beauty)}개`, sub: "물건 가짓수, 벽 장식, 싱싱한 화분, 다 모은 세트로 올라가요" },
   ];
+  // 둘의 밥: 남은 도시락과 몇 개 사기(꽃잎). 한도까지 찼거나 꽃잎이 모자라면 단추가 흐리다.
+  if (onMeals)
+    rows.push({
+      key: "meals",
+      icon: "bowl",
+      text: mealLine(home),
+      sub: meals + MEALS.count > MEALS.max ? `${MEALS.max}개까지 둘 수 있어요` : `둘의 밥이에요. 밥 한 번에 하나씩, ${MEALS.count}개씩 사요`,
+      action: { label: `${MEALS.price}`, run: onMeals, disabled: meals + MEALS.count > MEALS.max || coins < MEALS.price },
+    });
   if (step) {
     // 날이 모자라면 언제 넓힐 수 있는지와 남은 날, 날이 찼으면 꽃잎만 보면 된다
     const ready = home.together >= step.days;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { STARTER } from "../shared/catalog";
-import { carePet, careWord, NEW_PET_CARE, PET_FOOD, PET_PLAY_GAIN, petLine, petNeeds, tickPet, type PetCare } from "../shared/goods";
+import { applyCare, careLine, careNeeds, careWord, MEALS, PLAY_GAIN, tickCare, type Care } from "../shared/goods";
 import { phrases } from "../shared/news";
 import type { Placed } from "../shared/rules";
 import { clockWord, spanWord } from "../src/lib/time";
@@ -11,67 +11,66 @@ import { DEFAULT_LOOKS } from "../shared/look";
 
 const HOUR = 3_600_000;
 const T0 = Date.parse("2026-12-01T03:00:00Z");
-const full = (t = T0): PetCare => ({ full: 100, clean: 100, mood: 100, t });
+const full = (t = T0): Care => ({ full: 100, clean: 100, mood: 100, t });
 
-describe("동물 돌보기", () => {
+describe("캐릭터 돌보기", () => {
   it("배부름·기분은 하루, 깨끗함은 사흘에 다 빈다(0 아래로 가지 않는다)", () => {
-    const c = tickPet(full(), T0 + 12 * HOUR);
+    const c = tickCare(full(), T0 + 12 * HOUR);
     expect(c.full).toBe(50);
     expect(c.mood).toBe(50);
     expect(c.clean).toBeCloseTo(83.33, 2);
     expect(c.t).toBe(T0 + 12 * HOUR);
-    const empty = tickPet(full(), T0 + 100 * HOUR);
+    const empty = tickCare(full(), T0 + 100 * HOUR);
     expect(empty).toEqual({ full: 0, clean: 0, mood: 0, t: T0 + 100 * HOUR });
     // 시간이 흐르지 않았으면 그대로
-    expect(tickPet(full(), T0)).toEqual(full());
+    expect(tickCare(full(), T0)).toEqual(full());
   });
 
   it("밥은 배가 덜 찼을 때(70 아래) 다 채운다", () => {
-    expect(carePet(full(), "feed", T0 + HOUR)).toBeNull();
-    const fed = carePet(full(), "feed", T0 + 8 * HOUR)!;
+    expect(applyCare(full(), "feed", T0 + HOUR)).toBeNull();
+    const fed = applyCare(full(), "feed", T0 + 8 * HOUR)!;
     expect(fed.full).toBe(100);
     expect(fed.mood).toBeCloseTo(66.67, 2);
     expect(fed.t).toBe(T0 + 8 * HOUR);
   });
 
   it("씻기기는 꼬질꼬질할 때(60 아래), 놀기는 신나 있지 않을 때(80 아래) 기분을 40 올린다", () => {
-    expect(carePet(full(), "wash", T0 + 24 * HOUR)).toBeNull();
-    expect(carePet(full(), "wash", T0 + 30 * HOUR)!.clean).toBe(100);
-    expect(carePet(full(), "play", T0 + 4 * HOUR)).toBeNull();
-    expect(carePet(full(), "play", T0 + 6 * HOUR)!.mood).toBe(75 + PET_PLAY_GAIN > 100 ? 100 : 75 + PET_PLAY_GAIN);
-    expect(carePet({ ...full(), mood: 10 }, "play", T0)!.mood).toBe(10 + PET_PLAY_GAIN);
+    expect(applyCare(full(), "wash", T0 + 24 * HOUR)).toBeNull();
+    expect(applyCare(full(), "wash", T0 + 30 * HOUR)!.clean).toBe(100);
+    expect(applyCare(full(), "play", T0 + 4 * HOUR)).toBeNull();
+    expect(applyCare(full(), "play", T0 + 6 * HOUR)!.mood).toBe(75 + PLAY_GAIN > 100 ? 100 : 75 + PLAY_GAIN);
+    expect(applyCare({ ...full(), mood: 10 }, "play", T0)!.mood).toBe(10 + PLAY_GAIN);
   });
 
   it("바라는 것과 말: 가장 급한 것 하나", () => {
-    expect(petNeeds({ full: 69, clean: 59, mood: 49 })).toEqual({ hungry: true, dirty: true, bored: true });
-    expect(petNeeds({ full: 70, clean: 60, mood: 50 })).toEqual({ hungry: false, dirty: false, bored: false });
-    expect(petLine({ full: 20, clean: 10, mood: 10 })).toBe("배고파해요");
-    expect(petLine({ full: 80, clean: 10, mood: 10 })).toBe("시무룩해요");
-    expect(petLine({ full: 50, clean: 10, mood: 90 })).toBe("출출해해요");
-    expect(petLine({ full: 90, clean: 40, mood: 90 })).toBe("꼬질꼬질해요");
-    expect(petLine({ full: 90, clean: 90, mood: 40 })).toBe("심심해해요");
-    expect(petLine({ full: 90, clean: 90, mood: 90 })).toBe("기분 좋아요");
-    expect(petLine({ full: 90, clean: 90, mood: 62 })).toBe("잘 지내요");
+    expect(careNeeds({ full: 69, clean: 59, mood: 49 })).toEqual({ hungry: true, dirty: true, bored: true });
+    expect(careNeeds({ full: 70, clean: 60, mood: 50 })).toEqual({ hungry: false, dirty: false, bored: false });
+    expect(careLine({ full: 20, clean: 10, mood: 10 })).toBe("배고파해요");
+    expect(careLine({ full: 80, clean: 10, mood: 10 })).toBe("시무룩해요");
+    expect(careLine({ full: 50, clean: 10, mood: 90 })).toBe("출출해해요");
+    expect(careLine({ full: 90, clean: 40, mood: 90 })).toBe("꼬질꼬질해요");
+    expect(careLine({ full: 90, clean: 90, mood: 40 })).toBe("심심해해요");
+    expect(careLine({ full: 90, clean: 90, mood: 90 })).toBe("기분 좋아요");
+    expect(careLine({ full: 90, clean: 90, mood: 62 })).toBe("잘 지내요");
     // 판의 말과 '오늘 돌볼 것'의 경계가 같다: 심심하다고 하면 놀아 달라는 줄도 선다
     expect(careWord("mood", 62)).toBe("괜찮아요");
     expect(careWord("mood", 49)).toBe("심심해요");
     expect(careWord("full", 30)).toBe("출출해요");
-    expect(careWord("clean", 24)).toBe("씻겨 줘요");
+    expect(careWord("clean", 24)).toBe("씻고 싶어요");
     expect(careWord("mood", 29)).toBe("시무룩해요");
   });
 
-  it("새로 온 동물은 조금 출출하고, 사료 한 봉지는 다섯 끼", () => {
-    expect(petNeeds(NEW_PET_CARE).hungry).toBe(false);
-    expect(carePet({ ...NEW_PET_CARE, t: T0 }, "feed", T0 + 3 * HOUR)!.full).toBe(100);
-    expect(PET_FOOD.meals).toBe(5);
-    expect(PET_FOOD.max % PET_FOOD.meals).toBe(0);
+  it("도시락은 다섯 개씩, 한도는 그 배수", () => {
+    expect(MEALS.count).toBe(5);
+    expect(MEALS.max % MEALS.count).toBe(0);
   });
 
-  it("상대에게 알리는 말", () => {
-    expect(phrases([{ k: "petcare", what: "feed", name: "나비" }], "2026-12-01")).toEqual(["나비에게 밥을 줬어요"]);
-    expect(phrases([{ k: "petcare", what: "wash", name: "나비" }, { k: "petcare", what: "wash", name: "콩" }], "2026-12-01")).toEqual(["나비와 콩을 씻겼어요"]);
-    expect(phrases([{ k: "petcare", what: "play", name: "콩" }], "2026-12-01")).toEqual(["콩과 놀았어요"]);
-    expect(phrases([{ k: "petcare", what: "play", name: "콩" }, { k: "petcare", what: "play", name: "나비" }], "2026-12-01")).toEqual(["콩, 나비와 놀았어요"]);
+  it("상대에게 알리는 말: 나를 돌봤으면 한 일, 상대를 돌봤으면 해 준 일", () => {
+    expect(phrases([{ k: "care", what: "feed", self: true }], "2026-12-01")).toEqual(["밥을 먹었어요"]);
+    expect(phrases([{ k: "care", what: "feed", self: false }], "2026-12-01")).toEqual(["밥을 차려 줬어요"]);
+    expect(phrases([{ k: "care", what: "wash", self: true }, { k: "care", what: "wash", self: false }], "2026-12-01")).toEqual(["씻겨 줬어요"]);
+    expect(phrases([{ k: "care", what: "play", self: false }], "2026-12-01")).toEqual(["놀아 줬어요"]);
+    expect(phrases([{ k: "care", what: "play", self: true }], "2026-12-01")).toEqual(["신나게 놀았어요"]);
   });
 });
 

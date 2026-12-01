@@ -485,7 +485,7 @@ export function TodaySheet({ home, me, tasks, when, solo, onInvite, onShop, onDi
 }
 
 /** '우리 블라썸' 시트(머리 줄의 이름을 누르면): 한 줄 소개, 날씨, 예쁨·방 넓히기·기념일, 오늘 놀러 온 이웃 */
-export function NestSheet({ home, visitors, onGrow, onClose }: { home: HomeView; visitors: ReactNode; onGrow: () => void; onClose: () => void }) {
+export function NestSheet({ home, visitors, onGrow, onMeals, onClose }: { home: HomeView; visitors: ReactNode; onGrow: () => void; onMeals: () => void; onClose: () => void }) {
   return (
     <Sheet open onClose={onClose} title={home.name} label="우리 블라썸">
       <div className="space-y-6">
@@ -500,7 +500,7 @@ export function NestSheet({ home, visitors, onGrow, onClose }: { home: HomeView;
             )}
           </div>
         )}
-        <NestPanel home={home} onGrow={onGrow} />
+        <NestPanel home={home} onGrow={onGrow} onMeals={onMeals} />
         {visitors}
       </div>
     </Sheet>

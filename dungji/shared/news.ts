@@ -30,7 +30,7 @@ export type Act =
   | { k: "present" }
   | { k: "unwrap"; name: string }
   | { k: "pet"; name: string }
-  | { k: "petcare"; what: "feed" | "wash" | "play"; name: string }
+  | { k: "care"; what: "feed" | "wash" | "play"; self: boolean }
   | { k: "pass" }
   | { k: "roomset"; name: string }
   | { k: "unlock"; name: string };
@@ -122,15 +122,18 @@ export function phrases(acts: Act[], today: string): string[] {
   else if (watered.length && distinct(watered).length === 1) said.push(`${watered[0]} ${watered.length}개에 물을 줬어요`);
   else if (watered.length) said.push(`화분 ${watered.length}개에 물을 줬어요`);
   if (only(acts, "feed").length) said.push("물고기 밥을 줬어요");
-  // 동물 돌보기: 일마다 한 줄, 여러 동물이면 이름을 모은다(나비와 콩이에게 밥을 줬어요)
-  const cared = only(acts, "petcare");
-  const petNames = (what: "feed" | "wash" | "play") => distinct(cared.filter((a) => a.what === what).map((a) => a.name));
-  const fed = petNames("feed");
-  if (fed.length) said.push(`${fed.length === 1 ? fed[0] : `${and(fed[0])} ${fed[1]}`}에게 밥을 줬어요`);
-  const washed = petNames("wash");
-  if (washed.length) said.push(`${washed.length === 1 ? object(washed[0]) : `${and(washed[0])} ${object(washed[1])}`} 씻겼어요`);
-  const played = petNames("play");
-  if (played.length) said.push(`${played.length === 1 ? and(played[0]) : `${played[0]}, ${and(played[1])}`} 놀았어요`);
+  // 캐릭터 돌보기: 나를 돌봤으면 '밥을 먹었어요', 상대를 돌봤으면 '밥을 차려 줬어요'(알림을 받는 사람이 그 상대다)
+  const cared = only(acts, "care");
+  const careSaid: Record<"feed" | "wash" | "play", [string, string]> = {
+    feed: ["밥을 먹었어요", "밥을 차려 줬어요"],
+    wash: ["씻었어요", "씻겨 줬어요"],
+    play: ["신나게 놀았어요", "놀아 줬어요"],
+  };
+  for (const what of ["feed", "wash", "play"] as const) {
+    const mine = cared.filter((a) => a.what === what);
+    if (mine.some((a) => !a.self)) said.push(careSaid[what][1]);
+    else if (mine.length) said.push(careSaid[what][0]);
+  }
   if (only(acts, "scrub").length) said.push("어항 물을 갈았어요");
   const cleaned = only(acts, "clean").length;
   if (cleaned) said.push(cleaned === 1 ? "먼지를 치웠어요" : `먼지 ${cleaned}개를 치웠어요`);

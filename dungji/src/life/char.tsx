@@ -42,13 +42,17 @@ export type Pose =
 
 export type Bubble = "zz" | "heart" | "!" | "…" | "note" | "yum" | "star" | "?" | "bowl";
 
-/** 함께 키우는 동물의 모습: 종류·옷과 돌봄 상태(hungry 1 출출·2 배고파, dirt 1 꼬질꼬질·2 아주, sad 시무룩) */
+/** 함께 키우는 동물의 모습: 종류와 옷 */
 export interface PetLook {
   kind: "cat" | "dog";
   wear: string | null;
-  hungry?: 0 | 1 | 2;
-  dirt?: 0 | 1 | 2;
-  sad?: boolean;
+}
+
+/** 캐릭터의 돌봄 상태(hungry 1 출출·2 배고파, dirt 1 꼬질꼬질·2 아주, sad 시무룩) */
+export interface CareCond {
+  hungry: 0 | 1 | 2;
+  dirt: 0 | 1 | 2;
+  sad: boolean;
 }
 
 export interface CharView {
@@ -75,10 +79,12 @@ export interface CharView {
   lie?: number;
   /** 잠든 사람의 누운 그림 기울기(도, src/life/sprite.tsx 의 LIE_TILT 와 같은 뜻): 손으로 그린 침대가 그림대로 정한 자세. 없으면 LIE_TILT */
   tilt?: number;
-  /** 함께 키우는 동물이면 그 종류·옷·돌봄 상태 */
+  /** 함께 키우는 동물이면 그 종류와 옷 */
   pet?: PetLook;
-  /** 동물이 지금 받는 돌봄(밥그릇, 비누 거품, 공) */
+  /** 캐릭터가 지금 받는 돌봄(도시락과 '냠', 비누 거품, 음표) */
   care?: "feed" | "wash" | "play";
+  /** 캐릭터의 돌봄 상태(꼬질꼬질하면 날파리) */
+  cond?: CareCond;
 }
 
 type V3 = [number, number, number];
@@ -565,8 +571,106 @@ export type CharPart = "body" | "bubble";
 
 export function Character({ v, id, part }: { v: CharView; id: string; part?: CharPart }) {
   if (v.pet) return <PetSprite v={v} part={part} />;
-  if (DRAWN) return <SpriteCharacter v={v} part={part} />;
-  return <ShapeCharacter v={v} id={id} part={part} />;
+  const body = DRAWN ? <SpriteCharacter v={v} part={part} /> : <ShapeCharacter v={v} id={id} part={part} />;
+  // 돌봄의 소품과 날파리는 말풍선과 같은 층(앉은 가구 그림 위)에 그린다
+  if (part === "body" || (!v.care && !v.cond?.dirt)) return body;
+  return (
+    <>
+      {body}
+      <CareFx v={v} />
+    </>
+  );
+}
+
+/** 몸짓이 끝나기 조금 전부터 소품이 흐려진다(EMOTE_MS 의 feed·wash·play 2600·2600·2800 안쪽) */
+const CARE_FADE = 2200;
+
+/**
+ * 캐릭터 둘레의 돌봄 그림(화면 좌표): 밥을 먹으면 앞에 연 도시락(먹을수록 밥이 준다), 씻으면 몸 둘레에서 피어오르는
+ * 비누 거품, 놀면 둘레로 떠오르는 음표. 꼬질꼬질하면 머리 둘레를 도는 날파리(아주 지저분하면 둘). 캐릭터 그림에는
+ * 손대지 않는다.
+ */
+function CareFx({ v }: { v: CharView }) {
+  const [fx, fy] = proj(v.x, v.y, v.z);
+  const lying = v.pose === "sleep" || v.pose === "lie";
+  const headY = fy - (lying ? 14 : 46);
+  const t = v.t;
+  const fade = (end: number) => (t > CARE_FADE ? Math.max(0, 1 - (t - CARE_FADE) / Math.max(1, end - CARE_FADE)) : 1);
+  let props: ReactNode = null;
+  if (v.care === "feed") {
+    // 연 도시락: 칸 셋(밥·반찬·반찬), 젓가락. 먹을수록 밥이 준다.
+    const eaten = Math.min(1, Math.max(0, (t - 600) / 1600));
+    const bx = fx + 11;
+    const by = fy - (lying ? 6 : 18);
+    props = (
+      <g pointerEvents="none" opacity={fade(2600)}>
+        <rect x={bx - 7} y={by - 3} width={14} height={8} rx={1.6} fill="#E9A46A" stroke="#9A5B2E" strokeWidth={0.7} />
+        <rect x={bx - 6} y={by - 2} width={6.4} height={6} rx={1} fill="#FFFDF6" />
+        <rect x={bx - 6} y={by - 2 + 6 * eaten} width={6.4} height={6 * (1 - eaten)} rx={1} fill="#FFFFFF" stroke="#E3DDD0" strokeWidth={0.3} />
+        <rect x={bx + 1} y={by - 2} width={4.6} height={2.8} rx={0.8} fill="#F29A3F" />
+        <rect x={bx + 1} y={by + 1.2} width={4.6} height={2.8} rx={0.8} fill="#7FB069" />
+        <line x1={bx + 3} y1={by - 9} x2={bx + 7.5} y2={by - 1} stroke="#93633F" strokeWidth={0.8} strokeLinecap="round" />
+        <line x1={bx + 4.6} y1={by - 9.4} x2={bx + 8.6} y2={by - 1.6} stroke="#93633F" strokeWidth={0.8} strokeLinecap="round" />
+      </g>
+    );
+  } else if (v.care === "wash") {
+    props = (
+      <g pointerEvents="none" fill="rgba(255,255,255,.92)" stroke="#9CC3DE" strokeWidth={0.6} opacity={fade(2600)}>
+        {[
+          [-14, -10, 0],
+          [-9, -30, 0.14],
+          [0, -40, 0.28],
+          [10, -32, 0.42],
+          [15, -14, 0.56],
+          [-4, -20, 0.7],
+          [7, -8, 0.84],
+        ].map(([x, y, d], i) => {
+          const k = ((t / 1100 + d) % 1 + 1) % 1;
+          return <circle key={i} cx={fx + x + Math.sin(k * 6 + i) * 1.2} cy={fy + (lying ? y * 0.4 : y) - k * 7} r={1.6 + (i % 3) * 0.7} opacity={1 - k * 0.7} />;
+        })}
+      </g>
+    );
+  } else if (v.care === "play") {
+    props = (
+      <g pointerEvents="none" fill="#3A4448" opacity={fade(2800)}>
+        {[0, 1, 2].map((i) => {
+          const k = ((t / 1300 + i / 3) % 1 + 1) % 1;
+          const x = fx + (i - 1) * 13 + Math.sin(k * 5 + i) * 2;
+          const y = headY - 4 - k * 14;
+          return (
+            <text key={i} x={x} y={y} fontSize={8} fontWeight={700} textAnchor="middle" opacity={1 - k} style={{ fontFamily: "var(--font-sans)" }}>
+              {i === 1 ? "♫" : "♪"}
+            </text>
+          );
+        })}
+      </g>
+    );
+  }
+  const dirt = v.cond?.dirt ?? 0;
+  const flies =
+    dirt > 0 && v.care !== "wash" ? (
+      <g pointerEvents="none">
+        {Array.from({ length: dirt }, (_, i) => {
+          const a = v.t / 240 + i * Math.PI;
+          const x = fx + Math.cos(a) * 14;
+          const y = headY + Math.sin(a * 1.3) * 3.6;
+          const flap = Math.abs(Math.sin(v.t / 30 + i)) * 0.8 + 0.6;
+          return (
+            <g key={i}>
+              <ellipse cx={x - 1.3} cy={y - 1.4} rx={1.3} ry={flap} fill="rgba(255,255,255,.85)" stroke="rgba(58,46,42,.45)" strokeWidth={0.3} />
+              <ellipse cx={x + 1.3} cy={y - 1.4} rx={1.3} ry={flap} fill="rgba(255,255,255,.85)" stroke="rgba(58,46,42,.45)" strokeWidth={0.3} />
+              <circle cx={x} cy={y} r={1.4} fill="#3A2E2A" />
+            </g>
+          );
+        })}
+      </g>
+    ) : null;
+  return (
+    <>
+      {props}
+      {flies}
+    </>
+  );
 }
 
 /** 코드로 그린 사람(입체 조각): 손그림이 없는 몸짓·옷을 시험할 때 */

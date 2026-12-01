@@ -3,7 +3,7 @@ import { itemDef, plantDef, themeDef } from "../../shared/catalog";
 import type { HomeResponse, HomeView, ItemView, Me, Member, Reward } from "../../shared/api";
 import { liveLine, UNNAMED } from "../../shared/news";
 import { findSpot, fitsFloor, fitsWall, nextTurn, type Placed } from "../../shared/rules";
-import { MOTIONS, PETS, petLine, petNeeds, tagLine, type PetCareAct } from "../../shared/goods";
+import { careLine, careNeeds, MEALS, MOTIONS, PETS, tagLine, type CareAct } from "../../shared/goods";
 import { outfitNow } from "../../shared/look";
 import type { Emote, WidgetView } from "../../shared/api";
 import { api, ApiError, get } from "../lib/api";
@@ -36,7 +36,7 @@ import { boxesOf, canDress, holdsOf, isDressing } from "../../shared/storage";
 import { JoinedSheet, joinedToCelebrate, nextFirst } from "./invite";
 import { Faces, FirstLead, InviteLead, NestSheet, partOfDay, PersonCard, StatChips, subLine, TAB_NAMES, TabNav, TodayCard, TodaySheet, ToolRail, useLastSeen, useWidth, type Tab, type Task } from "./home-parts";
 import { MoreSheet, passReady } from "./more-menu";
-import { CareButtons, CareMeters, firstNeed } from "./pet-care";
+import { CareButtons, CareMeters, firstNeed } from "./care";
 import { onStarsChanged, starsShown } from "../lib/stars";
 
 type SheetState =
@@ -87,8 +87,8 @@ export interface HomeActions {
   tryItem: (key: string) => void;
   /** 벽지·바닥을 바르기 전에 방에 대 본다(방 아래 줄에서 바르거나 그만 본다) */
   previewTheme: (key: string) => void;
-  /** 동물을 돌본다(밥·씻기기·놀기): 서버가 받으면 내 사람이 동물 곁에 가서 그 몸짓을 한다(상대 화면에도) */
-  care: (petId: string, what: PetCareAct) => Promise<void>;
+  /** 캐릭터를 돌본다(밥·씻기기·놀기, 나도 상대도): 서버가 받으면 그 몸짓을 한다(상대를 돌보면 내 사람이 곁에 간다, 상대 화면에도) */
+  care: (personId: string, what: CareAct) => Promise<void>;
 }
 
 /** 둥지를 읽기 전(마지막 접속 훅이 늘 같은 빈 목록을 받게) */
@@ -368,11 +368,11 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
   const lifeRef = useRef(life);
   lifeRef.current = life;
   const care = useCallback<HomeActions["care"]>(
-    async (petId, what) => {
-      const r = await act(`/pets/${petId}/${what}`);
-      if (r) lifeRef.current?.emote(what, `pet-${petId}`);
+    async (personId, what) => {
+      const r = await act(`/members/${personId}/${what}`);
+      if (r) lifeRef.current?.emote(what, personId === me.id ? undefined : personId);
     },
-    [act],
+    [act, me.id],
   );
 
   const actions: HomeActions = useMemo(
@@ -476,7 +476,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
   const shown: HomeView = preview ? withTheme(base, preview) : base;
   const view: HomeView = trial ? { ...shown, items: [...shown.items, { id: "trial", key: trial.key, place: "room", x: trial.x, y: trial.y, turn: trial.turn, wall: trial.wall }] } : shown;
   const solo = owner && home.members.length < 2;
-  const tasks = owner ? careTasks({ home, wroteToday, actions, onDiary: () => setTab("diary"), onRoom: () => setSheet(null) }) : [];
+  const tasks = owner ? careTasks({ home, meId: me.id, wroteToday, actions, onDiary: () => setTab("diary"), onRoom: () => setSheet(null) }) : [];
   const selectedItem = view.items.find((i) => i.id === selected);
   const fresh = (what: "guestbook" | "diary") => Boolean(home.news?.[what] && home.news[what]! > seenAt(home.id, what));
 
@@ -589,49 +589,43 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
       const pet = home.pets.find((p) => `pet-${p.id}` === id);
       if (!pet) return null;
       const def = PETS.find((d) => d.kind === pet.kind);
-      if (!owner)
-        return {
-          title: pet.name,
-          detail: `${def?.name ?? "동물"} · ${home.name}`,
-          actions: [{ label: "쓰다듬기", icon: "heart", onClick: () => life.emote("heart", id), primary: true }],
-        };
-      // 우리 동물: 지금 모습 한 줄, 세 수치, 돌봄 단추 셋(지금 해 줄 것만 등불색). 바라는 것이 없으면 쓰다듬기가 등불색.
-      const need = firstNeed(pet);
       return {
         title: pet.name,
-        wide: true,
-        detail: (
-          <>
-            <span className="block">{petLine(pet)}</span>
-            <span className="mt-2.5 block">
-              <CareMeters pet={pet} />
-            </span>
-            <CareButtons
-              pet={pet}
-              home={home}
-              onCare={(what) => {
-                setMenu(null);
-                void care(pet.id, what);
-              }}
-              onBuy={() => {
-                setMenu(null);
-                void act("/pet-food");
-              }}
-            />
-          </>
-        ),
+        detail: `${def?.name ?? "동물"} · ${home.name}`,
         actions: [
-          { label: "쓰다듬기", icon: "heart", onClick: () => life.emote("heart", id), primary: need === null },
-          { label: "이름·옷·사료", icon: "paw", onClick: () => setSheet({ kind: "pets", focus: pet.id }) },
+          { label: "쓰다듬기", icon: "heart", onClick: () => life.emote("heart", id), primary: true },
+          ...(owner ? [{ label: "이름·옷", icon: "paw", onClick: () => setSheet({ kind: "pets", focus: pet.id }) }] : []),
         ],
       };
     }
     const member = home.members.find((m) => m.id === id);
     const guest = life.guests.find((g) => g.id === id);
     const mine = id === me.id;
+    /** 우리 블라썸의 둘: 세 수치와 돌봄 단추 셋(지금 해 줄 것만 등불색) */
+    const careDetail = (who: Member, self: boolean) => (
+      <>
+        <span className="mt-2.5 block">
+          <CareMeters who={who} />
+        </span>
+        <CareButtons
+          who={who}
+          self={self}
+          home={home}
+          onCare={(what) => {
+            setMenu(null);
+            void care(who.id, what);
+          }}
+          onBuy={() => {
+            setMenu(null);
+            void act("/meals");
+          }}
+        />
+      </>
+    );
     if (mine) {
+      const need = owner && member ? firstNeed(member) : null;
       const acts: MenuAction[] = [
-        { label: "손 흔들기", icon: "hand", onClick: () => life.emote("wave"), primary: true },
+        { label: "손 흔들기", icon: "hand", onClick: () => life.emote("wave"), primary: need === null },
         { label: "춤추기", icon: "party", onClick: () => life.emote("dance") },
       ];
       if (owner)
@@ -640,6 +634,18 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
           icon: "shirt",
           onClick: () => (canDress(home.items) ? setSheet({ kind: "wardrobe" }) : toast.show("옷장이나 옷걸이 스탠드가 방에 있어야 갈아입을 수 있어요. 상점의 가구 칸에 있어요")),
         });
+      if (owner && member)
+        return {
+          title: `${member.name}(나)`,
+          wide: true,
+          detail: (
+            <>
+              <span className="block">{careLine(member)}</span>
+              {careDetail(member, true)}
+            </>
+          ),
+          actions: acts,
+        };
       return { title: `${member?.name ?? guest?.name ?? "나"}(나)`, actions: acts };
     }
     if (member && owner) {
@@ -663,11 +669,19 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
       ) : (
         "나가 있어요. 혼자 지내는 중이에요"
       );
+      const need = firstNeed(member);
       return {
         title: member.name,
-        detail,
+        wide: true,
+        detail: (
+          <>
+            <span className="block">{detail}</span>
+            <span className="block">{careLine(member)}</span>
+            {careDetail(member, false)}
+          </>
+        ),
         actions: [
-          { label: "콕 찌르기", icon: "poke", onClick: () => void poke(id), primary: true },
+          { label: "콕 찌르기", icon: "poke", onClick: () => void poke(id), primary: need === null },
           { label: "안아 주기", icon: "hug", onClick: () => life.emote("hug", id) },
           { label: "하이파이브", icon: "hand", onClick: () => life.emote("five", id) },
           // 커플 몸짓: 산 블라썸은 바로, 아니면 사는 판(별을 얻을 길이 없으면 사는 판은 감춘다)
@@ -1007,7 +1021,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
           onClose={() => setSheet(null)}
         />
       )}
-      {sheet?.kind === "nest" && <NestSheet home={home} visitors={<VisitorsToday home={home} line={visitorsLine} />} onGrow={() => void act("/home/grow")} onClose={() => setSheet(null)} />}
+      {sheet?.kind === "nest" && <NestSheet home={home} visitors={<VisitorsToday home={home} line={visitorsLine} />} onGrow={() => void act("/home/grow")} onMeals={() => void act("/meals")} onClose={() => setSheet(null)} />}
       {sheet?.kind === "shop" && <ShopSheet home={home} actions={actions} initialTab={sheet.tab} initialView={sheet.view} tankId={sheet.tankId} onClose={() => setSheet(null)} />}
       {sheet?.kind === "box" && <BoxSheet home={home} boxId={sheet.id} actions={actions} onClose={() => setSheet(null)} />}
       {sheet?.kind === "put" && <PutSheet home={home} itemId={sheet.id} actions={actions} onClose={() => setSheet(null)} />}
@@ -1188,8 +1202,8 @@ function EditBar({
   );
 }
 
-/** 오늘 돌볼 것: 거둘 꽃·열매, 목마른 화분, 배고픈 물고기, 탁한 어항, 빈 어항, 동물(밥·씻기기·놀기), 먼지, 오늘의 일기 */
-function careTasks({ home, wroteToday, actions, onDiary, onRoom }: { home: HomeView; wroteToday: boolean | null; actions: HomeActions; onDiary: () => void; onRoom: () => void }): Task[] {
+/** 오늘 돌볼 것: 거둘 꽃·열매, 목마른 화분, 배고픈 물고기, 탁한 어항, 빈 어항, 둘의 캐릭터(밥·씻기기·놀기), 먼지, 오늘의 일기 */
+function careTasks({ home, meId, wroteToday, actions, onDiary, onRoom }: { home: HomeView; meId: string; wroteToday: boolean | null; actions: HomeActions; onDiary: () => void; onRoom: () => void }): Task[] {
   const tasks: Task[] = [];
   for (const i of home.items) {
     if (i.place !== "room") continue;
@@ -1215,19 +1229,21 @@ function careTasks({ home, wroteToday, actions, onDiary, onRoom }: { home: HomeV
         tasks.push({ key: `e-${i.id}`, icon: "fish", text: `${josa(def.name, "이", "가")} 비어 있어요`, action: { label: "물고기 들이기", run: () => actions.openSheet({ kind: "shop", tab: "fish", tankId: i.id }) } });
     }
   }
-  const food = home.petFood ?? 0;
-  for (const p of home.pets) {
-    const n = petNeeds(p);
-    const who = (a: string, b: string) => josa(p.name, a, b);
+  // 둘의 캐릭터: 나는 '배고파요 · 밥 먹기', 상대는 '바다가 배고파해요 · 밥 차려 주기'. 도시락이 없으면 '도시락 사기'.
+  const meals = home.meals ?? 0;
+  for (const m of home.members) {
+    const n = careNeeds(m);
+    const self = m.id === meId;
+    const who = josa(m.name, "이", "가");
     if (n.hungry)
       tasks.push({
-        key: `pf-${p.id}`,
+        key: `cf-${m.id}`,
         icon: "bowl",
-        text: p.full < 30 ? `${who("이", "가")} 배고파해요` : `${who("이", "가")} 출출해해요`,
-        action: food > 0 ? { label: "밥 주기", run: () => void actions.care(p.id, "feed") } : { label: "사료 사기", run: () => void actions.act("/pet-food") },
+        text: self ? (m.full < 30 ? "배고파요" : "출출해요") : m.full < 30 ? `${who} 배고파해요` : `${who} 출출해해요`,
+        action: meals > 0 ? { label: self ? "밥 먹기" : "밥 차려 주기", run: () => void actions.care(m.id, "feed") } : { label: `${MEALS.name} 사기`, run: () => void actions.act("/meals") },
       });
-    if (n.dirty) tasks.push({ key: `pw-${p.id}`, icon: "bath", text: `${who("이", "가")} 꼬질꼬질해요`, action: { label: "씻기기", run: () => void actions.care(p.id, "wash") } });
-    if (n.bored) tasks.push({ key: `pp-${p.id}`, icon: "ball", text: `${who("이", "가")} 심심해해요`, action: { label: "놀아 주기", run: () => void actions.care(p.id, "play") } });
+    if (n.dirty) tasks.push({ key: `cw-${m.id}`, icon: "bath", text: self ? "꼬질꼬질해요" : `${who} 꼬질꼬질해요`, action: { label: self ? "씻기" : "씻겨 주기", run: () => void actions.care(m.id, "wash") } });
+    if (n.bored) tasks.push({ key: `cp-${m.id}`, icon: "ball", text: self ? "심심해요" : `${who} 심심해해요`, action: { label: self ? "놀기" : "놀아 주기", run: () => void actions.care(m.id, "play") } });
   }
   if (home.dirt.length) tasks.push({ key: "dirt", icon: "broom", text: `방에 먼지 ${home.dirt.length}개`, action: { label: "치우러 가기", run: onRoom } });
   if (wroteToday === false) tasks.push({ key: "diary", icon: "book", text: "오늘 일기를 아직 안 썼어요", action: { label: "쓰러 가기", run: onDiary } });

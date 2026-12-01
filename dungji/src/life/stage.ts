@@ -13,7 +13,7 @@ import type { Emote, Plan } from "../../shared/api";
 import { proj } from "../../shared/iso";
 import { coupleLook, outfitNow, pairDone, type Look } from "../../shared/look";
 import { Brain, SLOT, standOf, type Mind } from "./brain";
-import { DRAWN, type Bubble, type CharView, type PetLook, type Pose } from "./char";
+import { DRAWN, type Bubble, type CareCond, type CharView, type PetLook, type Pose } from "./char";
 import { along, lengthOf, route, type Pt } from "./path";
 import { spotKey, type Spot, type World } from "./spots";
 import { preloadSprites, situationNow } from "./sprite";
@@ -29,8 +29,10 @@ export interface ActorSpec {
   awake?: boolean;
   home?: string;
   slug?: string;
-  /** 함께 키우는 동물(사람이 아니다): 종류·옷과 돌봄 상태 */
+  /** 함께 키우는 동물(사람이 아니다): 종류와 옷 */
   pet?: PetLook;
+  /** 둘의 캐릭터: 돌봄 상태(배고프면 밥그릇 말풍선, 시무룩하면 '…', 꼬질꼬질하면 날파리) */
+  cond?: CareCond;
 }
 
 /** 걷는 빠르기(칸/초)와 자리에 들고 나는 시간(멀리서 들어가는 자리는 조금 더 걸린다) */
@@ -40,7 +42,7 @@ const stepOf = (s: Spot) => Math.min(1100, Math.max(STEP, Math.hypot(s.at.x - s.
 /** 몸짓의 길이 */
 export const EMOTE_MS: Record<Emote, number> = { hug: 2400, five: 1300, poke: 1500, wave: 1800, heart: 2000, dance: 3200, hands: 7000, piggyback: 6500, lap: 8000, feed: 2600, wash: 2600, play: 2800 };
 
-/** 동물 돌보기: 사람이 동물 곁에 가서 하고, 동물은 그 자리에서 밥을 먹거나 거품에 싸이거나 공을 쫓아 뛴다 */
+/** 캐릭터 돌보기: 나를 돌보면 그 자리에서, 상대를 돌보면 내 사람이 상대 곁에 가서. 받는 쪽은 도시락을 먹거나 거품에 싸이거나 신나서 뛴다. */
 export const CARE_EMOTES = new Set<Emote>(["feed", "wash", "play"]);
 /** 잠의 처음·끝을 셀 때 잇는 깬 틈(밤에도 잠깐씩 뒤척이다 다시 잔다), 앞뒤로 훑는 길이 */
 const SLEEP_GAP = 5 * 60_000;
@@ -169,7 +171,7 @@ export class Stage {
       } else this.actors.set(s.id, { spec: s, plan: null, leg: null, legs: new Map(), appear: s.guest ? t : 0, leave: null });
     }
     for (const [id, a] of this.actors) if (!ids.has(id) && a.leave === null) a.leave = t;
-    const who = specs.map((s) => ({ id: s.id, guest: s.guest, waiting: s.waiting, ...(s.awake ? { awake: true } : {}), ...(s.pet ? { pet: s.pet.kind, ...(s.pet.sad ? { sad: true } : {}) } : {}) }));
+    const who = specs.map((s) => ({ id: s.id, guest: s.guest, waiting: s.waiting, ...(s.awake ? { awake: true } : {}), ...(s.pet ? { pet: s.pet.kind } : {}) }));
     const same = JSON.stringify(who) === JSON.stringify(this.brain.who);
     if (!same) {
       this.brain = new Brain(this.homeId, this.world, who, this.brain.thirsty);
@@ -449,15 +451,17 @@ export class Stage {
     const motion = em && MOTIONS.has(em.e) ? this.motionView(id, em, t) : null;
     let care: CharView["care"];
     if (motion) b = motion;
-    else if (em && a.spec.pet && CARE_EMOTES.has(em.e)) {
-      // 돌봄을 받는 동물: 자고 있었어도 일어나 그 자리에서 사람을 본다. 밥은 '냠', 놀기는 끝에 하트.
+    else if (em && CARE_EMOTES.has(em.e) && id === (em.to ?? em.from)) {
+      // 돌봄을 받는 캐릭터: 그 자리에서(앉거나 누워 있었으면 그대로) 도시락을 먹고 '냠', 씻고, 놀면 폴짝 뛰다 음표.
+      // 상대가 돌봐 줬으면 그 사람을 본다.
       const held = this.base(a, em.at);
-      const o = this.actors.get(em.from);
+      const o = em.to && em.from !== id ? this.actors.get(em.from) : undefined;
       const theirs = o ? this.base(o, em.at) : null;
       const el = t - em.at;
       care = em.e as CharView["care"];
-      b = { ...held, pose: "stand", seated: false, since: el, bubble: em.e === "feed" && el > 700 ? "yum" : em.e === "play" && el > 1700 ? "heart" : null };
-      if (theirs) b.face = Math.atan2(theirs.y - b.y, theirs.x - b.x);
+      const bubble: Bubble | null = em.e === "feed" && el > 700 ? "yum" : em.e === "play" && el > 1600 ? "note" : null;
+      b = held.seated ? { ...held, since: b.since, bubble } : { ...held, pose: em.e === "play" ? "happy" : "stand", since: el, bubble };
+      if (theirs && !held.seated) b.face = Math.atan2(theirs.y - b.y, theirs.x - b.x);
     } else if (em) {
       const held = this.base(a, em.at);
       const other = em.from === id ? em.to : em.from;
@@ -519,12 +523,12 @@ export class Stage {
         if (ov && ov.pose !== "walk" && Math.hypot(ov.x - b.x, ov.y - b.y) < 1.3) b.bubble = "heart";
       }
     }
-    // 동물이 바라는 것: 배가 고프면 밥그릇, 시무룩하면 '…' 말풍선(자거나 돌봄을 받는 동안은 말고)
-    const pet = a.spec.pet;
-    if (pet && !em && !b.bubble && b.pose !== "sleep") {
-      const k = (t + (hash(id) % 5000)) % (pet.hungry === 2 ? 5200 : 9000);
-      if (pet.hungry && k < 2400) b.bubble = "bowl";
-      else if (pet.sad && k < 2400) b.bubble = "…";
+    // 캐릭터가 바라는 것: 배가 고프면 밥그릇, 시무룩하면 '…' 말풍선(자거나 돌봄을 받는 동안, 다른 말풍선이 있으면 말고)
+    const cond = a.spec.cond;
+    if (cond && !em && !b.bubble && b.pose !== "sleep" && b.pose !== "walk") {
+      const k = (t + (hash(id) % 5000)) % (cond.hungry === 2 ? 6000 : 10000);
+      if (cond.hungry && k < 2400) b.bubble = "bowl";
+      else if (cond.sad && k < 2400) b.bubble = "…";
     }
     const fadeIn = a.appear ? Math.min(1, (t - a.appear) / 600) : 1;
     const fadeOut = a.leave !== null ? Math.max(0, 1 - (t - a.leave) / 800) : 1;
@@ -545,6 +549,7 @@ export class Stage {
       ...(b.tilt !== undefined ? { tilt: b.tilt } : {}),
       ...(a.spec.pet ? { pet: a.spec.pet } : {}),
       ...(care ? { care } : {}),
+      ...(a.spec.cond?.dirt ? { cond: a.spec.cond } : {}),
     };
   }
 
