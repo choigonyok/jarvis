@@ -203,14 +203,12 @@ for (const [label, size, dark] of [
 }
 await browser.close();
 
-/** 별 칸을 연다: 방 위 별 칩('별 N개, 별 보기'), 없으면 탭의 '별' 칸, 그것도 없으면 '더 보기' → 별 */
+/** 별을 연다: 방 위 별 칩('별 N개, 상점에서 별 보기'), 없으면 탭 바의 상점 → 상점 안의 '별' 칸 */
 async function openStars(page) {
-  const chip = page.getByRole("button", { name: /^별 \d+개, 별 보기/ }).filter({ visible: true });
+  const chip = page.getByRole("button", { name: /^별 \d+개, 상점에서 별 보기/ }).filter({ visible: true });
   if (await chip.first().isVisible().catch(() => false)) return chip.first().click();
-  const tab = page.getByRole("tab", { name: "별", exact: true }).or(page.getByRole("link", { name: "별", exact: true })).filter({ visible: true });
-  if (await tab.first().isVisible().catch(() => false)) return tab.first().click();
-  await page.getByRole("button", { name: "더 보기", exact: true }).filter({ visible: true }).first().click();
-  await page.getByRole("dialog", { name: "더 보기" }).getByRole("button", { name: /^별/ }).click();
+  await page.getByRole("button", { name: "상점", exact: true }).filter({ visible: true }).first().click();
+  await page.getByRole("dialog", { name: "상점" }).getByRole("tab", { name: "별", exact: true }).click();
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

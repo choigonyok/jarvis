@@ -381,6 +381,7 @@ export function AuthPage({
         <p className="entry-legal">
           <a href="/privacy">개인정보처리방침</a>
           <a href="/terms">이용약관</a>
+          <a href="/licenses">오픈소스</a>
         </p>
       </main>
     </div>

@@ -17,7 +17,7 @@ import { stamp, todayKey } from "../lib/time";
 import { useToast } from "../lib/toast";
 import { FishThumb, ItemThumb, ThemeThumb } from "../room/Thumb";
 import { Petals, Icon, Price as Cost, Stars } from "../ui/icons";
-import { BirthdayInput, GiftNote, GoodThumb, WishButton, WishBody, buyGood } from "./more";
+import { BirthdayInput, GiftNote, GoodThumb, StarsBody, WishButton, WishBody, buyGood } from "./more";
 import { CollectionBody, GiftsBody } from "./nest-sheets";
 import { inviteHow, useInviteShare } from "./invite";
 import { OauthLinkRows } from "./oauth-link";
@@ -29,8 +29,8 @@ import { Sheet } from "../ui/sheet";
 import { stageName, type HomeActions } from "./Home";
 
 export type ShopTab = ItemGroup | "season" | "rug" | "plant" | "tank" | "fish" | "wall" | "theme";
-/** 상점의 네 칸: 사기, 찜, 선물함(받은 선물 열기), 도감 */
-export type ShopView = "buy" | "wishes" | "gifts" | "collection";
+/** 상점의 다섯 칸: 사기, 찜, 선물함(받은 선물 열기), 도감, 별(내 별·충전·내역) */
+export type ShopView = "buy" | "wishes" | "gifts" | "collection" | "stars";
 const SHOP_TABS: [ShopTab, string][] = [
   ["season", "이달의 것"],
   ["furniture", "가구"],
@@ -239,6 +239,7 @@ export function ShopSheet({
             ["wishes", "찜"],
             ["gifts", "선물함"],
             ["collection", "도감"],
+            ["stars", "별"],
           ] as const
         ).map(([k, name]) => (
           <button
@@ -265,6 +266,8 @@ export function ShopSheet({
         <GiftsBody actions={actions} onBrowse={() => setView("buy")} />
       ) : view === "collection" ? (
         <CollectionBody />
+      ) : view === "stars" ? (
+        <StarsBody />
       ) : (
         buyView()
       )}

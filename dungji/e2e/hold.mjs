@@ -1,4 +1,4 @@
-// 꾹 눌러 꾸미기 시험: 도구 줄의 ⓘ 안내 판(열기·Esc·지금 꾸미기), 방 어디서나 꾹 누르면 꾸미기(마우스·손가락, 빈 바닥·사람 위),
+// 꾹 눌러 꾸미기 시험: 방 위 오른쪽 ⓘ 단추의 안내 판(열기·Esc·지금 꾸미기), 방 어디서나 꾹 누르면 꾸미기(마우스·손가락, 빈 바닥·사람 위),
 // 짧게 누르거나 누른 채 움직이면 꾸미기가 아니다. 손가락은 크롬의 터치 입력(CDP)으로 누른다(webkit 은 마우스만).
 //
 //   node --experimental-sqlite e2e/hold.mjs [http://127.0.0.1:8788] [.wrangler-test] [chromium|webkit] [촬영 폴더]
@@ -112,17 +112,17 @@ const actorPoint = (page) =>
 // ── 넓은 화면, 마우스 ──
 {
   const page = await open({ width: 1280, height: 800 });
-  check("도구 줄에 '꾸미기' 단추가 없다", (await page.getByRole("button", { name: "꾸미기", exact: true }).count()) === 0);
+  check("'꾸미기' 단추가 없다", (await page.getByRole("button", { name: "꾸미기", exact: true }).count()) === 0);
   const info = btn(page, "꾸미기 안내");
-  check("도구 줄에 ⓘ 안내가 있다", await info.isVisible());
+  check("방 위에 ⓘ 안내가 있다", await info.isVisible());
   await info.click();
   const guide = page.getByRole("dialog", { name: "꾹 눌러 꾸미기" });
   check("ⓘ 를 누르면 안내 판이 뜬다", await visible(guide));
   check("ⓘ 가 열린 것을 알린다", (await info.getAttribute("aria-expanded")) === "true");
   check("안내 판이 꾹 누르기를 말한다", (await guide.innerText()).includes("꾹 누르고 있으면"));
   const gb = await guide.boundingBox();
-  const rb = await page.locator(".rail").boundingBox();
-  check("넓은 화면: 안내 판은 도구 줄 오른쪽에", gb && rb && gb.x >= rb.x + rb.width, { gb, rb });
+  const ib = await info.boundingBox();
+  check("넓은 화면: 안내 판은 ⓘ 아래, 오른쪽 끝을 맞춰", gb && ib && gb.y >= ib.y + ib.height && Math.abs(gb.x + gb.width - (ib.x + ib.width)) <= 2, { gb, ib });
   await shot(page, "wide-guide");
   await page.keyboard.press("Escape");
   check("Esc 로 닫힌다", !(await guide.isVisible()));
@@ -130,7 +130,7 @@ const actorPoint = (page) =>
   await info.click();
   await btn(page, "지금 꾸미기").click();
   check("'지금 꾸미기'로 꾸미기가 열린다", await visible(btn(page, "다 꾸몄어요")));
-  check("꾸미는 동안 도구 줄은 비킨다", !(await page.locator(".rail").isVisible()));
+  check("꾸미는 동안 ⓘ 는 비킨다", (await btn(page, "꾸미기 안내").count()) === 0);
   await leave(page);
 
   // 바깥을 누르면 닫힌다
@@ -218,8 +218,8 @@ const actorPoint = (page) =>
   await visible(guide);
   await page.waitForTimeout(300); // 커지며 뜨는 움직임(0.22초)이 끝난 크기로 잰다
   const gb = await guide.boundingBox();
-  const rb = await page.locator(".rail").boundingBox();
-  check("폰: 안내 판은 도구 줄 왼쪽, 화면 안에", gb && rb && gb.x >= 0 && gb.x + gb.width <= rb.x && gb.y + gb.height <= 844, { gb, rb });
+  const ib = await info.boundingBox();
+  check("폰: 안내 판은 ⓘ 아래, 화면 안에", gb && ib && gb.x >= 0 && gb.x + gb.width <= 390 && gb.y >= ib.y + ib.height && gb.y + gb.height <= 844, { gb, ib });
   const close = page.getByRole("button", { name: "안내 닫기" });
   const cb = await close.boundingBox();
   check("폰: 닫기 단추가 44px 이상", cb && cb.width >= 44 && cb.height >= 44, cb);

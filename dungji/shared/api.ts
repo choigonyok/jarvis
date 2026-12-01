@@ -423,6 +423,52 @@ export interface GuestEntry {
   canDelete: boolean;
 }
 
+/** 이웃 피드에 올린 사람: 이름, 캐릭터 모습(얼굴), 지금 사는 블라썸 */
+export interface PostAuthor {
+  id: string;
+  name: string;
+  look: Look;
+  home: string;
+  slug: string;
+  /** 내가 쓴 글 */
+  mine: boolean;
+  /** 우리 블라썸 사람(나 또는 함께 사는 사람) */
+  ours: boolean;
+}
+
+/** 이웃 피드의 게시물(사진과 글) 또는 그 아래 댓글 */
+export interface PostView {
+  id: string;
+  author: PostAuthor;
+  body: string;
+  /** 사진들의 가로·세로(게시물만, 차례대로). 사진은 /api/posts/:id/photos/:차례 */
+  photos: [number, number][];
+  at: number;
+  /** 댓글이면 게시물 id */
+  parent: string | null;
+  /** 댓글 수(게시물) */
+  replies: number;
+  likes: number;
+  /** 내가 좋아요를 눌렀다 */
+  liked: boolean;
+  /** 내가 지울 수 있다(내 것, 내 게시물에 달린 댓글) */
+  canDelete: boolean;
+}
+
+/** 게시물 모음: 피드 전체 또는 한 사람의 것. 20개씩, more 면 그 앞 것이 더 있다. */
+export interface PostPage {
+  posts: PostView[];
+  more: boolean;
+  /** 한 사람의 것을 볼 때 그 사람과 게시물 수(없어도 이름과 블라썸을 보인다) */
+  author?: PostAuthor & { count: number };
+}
+
+/** 게시물 하나와 그 아래 댓글(오래된 것부터) */
+export interface PostThread {
+  post: PostView;
+  replies: PostView[];
+}
+
 export interface LedgerRow {
   delta: number;
   reason: string;

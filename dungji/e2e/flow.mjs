@@ -356,7 +356,8 @@ await c.getByLabel("방명록에 남길 말").fill("탁자가 귀여워요!");
 await c.getByRole("button", { name: "남기기" }).click();
 check("방명록 +5", await toastHas(c, "방명록"));
 check("남긴 방명록이 보인다", await c.getByText("탁자가 귀여워요!").first().isVisible());
-await a.getByRole("button", { name: "방명록" }).first().click();
+await a.getByRole("button", { name: "이웃", exact: true }).first().click();
+await a.getByRole("tab", { name: "방명록" }).click();
 check("주인 방명록에 이웃 글", await visible(a.getByText("탁자가 귀여워요!").first(), 3000));
 await a.getByRole("button", { name: "답글" }).first().click();
 await a.getByLabel("답글").fill("고마워요");
@@ -364,7 +365,7 @@ await a.getByRole("button", { name: "달기" }).click();
 check("답글", await visible(a.getByText("고마워요").first(), 3000));
 
 // ── 이웃 찾기와 놀러 가기 ──
-await a.getByRole("button", { name: "이웃" }).first().click();
+await a.getByRole("tab", { name: "놀러 가기" }).click();
 await a.getByPlaceholder("블라썸이나 사람 이름").fill("달빛 다락방");
 await a.getByRole("link", { name: new RegExp(`달빛 다락방 ${tag}`) }).first().click();
 await a.locator("h1", { hasText: `달빛 다락방 ${tag}` }).waitFor();

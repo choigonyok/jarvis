@@ -1,5 +1,5 @@
-// 도구 줄 ⓘ 의 안내 판: 꾸미기는 방을 꾹 눌러 연다(src/room/hold.tsx). 길게 누를 수 없는 손(키보드·화면 읽기)도
-// 꾸밀 수 있게 `지금 꾸미기` 단추를 둔다. 도구 줄 옆에 붙어 뜨고, 바깥을 누르거나 Esc·닫기 단추로 닫는다.
+// 방 위 ⓘ 단추의 안내 판: 꾸미기는 방을 꾹 눌러 연다(src/room/hold.tsx). 길게 누를 수 없는 손(키보드·화면 읽기)도
+// 꾸밀 수 있게 `지금 꾸미기` 단추를 둔다. 단추 아래에 붙어 뜨고, 바깥을 누르거나 Esc·닫기 단추로 닫는다.
 
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
@@ -12,18 +12,21 @@ export function HoldGuide({ anchor, onDecorate, onClose }: { anchor: HTMLElement
   const ref = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<CSSProperties | null>(null);
 
-  // 도구 줄 옆에 편다: 줄이 화면 오른쪽(폰)이면 줄의 왼쪽으로, 왼쪽(패드부터)이면 오른쪽으로. 위 끝은 ⓘ 칸에 맞추고 화면 안에 둔다.
+  // ⓘ 아래에 편다: 단추가 화면 오른쪽에 있으면 판의 오른쪽 끝을, 왼쪽이면 왼쪽 끝을 단추에 맞추고 화면 안에 둔다.
   useLayoutEffect(() => {
-    const rail = anchor?.closest(".rail")?.getBoundingClientRect();
     const btn = anchor?.getBoundingClientRect();
-    if (!rail || !btn) return;
+    if (!btn) return;
     const W = window.innerWidth;
     const H = window.innerHeight;
-    const toLeft = rail.left + rail.width / 2 > W / 2;
-    const width = Math.min(300, (toLeft ? rail.left : W - rail.right) - 10 - 12);
+    const width = Math.min(300, W - 24);
     const h = ref.current?.offsetHeight ?? 0;
-    const top = Math.max(12, Math.min(H - h - 12, btn.top - 4));
-    setPlace(toLeft ? { right: W - rail.left + 10, top, width, transformOrigin: "right top" } : { left: rail.right + 10, top, width, transformOrigin: "left top" });
+    const top = Math.max(12, Math.min(H - h - 12, btn.bottom + 8));
+    const toLeft = btn.left + btn.width / 2 > W / 2;
+    setPlace(
+      toLeft
+        ? { right: Math.max(12, W - btn.right), top, width, transformOrigin: "right top" }
+        : { left: Math.max(12, btn.left), top, width, transformOrigin: "left top" },
+    );
   }, [anchor]);
 
   useDismiss(ref, anchor, onClose);

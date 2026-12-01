@@ -1,4 +1,4 @@
-/* 개인정보처리방침·이용약관(public/privacy.html, terms.html): 로그인 없이 누구나 여는 문서. 앱 묶음 없이 이 파일 하나로 그린다. */
+/* 개인정보처리방침·이용약관·오픈소스 라이선스(public/privacy.html, terms.html, licenses.html): 로그인 없이 누구나 여는 문서. 앱 묶음 없이 이 파일 하나로 그린다. */
 :root {
   color-scheme: light dark;
   --bg: #faf8f5;
@@ -124,4 +124,17 @@ code {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
+}
+pre {
+  overflow-x: auto;
+  margin: 12px 0 0;
+  padding: 14px 16px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--dim);
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

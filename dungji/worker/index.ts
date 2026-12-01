@@ -89,6 +89,7 @@ import { mountMore, starStmts, tellWishes, settleContests } from "./more";
 import { mountPay } from "./pay";
 import { payMode } from "./paymode";
 import { mountOauth, oauthOn } from "./oauth";
+import { mountPosts } from "./posts";
 import { mountPush, tellOne } from "./push";
 import type { HomeView, PassView, PeddlerView, PetView, PresentView } from "../shared/api";
 import { UNNAMED, UNSET_HOME_NAMES, type Act } from "../shared/news";
@@ -171,7 +172,8 @@ app.use("*", async (c, next) => {
     fail(403, "forbidden", "이 화면에서만 할 수 있어요.");
   c.set("user", await sessionUser(c));
   await next();
-  c.header("Cache-Control", "no-store");
+  // 바뀌지 않는 것(이웃 피드 사진처럼 immutable 을 단 응답)만 그대로 두고, 나머지는 남기지 않게
+  if (!c.res.headers.get("Cache-Control")?.includes("immutable")) c.header("Cache-Control", "no-store");
 });
 
 // ── 공통 ────────────────────────────────────────────────────────
@@ -2149,7 +2151,7 @@ app.delete("/blocks/:slug", async (c) => {
 app.post("/reports", async (c) => {
   const user = requireUser(c);
   const b = await body<{ kind: string; target: string; reason: string }>(c);
-  const kind = b.kind === "guestbook" || b.kind === "home" ? b.kind : fail(400, "bad_input", "무엇을 신고하는지 다시 골라 주세요.");
+  const kind = b.kind === "guestbook" || b.kind === "home" || b.kind === "post" ? b.kind : fail(400, "bad_input", "무엇을 신고하는지 다시 골라 주세요.");
   const target = String(b.target ?? "").slice(0, 64);
   if (!target) fail(400, "bad_input", "무엇을 신고하는지 다시 골라 주세요.");
   const reason = text(b.reason, "까닭", 1, 200);
@@ -2322,6 +2324,7 @@ mountMore(app, H);
 mountPay(app, H);
 mountOauth(app, H);
 mountPush(app, H);
+mountPosts(app, H);
 
 /**
  * 아침 9시(한국 시각): 오늘이나 내일이 기념일인 둥지의 둘에게 한 통씩. 이 기기로 알림 받기를 켠 사람은 웹 푸시로, 아니면

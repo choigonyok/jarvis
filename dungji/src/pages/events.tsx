@@ -1,5 +1,4 @@
-// 탭 바의 '별'과 '이벤트' 칸(DESIGN.md '화면 구조').
-//  - 별: 내 별, 충전 꾸러미, 별 내역(more.tsx 의 StarsBody). 별은 사서만 얻는다.
+// 탭 바의 '이벤트' 칸(DESIGN.md '화면 구조'). 별(내 별·충전·내역)은 상점 시트의 '별' 칸(more.tsx 의 StarsBody)에 있다.
 //  - 이벤트: 맨 위에 이달의 시즌 패스 배너(지는 해와 그달의 시즌 물건), 그 아래 기간 한정 행사(이달의 것, 주제 집들이, 날씨 장수).
 
 import type { HomeView } from "../../shared/api";
@@ -7,16 +6,8 @@ import { monthDay, monthOf, onSale, PASS_LEVEL_XP, PASS_LEVELS, seasonDef, seaso
 import { starsShown } from "../lib/stars";
 import { wearShown } from "../life/drawn";
 import { Icon } from "../ui/icons";
-import { GoodThumb, StarsBody } from "./more";
+import { GoodThumb } from "./more";
 import { passReady } from "./more-menu";
-
-export function StarsPanel() {
-  return (
-    <section aria-label="별">
-      <StarsBody />
-    </section>
-  );
-}
 
 /** 이달의 시즌 상품(상점 '이달의 것' 칸과 같은 것: 별로 살 길이 없으면 별 물건은 감춘다) */
 export function seasonOnSale(home: HomeView, t = Date.now()) {

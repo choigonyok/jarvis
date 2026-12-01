@@ -15,17 +15,20 @@ import { HoldGuide } from "./hold-guide";
 import { FirstWeek, InviteCard, nextFirst, useInviteShare } from "./invite";
 import { NestPanel } from "./life";
 
-export type Tab = "room" | "diary" | "guestbook" | "neighbors" | "stars" | "events";
+/** 칸(탭). guestbook 은 놀러 간 블라썸의 방명록 칸이다(우리 방명록은 이웃 칸 안에). shop·more 는 칸이 아니라 시트를 연다. */
+export type Tab = "room" | "diary" | "guestbook" | "neighbors" | "shop" | "events" | "more";
+export const SHEET_TABS: Tab[] = ["shop", "more"];
 
 export const TAB_NAMES: Record<Tab, (owner: boolean) => string> = {
   room: (owner) => (owner ? "우리 방" : "방"),
   diary: () => "일기",
   guestbook: () => "방명록",
   neighbors: () => "이웃",
-  stars: () => "별",
+  shop: () => "상점",
   events: () => "이벤트",
+  more: () => "더 보기",
 };
-const TAB_ICONS: Record<Tab, string> = { room: "home", diary: "book", guestbook: "chat", neighbors: "people", stars: "star", events: "ticket" };
+const TAB_ICONS: Record<Tab, string> = { room: "home", diary: "book", guestbook: "chat", neighbors: "people", shop: "bag", events: "ticket", more: "more" };
 
 /** 화면 너비: 폰(48rem 아래), 패드(80rem 아래 - 가로로 놓은 패드까지), 넓은 화면. styles.css 의 우리 방 구획과 같은 경계다. */
 export type Width = "phone" | "pad" | "wide";
@@ -52,8 +55,17 @@ export function TabNav({ tabs, tab, owner, dot, onTab, place }: { tabs: Tab[]; t
     <nav aria-label="블라썸 메뉴" className={place === "bottom" ? "tabs-bottom frost" : "tabs-top"} data-count={tabs.length}>
       {tabs.map((t) => {
         const on = tab === t;
+        const opens = SHEET_TABS.includes(t);
         return (
-          <button key={t} type="button" onClick={() => onTab(t)} aria-current={on ? "page" : undefined} className={`tab focus-ring${on ? " is-on frost-pick" : ""}`}>
+          <button
+            key={t}
+            type="button"
+            onClick={() => onTab(t)}
+            aria-current={on && !opens ? "page" : undefined}
+            aria-haspopup={opens ? "dialog" : undefined}
+            aria-expanded={opens ? on : undefined}
+            className={`tab focus-ring${on ? " is-on frost-pick" : ""}`}
+          >
             <Icon name={TAB_ICONS[t]} className="tab-icon" />
             <span className="tab-label">{TAB_NAMES[t](owner)}</span>
             {dot(t) && (
@@ -72,7 +84,7 @@ export function TabNav({ tabs, tab, owner, dot, onTab, place }: { tabs: Tab[]; t
 const ART_H: Record<string, number> = { bear: 857, rabbit: 985, cat: 912 };
 
 /** 동그라미 안의 얼굴 하나: 그림의 얼굴(눈 가운데에서 조금 왼쪽 위) 둘레 380px 을 동그라미에 담아 머리 선이 보이게 한다. */
-function Face({ member, size = 34, online }: { member: Member; size?: number; online?: boolean }) {
+export function Face({ member, size = 34, online }: { member: Pick<Member, "look">; size?: number; online?: boolean }) {
   const char = (member.look.char ?? "").replace(/^char_/, "");
   const h = ART_H[char] ?? ART_H.cat;
   const s = size / 380;
@@ -201,58 +213,43 @@ export function subLine(home: HomeView, owner: boolean) {
 }
 
 /**
- * 오른쪽 유리 도구 줄: 안내(ⓘ)·상점과 '더 보기'. 꾸미기는 방을 꾹 눌러 열고(src/room/hold.tsx), ⓘ 는 그 방법을 알리는 판과
- * 길게 누를 수 없는 손을 위한 `지금 꾸미기` 단추를 연다. 넣어 두기와 옷 갈아입기는 방의 수납 가구·옷장(옷걸이)을 눌러 한다.
- * 상점 단추의 수는 열지 않은 선물(선물함은 상점 안에 있다).
+ * 방 위 오른쪽에 따로 떨어진 안내 단추(ⓘ). 꾸미기는 방을 꾹 눌러 열고(src/room/hold.tsx), 이 단추는 그 방법을 알리는 판과
+ * 길게 누를 수 없는 손을 위한 `지금 꾸미기` 단추를 연다. 상점·더 보기는 탭 바에 있다.
  */
-export function ToolRail({ badge, onDecorate, onOpen }: { badge: number; onDecorate: () => void; onOpen: (kind: "shop" | "more") => void }) {
+export function GuideButton({ onDecorate }: { onDecorate: () => void }) {
   const [guide, setGuide] = useState(false);
-  const infoRef = useRef<HTMLButtonElement>(null);
-  const items: [string, string, () => void, string?][] = [
-    ["info", "안내", () => setGuide((v) => !v), "꾸미기 안내"],
-    ["bag", "상점", () => onOpen("shop"), badge > 0 ? `상점, 열지 않은 선물 ${badge}개` : undefined],
-    ["more", "더 보기", () => onOpen("more")],
-  ];
+  const ref = useRef<HTMLButtonElement>(null);
   return (
-    <div className="rail frost" role="group" aria-label="블라썸에서 할 것">
-      {items.map(([icon, label, run, aria]) => (
-        <button
-          key={icon}
-          ref={icon === "info" ? infoRef : undefined}
-          type="button"
-          className="rail-btn focus-ring"
-          onClick={run}
-          aria-label={aria}
-          aria-haspopup={icon === "info" ? "dialog" : undefined}
-          aria-expanded={icon === "info" ? guide : undefined}
-        >
-          <Icon name={icon} className="rail-icon" />
-          <span className="tnum rail-label">{label}</span>
-          {icon === "bag" && badge > 0 && (
-            <span className="tnum rail-badge" aria-hidden>
-              {badge}
-            </span>
-          )}
-        </button>
-      ))}
+    <>
+      <button
+        ref={ref}
+        type="button"
+        className="guide-btn frost focus-ring"
+        onClick={() => setGuide((v) => !v)}
+        aria-label="꾸미기 안내"
+        aria-haspopup="dialog"
+        aria-expanded={guide}
+      >
+        <Icon name="info" className="size-[22px]" />
+      </button>
       {guide && (
         <HoldGuide
-          anchor={infoRef.current}
+          anchor={ref.current}
           onDecorate={() => {
             setGuide(false);
             onDecorate();
           }}
           onClose={(back) => {
             setGuide(false);
-            if (back) infoRef.current?.focus();
+            if (back) ref.current?.focus();
           }}
         />
       )}
-    </div>
+    </>
   );
 }
 
-/** 방 위 왼쪽의 칩 줄: 청결, 꽃잎(내역), 별, 내 캐릭터의 행복도, 오늘의 기념일, 날씨 장수 */
+/** 방 위 왼쪽의 칩 줄: 내 캐릭터의 행복도, 청결도, 꽃잎(내역), 별(상점의 별), 오늘의 기념일, 날씨 장수 */
 export function StatChips({
   home,
   owner,
@@ -275,10 +272,15 @@ export function StatChips({
   const word = clean >= 85 ? "반짝반짝" : clean >= 60 ? "괜찮아요" : clean >= 35 ? "먼지가 보여요" : "치울 때가 됐어요";
   return (
     <div className="chips">
+      {owner && mine && <HappyChip who={mine} />}
       <span className="chip" title={home.dirt.length ? `${word}, 먼지 ${home.dirt.length}개` : word}>
-        <span className="tnum">청결 {clean}%</span>
-        <span className="chip-meter" role="meter" aria-valuenow={clean} aria-valuemin={0} aria-valuemax={100} aria-label="청결도">
-          <span className={clean < 60 ? "is-low" : ""} style={{ width: `${Math.max(4, clean)}%` }} />
+        <Icon name="sparkle" className={`size-4${clean < 60 ? " text-clean" : ""}`} />
+        <span className="tnum">
+          <span className="sr-only">청결도 </span>
+          <span className="hidden lg:inline" aria-hidden>
+            청결도{" "}
+          </span>
+          {clean}
         </span>
       </span>
       {owner && home.coins !== undefined && (
@@ -287,11 +289,10 @@ export function StatChips({
         </button>
       )}
       {owner && home.stars !== undefined && starsOn && (
-        <button type="button" className="chip focus-ring" onClick={onStars} aria-label={`별 ${home.stars}개, 별 보기`}>
+        <button type="button" className="chip focus-ring" onClick={onStars} aria-label={`별 ${home.stars}개, 상점에서 별 보기`}>
           <StarCount n={home.stars} />
         </button>
       )}
-      {owner && mine && <HappyChip who={mine} />}
       {home.anniversary && (
         <span className="chip">
           <Icon name="party" className="size-4" />

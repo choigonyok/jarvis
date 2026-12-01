@@ -1,13 +1,58 @@
-// 이웃: 다른 커플의 블라썸을 찾아 놀러 간다. 목록의 카드에는 그 방의 작은 그림이 있다.
+// 이웃 칸: 위의 작은 칸 셋 - 피드(src/pages/Feed.tsx), 놀러 가기(다른 커플의 블라썸을 찾아 놀러 간다, 목록의 카드에는
+// 그 방의 작은 그림), 우리 방명록(src/pages/Guestbook.tsx).
 
 import { useEffect, useRef, useState } from "react";
-import type { BestHome, HomeView, Neighbor, RoomSnapshot } from "../../shared/api";
+import type { BestHome, HomeView, Me, Neighbor, RoomSnapshot } from "../../shared/api";
 import { ApiError, get } from "../lib/api";
 import { go, linkTo } from "../lib/router";
 import { ago } from "../lib/time";
 import { useToast } from "../lib/toast";
 import { Icon } from "../ui/icons";
 import { SnapshotRoom } from "./contest";
+import { FeedPanel, SubTabs } from "./Feed";
+import { GuestbookPanel } from "./Guestbook";
+
+export type NeighborsView = "feed" | "find" | "guestbook";
+
+export function NeighborsTab({
+  home,
+  me,
+  view,
+  onView,
+  guestStamp,
+  guestNew,
+  post,
+  onPostClosed,
+}: {
+  home: HomeView;
+  me: Me;
+  view: NeighborsView;
+  onView: (v: NeighborsView) => void;
+  guestStamp: number;
+  /** 우리 방명록에 새 글(방명록 칸의 점) */
+  guestNew: boolean;
+  /** 알림으로 연 게시물(댓글) */
+  post: string | null;
+  onPostClosed: () => void;
+}) {
+  return (
+    <div>
+      <SubTabs
+        label="이웃에서 볼 것"
+        value={view}
+        onChange={onView}
+        items={[
+          ["feed", "피드"],
+          ["find", "놀러 가기"],
+          ["guestbook", "방명록", guestNew && view !== "guestbook"],
+        ]}
+      />
+      {view === "feed" && <FeedPanel home={home} mine={home.members.find((m) => m.id === me.id)} openPost={post} onPostClosed={onPostClosed} />}
+      {view === "find" && <NeighborsPanel home={home} />}
+      {view === "guestbook" && <GuestbookPanel home={home} me={me} stamp={guestStamp} />}
+    </div>
+  );
+}
 
 interface Visitor {
   slug: string;
@@ -156,7 +201,7 @@ export function NeighborsPanel({ home }: { home: HomeView }) {
                     {n.intro && <p className="mt-1 line-clamp-2 text-body">{n.intro}</p>}
                     <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-aside text-dim">
                       <span>놀러 온 이웃 {n.visits.toLocaleString("ko-KR")}</span>
-                      <span className={n.cleanliness < 40 ? "text-caution" : ""}>{n.cleanliness < 40 ? "청소가 필요해 보여요" : `청결 ${n.cleanliness}%`}</span>
+                      <span className={n.cleanliness < 40 ? "text-caution" : ""}>{n.cleanliness < 40 ? "청소가 필요해 보여요" : `청결도 ${n.cleanliness}`}</span>
                     </p>
                   </div>
                 </a>
