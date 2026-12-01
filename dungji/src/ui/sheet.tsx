@@ -1,8 +1,9 @@
-// 아래에서 올라오는 판(폰), 가운데 뜨는 창(패드·컴퓨터), 넓은 화면의 오른쪽 서랍(drawer). 콘솔의 바닥 시트와 같은 손짓:
-// 위쪽(손잡이·제목)을 끌어내리면 닫히고, 뒤로가기는 화면을 떠나지 않고 시트만 닫으며,
-// 폰 키보드가 올라오면 시트 아래가 키보드만큼 비어 저장 줄이 키보드 위로 온다.
+// 떠 있는 판(DESIGN.md '시트'): 아래에서 올라오지 않는다. 폰은 화면 가운데에 뜨는 카드, 패드부터는 방 위 오른쪽에 뜨는 판
+// (상점처럼 방을 보며 고르는 것은 오른쪽 끝까지 긴 서랍, drawer). 제자리에서 살짝 커지며 나타난다.
+// 바깥을 누르거나 Esc·닫기로 닫고, 뒤로가기는 화면을 떠나지 않고 시트만 닫으며,
+// 폰 키보드가 올라오면 판이 키보드 위의 남은 자리에 들어간다.
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { EMBEDDED, PARENTS } from "../lib/embed";
 import { Icon } from "./icons";
@@ -117,7 +118,6 @@ function useKeyboardInset() {
   return EMBEDDED ? fromParent : inset;
 }
 
-const DRAG_CLOSE = 90;
 
 export function Sheet({
   open,
@@ -136,7 +136,7 @@ export function Sheet({
   footer?: ReactNode;
   /** false 면 닫을 수 없다(처음 이름 정하기처럼 꼭 거쳐야 하는 것) */
   dismissible?: boolean;
-  /** 넓은 화면(64rem 부터)에서 가운데 창 대신 오른쪽 서랍으로: 방을 보며 고르는 것(상점) */
+  /** 패드부터(48rem) 오른쪽 끝까지 긴 서랍으로: 방을 보며 고르는 것(상점) */
   drawer?: boolean;
   /** 화면 읽기가 부를 이름. 제목에 숫자 같은 것이 함께 있을 때 짧은 이름을 준다(없으면 제목). */
   label?: string;
@@ -146,8 +146,6 @@ export function Sheet({
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const inset = useKeyboardInset();
-  const drag = useRef<{ y: number; dy: number } | null>(null);
-  const [dy, setDy] = useState(0);
 
   useEffect(() => {
     if (!open) return;
@@ -168,26 +166,13 @@ export function Sheet({
 
   if (!open) return null;
 
-  const down = (e: RPointerEvent) => {
-    if (!dismissible || e.pointerType === "mouse") return;
-    drag.current = { y: e.clientY, dy: 0 };
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-  };
-  const move = (e: RPointerEvent) => {
-    if (!drag.current) return;
-    drag.current.dy = Math.max(0, e.clientY - drag.current.y);
-    setDy(drag.current.dy);
-  };
-  const up = () => {
-    if (!drag.current) return;
-    const far = drag.current.dy > DRAG_CLOSE;
-    drag.current = null;
-    setDy(0);
-    if (far) closeRef.current();
-  };
-
   return createPortal(
-    <div className={`sheet-backdrop${drawer ? " is-drawer" : ""}`} onClick={dismissible ? onClose : undefined}>
+    <div
+      className={`sheet-backdrop${drawer ? " is-drawer" : ""}`}
+      onClick={dismissible ? onClose : undefined}
+      // 키보드가 가린 만큼 아래를 비워 판이 키보드 위에 든다
+      style={inset ? { paddingBottom: `${inset + 12}px` } : undefined}
+    >
       <section
         ref={ref}
         role="dialog"
@@ -196,26 +181,18 @@ export function Sheet({
         aria-labelledby={label || typeof title === "string" ? undefined : titleId}
         tabIndex={-1}
         className={`sheet${drawer ? " is-drawer" : ""}`}
-        style={{
-          transform: dy ? `translateY(${dy}px)` : undefined,
-          transition: drag.current ? "none" : "transform 0.2s ease",
-          paddingBottom: inset ? `${inset}px` : undefined,
-        }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="touch-none" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
-          <div className="sheet-grip" aria-hidden />
-          <header className="flex items-center gap-3 px-5 pt-2 pb-3">
-            <h2 id={titleId} className="min-w-0 flex-1 truncate text-title font-semibold">
-              {title}
-            </h2>
-            {dismissible && (
-              <button type="button" onClick={onClose} className="icon-btn -mr-2" aria-label="닫기">
-                <Icon name="x" />
-              </button>
-            )}
-          </header>
-        </div>
+        <header className="sheet-head">
+          <h2 id={titleId} className="min-w-0 flex-1 truncate text-heading font-bold tracking-[-0.02em]">
+            {title}
+          </h2>
+          {dismissible && (
+            <button type="button" onClick={onClose} className="icon-btn -mr-2" aria-label="닫기">
+              <Icon name="x" />
+            </button>
+          )}
+        </header>
         <div className="sheet-body">{children}</div>
         {footer && <footer className="sheet-footer">{footer}</footer>}
       </section>

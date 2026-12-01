@@ -14,7 +14,7 @@ import { go, goBackTo, linkTo, useLocation } from "../lib/router";
 import { phaseOf, todayKey } from "../lib/time";
 import { useToast } from "../lib/toast";
 import { josa } from "../lib/josa";
-import { Room, SKY, type MoveTo } from "../room/Room";
+import { Room, type MoveTo } from "../room/Room";
 import { proj, roomBox } from "../room/iso";
 import { RoomZoom } from "../room/zoom";
 import { useLife } from "../life/useLife";
@@ -696,8 +696,9 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
       }}
     />
   ) : null;
-  // 방 아래쪽에 뜨는 것: 꾸미기·대 보기 줄, 놀러 온 방의 할 것(넓은 화면은 오른쪽 칸), 폰은 접힌 할 일 카드
-  const bottom = bar ?? (width === "wide" ? null : !owner ? visitCard : width === "phone" ? today(false) : null);
+  // 방 아래쪽에 뜨는 것: 꾸미기·대 보기 줄, 폰은 접힌 할 일 카드(놀러 간 방은 할 것). 패드부터는 오른쪽에 뜬 칸이 맡는다.
+  const big = width !== "phone";
+  const bottom = bar ?? (big ? null : owner ? today(false) : visitCard);
   const calm = owner && !editing && !preview;
 
   return (
@@ -763,13 +764,12 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
 
       {roomTab ? (
         <main className="home-stage">
-          {/* 방: 머리 줄 아래를 다 채운다(넓은 화면은 왼쪽의 둥근 판). 칩·도구 줄·카드는 그 위에 뜬다. */}
+          {/* 방: 머리 줄 아래를 다 채운다. 칩·도구 줄·카드·오른쪽 칸(패드부터)은 그 위에 뜬다. */}
           <section className={`home-room${owner ? " has-rail" : ""}`} aria-label="방">
             <a href="#after-room" className="skip-link">
               방 건너뛰기
             </a>
-            <div ref={roomRef} className="sky home-sky" style={{ background: SKY[phase] }}>
-              {phase === "night" && <Stars />}
+            <div ref={roomRef} className="sky home-sky">
               <RoomZoom box={roomBox(home.size)} focus={proj(home.size / 2, home.size / 2, 0.8)} onMove={() => setMenu(null)} fill controls={zoomSlot}>
                 <Room
                   home={view}
@@ -814,29 +814,29 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
             </div>
             <StatChips home={shown} owner={owner} starsOn={starsShown(home)} onLedger={() => setSheet({ kind: "ledger" })} onStars={() => setSheet({ kind: "stars" })} onPeddler={() => setSheet({ kind: "peddler" })} />
             {calm && <ToolRail storage={storageUsed} badge={moreBadge(home)} onDecorate={startEditing} onOpen={openTool} />}
-            {calm && width === "pad" && <div className="home-today">{today(true)}</div>}
             <div className="home-bottom">
-              {width === "phone" && <div className="home-zoom" ref={setZoomSlot} />}
+              {!big && <div className="home-zoom" ref={setZoomSlot} />}
               <span id="after-room" tabIndex={-1} className="sr-only">
                 방 아래
               </span>
               {bottom}
             </div>
-            {width !== "phone" && <div className="home-zoom" ref={setZoomSlot} />}
+            {big && <div className="home-zoom" ref={setZoomSlot} />}
+            {/* 패드부터: 방 위 오른쪽에 뜬 칸(두 사람 카드와 오늘 목록, 놀러 간 방은 할 것). 꾸미는 동안은 비킨다. */}
+            {big && !editing && !preview && (
+              <aside className="home-side" aria-label={owner ? "둘의 오늘" : "놀러 와서 할 것"}>
+                {owner ? (
+                  <>
+                    <PersonCard partner={partner} online={partnerOnline} onPoke={() => partner && void poke(partner.id)} onCall={callPartner} onInvite={showInvite} />
+                    {lead && <section className="today float-card is-open">{lead}</section>}
+                    {today(true)}
+                  </>
+                ) : (
+                  visitCard
+                )}
+              </aside>
+            )}
           </section>
-          {width === "wide" && (
-            <aside className="home-side" aria-label={owner ? "둘의 오늘" : "놀러 와서 할 것"}>
-              {owner ? (
-                <>
-                  <PersonCard partner={partner} online={partnerOnline} onPoke={() => partner && void poke(partner.id)} onCall={callPartner} onInvite={showInvite} />
-                  {lead && <section className="today float-card is-open">{lead}</section>}
-                  {today(true)}
-                </>
-              ) : (
-                visitCard
-              )}
-            </aside>
-          )}
         </main>
       ) : (
         <main className="home-page">
@@ -1133,19 +1133,5 @@ function VisitorsToday({ home, line }: { home: HomeView; line: string }) {
         )}
       </div>
     </div>
-  );
-}
-
-function Stars() {
-  const stars = useMemo(
-    () => Array.from({ length: 18 }, (_, i) => ({ x: (i * 53) % 100, y: (i * 29) % 38, r: i % 3 === 0 ? 1.6 : 1 })),
-    [],
-  );
-  return (
-    <svg className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
-      {stars.map((s, i) => (
-        <circle key={i} cx={`${s.x}%`} cy={`${s.y}%`} r={s.r} fill="#F5EBC4" opacity={0.8} />
-      ))}
-    </svg>
   );
 }

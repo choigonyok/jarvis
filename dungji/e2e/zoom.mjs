@@ -203,17 +203,32 @@ for (const [name, size, touch] of [
     const sA = await state(page);
     const fx = port.x + port.width * 0.5;
     const fy = port.y + port.height * 0.6;
+    // 넘길 자리가 더 남은 쪽으로 끈다(키운 자리에 따라 이미 한쪽 끝일 수 있다). 마우스를 오른쪽으로 끌면 방이 따라와 왼쪽이 보인다.
+    const dirX = sA.sl > (sA.sw - sA.cw) / 2 ? 1 : -1;
+    const dirY = sA.st > (sA.sh - sA.ch) / 2 ? 1 : -1;
     await page.mouse.move(fx, fy);
     await page.mouse.down();
-    await page.mouse.move(fx - 60, fy - 40, { steps: 6 });
-    await page.mouse.move(fx - 120, fy - 80, { steps: 6 });
+    await page.mouse.move(fx + 60 * dirX, fy + 40 * dirY, { steps: 6 });
+    await page.mouse.move(fx + 120 * dirX, fy + 80 * dirY, { steps: 6 });
     await page.mouse.up();
     await page.waitForTimeout(200);
     const sB = await state(page);
-    check(`${name}: 마우스로 끌면 넘어간다`, sB.sl - sA.sl > 100 && sB.st - sA.st > 60, { from: [sA.sl, sA.st], to: [sB.sl, sB.st] });
+    check(`${name}: 마우스로 끌면 넘어간다`, Math.abs(sB.sl - sA.sl) > 100 && Math.abs(sB.st - sA.st) > 60, { from: [sA.sl, sA.st], to: [sB.sl, sB.st] });
     check(`${name}: 끌고 난 클릭은 버린다`, (await page.evaluate(() => window.__clicks)) === 0);
-    await page.mouse.click(fx - 120, fy - 80);
-    check(`${name}: 끌지 않은 클릭은 그대로`, (await page.evaluate(() => window.__clicks)) === 1);
+    // 끌지 않은 클릭: 방 틀 안에서 물건·사람·먼지·단추가 아닌 자리(바닥, 벽, 방 둘레)를 찾아 누른다
+    const plain = await page.evaluate(() => {
+      const r = document.querySelector(".room-view").getBoundingClientRect();
+      for (let fy = 0.3; fy <= 0.8; fy += 0.1)
+        for (let fx = 0.3; fx <= 0.7; fx += 0.05) {
+          const x = r.left + r.width * fx;
+          const y = r.top + r.height * fy;
+          const el = document.elementFromPoint(x, y);
+          if (el?.closest(".room-view") && !el.closest("[data-item], [data-actor], [data-dirt], .actor-tag, button, a, [role='button']")) return { x, y };
+        }
+      return null;
+    });
+    if (plain) await page.mouse.click(plain.x, plain.y);
+    check(`${name}: 끌지 않은 클릭은 그대로`, plain && (await page.evaluate(() => window.__clicks)) === 1, plain);
     await shot(page, `${name}-panned`);
     // 꾸미기에서 물건을 끌어 틀 가장자리에 대고 있으면 방이 그쪽으로 넘어가고, 놓으면 틀 밖이던 칸으로 옮겨진다
     // 앞 크기에서 옮긴 화분을 처음 자리(오른쪽 5,0)로
@@ -254,13 +269,21 @@ for (const [name, size, touch] of [
     // 두 손가락 벌리기(크롬 CDP 터치)
     if (ENGINE === "chromium") {
       const cdp = await ctx.newCDPSession(page);
-      // 손가락은 방 위에만: 오른쪽 유리 도구 줄(뜬 것)에 닿으면 그 손가락은 방이 받지 못한다
+      // 손가락은 방 위에만: 뜬 것(도구 줄 - 폰은 오른쪽, 패드부터 왼쪽 - 과 패드부터 오른쪽에 뜬 칸)에 닿으면 그 손가락은 방이 받지 못한다
       const port = await page.locator(".room-view").boundingBox();
-      const rail = await page.locator(".rail").boundingBox().catch(() => null);
-      const right = rail ? rail.x - 8 : port.x + port.width;
-      const cx = (port.x + right) / 2;
+      const over = await page.evaluate(() =>
+        [".rail", ".home-side"].map((sel) => document.querySelector(sel)?.getBoundingClientRect()).filter(Boolean).map((r) => ({ x: r.x, right: r.right })),
+      );
+      const mid = port.x + port.width / 2;
+      let left = port.x;
+      let right = port.x + port.width;
+      for (const r of over) {
+        if (r.x + (r.right - r.x) / 2 < mid) left = Math.max(left, r.right + 8);
+        else right = Math.min(right, r.x - 8);
+      }
+      const cx = (left + right) / 2;
       const cy = port.y + port.height / 2;
-      const reach = Math.min(90, (right - port.x) / 2 - 6);
+      const reach = Math.min(90, (right - left) / 2 - 6);
       const z0 = (await state(page)).svgW;
       const touches = (d) => [ { x: cx - Math.min(d, reach), y: cy, id: 1 }, { x: cx + Math.min(d, reach), y: cy, id: 2 } ];
       await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: touches(30) });

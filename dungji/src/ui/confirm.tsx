@@ -38,12 +38,12 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
       {children}
       {ask &&
         createPortal(
-          <div className="sheet-backdrop" style={{ zIndex: 70 }} onClick={() => answer(false)}>
+          <div className="sheet-backdrop is-center" style={{ zIndex: 70 }} onClick={() => answer(false)}>
             <section
               role="alertdialog"
               aria-modal="true"
               aria-label={ask.title}
-              className="sheet px-5 pt-5 pb-[max(env(safe-area-inset-bottom),1.25rem)]"
+              className="sheet is-small px-5 pt-5 pb-5"
               onClick={(e) => e.stopPropagation()}
               onKeyDown={(e) => e.key === "Escape" && answer(false)}
             >

@@ -403,38 +403,47 @@ body.sheet-open {
     }
   }
 
-  /* ── 바닥 시트: 손잡이, 44px 닫기, 넓은 화면은 가운데 ── */
+  /* ── 시트: 떠 있는 판(DESIGN.md '시트'). 아래에서 올라오지 않는다: 폰은 화면 가운데에 뜨는 카드, 패드부터는 방 위
+     오른쪽에 뜨는 판(긴 것은 키만큼, 짧은 것은 내용만큼). 제자리에서 살짝 커지며 나타난다. 확인 창은 어디서나 가운데. ── */
   .sheet-backdrop {
     position: fixed;
     inset: 0;
     z-index: 45;
-    background: rgb(31 24 20 / 46%);
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     justify-content: center;
+    padding: calc(env(safe-area-inset-top) + 12px) 10px calc(env(safe-area-inset-bottom) + 12px);
+    background: rgb(31 24 20 / 40%);
     animation: fade 0.18s ease;
   }
   /* 시트 안의 카드는 한 단 밝다(낮은 흰색 그대로, 밤은 판보다 밝게) */
   .sheet {
     --glass: var(--glass-in-sheet);
-    width: 100%;
-    max-height: min(88dvh, 760px);
     display: flex;
     flex-direction: column;
+    width: 100%;
+    max-width: 32rem;
+    max-height: 100%;
+    overflow: hidden;
+    border: 1px solid var(--edge-soft);
+    border-radius: 28px;
     background: var(--popover);
+    box-shadow:
+      0 24px 60px rgb(31 24 20 / 26%),
+      0 4px 14px rgb(31 24 20 / 12%);
     color: var(--foreground);
-    border-radius: var(--radius-2xl) var(--radius-2xl) 0 0;
-    border-top: 1px solid var(--edge-soft);
-    padding-bottom: env(safe-area-inset-bottom);
-    animation: rise 0.24s cubic-bezier(0.2, 0.9, 0.3, 1);
+    animation: pop 0.22s cubic-bezier(0.2, 0.9, 0.3, 1);
     outline: none;
   }
-  .sheet-grip {
-    width: 36px;
-    height: 4px;
-    border-radius: 99px;
-    background: var(--edge);
-    margin: 8px auto 2px;
+  .sheet.is-small {
+    max-width: 24rem;
+  }
+  .sheet-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px 10px 20px;
   }
   .sheet-body {
     overflow-y: auto;
@@ -447,19 +456,33 @@ body.sheet-open {
     padding: 12px 20px 16px;
     border-top: 1px solid var(--edge-soft);
   }
-  @media (min-width: 760px) {
+  /* 패드부터: 방 위 오른쪽에 뜨는 판. 바탕은 옅게 덮어 방이 보인다. 상점은 오른쪽 끝까지 긴 서랍. */
+  @media (width >= 48rem) {
     .sheet-backdrop {
-      align-items: center;
-      padding: 24px;
+      align-items: flex-start;
+      justify-content: flex-end;
+      padding: calc(env(safe-area-inset-top) + 16px) max(16px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 16px) 16px;
+      background: rgb(31 24 20 / 18%);
     }
     .sheet {
-      max-width: 520px;
-      border-radius: var(--radius-2xl);
-      border: 1px solid var(--edge-soft);
-      padding-bottom: 0;
+      width: min(28rem, 100%);
+      transform-origin: 100% 0;
     }
-    .sheet-grip {
-      display: none;
+    .sheet-backdrop.is-drawer {
+      align-items: stretch;
+    }
+    .sheet.is-drawer {
+      width: min(34rem, 100%);
+      max-width: none;
+      height: 100%;
+    }
+    .sheet-backdrop.is-center {
+      align-items: center;
+      justify-content: center;
+      background: rgb(31 24 20 / 36%);
+    }
+    .sheet-backdrop.is-center .sheet {
+      transform-origin: 50% 50%;
     }
   }
   /* 방 밖의 사람 그림(src/life/portrait.tsx): 몸과 눈은 같은 크기의 그림이라 겹쳐 놓는다. 높이는 쓰는 곳이 정한다. */
@@ -538,22 +561,6 @@ body.sheet-open {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
-  /* 넓은 화면의 서랍: 방이 보이는 채로 오른쪽에서 고른다(상점). 바탕은 옅게 덮어 방을 가리지 않는다. */
-  @media (min-width: 64rem) {
-    .sheet-backdrop.is-drawer {
-      align-items: stretch;
-      justify-content: flex-end;
-      padding: 12px;
-      background: rgb(31 24 20 / 20%);
-    }
-    .sheet.is-drawer {
-      max-width: 34rem;
-      max-height: none;
-      height: 100%;
-      animation: drawer-in 0.24s cubic-bezier(0.2, 0.9, 0.3, 1);
-    }
-  }
-
   /* ── 떠 있는 유리(도구 줄, 탭 바, 통화 줄): 번진 유리 한 겹과 반사광(DESIGN.md '유리'). 굴절은 쓰지 않는다.
      유리 안에 또 유리를 두지 않는다: backdrop-filter 를 가진 요소 안에서는 뒤의 방이 아니라 바깥 유리가 비친다. ── */
   .frost {
@@ -1172,21 +1179,26 @@ body.sheet-open {
     }
   }
 
-  /* 패드부터: 왼쪽 칸에 해와 방(로고는 왼쪽 위), 오른쪽 판에 글과 단추. 판은 카드색, 글은 왼쪽 정렬. */
+  /* 패드부터: 화면을 좌우로 나누지 않는다. 해와 방이 화면에 깔리고(로고는 왼쪽 위, 그림은 카드 왼쪽에 남은 자리의 가운데),
+     글과 단추는 오른쪽에 뜬 카드에 든다. 카드 안의 글은 왼쪽 정렬. */
   @media (width >= 48rem) {
     .entry {
+      --card-w: min(27rem, 46vw);
+      --card-gap: max(5vw, 32px);
+      position: relative;
       flex-direction: row;
-      align-items: stretch;
-      padding: 0;
+      align-items: center;
+      justify-content: flex-end;
+      padding: calc(env(safe-area-inset-top) + 32px) max(var(--card-gap), env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 32px) 32px;
     }
     .entry-side {
-      position: relative;
+      position: absolute;
+      inset: 0;
       display: flex;
-      flex: 1 1 58%;
       align-items: center;
       justify-content: center;
       min-width: 0;
-      padding: calc(env(safe-area-inset-top) + 88px) 40px 56px max(40px, env(safe-area-inset-left));
+      padding: calc(env(safe-area-inset-top) + 88px) calc(var(--card-w) + var(--card-gap) + 24px) 48px max(40px, env(safe-area-inset-left));
     }
     .entry-brand {
       position: absolute;
@@ -1196,20 +1208,29 @@ body.sheet-open {
     }
     .entry-scene,
     .entry.is-form .entry-scene {
-      width: min(100%, 720px, 82svh);
+      width: min(100%, 720px, 78svh);
       margin: 0;
     }
     .entry-panel {
-      flex: 0 0 42%;
+      position: relative;
+      z-index: 1;
+      flex: none;
+      width: var(--card-w);
       max-width: none;
-      padding: calc(env(safe-area-inset-top) + 48px) max(56px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 28px) 56px;
+      max-height: 100%;
+      overflow-y: auto;
+      padding: 40px 36px 16px;
+      border: 1px solid var(--edge-soft);
+      border-radius: 28px;
       background: var(--glass);
+      box-shadow:
+        0 24px 60px rgb(59 44 37 / 16%),
+        0 4px 14px rgb(59 44 37 / 8%);
       text-align: left;
     }
     .entry-panel-main {
       justify-content: center;
       width: 100%;
-      max-width: 372px;
     }
     .entry-start {
       flex: none;
@@ -1229,7 +1250,7 @@ body.sheet-open {
     }
     .entry-legal {
       justify-content: flex-start;
-      margin-left: -8px;
+      margin: 20px 0 0 -8px;
     }
     .entry-card {
       margin-top: 0;
@@ -1243,30 +1264,34 @@ body.sheet-open {
       font-size: 40px;
     }
   }
-  /* 가로로 눕힌 폰처럼 낮은 화면: 제목과 그림을 줄여 단추가 한 화면에 든다 */
+  /* 가로로 눕힌 폰처럼 낮은 화면: 제목과 그림을 줄이고 카드 여백을 좁혀 단추가 한 화면에 든다 */
   @media (width >= 48rem) and (height < 560px) {
+    .entry {
+      padding-top: calc(env(safe-area-inset-top) + 12px);
+      padding-bottom: calc(env(safe-area-inset-bottom) + 12px);
+    }
     .entry-side {
-      padding-top: calc(env(safe-area-inset-top) + 64px);
-      padding-bottom: 24px;
+      padding-top: calc(env(safe-area-inset-top) + 56px);
+      padding-bottom: 16px;
     }
     .entry-brand {
-      top: calc(env(safe-area-inset-top) + 20px);
+      top: calc(env(safe-area-inset-top) + 18px);
     }
     .entry-panel {
-      padding-top: calc(env(safe-area-inset-top) + 24px);
+      padding: 20px 24px 8px;
     }
     .entry-title {
-      font-size: 28px;
+      font-size: 26px;
     }
     .entry-sub {
-      margin-top: 8px;
+      margin-top: 6px;
       font-size: 14px;
     }
     .entry-actions {
-      padding-top: 18px;
+      padding-top: 14px;
     }
     .entry-legal {
-      margin-top: 0;
+      margin-top: 2px;
     }
   }
 }
@@ -1349,9 +1374,10 @@ body.sheet-open {
     transform: translateY(-14%) scaleY(1.03);
   }
 }
-@keyframes drawer-in {
+/* 시트가 제자리에서 살짝 커지며 나타난다 */
+@keyframes pop {
   from {
-    transform: translateX(24px);
+    transform: scale(0.96);
     opacity: 0;
   }
 }
@@ -1415,7 +1441,7 @@ body.sheet-open {
   padding-bottom: calc(var(--tabbar-space) + 20px);
 }
 
-/* 머리 줄 */
+/* 머리 줄: 선으로 나누지 않고 바탕과 같은 색이다(방이 서는 자리도 같은 바탕이라 한 면으로 읽힌다) */
 .home-head {
   flex: none;
   position: sticky;
@@ -1423,7 +1449,6 @@ body.sheet-open {
   z-index: 30;
   padding-top: env(safe-area-inset-top);
   background: var(--background);
-  border-bottom: 1px solid var(--edge-soft);
 }
 .home-head-row {
   position: relative;
@@ -1664,7 +1689,8 @@ body.sheet-open {
   inset: 0;
   overflow: hidden;
 }
-/* 하늘의 안쪽 여백 = 가장 작게(100%) 볼 때 방 둘레: 위는 칩, 아래는 카드와 탭 바, 오른쪽은 도구 줄을 비킨다 */
+/* 방 둘레는 화면 바탕 그대로(시각은 방 그림의 창밖과 불빛이 말한다). 안쪽 여백 = 가장 작게(100%) 볼 때 방 둘레:
+   위는 칩, 아래는 카드와 탭 바, 오른쪽은 도구 줄을 비킨다 */
 .home-sky {
   position: absolute;
   inset: 0;
@@ -1930,19 +1956,6 @@ button.chip::after {
   border-radius: 22px;
 }
 
-/* 넓은 화면의 오른쪽 칸 */
-.home-side {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  min-height: 0;
-  overflow-y: auto;
-  padding-bottom: 4px;
-}
-.home-side .float-card {
-  border-color: var(--edge);
-  box-shadow: none;
-}
 .person {
   padding: 16px;
   border-radius: 22px;
@@ -1983,8 +1996,12 @@ button.chip::after {
   padding: 16px 16px 0;
 }
 
-/* 패드: 머리 줄이 넓어지고, '오늘 저녁' 카드는 왼쪽 위에 펼쳐 뜨고, 도구 줄은 오른쪽 가운데, 배율은 오른쪽 아래 */
+/* 패드부터(48rem): 화면을 좌우로 나누지 않는다. 방이 머리 줄 아래를 다 채우고, 도구 줄은 왼쪽 가운데, 오른쪽에는 두 사람 카드와
+   '오늘' 목록이 방 위에 뜬다(.home-side). 배율은 왼쪽 아래, 탭 바는 아래 가운데(넓은 화면은 머리 줄 가운데). 통화는 두 사람 카드에. */
 @media (width >= 48rem) {
+  .home {
+    --side-w: min(23rem, 42vw);
+  }
   .home-mark {
     display: grid;
   }
@@ -1995,28 +2012,54 @@ button.chip::after {
   .home-title h1 {
     font-size: 26px;
   }
-  .home-sky {
-    padding: 24px calc(var(--rail-w) + 36px) calc(var(--tabbar-space) + 24px) 24px;
+  .home-call {
+    display: none;
   }
-  .home-room:not(.has-rail) .home-sky {
-    padding-right: 24px;
+  /* 가장 작게 볼 때 방이 왼쪽 도구 줄과 오른쪽 칸 사이에 든다 */
+  .home-sky,
+  .home-room.has-rail .home-sky {
+    padding: 64px calc(var(--side-w) + 40px) calc(var(--tabbar-space) + 16px) 24px;
+  }
+  .home-room.has-rail .home-sky {
+    padding-left: calc(var(--rail-w) + 40px);
   }
   .chips {
     top: 16px;
     left: 20px;
-    right: calc(var(--rail-w) + 36px);
+    right: calc(var(--side-w) + 40px);
   }
   .rail {
     top: 50%;
-    right: 20px;
+    left: 20px;
+    right: auto;
     translate: 0 -50%;
   }
-  .home-today {
+  .home-side {
     position: absolute;
-    z-index: 10;
-    top: 64px;
+    z-index: 12;
+    top: 16px;
+    right: max(20px, env(safe-area-inset-right));
+    bottom: var(--tabbar-space);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: var(--side-w);
+    overflow-y: auto;
+    scrollbar-width: none;
+    pointer-events: none;
+  }
+  .home-side::-webkit-scrollbar {
+    display: none;
+  }
+  .home-side > * {
+    flex: none;
+    pointer-events: auto;
+  }
+  .home-zoom {
+    position: absolute;
+    z-index: 15;
     left: 20px;
-    width: min(22rem, calc(100% - var(--rail-w) - 96px));
+    bottom: calc(env(safe-area-inset-bottom) + 26px);
   }
   .home-bottom {
     left: 50%;
@@ -2024,27 +2067,16 @@ button.chip::after {
     width: min(36rem, calc(100% - 2 * (var(--rail-w) + 40px)));
     translate: -50% 0;
   }
-  .home-zoom {
-    position: absolute;
-    z-index: 15;
-    right: 20px;
-    bottom: var(--tabbar-space);
-  }
   .home-page {
     padding: 32px 32px 0;
   }
 }
-/* 가로로 눕힌 폰처럼 낮은 패드 화면: '오늘 저녁' 카드는 접는다(아래 탭 바에서 오늘 시트로) */
-@media (width >= 48rem) and (height < 560px) {
-  .home-today {
-    display: none;
-  }
-}
 
-/* 넓은 화면(80rem 부터, 가로로 놓은 패드는 패드 배치): 머리 줄 가운데에 탭 알약, 방은 왼쪽 둥근 판, 오른쪽 칸(23rem)에 두 사람 카드와 '오늘 저녁' */
+/* 넓은 화면(80rem 부터): 탭 알약이 머리 줄 가운데로 올라가고 아래 탭 바는 없다 */
 @media (width >= 80rem) {
   .home {
     --tabbar-space: 20px;
+    --side-w: 23rem;
   }
   .home-head-row {
     min-height: 76px;
@@ -2060,9 +2092,6 @@ button.chip::after {
   .home-tools {
     margin-left: auto;
   }
-  .home-call {
-    display: none;
-  }
   .tabs-top,
   .home[data-embedded] .tabs-top {
     display: flex;
@@ -2076,37 +2105,30 @@ button.chip::after {
   .tabs-bottom {
     display: none;
   }
-  .home-stage {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 23rem;
-    gap: 24px;
-    padding: 4px 32px 28px;
-  }
-  .home-room {
-    position: relative;
-    inset: auto;
-    border-radius: 28px;
-  }
   .home-sky,
-  .home-room:not(.has-rail) .home-sky {
-    padding: 72px 40px 40px 40px;
+  .home-room.has-rail .home-sky {
+    padding: 72px calc(var(--side-w) + 56px) 32px 32px;
   }
   .home-room.has-rail .home-sky {
-    padding-right: calc(var(--rail-w) + 48px);
+    padding-left: calc(var(--rail-w) + 56px);
   }
   .chips {
-    top: 16px;
-    left: 16px;
+    top: 20px;
+    left: 32px;
   }
   .rail {
-    right: 16px;
+    left: 32px;
+  }
+  .home-side {
+    top: 20px;
+    right: 32px;
+    bottom: 20px;
   }
   .home-zoom {
-    left: 16px;
-    right: auto;
-    bottom: 16px;
+    left: 32px;
+    bottom: 20px;
   }
   .home-bottom {
-    bottom: 16px;
+    bottom: 20px;
   }
 }
