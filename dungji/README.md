@@ -78,7 +78,7 @@ jarvis 로 들어온 사람도 jarvis 없이 들어올 수 있어요. 콘솔 안
 
 화면은 jarvis 콘솔의 옷을 입지 않고 블라썸의 것을 입어요([DESIGN.md](DESIGN.md), 값은 `src/styles.css` 맨 위): 해 질 녘 방 안의 빛처럼 낮은 노을빛 바탕에 호두색 잉크, 밤은 에스프레소 바탕에 크림색 잉크, 지금 누를 것은 등불색 하나. 떠 있는 도구 줄과 탭 바만 번진 유리예요. 테마는 콘솔 안에서는 콘솔의 버튼을 따르고, 혼자 열면 설정의 ‘이 기기 · 화면’(기기 설정대로·낮·밤)을 따라요(`src/lib/theme.ts`, 첫 그림 전의 색은 `index.html` 의 짧은 스크립트). 글꼴은 Pretendard 하나(한글·라틴·숫자)예요. 현관과 블라썸 안은 따로 받아요(현관에는 방 그림 코드가 없고, 현관의 방은 정지 그림 `public/entry/room-dusk-*.webp` 예요). 이름에 해시가 붙은 묶음은 1년, 캐릭터·옷 그림은 한 시간 캐시해요(`public/_headers`). 배포 사이에 옛 화면이 지금은 없는 묶음을 부르면 한 번 새로 열어요.
 
-현관(로그인·가입, `src/pages/Auth.tsx`)은 jarvis 밖에서 오는 사람이 처음 보는 화면이에요: 로고, 해 질 녘의 해와 그 앞의 방(곰과 토끼가 창가에 서 있는 정지 그림), 큰 제목 `해 질 무렵, 같이 돌아오는 방`, 블라썸이 무엇인지 말하는 부제, 네이버·Google 단추와 그 아래 받지 않는 것(이메일·사진·전화번호) 한 줄, 그 자리에서 코드 칸을 여는 `초대 코드로 들어가기`. 패드부터는 해와 방을 크게 깔고, 글과 단추는 그림의 오른쪽 아래를 덮으며 뜬 카드에 들어요. 근거는 [DESIGN.md](DESIGN.md) '현관'.
+현관(로그인·가입, `src/pages/Auth.tsx`)은 jarvis 밖에서 오는 사람이 처음 보는 화면이에요: 로고, 해 질 녘의 해와 그 앞의 방(곰과 토끼가 소파에 나란히 앉아 앞을 보는 정지 그림), 큰 제목 `해 질 무렵, 같이 돌아오는 방`, 블라썸이 무엇인지 말하는 부제, 네이버·Google 단추와 그 아래 받지 않는 것(이메일·사진·전화번호) 한 줄, 그 자리에서 코드 칸을 여는 `초대 코드로 들어가기`. 패드부터는 해와 방을 크게 깔고, 글과 단추는 그림의 오른쪽 아래를 덮으며 뜬 카드에 들어요. 근거는 [DESIGN.md](DESIGN.md) '현관'.
 
 ## 구조
 
@@ -149,8 +149,10 @@ node --experimental-strip-types scripts/char-poses.mjs wear <산타망토.psd> c
 node --experimental-strip-types scripts/char-poses.mjs wear <왹져썬구리랑생일꼬깔콘.psd> hats/party --fit=<곰토끼.psd>,<누워용.psd> "se=stand22#2" ne=stand1 lie-face=sleep2 lie-back=sleep1
 node --experimental-strip-types scripts/char-poses.mjs wear <왹져썬구리랑생일꼬깔콘.psd> glasses/alien --dot=lie-back:503,352,10 "se=stand22#1" ne=stand11 lie-face=sleep11 lie-back=sleep22
 # 그림을 다시 뽑으면 meta.json 의 크기·기준점을 src/life/sprite.tsx 의 META·WEAR_ART 에 옮긴다(tests/sprite.test.tsx 가 둘을 견준다). 걷기 프레임(WALK=)은 뽑아 두지만 화면은 쓰지 않는다 - 걸으면 서 있는 그림이 통통 튄다
-# 현관의 방 그림(public/entry/room-dusk-1008·2016.webp): 손그림풍 견본 방을 해 질 녘(둘이 창가에, 곰 연하늘·토끼 연분홍)으로 띄워
-#   방 그림만 투명 바탕으로 크게 찍고 줄인다(cwebp -q 84 -alpha_q 90, 너비 2016·1008)
+# 현관의 방 그림(public/entry/room-dusk-1008·2016.webp): vite 개발 서버의 /entrysheet.html?style=doodle(src/dev/EntrySheet.tsx)이
+#   해 질 녘 손그림풍 방에 둘(곰 연하늘·토끼 연분홍)을 소파에 앉히면, 방 그림만 투명 바탕으로 크게 찍어 굽는다(cwebp -q 84 -alpha_q 90, 너비 2016·1008).
+#   굽는 폴더를 주면 거기에 구워 견줘 본다
+node e2e/entry-art.mjs [http://localhost:5180] [굽는 폴더=public/entry]
 # 링크 카드 그림(public/og.png): 현관을 띄워 두고 찍는다(단추를 감추고 해·방과 큰 제목만)
 node e2e/og.mjs [http://127.0.0.1:8788]
 # 앱 아이콘(public/icon-180·192·512.png): public/icon.svg 를 굽는다. 이름을 곁들인 로고는 icons/logo.svg·logo-night.svg, 화면 안의 로고는 같은 그림의 src/ui/logo.tsx(글자는 잉크색, 꽃잎은 테마 색)

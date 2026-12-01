@@ -218,6 +218,33 @@ const bedBunk: Build = (a) => {
   for (const z of [0.42, 0.78, 1.14, 1.5]) rbox(a, { x: 0.94, y: 1.34, z, w: 0.05, d: 0.4, h: 0.04, r: 0.015, c: WOOD_L });
 };
 
+// ── 소파 ────────────────────────────────────────────────────────
+
+/** 둘의 색 쿠션(연하늘은 BLUE_L 와 같은 계열) */
+const PINK_L = "#FFD5DC";
+
+/**
+ * 둘이 앉는 소파: 짧은 다리, 앉는 판, 등받이와 팔걸이, 방석 둘, 양 끝에 둘의 색(연하늘·연분홍) 쿠션.
+ * 방석 윗면(0.44)과 두 자리(0.6·1.4)는 spots.ts 의 sofa_two 와 같다.
+ */
+const sofaTwo: Build = (a) => {
+  for (const [x, y] of [
+    [0.1, 0.1],
+    [1.78, 0.1],
+    [0.1, 0.82],
+    [1.78, 0.82],
+  ])
+    rbox(a, { x, y, w: 0.12, d: 0.08, h: 0.1, r: 0.03, c: WOOD_D });
+  rbox(a, { x: 0.04, y: 0.06, z: 0.1, w: 1.92, d: 0.9, h: 0.2, r: 0.08, c: MUSTARD });
+  rbox(a, { x: 0, y: 0, z: 0.1, w: 2, d: 0.3, h: 0.75, r: 0.12, c: MUSTARD });
+  rbox(a, { x: 0, y: 0.24, z: 0.1, w: 0.22, d: 0.74, h: 0.48, r: 0.1, c: MUSTARD });
+  rbox(a, { x: 1.78, y: 0.24, z: 0.1, w: 0.22, d: 0.74, h: 0.48, r: 0.1, c: MUSTARD });
+  rbox(a, { x: 0.24, y: 0.3, z: 0.3, w: 0.74, d: 0.66, h: 0.14, r: 0.12, c: BUTTER_L });
+  rbox(a, { x: 1.02, y: 0.3, z: 0.3, w: 0.74, d: 0.66, h: 0.14, r: 0.12, c: BUTTER_L });
+  rbox(a, { x: 0.26, y: 0.3, z: 0.44, w: 0.26, d: 0.12, h: 0.28, r: 0.1, c: BLUE_L });
+  rbox(a, { x: 1.48, y: 0.3, z: 0.44, w: 0.26, d: 0.12, h: 0.28, r: 0.1, c: PINK_L });
+};
+
 // ── 의자·책상·책장 ────────────────────────────────────────────────
 
 const chairWood: Build = (a) => {
@@ -372,6 +399,7 @@ export const BUILDS: Record<string, Build> = {
   bed_wood: bedWood,
   bed_bunk: bedBunk,
   chair_wood: chairWood,
+  sofa_two: sofaTwo,
   desk_computer: deskComputer,
   shelf_book: shelfBook,
   rug_stripe: rugStripe,
