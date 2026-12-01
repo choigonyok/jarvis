@@ -1,5 +1,5 @@
 // 캐릭터의 행복도(0~100, migrations/0009_happy.sql): 내 것은 칩 줄의 칩(HappyChip), 상대 것은 상대를 누르면 뜨는 판의
-// 한 줄(HappyLine). 누르면 행복도를 이루는 것이 보인다 - 지금은 배고픔 하나(배부름이 줄수록 칸이 차고, 말은 돌봄과 같다).
+// 한 줄(HappyLine). 누르면 행복도를 이루는 것이 보인다 - 지금은 배부름 하나(돌봄의 배부름 눈금과 같다: 배가 찰수록 칸이 찬다).
 // 행복도 값은 아직 아무것도 바꾸지 않는다.
 
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
@@ -12,13 +12,13 @@ import { Pips } from "./care";
 
 type Who = Pick<Member, "name" | "happy" | "full">;
 
-/** 행복도를 이루는 것: 지금은 배고픔 한 줄(이름, 다섯 칸 - 배고플수록 찬다, 말) */
+/** 행복도를 이루는 것: 지금은 배부름 한 줄(이름, 다섯 칸 - 배가 찰수록 찬다, 말) */
 function HappyParts({ who }: { who: Who }) {
   return (
     <ul className="care-meters happy-parts">
       <li>
-        <span className="care-meter-name">배고픔</span>
-        <Pips v={100 - who.full} label={`${who.name}의 배고픔`} />
+        <span className="care-meter-name">배부름</span>
+        <Pips v={who.full} label={`${who.name}의 배부름`} />
         <span className="care-meter-word">{careWord("full", who.full)}</span>
       </li>
     </ul>
