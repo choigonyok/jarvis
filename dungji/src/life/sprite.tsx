@@ -5,7 +5,7 @@
 // 앞모습에서 가까운 귀가 모자 앞에 오는 모자(산타·생일 고깔)를 쓰면 그 귀(사용자가 그린 모자 위 귀)를 같은 방식으로 모자 위에 얹는다.
 
 import { proj } from "../../shared/iso";
-import { COLORS, OUTFIT_FILLS, outfitNow, situationOf, SITUATIONS, type Look, type Situation } from "../../shared/look";
+import { charArt, COLORS, OUTFIT_FILLS, outfitNow, situationOf, SITUATIONS, type Look, type Situation } from "../../shared/look";
 import { bubbleNode, type CharPart, type CharView } from "./char";
 import { headAt } from "./lie";
 
@@ -120,12 +120,12 @@ export function preloadSprites(looks: Pick<Look, "char" | "color" | "outfits" | 
   const urls: string[] = [];
   for (const l of looks) {
     const dir = charDir(l.char);
-    urls.push(`${dir}/se-eyes-open.png`, `${dir}/se-eyes-closed.png`);
+    urls.push(charArt(dir, "se-eyes-open"), charArt(dir, "se-eyes-closed"));
     if (COLORS[l.color])
-      urls.push(`${dir}/se-${l.color}.png`, `${dir}/ne-${l.color}.png`, `${dir}/lie-face-${l.color}.png`, `${dir}/lie-back-${l.color}.png`);
+      urls.push(charArt(dir, `se-${l.color}`), charArt(dir, `ne-${l.color}`), charArt(dir, `lie-face-${l.color}`), charArt(dir, `lie-back-${l.color}`));
     for (const s of SITUATIONS) {
       const o = l.outfits ? outfitNow(l, s) : null;
-      if (o && OUTFIT_FILLS[o]) urls.push(`${dir}/se-${o}.png`, `${dir}/ne-${o}.png`);
+      if (o && OUTFIT_FILLS[o]) urls.push(charArt(dir, `se-${o}`), charArt(dir, `ne-${o}`));
     }
     for (const key of [l.hat, l.cape, l.glasses]) {
       const art = key ? WEAR_ART[key] : undefined;
@@ -135,7 +135,7 @@ export function preloadSprites(looks: Pick<Look, "char" | "color" | "outfits" | 
           if (p) urls.push(wearHref(art.dir, k, p, charName(l.char)));
         }
     }
-    if (l.hat && WEAR_ART[l.hat]?.ears && COLORS[l.color]) urls.push(`${dir}/ears-se-${l.color}.png`);
+    if (l.hat && WEAR_ART[l.hat]?.ears && COLORS[l.color]) urls.push(charArt(dir, `ears-se-${l.color}`));
   }
   for (const u of urls) {
     if (loaded.has(u)) continue;
@@ -169,7 +169,7 @@ function wearImage(key: string | null | undefined, view: WearView, at: Pt, char:
 /** 모자 위 귀(앞모습): 가까운 귀가 모자 앞에 오는 모자를 쓰면 그 귀 그림을 캐릭터 그림의 기준점에 겹쳐 모자 위에 얹는다 */
 function earsImage(hat: string | null | undefined, ears: Part | undefined, dirPath: string, color: string, at: Pt) {
   if (!hat || !WEAR_ART[hat]?.ears || !ears) return null;
-  return <image href={`${dirPath}/ears-se-${color}.png`} x={at[0] - ears.anchor[0]} y={at[1] - ears.anchor[1]} width={ears.w} height={ears.h} />;
+  return <image href={charArt(dirPath, `ears-se-${color}`)} x={at[0] - ears.anchor[0]} y={at[1] - ears.anchor[1]} width={ears.w} height={ears.h} />;
 }
 
 export function SpriteCharacter({ v, part }: { v: CharView; part?: CharPart }) {
@@ -226,9 +226,9 @@ export function SpriteCharacter({ v, part }: { v: CharView; part?: CharPart }) {
           {!lying && v.pose !== "ride" && <ellipse cx={fx} cy={proj(v.x, v.y, v.z - sink)[1]} rx={11 - lift * 18} ry={5 - lift * 8} fill="rgba(40,30,20,0.2)" />}
           <g transform={place}>
             <g transform={`scale(${S})`}>
-              <image href={`${dirPath}/${img}-${color}.png`} width={m.w} height={m.h} />
-              {outfit && <image href={`${dirPath}/${img}-${outfit}.png`} width={m.w} height={m.h} />}
-              {eyes && <image href={`${dirPath}/se-eyes-${eyes}.png`} width={m.w} height={m.h} />}
+              <image href={charArt(dirPath, `${img}-${color}`)} width={m.w} height={m.h} />
+              {outfit && <image href={charArt(dirPath, `${img}-${outfit}`)} width={m.w} height={m.h} />}
+              {eyes && <image href={charArt(dirPath, `se-eyes-${eyes}`)} width={m.w} height={m.h} />}
               {wearImage(v.look.glasses, front ? "se" : "ne", m.anchor, charName(v.look.char))}
               {wearImage(v.look.cape, front ? "se" : "ne", m.anchor, charName(v.look.char))}
               {wearImage(v.look.hat, front ? "se" : "ne", m.anchor, charName(v.look.char))}
@@ -261,7 +261,7 @@ function SleepingSprite({ v, part }: { v: CharView; part?: CharPart }) {
     <g opacity={v.fade ?? 1}>
       {part !== "bubble" && (
         <g transform={place}>
-          <image href={`${charDir(v.look.char)}/lie-${side}-${color}.png`} width={m.w} height={m.h} />
+          <image href={charArt(charDir(v.look.char), `lie-${side}-${color}`)} width={m.w} height={m.h} />
           {wearImage(v.look.glasses, `lie-${side}`, m.anchor, charName(v.look.char))}
           {wearImage(v.look.cape, `lie-${side}`, m.anchor, charName(v.look.char))}
           {wearImage(v.look.hat, `lie-${side}`, m.anchor, charName(v.look.char))}

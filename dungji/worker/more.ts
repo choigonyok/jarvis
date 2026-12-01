@@ -35,7 +35,7 @@ import {
   weekLastDay,
 } from "../shared/goods";
 import { anniversaryOn, nextAnniversary, togetherDays } from "../shared/growth";
-import { readLook, wearDef } from "../shared/look";
+import { charArt, readLook, wearDef } from "../shared/look";
 import { dayKey, newPlant, type TankState } from "../shared/rules";
 import { boxesOf, holdsOf, insideOf } from "../shared/storage";
 import { getCouple, landing, NO_SPACE, tick, type CoupleRow, type ItemRow, type Landing } from "./home";
@@ -564,7 +564,7 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
     const person = (r: { id: string; name: string; look: string | null; seen_at: number }, i: number) => {
       const look = readLook(r.look, i, r.id);
       const ch = look.char.replace(/^char_/, "");
-      return { name: r.name, online: online.includes(r.id), seenAt: r.seen_at, sprite: `${origin}/chars/${ch}/se-${look.color}.png` };
+      return { name: r.name, online: online.includes(r.id), seenAt: r.seen_at, sprite: `${origin}${charArt(`/chars/${ch}`, `se-${look.color}`)}` };
     };
     const list = (people.results as { id: string; name: string; look: string | null; seen_at: number }[]).map(person);
     const meIdx = (people.results as { id: string }[]).findIndex((r) => r.id === u.id);

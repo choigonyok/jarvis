@@ -165,7 +165,8 @@ node --experimental-strip-types scripts/char-poses.mjs wear <왹져썬구리랑�
 #   PSD 는 캐릭터 그림과 같은 비율로 그리고, 원본은 public 에 두지 않는다
 node scripts/furniture-art.mjs <basic_double_bed.psd> bed_wood
 # 그림을 다시 뽑으면 meta.json 의 크기·기준점을 src/life/sprite.tsx 의 META·WEAR_ART 에 옮긴다(tests/sprite.test.tsx 가 둘을 견준다). 앞모습 그림의 높이와
-#   얼굴 자리는 머리 줄 얼굴 동그라미(src/pages/home-parts.tsx 의 ART_H·Face)도 쓴다. 캐릭터를 바꾸면 현관의 방 그림과 링크 카드도 다시 굽는다
+#   얼굴 자리는 머리 줄 얼굴 동그라미(src/pages/home-parts.tsx 의 ART_H·Face)도 쓴다. 캐릭터를 바꾸면 현관의 방 그림과 링크 카드도 다시 굽는다.
+#   캐릭터 그림을 다시 뽑으면 shared/look.ts 의 CHAR_ART 를 바꾼다: 그림 주소에 붙는 판이라, 그대로면 캐시가 한 시간 남짓 옛 그림을 준다
 # 현관의 방 그림(public/entry/room-dusk-1008·2016.webp): vite 개발 서버의 /entrysheet.html?style=doodle(src/dev/EntrySheet.tsx)이
 #   해 질 녘 손그림풍 방에 둘(곰 연하늘·토끼 연분홍)을 소파에 앉히면, 방 그림만 투명 바탕으로 크게 찍어 굽는다(cwebp -q 84 -alpha_q 90, 너비 2016·1008).
 #   굽는 폴더를 주면 거기에 구워 견줘 본다

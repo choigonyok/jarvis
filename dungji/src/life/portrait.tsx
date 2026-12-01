@@ -1,7 +1,7 @@
 // 방 밖에서 쓰는 사람 그림 한 장: 손으로 그린 캐릭터의 앞모습(몸 색 + 눈). 초대 카드의 빈자리, 함께 살기 시작한 날의 축하에 쓴다.
 // 그림은 방과 같은 public/chars/<캐릭터>/se-<색>.png 와 그 위에 겹치는 눈(se-eyes-open.png)이다.
 
-import type { Look } from "../../shared/look";
+import { charArt, type Look } from "../../shared/look";
 
 const CHARS = new Set(["bear", "rabbit", "cat"]);
 /** 손그림이 있는 몸 색(scripts/char-sprites.mjs 가 뽑는 색). 없는 색이면 크림으로 그린다. */
@@ -18,8 +18,8 @@ export function Portrait({ look, className = "h-24", ghost = false, hop = false 
   return (
     <span className={`portrait${ghost ? " is-ghost" : ""}${hop ? " is-hop" : ""} ${className}`} aria-hidden="true">
       <span className="portrait-body">
-        <img src={`${dir}/se-${color}.png`} alt="" draggable={false} />
-        {!ghost && <img src={`${dir}/se-eyes-open.png`} alt="" draggable={false} />}
+        <img src={charArt(dir, `se-${color}`)} alt="" draggable={false} />
+        {!ghost && <img src={charArt(dir, "se-eyes-open")} alt="" draggable={false} />}
       </span>
     </span>
   );
