@@ -105,10 +105,11 @@ export const WEARS: WearDef[] = [
 
 /** 후드 색: 바탕, 그늘(오른쪽 아래 면·테두리), 밝은 곳(배·귀 안) */
 /**
- * 캐릭터 그림(public/chars)의 판: 그림을 다시 뽑으면 바꾼다. 그림 주소에 붙여(?v=) 배포하자마자 새 그림을 받게 한다 -
- * 주소가 그대로면 가장자리·브라우저 캐시(public/_headers 의 /chars/*: 한 시간, 그 뒤에는 쓰면서 새로)가 옛 그림을 준다.
+ * 사용자 그림(public/chars 의 캐릭터, hats·capes·glasses 의 쓰는 것, furniture 의 손그림 가구)의 판: 그림을 다시 뽑으면 바꾼다.
+ * 그림 주소에 붙여(?v=) 배포하자마자 새 그림을 받게 한다 - 주소가 그대로면 가장자리·브라우저 캐시(public/_headers: 한 시간,
+ * 그 뒤에는 쓰면서 새로)가 옛 그림을 준다.
  */
-export const CHAR_ART = "c1";
+export const CHAR_ART = "c2";
 /** 캐릭터 그림 한 장의 주소: dir 은 /chars/<캐릭터>, name 은 확장자를 뺀 파일 이름 */
 export const charArt = (dir: string, name: string) => `${dir}/${name}.png?v=${CHAR_ART}`;
 

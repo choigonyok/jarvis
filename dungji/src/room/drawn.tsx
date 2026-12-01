@@ -7,6 +7,7 @@
 
 import type { ReactNode } from "react";
 import { itemDef } from "../../shared/catalog";
+import { CHAR_ART } from "../../shared/look";
 import { SPRITE_PX } from "../life/sprite";
 import bedWood from "./furniture/bed_wood";
 import { proj } from "./iso";
@@ -85,7 +86,7 @@ function frame(key: string, turn: Turn) {
 const nearSide = (turn: Turn): 0 | 1 => (turn === 1 || turn === 2 ? 0 : 1);
 
 function Layer({ dir, name, box }: { dir: string; name: string; box: Box }) {
-  return <image href={`${dir}/${name}.webp`} x={box[0]} y={box[1]} width={box[2]} height={box[3]} pointerEvents="none" />;
+  return <image href={`${dir}/${name}.webp?v=${CHAR_ART}`} x={box[0]} y={box[1]} width={box[2]} height={box[3]} pointerEvents="none" />;
 }
 
 type Frame = NonNullable<ReturnType<typeof frame>>;

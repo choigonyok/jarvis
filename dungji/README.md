@@ -149,6 +149,9 @@ node --experimental-sqlite e2e/toss.mjs http://localhost:8815 [.wrangler-test] [
 # 잠든 사람 점검: /bedsheet.html(침대·싱글 침대·요를 네 방향으로, 자리마다 눕힌다. &hat=hat_santa, &glasses=glasses_alien, &night=1, &chars=classic, &sleepers=0 은 빈 침대·1 은 한 사람)
 # 테두리 진하기: 캐릭터·옷·누운 그림·모자 위 귀의 선은 몸(옷) 색을 20% 어둡게(LINE, 몸 색의 0.8배), 사용자가 칠한 테두리(모자·망토·안경·가구)는
 #   칠한 색보다 20% 어둡게(scripts/outline.mjs 의 OUTLINE: 같은 색 계열의 더 밝은 색 곁에 붙은 더 어두운 색을 테두리로 본다)
+# 선 굵기: 사용자 그림의 선은 모두 1.3배(scripts/outline.mjs 의 LINE_WIDTH, 면적으로 맞춘다). 캐릭터 선은 그린 선을 2px 원판으로
+#   넓힌 선 면적의 1.3배가 되는 반지름으로 넓히고(charThick), 사용자가 칠한 테두리는 테두리 색마다 면적 1.3배로 넓힌다(thickenOutlines).
+#   그림을 다시 뽑으면 shared/look.ts 의 CHAR_ART(그림 주소의 판)를, 현관 그림을 다시 구우면 src/pages/entry-scene.tsx 의 V 를 바꾼다.
 # 캐릭터 그림 만들기: 캐릭터 PSD(character_1.psd) 하나에서 세 캐릭터를 방향·색마다 뽑는다(같은 비율, 줄이지 않고 PSD 크기 그대로).
 #   그룹 front(5시)·back(뒷모습) 안에 부위마다 칠 레이어와 선 레이어(이름에 line), 귀는 그룹 ear_cat·ear_bear·ear_rabbit, 이름 끝 "(bear,rabbit)" 은
 #   그 캐릭터에게만, eyes_1·eyes_2 는 뜬 눈·감은 눈, anchor_stand 는 모자·망토·안경을 겹치는 기준점. 칠은 옷장의 색, 선은 그 색의 0.8배

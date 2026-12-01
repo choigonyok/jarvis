@@ -108,7 +108,7 @@ describe("손그림풍(?style=doodle)", () => {
 });
 
 describe("손으로 그린 가구(src/room/drawn.tsx)", () => {
-  const files = (svg: string) => [...svg.matchAll(/href="\/furniture\/bed_wood\/([a-z-]+)\.webp"/g)].map((m) => m[1]);
+  const files = (svg: string) => [...svg.matchAll(/href="\/furniture\/bed_wood\/([a-z-]+)\.webp\?v=[^"]*"/g)].map((m) => m[1]);
   /** 누운 사람의 모형 상자: 모형 x 가 그 자리의 쪽(src/life/spots.ts 의 occupantBounds 와 같은 모양) */
   const lying = (x: number): Bounds => [x - 0.3, 0.45, 0.53, x + 0.3, 2.15, 0.83];
 

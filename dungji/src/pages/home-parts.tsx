@@ -66,15 +66,15 @@ export function TabNav({ tabs, tab, owner, dot, onTab, place }: { tabs: Tab[]; t
   );
 }
 
-/** 캐릭터 앞모습 그림(public/chars/<캐릭터>/se-*.png, 너비 570)의 높이. 두 눈의 가운데는 가로 440, 바닥에서 458px 위다(세 캐릭터 같다). */
-const ART_H: Record<string, number> = { bear: 853, rabbit: 981, cat: 908 };
+/** 캐릭터 앞모습 그림(public/chars/<캐릭터>/se-*.png, 너비 574)의 높이. 두 눈의 가운데는 가로 442, 바닥에서 460px 위다(세 캐릭터 같다). */
+const ART_H: Record<string, number> = { bear: 857, rabbit: 985, cat: 912 };
 
 /** 동그라미 안의 얼굴 하나: 그림의 얼굴(눈 가운데에서 조금 왼쪽 위) 둘레 380px 을 동그라미에 담아 머리 선이 보이게 한다. */
 function Face({ member, size = 34, online }: { member: Member; size?: number; online?: boolean }) {
   const char = (member.look.char ?? "").replace(/^char_/, "");
   const h = ART_H[char] ?? ART_H.cat;
   const s = size / 380;
-  const fit = { "--art-h": `${h * s}px`, "--art-x": `${size / 2 - 402 * s}px`, "--art-y": `${size / 2 - (h - 462) * s}px` } as CSSProperties;
+  const fit = { "--art-h": `${h * s}px`, "--art-x": `${size / 2 - 404 * s}px`, "--art-y": `${size / 2 - (h - 464) * s}px` } as CSSProperties;
   return (
     <span className="face" style={{ width: size, height: size }}>
       <span className="face-clip" style={fit}>

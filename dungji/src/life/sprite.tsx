@@ -5,7 +5,7 @@
 // 앞모습에서 가까운 귀가 모자 앞에 오는 모자(산타·생일 고깔)를 쓰면 그 귀(사용자가 그린 모자 위 귀)를 같은 방식으로 모자 위에 얹는다.
 
 import { proj } from "../../shared/iso";
-import { charArt, COLORS, OUTFIT_FILLS, outfitNow, situationOf, SITUATIONS, type Look, type Situation } from "../../shared/look";
+import { CHAR_ART, charArt, COLORS, OUTFIT_FILLS, outfitNow, situationOf, SITUATIONS, type Look, type Situation } from "../../shared/look";
 import { bubbleNode, type CharPart, type CharView } from "./char";
 import { headAt } from "./lie";
 
@@ -20,21 +20,21 @@ type Part = { w: number; h: number; anchor: Pt };
  */
 const META: Record<string, { se: Meta; ne: Meta; lie: { face: LieMeta; back: LieMeta }; ears: { se: Part } }> = {
   cat: {
-    se: { w: 570, h: 908, feet: [285, 893], anchor: [279, 622] },
-    ne: { w: 565, h: 903, feet: [282, 888], anchor: [266, 622] },
-    lie: { face: { w: 872, h: 642, head: [442, 314], headR: 280, anchor: [214, 383] }, back: { w: 870, h: 650, head: [402, 340], headR: 280, anchor: [199, 418] } },
+    se: { w: 574, h: 912, feet: [287, 895], anchor: [281, 624] },
+    ne: { w: 569, h: 907, feet: [284, 890], anchor: [268, 624] },
+    lie: { face: { w: 874, h: 644, head: [443, 315], headR: 280, anchor: [215, 384] }, back: { w: 872, h: 652, head: [403, 341], headR: 280, anchor: [200, 419] } },
     ears: { se: { w: 151, h: 140, anchor: [234, 435] } },
   },
   bear: {
-    se: { w: 570, h: 853, feet: [285, 838], anchor: [279, 567] },
-    ne: { w: 565, h: 846, feet: [282, 831], anchor: [266, 565] },
-    lie: { face: { w: 804, h: 600, head: [442, 272], headR: 280, anchor: [214, 341] }, back: { w: 806, h: 628, head: [337, 341], headR: 280, anchor: [134, 419] } },
+    se: { w: 574, h: 857, feet: [287, 840], anchor: [281, 569] },
+    ne: { w: 569, h: 850, feet: [284, 833], anchor: [268, 567] },
+    lie: { face: { w: 808, h: 604, head: [444, 274], headR: 280, anchor: [216, 343] }, back: { w: 810, h: 632, head: [339, 343], headR: 280, anchor: [136, 421] } },
     ears: { se: { w: 207, h: 151, anchor: [234, 448] } },
   },
   rabbit: {
-    se: { w: 570, h: 981, feet: [285, 966], anchor: [279, 695] },
-    ne: { w: 565, h: 983, feet: [282, 968], anchor: [266, 702] },
-    lie: { face: { w: 895, h: 678, head: [442, 350], headR: 280, anchor: [214, 419] }, back: { w: 903, h: 691, head: [435, 340], headR: 280, anchor: [232, 418] } },
+    se: { w: 574, h: 985, feet: [287, 968], anchor: [281, 697] },
+    ne: { w: 569, h: 987, feet: [284, 970], anchor: [268, 704] },
+    lie: { face: { w: 897, h: 680, head: [443, 351], headR: 280, anchor: [215, 420] }, back: { w: 905, h: 693, head: [436, 341], headR: 280, anchor: [233, 419] } },
     ears: { se: { w: 207, h: 288, anchor: [230, 585] } },
   },
 };
@@ -99,7 +99,7 @@ function charDir(key: string | undefined) {
 const charName = (key: string | undefined) => charDir(key).slice("/chars/".length);
 const metaOf = (key: string | undefined) => META[charName(key)];
 /** 쓰는 것 그림 한 방향의 주소: 캐릭터마다 판 그림이면 그 캐릭터 것 */
-const wearHref = (dir: string, view: WearView, p: WearPart, char: string) => `${dir}/${view}${p.byChar ? `-${char}` : ""}.png`;
+const wearHref = (dir: string, view: WearView, p: WearPart, char: string) => `${dir}/${view}${p.byChar ? `-${char}` : ""}.png?v=${CHAR_ART}`;
 
 type Dir = "se" | "sw" | "ne" | "nw";
 
