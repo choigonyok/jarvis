@@ -1,6 +1,8 @@
 // 물건 그림을 만드는 데 같이 쓰는 것: 색, 그리는 때의 사정(DrawCtx), 그림의 모양(Build, WallDraw).
 // 바닥 물건은 Build 로 모형 좌표에 도형을 쌓고(src/room/model.tsx), 벽 장식은 WallDraw 로 벽 좌표에 그린다.
 
+import type { Phase } from "../lib/time";
+import type { ViewKind } from "./views";
 import type { Engrave } from "../../shared/api";
 import type { ReactNode } from "react";
 import type { FishItem } from "../../shared/api";
@@ -39,6 +41,9 @@ export interface DrawCtx {
   plant?: PlantView;
   tank?: { clarity: number; fish: FishItem[] };
   sky: string;
+  /** 창밖 풍경(src/room/views.tsx)과 그 시각: 있으면 창유리에 하늘 대신 풍경을 그린다 */
+  view?: ViewKind;
+  phase?: Phase;
   /** 창밖 날씨(둥지의 동네를 정했을 때) */
   weather?: Sky;
   /** 우편함: 새 방명록이나 선물이 와 있다 */

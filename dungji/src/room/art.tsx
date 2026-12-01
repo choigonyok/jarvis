@@ -2,6 +2,7 @@
 // 방향에 맞춰 뒤에서 앞으로 줄 세운다. 물건의 등은 y = 0 쪽, 앞은 +y 쪽(왼쪽 아래)이다. 벽 장식은 벽 좌표에 그린다.
 // 새로 더한 물건들의 그림은 src/room/items/ 에 분류마다 있다.
 
+import { windowView } from "./views";
 import type { ReactNode } from "react";
 import { fishDef, itemDef } from "../../shared/catalog";
 import type { FishItem } from "../../shared/api";
@@ -746,8 +747,12 @@ export function drawWall(key: string, u: number, ctx: DrawCtx): ReactNode {
       return (
         <g>
           <rect x={u + 0.12} y={0.62} width={1.76} height={1.36} fill={C.white} />
-          <rect x={u + 0.2} y={0.7} width={1.6} height={1.2} fill={ctx.sky} />
-          {night ? (
+          {ctx.view && ctx.phase ? (
+            windowView(ctx.view, ctx.phase, `${ctx.id}-w${Math.round(u * 10)}`, u + 0.2, 0.7, 1.6, 1.2)
+          ) : (
+            <rect x={u + 0.2} y={0.7} width={1.6} height={1.2} fill={ctx.sky} />
+          )}
+          {ctx.view ? null : night ? (
             <>
               <circle cx={u + 1.4} cy={0.98} r={0.13} fill="#F5EBC4" />
               <circle cx={u + 0.5} cy={0.9} r={0.02} fill="#fff" />

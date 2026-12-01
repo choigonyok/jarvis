@@ -2,6 +2,7 @@
 // 꾸미기 중에는 물건을 눌러 바로 끌어 옮기고, 꾸미기 밖에서는 물건을 길게 누르면 들어 올려 옮긴다.
 // 손가락이 물건을 잡은 동안만 화면이 넘어가지 않고, 빈 곳에서 쓸면 화면이 넘어간다.
 
+import type { ViewKind } from "./views";
 import { Fragment, memo, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import { itemDef } from "../../shared/catalog";
 import type { HomeView, ItemView } from "../../shared/api";
@@ -71,6 +72,8 @@ interface Props {
   lights?: boolean;
   /** 창밖 하늘을 시각의 색 대신 이 칠로(현관 그림의 노을, 문서 안 그라디언트의 url(#…)도 된다) */
   sky?: string;
+  /** 창밖 풍경(src/room/views.tsx): 창유리에 하늘 대신 이 풍경을 시각에 맞춰 그린다 */
+  view?: ViewKind;
 }
 
 /** 돌봄 아이콘의 그림(가운데 0,0, 지름 12쯤): 밥그릇, 거품, 공 */
@@ -183,7 +186,7 @@ const FloorArt = memo(function FloorArt({ itemKey, turn, ctx }: { itemKey: strin
 function useCtxCache() {
   const cache = useRef(new Map<string, { sig: string; ctx: DrawCtx }>());
   return useCallback((key: string, ctx: DrawCtx) => {
-    const sig = JSON.stringify([ctx.night, ctx.lit, ctx.sky, ctx.plant, ctx.tank, ctx.weather, ctx.flag, ctx.photo, ctx.blur, ctx.party, ctx.id, ctx.engrave, ctx.on, ctx.meal]);
+    const sig = JSON.stringify([ctx.night, ctx.lit, ctx.sky, ctx.view, ctx.phase, ctx.plant, ctx.tank, ctx.weather, ctx.flag, ctx.photo, ctx.blur, ctx.party, ctx.id, ctx.engrave, ctx.on, ctx.meal]);
     const had = cache.current.get(key);
     if (had && had.sig === sig) return had.ctx;
     cache.current.set(key, { sig, ctx });
@@ -222,7 +225,7 @@ function depthSort(list: FloorEntry[]) {
   return out;
 }
 
-export function Room({ home, phase, now, editing, selected, onSelect, onMove, onDirt, onItem, onLift, onBlocked, poofs = [], showNeeds, label, stage, people = {}, onActor, onFloor, mailFlag, onTrace, onPresent, onPeddler, care = [], onCare, lights, sky }: Props) {
+export function Room({ home, phase, now, editing, selected, onSelect, onMove, onDirt, onItem, onLift, onBlocked, poofs = [], showNeeds, label, stage, people = {}, onActor, onFloor, mailFlag, onTrace, onPresent, onPeddler, care = [], onCare, lights, sky, view }: Props) {
   const uid = useId().replace(/:/g, "");
   const svgRef = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<{ id: string; to: MoveTo; valid: boolean } | null>(null);
@@ -235,7 +238,7 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
   const LEFT_WALL_FRAME = leftWallFrame(size);
   const party = Boolean(home.anniversary);
   const lit = night || Boolean(lights);
-  const ctxBase: DrawCtx = { id: uid, night, lit, now, sky: sky ?? SKY[phase], weather: home.weather?.sky, party };
+  const ctxBase: DrawCtx = { id: uid, night, lit, now, sky: sky ?? SKY[phase], weather: home.weather?.sky, party, view, phase };
   const cached = useCtxCache();
   // 사람들의 자리: 앉은 물건이 바뀌거나 반 칸을 넘어갈 때만 방을 다시 그린다(src/life/stage.ts 의 layout)
   const actors = useSyncExternalStore(stage ? stage.subscribeLayout.bind(stage) : noLayout, stage ? stage.layout.bind(stage) : () => emptyLayout);
