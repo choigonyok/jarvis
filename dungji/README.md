@@ -163,8 +163,13 @@ node --experimental-sqlite e2e/toss.mjs http://localhost:8815 [.wrangler-test] [
 #   걷는 그림은 팔·다리 레이어(arm_l·leg_r…)를 떼어 층으로 뽑고(<방향>-w<차례>-<색|옷>.png, meta.json 의 walk: 자리·크기·팔다리·몸에 붙은 점),
 #   화면이 팔은 어깨를 축으로 돌리고 다리는 기울여 앞뒤로 흔든다(src/life/sprite.tsx 의 limbMove)
 node --experimental-strip-types scripts/char-sprites.mjs <character_standing.psd>
-# 누운 모습과 쓰는 것: 누운 그림은 "곰눕2"(얼굴)·"곰눕"(뒤통수) 레이어를 세 캐릭터 모두, 모자·망토는 그린 방향의 레이어를 방향=레이어로 짝지어 기준점(head_anchor…)과 함께 뽑는다
-node --experimental-strip-types scripts/char-poses.mjs lie <누워용.psd>
+# 누운 모습: 누운 PSD(character_lying.psd) 하나에서 세 캐릭터를 방향·색마다 뽑는다. 그룹 lay_front(얼굴)·lay_back(뒤통수 쪽) 안에 부위마다 칠·선 레이어,
+#   귀는 그룹 ear_cat·ear_bear·ear_rabbit, eyes_… 는 감은 눈(보이는 것만), anchor_lay 는 기준점. 칠·선·눈은 서 있는 그림과 같다. 사용자는 침대 그림의 곰처럼
+#   머리를 왼쪽 위(얼굴)·오른쪽 아래(뒤통수)로 그려, 화면의 약속(얼굴 그림은 머리가 오른쪽 위, 뒤통수 그림은 왼쪽 아래)대로 좌우를 뒤집어 뽑는다.
+#   누운 모습의 모자·안경(산타·생일 고깔·외계인 선글라스)은 다른 누운 그림에 그린 것이라, meta.json·WEAR_ART 의 lie-* 기준점을 이 그림의 머리 가운데(모자)·
+#   눈 가운데(안경)에 맞춘 값으로 둔다(아래 wear 로 다시 뽑으면 그 그림의 기준점으로 돌아간다). 누운 그림을 다시 뽑으면 기본 침대의 자리도 다시 맞춘다(furniture-art.mjs)
+node --experimental-strip-types scripts/char-poses.mjs lie <character_lying.psd>
+# 모자 위 귀와 쓰는 것: 모자·망토는 그린 방향의 레이어를 방향=레이어로 짝지어 기준점(서 있는 모습은 head_anchor…, 누운 모습은 anchor_lay·head_anchor_sleep…)과 함께 뽑는다
 node --experimental-strip-types scripts/char-poses.mjs ears <모자위귀.psd>   # 곰귀·토끼귀·고양귀 → public/chars/*/ears-se-<색>.png, meta.json 의 ears
 node --experimental-strip-types scripts/char-poses.mjs wear <산타.psd> hats/santa se=stand ne=stand2 lie-face=sleep2 lie-back=sleep1
 node --experimental-strip-types scripts/char-poses.mjs wear <산타망토.psd> capes/santa --no-ink "se=망또 앞" "ne=망또 뒤"

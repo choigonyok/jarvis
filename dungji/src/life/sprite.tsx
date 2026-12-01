@@ -55,7 +55,7 @@ const META: Record<string, { se: Meta; ne: Meta; lie: { face: LieMeta; back: Lie
         { at: [3, 3], w: 563, h: 661, head: true },
       ],
     },
-    lie: { face: { w: 874, h: 644, head: [443, 315], headR: 280, anchor: [215, 384] }, back: { w: 872, h: 652, head: [403, 341], headR: 280, anchor: [200, 419] } },
+    lie: { face: { w: 908, h: 708, head: [471, 304], headR: 280, anchor: [379, 351] }, back: { w: 902, h: 564, head: [432, 282], headR: 281, anchor: [530, 260] } },
     ears: { se: { w: 151, h: 140, anchor: [234, 435] } },
   },
   bear: {
@@ -87,7 +87,7 @@ const META: Record<string, { se: Meta; ne: Meta; lie: { face: LieMeta; back: Lie
         { at: [3, 2], w: 563, h: 605, head: true },
       ],
     },
-    lie: { face: { w: 808, h: 604, head: [444, 274], headR: 280, anchor: [216, 343] }, back: { w: 810, h: 632, head: [339, 343], headR: 280, anchor: [136, 421] } },
+    lie: { face: { w: 839, h: 672, head: [471, 268], headR: 280, anchor: [379, 315] }, back: { w: 839, h: 564, head: [369, 282], headR: 281, anchor: [467, 260] } },
     ears: { se: { w: 207, h: 151, anchor: [234, 448] } },
   },
   rabbit: {
@@ -119,7 +119,7 @@ const META: Record<string, { se: Meta; ne: Meta; lie: { face: LieMeta; back: Lie
         { at: [3, 2], w: 563, h: 742, head: true },
       ],
     },
-    lie: { face: { w: 897, h: 680, head: [443, 351], headR: 280, anchor: [215, 420] }, back: { w: 905, h: 693, head: [436, 341], headR: 280, anchor: [233, 419] } },
+    lie: { face: { w: 919, h: 755, head: [471, 351], headR: 280, anchor: [379, 398] }, back: { w: 925, h: 564, head: [455, 282], headR: 281, anchor: [553, 260] } },
     ears: { se: { w: 207, h: 288, anchor: [230, 585] } },
   },
 };
@@ -132,6 +132,8 @@ const WEAR_VIEWS: WearView[] = ["se", "ne", "lie-face", "lie-back"];
  * 그리지 않은 방향(망토의 누운 모습)과 그림이 없는 것은 그림에 보이지 않는다. ears: 앞모습에서 가까운 귀가 모자 앞에 와서
  * 모자 위에 귀 그림을 얹는다(산타 모자는 귀를 덮는 털 위로 귀가 나오고, 생일 고깔모자는 귀 모양대로 파인다).
  * 생일 고깔모자의 뒷모습·누운 얼굴은 캐릭터마다 그 귀 모양대로 판 그림(byChar)이다.
+ * 누운 모습(lie-*)의 그림은 지금 누운 그림과 다른 누운 그림에 그려져, 기준점을 지금 누운 그림의 머리 가운데(모자)·눈 가운데(안경)에
+ * 맞춘 값으로 둔다(public/<dir>/meta.json 도 같은 값).
  */
 const WEAR_ART: Record<string, { dir: string; ears?: boolean } & Partial<Record<WearView, WearPart>>> = {
   hat_santa: {
@@ -139,23 +141,23 @@ const WEAR_ART: Record<string, { dir: string; ears?: boolean } & Partial<Record<
     ears: true,
     se: { w: 540, h: 446, anchor: [313, 657] },
     ne: { w: 548, h: 414, anchor: [287, 546] },
-    "lie-face": { w: 384, h: 510, anchor: [-148, 371] },
-    "lie-back": { w: 414, h: 475, anchor: [70, 190] },
+    "lie-face": { w: 384, h: 510, anchor: [-12, 349] },
+    "lie-back": { w: 414, h: 475, anchor: [371, 90] },
   },
   hat_party: {
     dir: "/hats/party",
     ears: true,
     se: { w: 281, h: 306, anchor: [186, 667] },
     ne: { w: 284, h: 313, anchor: [156, 620], byChar: true },
-    "lie-face": { w: 217, h: 127, anchor: [-366, 286], byChar: true },
-    "lie-back": { w: 274, h: 265, anchor: [119, 49] },
+    "lie-face": { w: 217, h: 127, anchor: [-230, 264], byChar: true },
+    "lie-back": { w: 274, h: 265, anchor: [420, -51] },
   },
   glasses_alien: {
     dir: "/glasses/alien",
     se: { w: 246, h: 184, anchor: [-15, 287] },
     ne: { w: 70, h: 85, anchor: [-222, 364] },
-    "lie-face": { w: 260, h: 183, anchor: [-143, 351] },
-    "lie-back": { w: 260, h: 183, anchor: [-56, 290] },
+    "lie-face": { w: 260, h: 183, anchor: [52, 331] },
+    "lie-back": { w: 260, h: 183, anchor: [219, 263] },
   },
   cape_santa: {
     dir: "/capes/santa",

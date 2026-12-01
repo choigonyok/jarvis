@@ -2,10 +2,15 @@
 // 서 있는 그림과 같은 비율 K, 같은 선 굵기(그린 선을 2px 원판으로 넓힌 선 면적의 1.3배: outline.mjs 의 charThick), 같은 선 색
 // (몸 색을 LINE 만큼 어둡게)으로 만든다. 쓰는 것은 사용자가 칠한 테두리를 어둡게 하고 1.3배로 굵게 한다(darkenOutlines·thickenOutlines).
 //
-//   누운 모습: node --experimental-strip-types scripts/char-poses.mjs lie <누워용.psd>
-//     레이어 "곰눕2·토끼눕2·고냥눕2"(얼굴이 보임: 머리가 오른쪽 위, 발이 왼쪽 아래)와
-//     "곰눕·토끼눕·고냥눕"(뒤통수가 보임: 머리가 왼쪽 아래, 발이 오른쪽 위)
-//     → public/chars/{bear,rabbit,cat}/lie-{face,back}-<색>.png, 각 폴더 meta.json 의 lie
+//   누운 모습: node --experimental-strip-types scripts/char-poses.mjs lie <character_lying.psd>
+//     그룹 lay_front(얼굴이 보임)·lay_back(뒤통수 쪽이 보임) 안에 부위마다 칠 레이어와 선 레이어(이름에 line)가 아래에서
+//     위로 쌓여 있다. 그 안의 그룹 ear_cat·ear_bear·ear_rabbit 은 캐릭터마다 귀라 그 캐릭터의 것만 쓰고(숨긴 그룹이어도),
+//     eyes_… 는 감은 눈(코 포함)이라 보이는 것만 눈 색으로, 맨 위의 anchor_lay 는 기준점이다.
+//     사용자는 침대 그림(furniture-art.mjs)에 누운 곰처럼 머리가 왼쪽 위(lay_front)·오른쪽 아래(lay_back)로 그렸다. 화면은
+//     얼굴 그림을 머리가 오른쪽 위·발이 왼쪽 아래, 뒤통수 그림을 머리가 왼쪽 아래·발이 오른쪽 위로 쓰므로(src/life/sprite.tsx 의
+//     SleepingSprite) 좌우로 뒤집어 뽑는다. 그린 방향의 침대(돌림 1·3)에서는 화면이 다시 뒤집어 그린 그대로 보인다.
+//     칠·선·눈은 서 있는 그림(char-sprites.mjs)과 같다: 선 색은 몸 색을 LINE 만큼 어둡게, 선은 charThick 만큼, 눈은 1px 두껍게.
+//     → public/chars/{bear,rabbit,cat}/lie-{face,back}-<색>.png, 각 폴더 meta.json 의 lie(크기·머리 가운데와 반지름·기준점)
 //   모자 위 귀: node --experimental-strip-types scripts/char-poses.mjs ears <모자위귀.psd>
 //     레이어 "곰귀·토끼귀·고양귀"(앞모습에서 모자에 가려지는 쪽 귀를 모자 위로 다시 그린 것)
 //     → public/chars/{bear,rabbit,cat}/ears-se-<색>.png, 각 폴더 meta.json 의 ears(크기·기준점)
@@ -23,9 +28,9 @@
 //       (선글라스를 쓴 누운 뒤통수에는 다리 위로 코가 보인다: 사용자가 그린 참고 그림)
 //     → public/<폴더>/<방향>.png(캐릭터마다 판 방향은 <방향>-<캐릭터>.png), meta.json(방향마다 크기·기준점, 판 방향은 byChar)
 //
-// 기준점(anchor): 이름이 head_anchor 로 시작하는 점 레이어의 가운데. 캐릭터 PSD 에 하나(head_anchor_1), 쓰는 것의 PSD 에는
-// 서 있는 모습용(head_anchor_stand… 또는 head_anchor_1)과 누운 모습용(head_anchor_sleep…)이 있다. 화면은 캐릭터 그림의 기준점에
-// 쓰는 것의 기준점을 겹쳐 놓는다. 세 캐릭터는 같은 몸에 머리·귀만 달라 그림 하나가 모두에게 맞는다.
+// 기준점(anchor): 점 레이어의 가운데. 누운 PSD 에는 anchor_lay, 모자 위 귀의 PSD 에는 head_anchor…, 쓰는 것의 PSD 에는 서 있는
+// 모습용(head_anchor_stand… 또는 head_anchor_1)과 누운 모습용(anchor_lay, 다른 누운 그림에 그린 것은 head_anchor_sleep…)이 있다.
+// 화면은 캐릭터 그림의 기준점에 쓰는 것의 기준점을 겹쳐 놓는다. 세 캐릭터는 같은 몸에 머리·귀만 달라 그림 하나가 모두에게 맞는다.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -40,12 +45,6 @@ const K = 881 / 881;
 const LINE = Number(process.env.LINE ?? 0.2);
 /** 눈 색(서 있는 그림의 눈과 같다) */
 const EYE = [0x3a, 0x2e, 0x2a];
-/** 누운 얼굴(눕2)의 눈·코 자리(PSD px). 이 안에 다 든 잉크 덩어리는 선이 아니라 눈이라 눈 색으로, 눈 굵기로 칠한다. */
-const FACE = { x0: 430, y0: 290, x1: 600, y1: 420 };
-/** 누운 모습의 머리 가운데(PSD px): 화면이 이 점을 베개 위에 놓는다. 세 캐릭터가 같다. */
-const HEAD = { face: [500, 517], back: [475, 508] };
-/** 누운 머리의 반지름(PSD px): 말풍선을 머리 위에 띄운다 */
-const HEAD_R = 280;
 /**
  * 모자 앞에 오는 가까운 귀(--fit). 사용자가 그린 모자는 기준 캐릭터의 귀에 맞춰 파여 있다: 앞모습은 고양이(그 위에 화면이
  * 모자 위 귀 그림을 얹어 곰·토끼도 맞는다), 뒷모습·누운 모습은 곰. 귀가 다르게 생겨 모자 밑으로 들어가는 캐릭터만 적는다:
@@ -294,39 +293,6 @@ function inkOf(rgba, n) {
   return ink;
 }
 
-/** box 안에 다 든 잉크 덩어리(이웃 2px 안을 한 덩어리로) */
-function inkInside(ink, W, H, box) {
-  const seen = new Uint8Array(ink.length);
-  const out = new Uint8Array(ink.length);
-  for (let s = 0; s < ink.length; s++) {
-    if (seen[s] || !ink[s]) continue;
-    const part = [];
-    const stack = [s];
-    seen[s] = 1;
-    let inside = true;
-    while (stack.length) {
-      const j = stack.pop();
-      part.push(j);
-      const x = j % W;
-      const y = (j - x) / W;
-      if (x < box.x0 || x > box.x1 || y < box.y0 || y > box.y1) inside = false;
-      for (let dy = -2; dy <= 2; dy++)
-        for (let dx = -2; dx <= 2; dx++) {
-          const X = x + dx;
-          const Y = y + dy;
-          if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
-          const k = Y * W + X;
-          if (!seen[k] && ink[k]) {
-            seen[k] = 1;
-            stack.push(k);
-          }
-        }
-    }
-    if (inside) for (const j of part) out[j] = 1;
-  }
-  return out;
-}
-
 /** meta.json 에 더해 쓴다(다른 스크립트가 쓴 값은 둔다) */
 function mergeMeta(path, add) {
   const old = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
@@ -365,42 +331,175 @@ function thickLine(mask, W, H) {
   return { r, thick: thickenSoft(a, W, H, r) };
 }
 
-const LIE_CHARS = [
-  ["bear", "곰"],
-  ["rabbit", "토끼"],
-  ["cat", "고냥"],
-];
-const LIE_POSES = [
-  ["face", "눕2"],
-  ["back", "눕"],
+/** 누운 모습의 방향 → PSD 그룹 */
+const LIE_VIEWS = [
+  ["face", "lay_front"],
+  ["back", "lay_back"],
 ];
 
-/** 누운 모습: 캐릭터마다 두 방향 × 옷장의 색. 얼굴 방향은 눈·코를 눈 색으로. */
+/** 레이어 하나의 투명도(0~1, 레이어 불투명도를 곱해)를 레이어 자리(x0,y0)·크기와 함께 */
+function alphaOf(l) {
+  const { width: w, height: h, data } = l.imageData;
+  const op = l.opacity ?? 1;
+  const a = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) a[i] = (data[i * 4 + 3] / 255) * op;
+  return { x0: l.left ?? 0, y0: l.top ?? 0, w, h, a };
+}
+
+/** 원 모양으로 넓힌다. soft 면 반지름 r(소수도)의 가장자리 한 칸은 걸친 만큼(선, outline.mjs 의 thickenSoft), 아니면 정수 원판(눈). 레이어는 그만큼 커진다. */
+function widen(p, r, soft) {
+  const R = Math.ceil(r);
+  const w = p.w + 2 * R;
+  const h = p.h + 2 * R;
+  const a = new Float32Array(w * h);
+  for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) a[(y + R) * w + x + R] = p.a[y * p.w + x];
+  if (soft) return { x0: p.x0 - R, y0: p.y0 - R, w, h, a: thickenSoft(a, w, h, r) };
+  const out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const v = a[y * w + x];
+      if (!v) continue;
+      for (let dy = -R; dy <= R; dy++)
+        for (let dx = -R; dx <= R; dx++) {
+          if (dx * dx + dy * dy > r * r) continue;
+          const X = x + dx;
+          const Y = y + dy;
+          if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
+          if (out[Y * w + X] < v) out[Y * w + X] = v;
+        }
+    }
+  return { x0: p.x0 - R, y0: p.y0 - R, w, h, a: out };
+}
+
+/** 그려진 범위(투명도 20/255 넘는 곳, PSD 좌표, 끝 포함) */
+function boundsOf(ps) {
+  let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
+  for (const p of ps)
+    for (let y = 0; y < p.h; y++)
+      for (let x = 0; x < p.w; x++)
+        if (p.a[y * p.w + x] > 20 / 255) {
+          x0 = Math.min(x0, p.x0 + x);
+          y0 = Math.min(y0, p.y0 + y);
+          x1 = Math.max(x1, p.x0 + x);
+          y1 = Math.max(y1, p.y0 + y);
+        }
+  if (x1 < 0) throw new Error("빈 레이어예요");
+  return { x0, y0, x1, y1 };
+}
+
+/**
+ * 누운 모습 한 캐릭터·한 방향의 부위들(아래에서 위로): kind 는 fill(칠)·line(선)·eye(눈). char-sprites.mjs 의 partsOf 와 같은 규칙
+ * (귀 그룹 ear_<캐릭터> 는 그 캐릭터의 것만, 숨긴 레이어는 빼고, 이름 끝의 "(bear,rabbit)" 은 그 캐릭터들에게만). 눈도 쌓인 차례대로
+ * 그린다(귀가 눈 위에 오는 캐릭터가 있다).
+ */
+function lieParts(group, char, thick) {
+  const parts = [];
+  (function walk(ls) {
+    for (const l of ls ?? []) {
+      const name = l.name ?? "";
+      const ear = name.match(/^ear_(\w+)$/);
+      if (l.children) {
+        if (ear ? ear[1] === char : !l.hidden) walk(l.children);
+        continue;
+      }
+      if (!l.imageData?.width || l.hidden) continue;
+      const only = name.match(/\(([^)]*)\)\s*$/);
+      if (only && !only[1].split(",").map((s) => s.trim()).includes(char)) continue;
+      const raw = alphaOf(l);
+      const kind = /^eyes/.test(name) ? "eye" : /line/.test(name) ? "line" : "fill";
+      parts.push({ name, kind, raw, p: kind === "eye" ? widen(raw, 1, false) : kind === "line" ? widen(raw, thick, true) : raw });
+    }
+  })(group.children);
+  return parts;
+}
+
+/** 부위들을 아래에서 위로 겹쳐(미리 곱한 색) crop 만큼 잘라, 좌우로 뒤집은 PNG 로 */
+function composeMirrored(layers, crop) {
+  const w = crop.x1 - crop.x0;
+  const h = crop.y1 - crop.y0;
+  const acc = new Float32Array(w * h * 4);
+  for (const { p, rgb } of layers)
+    for (let y = 0; y < p.h; y++) {
+      const Y = p.y0 + y - crop.y0;
+      if (Y < 0 || Y >= h) continue;
+      for (let x = 0; x < p.w; x++) {
+        const a = p.a[y * p.w + x];
+        if (!a) continue;
+        const X = p.x0 + x - crop.x0;
+        if (X < 0 || X >= w) continue;
+        const o = (Y * w + X) * 4;
+        for (let c = 0; c < 3; c++) acc[o + c] = (rgb[c] / 255) * a + acc[o + c] * (1 - a);
+        acc[o + 3] = a + acc[o + 3] * (1 - a);
+      }
+    }
+  const png = new PNG({ width: w, height: h });
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const s = (y * w + x) * 4;
+      const a = acc[s + 3];
+      if (a <= 0) continue;
+      const o = (y * w + (w - 1 - x)) * 4;
+      for (let c = 0; c < 3; c++) png.data[o + c] = Math.round(Math.min(1, acc[s + c] / a) * 255);
+      png.data[o + 3] = Math.round(a * 255);
+    }
+  return png;
+}
+
+/** PSD 점 → 좌우로 뒤집은 그림의 점(그림 px) */
+const mirrored = (pt, crop) => [Math.round(crop.x1 - 1 - pt[0]), Math.round(pt[1] - crop.y0)];
+
+/**
+ * 누운 모습: 캐릭터(귀 그룹이 있는 것)마다 두 방향 × 옷장의 색. 머리 가운데와 반지름은 칠 레이어 head 의 범위로(화면이 머리
+ * 가운데를 베개 위에 놓고 그 점을 축으로 돌리며, 말풍선을 머리 위에 띄운다), 기준점은 anchor_lay 의 가운데.
+ */
 function lie(file) {
-  const { W, H, canvas } = open(file);
-  const n = W * H;
-  const anchor = anchorOf(canvas(/^head_anchor/), W, H);
-  for (const [char, prefix] of LIE_CHARS) {
+  const psd = readPsd(readFileSync(file), { useImageData: true });
+  const top = psd.children ?? [];
+  const group = (name) => {
+    const g = top.find((l) => l.name === name && l.children);
+    if (!g) throw new Error(`그룹 ${name} 이 없어요`);
+    return g;
+  };
+  // 선 굵기: 두 방향의 모든 선 레이어(모든 캐릭터의 귀까지)로 서 있는 그림과 같은 규칙(charThick)
+  const lines = [];
+  (function walk(ls) {
+    for (const l of ls ?? []) {
+      if (l.children) walk(l.children);
+      else if (/line/.test(l.name ?? "") && l.imageData?.width) lines.push(alphaOf(l));
+    }
+  })(LIE_VIEWS.map(([, g]) => group(g)));
+  const thick = charThick(lines);
+  console.log(`선을 넓히는 반지름 ${thick.toFixed(2)}px`);
+  const anchorLayer = top.find((l) => /^anchor_lay/.test(l.name ?? "") && l.imageData);
+  if (!anchorLayer) throw new Error("기준점 레이어 anchor_lay 가 없어요");
+  const ab = boundsOf([alphaOf(anchorLayer)]);
+  const anchor = [(ab.x0 + ab.x1) / 2, (ab.y0 + ab.y1) / 2];
+  const chars = [...new Set(group("lay_front").children.map((l) => l.name?.match(/^ear_(\w+)$/)?.[1]).filter(Boolean))];
+  for (const char of chars) {
     const outDir = join("public/chars", char);
     mkdirSync(outDir, { recursive: true });
     const lieMeta = {};
-    for (const [pose, suffix] of LIE_POSES) {
-      const rgba = canvas(`${prefix}${suffix}`);
-      const ink = inkOf(rgba, n);
-      const eyes = pose === "face" ? inkInside(ink, W, H, FACE) : new Uint8Array(n);
-      const line = ink.map((v, i) => (v && !eyes[i] ? 1 : 0));
-      const { r, thick } = thickLine(line, W, H);
-      console.log(`${char} ${pose}: 선을 넓히는 반지름 ${r.toFixed(2)}px`);
-      const eyeThick = dilate(eyes, W, H, 1);
-      const b = bbox(rgba, W, H);
-      const pad = Math.ceil(r) + 4;
-      const crop = { x0: b.x0 - pad, y0: b.y0 - pad, x1: b.x1 + pad, y1: b.y1 + pad };
-      for (const [key, col] of Object.entries(COLORS))
-        writeFileSync(join(outDir, `lie-${pose}-${key}.png`), PNG.sync.write(shrink(paint(rgba, thick, hex(col.base), eyeThick), W, crop, K)));
-      const w = Math.round((crop.x1 - crop.x0) * K);
-      const h = Math.round((crop.y1 - crop.y0) * K);
-      const head = toSprite(HEAD[pose], crop);
-      lieMeta[pose] = { w, h, head, headR: Math.round(HEAD_R * K), anchor: toSprite(anchor, crop) };
+    for (const [pose, groupName] of LIE_VIEWS) {
+      const parts = lieParts(group(groupName), char, thick);
+      const headPart = parts.find((q) => q.kind === "fill" && q.name === "head");
+      if (!headPart) throw new Error(`${groupName} 에 칠 레이어 head 가 없어요`);
+      const b = boundsOf(parts.map((q) => q.raw));
+      const pad = Math.ceil(thick) + 4;
+      const crop = { x0: b.x0 - pad, y0: b.y0 - pad, x1: b.x1 + 1 + pad, y1: b.y1 + 1 + pad };
+      for (const [key, col] of Object.entries(COLORS)) {
+        const fill = hex(col.base);
+        const line = darken(fill, LINE);
+        const layers = parts.map((q) => ({ p: q.p, rgb: q.kind === "eye" ? EYE : q.kind === "line" ? line : fill }));
+        writeFileSync(join(outDir, `lie-${pose}-${key}.png`), PNG.sync.write(composeMirrored(layers, crop)));
+      }
+      const hb = boundsOf([headPart.raw]);
+      lieMeta[pose] = {
+        w: crop.x1 - crop.x0,
+        h: crop.y1 - crop.y0,
+        head: mirrored([(hb.x0 + hb.x1) / 2, (hb.y0 + hb.y1) / 2], crop),
+        headR: Math.round(Math.max(hb.x1 - hb.x0 + 1, hb.y1 - hb.y0 + 1) / 2),
+        anchor: mirrored(anchor, crop),
+      };
     }
     const meta = mergeMeta(join(outDir, "meta.json"), { lie: lieMeta });
     console.log(char, JSON.stringify(meta.lie));
@@ -433,12 +532,15 @@ function ears(file) {
 }
 
 const VIEWS = ["se", "ne", "lie-face", "lie-back"];
-/** 방향마다 기준점 레이어: 서 있는 모습은 head_anchor_stand…(없으면 head_anchor_1 처럼 sleep 아닌 것), 누운 모습은 head_anchor_sleep… */
+/**
+ * 방향마다 기준점 레이어: 서 있는 모습은 head_anchor_stand…(없으면 head_anchor_1 처럼 sleep 아닌 것), 누운 모습은 누운 PSD 와 같은 anchor_lay
+ * (다른 누운 그림에 그린 것은 head_anchor_sleep…: 그 기준점은 지금 누운 그림에 맞지 않아 src/life/sprite.tsx 의 WEAR_ART 처럼 옮겨 쓴다)
+ */
 const ANCHORS = {
   se: [/^head_anchor_stand/, /^head_anchor(?!_sleep)/],
   ne: [/^head_anchor_stand/, /^head_anchor(?!_sleep)/],
-  "lie-face": [/^head_anchor_sleep/],
-  "lie-back": [/^head_anchor_sleep/],
+  "lie-face": [/^anchor_lay/, /^head_anchor_sleep/],
+  "lie-back": [/^anchor_lay/, /^head_anchor_sleep/],
 };
 
 /**
