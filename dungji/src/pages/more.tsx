@@ -413,7 +413,6 @@ export function InspectSheet({ keys, title, tag, onClose }: { keys: string[]; ti
 
 function rewardLine(r: PassReward, month: number): ReactNode {
   if (r.feathers) return <Feathers n={r.feathers} />;
-  if (r.stars) return <Stars n={r.stars} />;
   if (r.good !== undefined) {
     const k = seasonGoods(month)[r.good];
     return <span>{k ? (goodOf(k)?.name ?? "시즌 물건") : "깃털 100"}</span>;

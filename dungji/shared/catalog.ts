@@ -35,6 +35,8 @@ export interface ItemDef {
   engrave?: "text" | "date";
   /** 주제 집들이 상(상점에 없다) */
   prize?: boolean;
+  /** 수납 가구: 이만큼 물건을 넣어 둔다(넣어 둔 물건은 이 가구 안에 든다, shared/storage.ts) */
+  holds?: number;
 }
 
 /** 바닥 물건의 상점 칸: 가구, 주방·가전, 조명, 장식·취미 */
@@ -123,15 +125,15 @@ export const ITEMS: ItemDef[] = [
   { key: "gaming_chair", name: "게임 의자", kind: "floor", price: 170, w: 1, d: 1, h: 1.45, blurb: "등받이가 뒤로 쭉 넘어간다" },
   { key: "table_round", name: "작은 원탁", kind: "floor", price: 80, w: 1, d: 1, h: 0.75, blurb: "둘이 마주 앉는 크기" },
   { key: "table_coffee", name: "거실 탁자", kind: "floor", price: 100, w: 2, d: 1, h: 0.45, blurb: "리모컨의 자리" },
-  { key: "table_side", name: "협탁", kind: "floor", price: 45, w: 1, d: 1, h: 0.6, blurb: "커피 한 잔 놓을 자리" },
+  { key: "table_side", name: "협탁", kind: "floor", price: 45, w: 1, d: 1, h: 0.6, holds: 2, blurb: "커피 한 잔 놓을 자리" },
   { key: "table_floor", name: "좌식 밥상", kind: "floor", price: 60, w: 2, d: 1, h: 0.35, blurb: "바닥에 앉아 먹는 밥" },
   { key: "warm_table", name: "이불 덮은 탁자", kind: "floor", price: 150, w: 2, d: 2, h: 0.45, blurb: "겨울엔 여기서 못 나온다" },
   { key: "desk_computer", name: "컴퓨터 책상", kind: "floor", price: 230, w: 2, d: 1, h: 1.35, blurb: "모니터 두 대, 일도 게임도" },
   { key: "vanity", name: "화장대", kind: "floor", price: 180, w: 1, d: 1, h: 1.55, blurb: "거울 앞에서 오래 머문다" },
-  { key: "dresser", name: "서랍장", kind: "floor", price: 150, w: 2, d: 1, h: 1.0, blurb: "양말은 맨 위 칸" },
-  { key: "drawer_tall", name: "높은 서랍장", kind: "floor", price: 130, w: 1, d: 1, h: 1.6, blurb: "칸칸이 정리 중" },
-  { key: "cabinet_low", name: "낮은 수납장", kind: "floor", price: 110, w: 2, d: 1, h: 0.7, blurb: "위에는 작은 소품들" },
-  { key: "shoe_rack", name: "신발장", kind: "floor", price: 75, w: 1, d: 1, h: 1.1, blurb: "운동화와 구두가 나란히" },
+  { key: "dresser", name: "서랍장", kind: "floor", price: 150, w: 2, d: 1, h: 1.0, holds: 8, blurb: "양말은 맨 위 칸" },
+  { key: "drawer_tall", name: "높은 서랍장", kind: "floor", price: 130, w: 1, d: 1, h: 1.6, holds: 6, blurb: "칸칸이 정리 중" },
+  { key: "cabinet_low", name: "낮은 수납장", kind: "floor", price: 110, w: 2, d: 1, h: 0.7, holds: 6, blurb: "위에는 작은 소품들" },
+  { key: "shoe_rack", name: "신발장", kind: "floor", price: 75, w: 1, d: 1, h: 1.1, holds: 4, blurb: "운동화와 구두가 나란히" },
   { key: "coat_rack", name: "옷걸이 스탠드", kind: "floor", price: 60, w: 1, d: 1, h: 1.8, blurb: "외투와 가방을 건다" },
   { key: "hanger_rack", name: "행거", kind: "floor", price: 110, w: 2, d: 1, h: 1.6, blurb: "내일 입을 옷 미리 걸기" },
   { key: "bookshelf_low", name: "낮은 책장", kind: "floor", price: 95, w: 2, d: 1, h: 0.9, blurb: "만화책 전집" },
@@ -172,7 +174,7 @@ export const ITEMS: ItemDef[] = [
   { key: "treadmill", name: "러닝머신", kind: "floor", group: "hobby", price: 300, w: 1, d: 2, h: 1.3, blurb: "옷걸이가 되지 않게" },
   { key: "bicycle", name: "자전거", kind: "floor", group: "hobby", price: 180, w: 2, d: 1, h: 1.0, blurb: "주말엔 강변으로" },
   { key: "tent", name: "실내 텐트", kind: "floor", group: "hobby", price: 200, w: 2, d: 2, h: 1.6, blurb: "방 안의 비밀 기지" },
-  { key: "suitcase", name: "여행 가방", kind: "floor", group: "hobby", price: 85, w: 1, d: 1, h: 0.85, blurb: "언제든 떠날 준비" },
+  { key: "suitcase", name: "여행 가방", kind: "floor", group: "hobby", price: 85, w: 1, d: 1, h: 0.85, holds: 4, blurb: "언제든 떠날 준비" },
   { key: "gift_boxes", name: "선물 상자", kind: "floor", group: "hobby", price: 50, w: 1, d: 1, h: 0.65, blurb: "뭐가 들었을까" },
   { key: "xmas_tree", name: "크리스마스트리", kind: "floor", group: "hobby", glow: true, price: 160, w: 1, d: 1, h: 2.0, blurb: "전구가 반짝반짝" },
   { key: "pumpkin", name: "호박 장식", kind: "floor", group: "hobby", price: 35, w: 1, d: 1, h: 0.5, blurb: "가을이 왔다" },
@@ -299,4 +301,7 @@ export const STARTER: { key: string; x: number; y: number; turn?: number; wall?:
   { key: "plant_tulip", x: 5, y: 0 },
   { key: "wall_window", x: 3, y: 0, wall: "right" },
   { key: "wall_clock", x: 4, y: 0, wall: "left" },
+  // 넣어 두기와 옷 갈아입기는 이 둘로 한다(서랍장 8칸, 옷걸이가 있어야 옷을 갈아입는다)
+  { key: "dresser", x: 2, y: 0 },
+  { key: "coat_rack", x: 1, y: 0 },
 ];

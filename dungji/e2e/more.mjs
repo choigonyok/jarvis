@@ -168,7 +168,11 @@ check("한 사람이 별 100으로 열면", r.status === 200 && r.home.pass.prem
 check("둘 다 열린다", (await home()).pass.premium === true);
 check("두 번 열지 않는다", (await sky.post("/pass/premium")).status === 409);
 r = await sky.post("/pass/claim", { slot: "p1" });
-check("열면 이미 닿은 단계의 아래 줄도 받는다(별 5)", r.status === 200 && r.home.stars === (await home()).stars && r.rewards.some((x) => x.reason.includes("별 5")), r.rewards);
+check(
+  "열면 이미 닿은 단계의 아래 줄도 받는다(깃털 50, 별은 사서만 얻는다)",
+  r.status === 200 && r.rewards.some((x) => x.delta === 50 && x.reason === "시즌 패스 1단계") && !r.rewards.some((x) => x.reason.includes("별")),
+  r.rewards,
+);
 r = await sky.post("/pass/claim", { slot: "p3" });
 check("3단계 아래 줄: 이달의 시즌 물건", r.status === 200 && r.rewards.some((x) => x.reason.includes("받았어요")), r.rewards);
 

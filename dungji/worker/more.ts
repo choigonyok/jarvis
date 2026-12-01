@@ -37,8 +37,9 @@ import {
 } from "../shared/goods";
 import { anniversaryOn, nextAnniversary, togetherDays } from "../shared/growth";
 import { readLook, wearDef } from "../shared/look";
-import { dayKey, findSpot, fitsFloor, newPlant, type TankState } from "../shared/rules";
-import { getCouple, placed, tick, type CoupleRow, type ItemRow } from "./home";
+import { dayKey, newPlant, type TankState } from "../shared/rules";
+import { boxesOf, holdsOf, insideOf } from "../shared/storage";
+import { getCouple, landing, NO_SPACE, tick, type CoupleRow, type ItemRow, type Landing } from "./home";
 import { insideJarvis } from "./auth";
 import type { AppEnv, Env, Helpers } from "./index";
 import { tellOne } from "./push";
@@ -55,23 +56,21 @@ export function starStmts(db: D1Database, userId: string, delta: number, reason:
   ];
 }
 
-/** 빈칸에 놓을 수 있으면 방에, 아니면 창고에 넣는 물건 한 줄 */
+/**
+ * 새로 들어오는 물건 한 줄: 방의 빈자리에, 방이 차면 수납 가구 안에(worker/home.ts 의 landing). 둘 다 없으면
+ * '자리가 없어요'로 멈춘다. overflow 면(주제 집들이 상처럼 거절할 수 없는 것) 칸이 차도 넣는다.
+ */
 async function newItemStmt(
   db: D1Database,
   couple: CoupleRow,
   key: string,
   t: number,
-  opts: { at?: { x: number; y: number }; from?: string | null; occasion?: string | null; engrave?: Engrave | null } = {},
+  opts: { at?: { x: number; y: number }; from?: string | null; occasion?: string | null; engrave?: Engrave | null; overflow?: boolean } = {},
 ) {
   const def = itemDef(key)!;
   const state = await tick(db, couple, t);
-  const room = placed(state.items);
-  let where: { place: "room" | "storage"; x: number; y: number; turn: number; wall: "left" | "right" | null };
-  if (opts.at && def.kind !== "wall" && fitsFloor(room, couple.size, def, opts.at.x, opts.at.y, 0, undefined)) where = { place: "room", x: opts.at.x, y: opts.at.y, turn: 0, wall: null };
-  else {
-    const spot = findSpot(room, couple.size, def);
-    where = spot ? { place: "room", ...spot } : { place: "storage", x: 0, y: 0, turn: 0, wall: null };
-  }
+  const where: Landing | null = landing(state.items, couple.size, def, { at: opts.at ?? null, overflow: opts.overflow });
+  if (!where) fail(409, "no_space", NO_SPACE);
   const itemState = def.kind === "plant" ? newPlant(t, plantDef(def.key)!) : def.kind === "tank" ? ({ clarity: 100, t } satisfies TankState) : null;
   const id = newId();
   return {
@@ -80,8 +79,8 @@ async function newItemStmt(
     stmts: [
       db
         .prepare(
-          `INSERT INTO items (id, couple_id, key, place, x, y, flip, wall, state, stored_at, created_at, from_id, occasion, engrave)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO items (id, couple_id, key, place, x, y, flip, wall, state, stored_at, created_at, from_id, occasion, engrave, inside)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
           id,
@@ -98,6 +97,7 @@ async function newItemStmt(
           opts.from ?? null,
           opts.occasion ?? null,
           opts.engrave ? JSON.stringify(opts.engrave) : null,
+          where.place === "storage" ? where.inside : null,
         ),
       db.prepare("INSERT OR IGNORE INTO collected (couple_id, key, at) VALUES (?, ?, ?)").bind(couple.id, def.key, t),
     ],
@@ -213,6 +213,7 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
     const name = g?.name ?? "선물";
     const stmts: D1PreparedStatement[] = [db.prepare("UPDATE presents SET opened_at = ? WHERE id = ? AND opened_at IS NULL").bind(t, p.id)];
     let where: "room" | "storage" | "wardrobe" | "unlock" = "unlock";
+    let box: string | null = null;
     if (p.kind === "item" && itemDef(p.key)) {
       const def = itemDef(p.key)!;
       const made = await newItemStmt(db, couple, p.key, t, {
@@ -223,6 +224,7 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
       });
       stmts.push(...made.stmts);
       where = made.where.place;
+      box = made.where.box;
     } else if (p.kind === "wear" && wearDef(p.key)) {
       stmts.push(db.prepare("INSERT OR IGNORE INTO wears (user_id, key, from_id, at, occasion) VALUES (?, ?, ?, ?, ?)").bind(user.id, p.key, p.from_id, t, p.occasion));
       where = "wardrobe";
@@ -236,7 +238,7 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
     const r = await h.write(db, stmts);
     h.mustChange(r[0]);
     h.notify(c, couple.id, "home", [{ k: "unwrap", name }]);
-    const placeLine = where === "room" ? "방에 놓았어요" : where === "storage" ? "창고에 넣었어요" : where === "wardrobe" ? "옷장에 넣었어요" : "이제 둘이 쓸 수 있어요";
+    const placeLine = where === "room" ? "방에 놓았어요" : where === "storage" ? `${box ?? "수납 가구"}에 넣었어요` : where === "wardrobe" ? "옷장에 넣었어요" : "이제 둘이 쓸 수 있어요";
     return h.respondHome(c, couple.id, [], undefined, {
       opened: { key: p.key, name, from, occasion: p.occasion, note: p.note, tag: tagLine(from, p.occasion), where: placeLine },
     });
@@ -329,7 +331,10 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
     return c.json({ sets: await roomSets(db, couple) });
   });
 
-  /** 저장한 방으로 바꾼다: 그 방에 있던 물건은 그 자리로, 나머지는 창고로(창고에는 칸 제한이 없다). */
+  /**
+   * 저장한 방으로 바꾼다: 그 방에 있던 물건은 그 자리로, 나머지는 바뀐 방에 남는 수납 가구 안으로(빈 칸만큼).
+   * 칸이 모자라거나, 물건이 든 수납 가구가 방에서 빠지게 되면 바꾸지 않고 그렇다고 말한다.
+   */
   app.post("/rooms/sets/:id/apply", async (c) => {
     const { couple } = await h.myHome(c);
     const db = c.env.DB;
@@ -341,10 +346,23 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
     const want = new Map(d.items.map((i) => [i.id, i]));
     const themes = JSON.parse(couple.themes) as string[];
     const stmts: D1PreparedStatement[] = [];
+    // 바뀐 방에 남는 수납 가구와 그 빈 칸(안에 든 물건 중 방으로 나오는 것은 칸을 비운다)
+    const after = state.items.map((i) => (want.has(i.id) ? { ...i, place: "room" as const, inside: null } : i));
+    const boxes = boxesOf(after.filter((i) => want.has(i.id) || i.place === "storage")).map((b) => ({ ...b, free: b.holds - b.used }));
+    for (const it of state.items) {
+      if (want.has(it.id) || it.place !== "room") continue;
+      if (holdsOf(it.key) > 0 && insideOf(state.items, it.id).some((x) => !want.has(x.id)))
+        fail(409, "not_empty", `${josa(itemDef(it.key)!.name, "이", "가")} 방에서 빠져요. 안에 든 물건을 먼저 꺼내 주세요.`);
+    }
     for (const it of state.items) {
       const w = want.get(it.id);
-      if (w) stmts.push(db.prepare("UPDATE items SET place = 'room', x = ?, y = ?, flip = ?, wall = ?, stored_at = NULL WHERE id = ?").bind(w.x, w.y, w.turn, w.wall, it.id));
-      else if (it.place === "room") stmts.push(db.prepare("UPDATE items SET place = 'storage', stored_at = ? WHERE id = ?").bind(t, it.id));
+      if (w) stmts.push(db.prepare("UPDATE items SET place = 'room', x = ?, y = ?, flip = ?, wall = ?, stored_at = NULL, inside = NULL WHERE id = ?").bind(w.x, w.y, w.turn, w.wall, it.id));
+      else if (it.place === "room") {
+        const box = boxes.find((b) => b.free > 0 && b.id !== it.id);
+        if (!box) fail(409, "no_space", "바뀐 방에 넣어 둘 칸이 모자라요. 수납 가구를 더 두거나 물건을 팔아 주세요.");
+        box.free--;
+        stmts.push(db.prepare("UPDATE items SET place = 'storage', inside = ?, stored_at = ? WHERE id = ?").bind(box.id, t, it.id));
+      }
     }
     if (themes.includes(d.wallpaper) && themes.includes(d.floor))
       stmts.push(db.prepare("UPDATE couples SET wallpaper = ?, floor = ? WHERE id = ?").bind(d.wallpaper, d.floor, couple.id));
@@ -412,7 +430,6 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
     ];
     const lines: { delta: number; reason: string }[] = [];
     let feathers = reward.feathers ?? 0;
-    let stars = reward.stars ?? 0;
     if (reward.good !== undefined) {
       const key = seasonGoods(monthOf(t))[reward.good];
       if (key && itemDef(key)) {
@@ -421,7 +438,7 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
         lines.push({ delta: 0, reason: `${josa(itemDef(key)!.name, "을", "를")} 받았어요` });
       } else if (key && wearDef(key)) {
         const has = await db.prepare("SELECT 1 FROM wears WHERE user_id = ? AND key = ?").bind(user.id, key).first();
-        if (has) stars += 10;
+        if (has) feathers += 100;
         else {
           stmts.push(db.prepare("INSERT INTO wears (user_id, key, from_id, at) VALUES (?, ?, NULL, ?)").bind(user.id, key, t));
           lines.push({ delta: 0, reason: `${josa(wearDef(key)!.name, "을", "를")} 받았어요` });
@@ -429,11 +446,9 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
       } else feathers += 100;
     }
     if (feathers) stmts.push(...h.coinStmts(db, couple.id, feathers, reason, user.id, t));
-    if (stars) stmts.push(...starStmts(db, user.id, stars, reason, t));
     const r = await h.write(db, stmts);
     h.mustChange(r[1]);
     if (feathers) lines.push({ delta: feathers, reason });
-    if (stars) lines.push({ delta: 0, reason: `별 ${stars}개를 받았어요` });
     return h.respondHome(c, couple.id, lines);
   });
 
@@ -452,7 +467,7 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
     const made = await newItemStmt(db, couple, key, t);
     await h.write(db, [...starStmts(db, user.id, -(def.stars ?? 0), `날씨 장수의 ${def.name}`, t), ...made.stmts]);
     h.notify(c, couple.id, "home", [{ k: "buy", name: def.name }]);
-    return h.respondHome(c, couple.id, [{ delta: 0, reason: made.where.place === "room" ? `${josa(def.name, "을", "를")} 방에 놓았어요` : `${josa(def.name, "을", "를")} 창고에 넣었어요` }], { id: made.id, place: made.where.place });
+    return h.respondHome(c, couple.id, [{ delta: 0, reason: made.where.place === "room" ? `${josa(def.name, "을", "를")} 방에 놓았어요` : `${josa(def.name, "을", "를")} ${made.where.box ?? "수납 가구"}에 넣었어요` }], { id: made.id, place: made.where.place });
   });
 
   // ── 함께 키우는 동물 ────────────────────────────────────────
@@ -783,7 +798,7 @@ export async function settleContests(env: Env, t: number, h: Pick<Helpers, "coin
   for (const [i, r] of rows.results.entries()) {
     const couple = await db.prepare("SELECT * FROM couples WHERE id = ?").bind(r.couple_id).first<CoupleRow>();
     if (!couple) continue;
-    const made = await newItemStmt(db, couple, "trophy", t, { engrave: { text: `${i + 1}등 · ${theme}`.slice(0, 12) } });
+    const made = await newItemStmt(db, couple, "trophy", t, { engrave: { text: `${i + 1}등 · ${theme}`.slice(0, 12) }, overflow: true });
     await h.write(db, [
       db.prepare("UPDATE contest_entries SET place = ? WHERE id = ?").bind(i + 1, r.id),
       ...h.coinStmts(db, couple.id, CONTEST_PRIZES[i], `주제 집들이 ${i + 1}등`, null, t),

@@ -44,6 +44,8 @@ export interface ItemView {
   /** 돌린 정도(0~3): 위에서 보아 시계 반대 방향으로 90도씩. 홀수면 가로·세로가 바뀐다. */
   turn: number;
   wall: "left" | "right" | null;
+  /** 넣어 둔 물건이 든 수납 가구(shared/storage.ts, 주인에게만 온다) */
+  inside?: string | null;
   plant?: PlantView;
   tank?: { clarity: number; capacity: number; fish: FishItem[] };
   /** 받은 물건의 꼬리표: 누가 무슨 날에 줬나 */
@@ -265,7 +267,6 @@ export interface HomeView {
   owner: boolean;
   /** 주인에게만 */
   coins?: number;
-  storageSlots?: number;
   themes?: string[];
   invite?: string | null;
   listed?: boolean;

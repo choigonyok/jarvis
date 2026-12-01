@@ -1,15 +1,19 @@
 // 둥지 하나의 상태: 시간을 흘려 먼지·화분·어항을 지금 값으로 맞추고, 화면에 보낼 모양을 만든다.
 
-import { fishDef, itemDef, plantDef, tankDef } from "../shared/catalog";
+import { fishDef, itemDef, plantDef, tankDef, type ItemDef } from "../shared/catalog";
 import type { Engrave, FishItem, HomeView, ItemView, Member, PassView, PeddlerView, PetView, PresentView, Privacy, Trace, Visitor } from "../shared/api";
 import { beauty } from "../shared/beauty";
 import { anniversaryOn, nextAnniversary, togetherDays } from "../shared/growth";
 import { placeDef, type Weather } from "../shared/places";
+import { boxesOf, roomiest } from "../shared/storage";
 import {
   cleanliness,
   DIRT_MAX,
   dirtSlot,
+  findSpot,
   fishView,
+  fitsFloor,
+  fitsWall,
   MESSY_AT,
   plantView,
   spawnDirt,
@@ -31,6 +35,8 @@ export interface CoupleRow {
   since: string | null;
   coins: number;
   storage_slots: number;
+  /** 처음 가구(서랍장·옷걸이 스탠드)를 놓았는가 */
+  kit: number;
   wallpaper: string;
   floor: string;
   themes: string;
@@ -68,6 +74,8 @@ export interface ItemRow {
   occasion: string | null;
   /** 각인(JSON, shared/api.ts 의 Engrave) */
   engrave: string | null;
+  /** 넣어 둔 물건이 든 수납 가구(shared/storage.ts) */
+  inside: string | null;
 }
 
 export interface FishRow {
@@ -122,6 +130,39 @@ export const placed = (items: ItemRow[]): Placed[] =>
     .map((i) => ({ id: i.id, key: i.key, x: i.x, y: i.y, turn: i.flip, wall: i.wall }));
 
 export const parse = <T>(json: string | null): T => JSON.parse(json ?? "{}") as T;
+
+/** 새로 들어오는 물건이 놓일 곳: 방에 놓을 자리, 아니면 수납 가구 안 */
+export type Landing =
+  | { place: "room"; x: number; y: number; turn: number; wall: "left" | "right" | null; box: null }
+  | { place: "storage"; x: 0; y: 0; turn: 0; wall: null; inside: string | null; box: string | null };
+
+/**
+ * 산 물건·받은 선물·패스 보상이 들어갈 곳: 고른 자리(at)가 비어 있으면 거기에, 아니면 방의 빈자리(벽 쪽부터)에,
+ * 방이 차면 빈 칸이 가장 많은 수납 가구 안에. 둘 다 없으면 null 이다(부른 쪽이 '자리가 없어요'라고 말한다).
+ * overflow 면(주제 집들이 상처럼 거절할 수 없는 것) 칸이 차도 첫 수납 가구에, 수납 가구도 없으면 어느 가구에도 들지 않게 넣는다.
+ */
+export function landing(
+  items: ItemRow[],
+  size: number,
+  def: ItemDef,
+  opts: { at?: { x: number; y: number; turn?: number; wall?: "left" | "right" | null } | null; overflow?: boolean } = {},
+): Landing | null {
+  const room = placed(items);
+  const at = opts.at && Number.isInteger(opts.at.x) && Number.isInteger(opts.at.y) ? opts.at : null;
+  const turn = at && Number.isInteger(at.turn) ? (((at.turn ?? 0) % 4) + 4) % 4 : 0;
+  if (at && def.kind === "wall" && (at.wall === "left" || at.wall === "right") && fitsWall(room, size, def, at.wall, at.x, undefined))
+    return { place: "room", x: at.x, y: 0, turn: 0, wall: at.wall, box: null };
+  if (at && def.kind !== "wall" && fitsFloor(room, size, def, at.x, at.y, turn, undefined)) return { place: "room", x: at.x, y: at.y, turn, wall: null, box: null };
+  const spot = findSpot(room, size, def);
+  if (spot) return { place: "room", ...spot, box: null };
+  const box = roomiest(items);
+  const first = box ?? (opts.overflow ? (boxesOf(items)[0] ?? null) : null);
+  if (first) return { place: "storage", x: 0, y: 0, turn: 0, wall: null, inside: first.id, box: itemDef(first.key)?.name ?? null };
+  return opts.overflow ? { place: "storage", x: 0, y: 0, turn: 0, wall: null, inside: null, box: null } : null;
+}
+
+/** 방에도 수납 가구에도 자리가 없을 때 */
+export const NO_SPACE = "방에도 수납 가구에도 빈자리가 없어요. 물건을 팔거나 수납 가구를 들여 주세요.";
 
 /** 이만큼 지나지 않았으면 다시 쓰지 않는다(읽을 때마다 쓰지 않게). */
 const TICK_MIN = 60_000;
@@ -219,6 +260,7 @@ function itemView(item: ItemRow, fish: FishRow[], now: number, names: Record<str
     turn: item.flip,
     wall: item.wall,
   };
+  if (item.place === "storage") view.inside = item.inside;
   if (item.from_id) view.tag = { from: names[item.from_id] ?? "상대", occasion: item.occasion };
   const engrave = readEngrave(item.engrave);
   if (engrave) view.engrave = engrave;
@@ -319,7 +361,6 @@ export function homeView(couple: CoupleRow, state: HomeState, now: number, extra
   };
   if (extra.owner) {
     view.coins = couple.coins;
-    view.storageSlots = couple.storage_slots;
     view.themes = JSON.parse(couple.themes) as string[];
     view.invite = extra.members.length < 2 ? couple.invite_code : null;
     view.listed = Boolean(couple.listed);

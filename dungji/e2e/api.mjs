@@ -73,7 +73,11 @@ const firstVisit = await a.get(`/homes/${slugA}`);
 let home = firstVisit.home;
 const allowanceA = firstVisit.rewards.find((r) => r.reason.startsWith("오늘의 용돈"))?.delta ?? 0;
 check("처음 둥지: 깃털 300 + 첫 방문 20 + 하루 용돈", home.coins === 320 + allowanceA && allowanceA >= 10, [home.coins, firstVisit.rewards]);
-check("처음 둥지: 물건 여섯 개가 방에", home.items.filter((i) => i.place === "room").length === 6, home.items.length);
+check(
+  "처음 둥지: 물건 여덟 개가 방에(넣어 두는 서랍장과 옷을 갈아입는 옷걸이 스탠드도)",
+  home.items.filter((i) => i.place === "room").length === 8 && ["dresser", "coat_rack"].every((k) => home.items.some((i) => i.key === k && i.place === "room")),
+  home.items.map((i) => i.key),
+);
 check("둘째 사람을 기다리는 초대 코드", /^[A-Z2-9]{6}$/.test(home.invite ?? ""), home.invite);
 check("첫 방문 깃털은 하루 한 번", (await a.get(`/homes/${slugA}`)).rewards.length === 0);
 
@@ -117,21 +121,31 @@ for (const key of ["snack_box", "cushion", "chair_wood", "easel"]) {
   if (!res.added) console.log("buy failed", key, res.status, res.message);
   bought.push(res.added?.id);
 }
+// 넣어 두기는 수납 가구 안으로(shared/storage.ts): 처음 서랍장은 여덟 칸
+const dresser = (await a.get(`/homes/${slugA}`)).home.items.find((i) => i.key === "dresser");
 for (const id of bought) r = await a.post(`/items/${id}/store`);
-check("창고 네 칸이 찼다", r.home.items.filter((i) => i.place === "storage").length === 4);
+check("넣어 두면 서랍장 안에 든다", r.status === 200 && bought.every((id) => r.home.items.find((i) => i.id === id)?.inside === dresser.id), r.message ?? r.rewards);
+check("어디에 넣었는지 알려 준다", r.rewards?.some((x) => x.reason.endsWith("서랍장에 넣었어요")), r.rewards);
 r = await a.post("/shop/item", { key: "table_low" });
 const table = r.home.items.find((i) => i.key === "table_low");
-check("창고가 차도 산 물건은 방에", r.status === 200 && table.place === "room", r.rewards);
-r = await a.post(`/items/${table.id}/store`);
-check("창고에는 칸 제한이 없다(다섯째도 들어간다)", r.status === 200 && r.home.items.filter((i) => i.place === "storage").length === 5, r);
+check("산 물건은 방의 빈자리에", r.status === 200 && table.place === "room", r.rewards);
+r = await a.post(`/items/${table.id}/store`, { into: dresser.id });
+check("고른 수납 가구에 넣는다", r.status === 200 && r.home.items.find((i) => i.id === table.id).inside === dresser.id, r);
 check("창고 넓히기는 없다", (await a.post("/storage/expand")).status === 404);
-r = await a.post(`/items/${desk.id}/store`);
-check("여섯째도 들어간다", r.status === 200 && r.home.items.find((i) => i.id === desk.id).place === "storage", r);
-r = await a.post(`/items/${table.id}/place`);
-r = await a.post(`/items/${desk.id}/store`);
+r = await a.post(`/items/${dresser.id}/store`, { into: dresser.id });
+check("수납 가구는 자기 안에 넣지 못한다", r.status === 409 && r.error === "self", r);
+r = await a.post("/shop/item", { key: "table_side" });
+const side = r.home.items.find((i) => i.key === "table_side" && i.place === "room");
+r = await a.post(`/items/${dresser.id}/store`, { into: side.id });
+check("물건이 든 수납 가구는 넣어 둘 수 없다", r.status === 409 && r.error === "not_empty", r);
+r = await a.post(`/items/${desk.id}/store`, { into: side.id });
+r = await a.post(`/items/${table.id}/store`, { into: side.id });
+check("넣어 둔 물건을 다른 수납 가구로 옮긴다(협탁 두 칸)", r.status === 200 && r.home.items.find((i) => i.id === table.id).inside === side.id, r);
+r = await a.post(`/items/${bought[0]}/store`, { into: side.id });
+check("꽉 찬 수납 가구에는 못 넣는다", r.status === 409 && r.error === "box_full" && r.message.includes("2칸"), r);
 r = await a.post(`/items/${desk.id}/place`);
 const placedDesk = r.home.items.find((i) => i.id === desk.id);
-check("창고에서 꺼내 빈 자리에 놓기", placedDesk.place === "room", placedDesk);
+check("넣어 둔 것을 꺼내 빈 자리에 놓기", placedDesk.place === "room" && !placedDesk.inside, placedDesk);
 r = await a.post(`/items/${desk.id}/move`, { x: 0, y: 1, turn: 0 });
 check("침대 자리로는 못 옮긴다", r.status === 409, r);
 const before = r;
@@ -146,12 +160,51 @@ check("좌우 뒤집기만 아는 화면의 flip 은 90도로", r.status === 200
 const snack = r.home.items.find((i) => i.key === "snack_box" && i.place === "storage");
 const coinsBefore = r.home.coins;
 r = await a.post(`/items/${snack.id}/sell`);
-check("창고의 물건 팔기(반값)", r.status === 200 && r.home.coins === coinsBefore + 12 && !r.home.items.some((i) => i.id === snack.id), r);
+check("넣어 둔 물건 팔기(반값)", r.status === 200 && r.home.coins === coinsBefore + 12 && !r.home.items.some((i) => i.id === snack.id), r);
 r = await a.post("/shop/theme", { key: "paper_dot" });
 check("벽지 사서 바르기", r.home.wallpaper === "paper_dot" && r.home.themes.includes("paper_dot"), r);
 const c1 = r.home.coins;
 r = await a.post("/shop/theme", { key: "paper_plain" });
 check("가진 벽지로 바꾸기는 공짜", r.home.wallpaper === "paper_plain" && r.home.coins === c1, r);
+
+// ── 처음 가구: 수납 가구 전에 만든 블라썸은 다음에 열 때 서랍장과 옷걸이 스탠드를 받는다 ──
+const homeC = one("SELECT id FROM couples WHERE slug = ?", slugC).id;
+sql("DELETE FROM items WHERE couple_id = ? AND key IN ('dresser', 'coat_rack')", homeC);
+sql("UPDATE items SET place = 'storage', inside = NULL, stored_at = 1 WHERE couple_id = ? AND key = 'plant_tulip'", homeC);
+sql("UPDATE couples SET kit = 0 WHERE id = ?", homeC);
+r = await c.get(`/homes/${slugC}`);
+const kitDresser = r.home.items.find((i) => i.key === "dresser");
+check(
+  "옛 블라썸에 서랍장과 옷걸이 스탠드를 놓아 주고 알린다",
+  kitDresser?.place === "room" && r.home.items.some((i) => i.key === "coat_rack" && i.place === "room") && r.rewards.some((x) => x.reason.startsWith("서랍장과 옷걸이 스탠드를 들였어요")),
+  r.rewards,
+);
+check("어디에도 들지 않던 넣어 둔 물건은 그 서랍장에", r.home.items.find((i) => i.key === "plant_tulip")?.inside === kitDresser?.id, r.home.items.filter((i) => i.place === "storage"));
+check("처음 가구는 한 번만", !(await c.get(`/homes/${slugC}`)).rewards.some((x) => x.reason.startsWith("서랍장과")) && one("SELECT COUNT(*) AS n FROM items WHERE couple_id = ? AND key = 'dresser'", homeC).n === 1);
+
+// ── 옷은 옷장·옷걸이가 방에 있어야 갈아입는다 ──
+r = await c.put("/me/look", { look: { hood: "hood_cat", color: "color_cream" } });
+check("옷걸이 스탠드가 있으면 갈아입는다", r.status === 200 && r.wardrobe?.look?.hood === "hood_cat", r);
+const rack = (await c.get(`/homes/${slugC}`)).home.items.find((i) => i.key === "coat_rack");
+r = await c.post(`/items/${rack.id}/store`);
+r = await c.put("/me/look", { look: { hood: "hood_bear", color: "color_cream" } });
+check("옷장·옷걸이가 방에 없으면 갈아입지 못한다", r.status === 409 && r.error === "no_dressing", r);
+await c.post(`/items/${rack.id}/place`);
+
+// ── 수납 가구가 없거나 방과 수납 가구가 다 차면 ──
+sql("UPDATE items SET place = 'storage', stored_at = 1 WHERE couple_id = ? AND key = 'dresser'", homeC);
+const anyC = (await c.get(`/homes/${slugC}`)).home.items.find((i) => i.place === "room" && i.key !== "coat_rack");
+r = await c.post(`/items/${anyC.id}/store`);
+check("방에 수납 가구가 없으면 넣어 둘 수 없다", r.status === 409 && r.error === "no_box", r);
+sql("UPDATE couples SET coins = 5000 WHERE id = ?", homeC);
+// 방의 바닥 칸을 모두 의자로 채운다(시험이 끝나면 걷는다)
+for (let x = 0; x < 7; x++)
+  for (let y = 0; y < 7; y++) sql("INSERT INTO items (id, couple_id, key, place, x, y, flip, created_at) VALUES (?, ?, 'chair_wood', 'room', ?, ?, 0, 0)", `fill_${stamp}_${x}_${y}`, homeC, x, y);
+r = await c.post("/shop/item", { key: "bed_wood" });
+check("방에도 수납 가구에도 자리가 없으면 사지 못한다(깃털은 그대로)", r.status === 409 && r.error === "no_space" && one("SELECT coins FROM couples WHERE id = ?", homeC).coins === 5000, r);
+sql("DELETE FROM items WHERE id LIKE ?", `fill_${stamp}_%`);
+sql("UPDATE items SET place = 'room', stored_at = NULL WHERE couple_id = ? AND key = 'dresser'", homeC);
+r = await a.get(`/homes/${slugA}`);
 
 // ── 화분 ──
 const tulip = r.home.items.find((i) => i.key === "plant_tulip");

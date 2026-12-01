@@ -191,9 +191,9 @@ export const PASS_XP = {
   present: 10,
 } as const;
 
+/** 패스 칸의 보상. 별은 사서만 얻는다(별 칸에서 충전): 패스는 깃털과 시즌 물건·옷을 준다. */
 export interface PassReward {
   feathers?: number;
-  stars?: number;
   /** 그 달의 시즌 물건·옷 중 몇 번째(seasonGoods) */
   good?: number;
 }
@@ -212,15 +212,15 @@ export const PASS_FREE: PassReward[] = [
   { feathers: 100 },
 ];
 export const PASS_PREMIUM: PassReward[] = [
-  { stars: 5 },
+  { feathers: 50 },
   { feathers: 60 },
   { good: 0 },
-  { stars: 10 },
+  { feathers: 100 },
   { feathers: 100 },
   { good: 1 },
-  { stars: 15 },
   { feathers: 150 },
-  { stars: 20 },
+  { feathers: 150 },
+  { feathers: 200 },
   { good: 2 },
 ];
 

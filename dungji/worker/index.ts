@@ -71,7 +71,9 @@ import {
   estimateClean,
   getCouple,
   homeView,
+  landing,
   loadState,
+  NO_SPACE,
   parse,
   placed,
   readEngrave,
@@ -80,6 +82,7 @@ import {
   type CoupleRow,
   type ItemRow,
 } from "./home";
+import { boxesOf, canDress, holdsOf, insideOf, roomiest } from "../shared/storage";
 import { mountMore, starStmts, tellWishes, settleContests } from "./more";
 import { mountOauth, oauthOn } from "./oauth";
 import { mountPush, tellOne } from "./push";
@@ -472,8 +475,8 @@ function mustChange(result: D1Result | undefined) {
 function newHome(db: D1Database, coupleId: string, name: string, t: number) {
   return db
     .prepare(
-      `INSERT INTO couples (id, slug, name, coins, dirt_slot, invite_code, active_at, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO couples (id, slug, name, coins, dirt_slot, invite_code, active_at, created_at, kit)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`,
     )
     .bind(coupleId, newId(8), name, START_COINS, dirtSlot(t), inviteCode(), t, t);
 }
@@ -801,6 +804,51 @@ async function isNeighbor(db: D1Database, hostId: string, guestId: string) {
 }
 
 /** 그날 처음 들어온 주인에게: 하루 용돈(예쁨), 기념일 선물, 새로 다 모은 세트 */
+/** 처음 가구: 넣어 두기는 수납 가구로, 옷 갈아입기는 옷걸이로 한다(shared/storage.ts) */
+const KIT = ["dresser", "coat_rack"] as const;
+
+/**
+ * 처음 가구를 아직 받지 않은 블라썸(수납 가구 전에 만든 블라썸)에 서랍장과 옷걸이 스탠드를 방의 빈자리에 놓아 준다.
+ * 어느 수납 가구에도 들지 않은 넣어 둔 물건은 그 서랍장에 담는다(칸보다 많아도 그대로 두고, 칸이 날 때까지 더 넣지만 못한다).
+ * 방에 빈자리가 없으면 그 가구도 넣어 둔 물건이 된다. 한 블라썸에 한 번(couples.kit).
+ */
+async function ensureKit(c: C, couple: CoupleRow, t: number): Promise<Reward[]> {
+  if (couple.kit) return [];
+  const db = c.env.DB;
+  const mine = await db.prepare("UPDATE couples SET kit = 1 WHERE id = ? AND kit = 0").bind(couple.id).run();
+  if (!mine.meta.changes) return [];
+  try {
+    const state = await tick(db, couple, t);
+    const room = placed(state.items);
+    const stmts: D1PreparedStatement[] = [];
+    let dresser: string | null = null;
+    for (const key of KIT) {
+      const def = itemDef(key)!;
+      const spot = findSpot(room, couple.size, def);
+      const id = newId();
+      if (spot) room.push({ id, key, ...spot });
+      if (key === "dresser" && spot) dresser = id;
+      stmts.push(
+        db
+          .prepare(
+            `INSERT INTO items (id, couple_id, key, place, x, y, flip, wall, stored_at, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .bind(id, couple.id, key, spot ? "room" : "storage", spot?.x ?? 0, spot?.y ?? 0, spot?.turn ?? 0, spot?.wall ?? null, spot ? null : t, t),
+        db.prepare("INSERT OR IGNORE INTO collected (couple_id, key, at) VALUES (?, ?, ?)").bind(couple.id, key, t),
+      );
+    }
+    if (dresser) stmts.push(db.prepare("UPDATE items SET inside = ? WHERE couple_id = ? AND place = 'storage' AND inside IS NULL").bind(dresser, couple.id));
+    stmts.push(chronicleStmt(db, couple.id, "home", "서랍장과 옷걸이 스탠드가 들어왔어요", null, t));
+    await write(db, stmts);
+    notify(c, couple.id, "home", [{ k: "decorate" }]);
+    return [{ delta: 0, reason: "서랍장과 옷걸이 스탠드를 들였어요. 서랍장에 물건을 넣어 두고, 옷걸이에서 옷을 갈아입어요" }];
+  } catch (err) {
+    await db.prepare("UPDATE couples SET kit = 0 WHERE id = ?").bind(couple.id).run();
+    throw err;
+  }
+}
+
 async function homeRewards(c: C, couple: CoupleRow, user: UserRow, t: number): Promise<Reward[]> {
   const db = c.env.DB;
   const day = dayKey(t);
@@ -851,6 +899,7 @@ app.get("/homes/:slug", async (c) => {
       rewards.push({ delta: REWARD.attend, reason: "오늘 첫 방문" });
     }
     rewards.push(...(await homeRewards(c, couple, user, t)));
+    rewards.push(...(await ensureKit(c, couple, t)));
     if (t - couple.active_at > 5 * 60_000)
       await db.prepare("UPDATE couples SET active_at = ? WHERE id = ?").bind(t, couple.id).run();
     if (t - user.seen_at > 60_000) await db.prepare("UPDATE users SET seen_at = ? WHERE id = ?").bind(t, user.id).run();
@@ -960,7 +1009,7 @@ function turnOf(b: { turn?: unknown; flip?: unknown }) {
 
 app.post("/items/:id/move", async (c) => {
   const { couple, state, item } = await myItem(c, c.req.param("id"));
-  if (item.place !== "room") fail(409, "not_in_room", "창고에 든 물건은 먼저 방에 꺼내 주세요.");
+  if (item.place !== "room") fail(409, "not_in_room", "넣어 둔 물건은 먼저 방에 꺼내 주세요.");
   const def = itemDef(item.key)!;
   const b = await body<{ x: number; y: number; turn: number; flip: boolean; wall: "left" | "right" }>(c);
   const x = Number(b.x);
@@ -980,14 +1029,27 @@ app.post("/items/:id/move", async (c) => {
   return respondHome(c, couple.id);
 });
 
+/**
+ * 넣어 두기: 방에 놓인 수납 가구 하나(into) 안에 넣는다. 넣어 둔 물건을 다른 수납 가구로 옮길 때도 쓴다.
+ * into 가 없으면 빈 칸이 가장 많은 수납 가구에. 수납 가구 자체는 안이 비어 있어야 넣어 둔다.
+ */
 app.post("/items/:id/store", async (c) => {
-  const { couple, item } = await myItem(c, c.req.param("id"));
-  if (item.place === "storage") return respondHome(c, couple.id);
+  const { couple, state, item } = await myItem(c, c.req.param("id"));
+  const b = await body<{ into: string }>(c);
+  const boxes = boxesOf(state.items);
+  if (!boxes.length) fail(409, "no_box", "방에 수납 가구가 없어요. 서랍장 같은 수납 가구를 들이면 넣어 둘 수 있어요.");
+  const box = b.into ? boxes.find((x) => x.id === String(b.into)) : roomiest(state.items, item.id);
+  if (!box) fail(409, b.into ? "no_box" : "box_full", b.into ? "그 수납 가구가 방에 없어요." : "수납 가구가 모두 꽉 찼어요. 물건을 팔거나 수납 가구를 들여 주세요.");
+  const name = itemDef(box.key)!.name;
+  if (box.id === item.id) fail(409, "self", `${josa(name, "은", "는")} 자기 안에 넣을 수 없어요.`);
+  if (item.place === "storage" && item.inside === box.id) return respondHome(c, couple.id);
+  if (box.used >= box.holds) fail(409, "box_full", `${josa(name, "이", "가")} 꽉 찼어요(${box.holds}칸).`);
+  if (holdsOf(item.key) > 0 && insideOf(state.items, item.id).length) fail(409, "not_empty", "안에 든 물건을 먼저 꺼내 주세요.");
   await write(c.env.DB, [
-    c.env.DB.prepare("UPDATE items SET place = 'storage', stored_at = ? WHERE id = ? AND place = 'room'").bind(now(), item.id),
+    c.env.DB.prepare("UPDATE items SET place = 'storage', inside = ?, stored_at = ? WHERE id = ?").bind(box.id, item.place === "storage" ? item.stored_at : now(), item.id),
   ]);
   notify(c, couple.id, "home", [{ k: "decorate" }]);
-  return respondHome(c, couple.id);
+  return respondHome(c, couple.id, [{ delta: 0, reason: `${josa(itemDef(item.key)!.name, "을", "를")} ${name}에 넣었어요` }]);
 });
 
 app.post("/items/:id/place", async (c) => {
@@ -1005,10 +1067,10 @@ app.post("/items/:id/place", async (c) => {
     const ok = wall ? fitsWall(room, couple.size, def, wall, x) : fitsFloor(room, couple.size, def, x, y, turn);
     spot = ok ? { x, y, turn: wall ? 0 : turn, wall } : null;
   }
-  if (!spot) fail(409, "no_room", "방에 빈 자리가 없어요. 다른 물건을 창고에 넣어 주세요.");
+  if (!spot) fail(409, "no_room", "방에 빈 자리가 없어요. 다른 물건을 넣어 두고 꺼내 주세요.");
   const t = now();
   const stmts = [
-    c.env.DB.prepare("UPDATE items SET place = 'room', x = ?, y = ?, flip = ?, wall = ?, stored_at = NULL WHERE id = ?").bind(
+    c.env.DB.prepare("UPDATE items SET place = 'room', x = ?, y = ?, flip = ?, wall = ?, stored_at = NULL, inside = NULL WHERE id = ?").bind(
       spot.x,
       spot.y,
       spot.turn,
@@ -1016,7 +1078,7 @@ app.post("/items/:id/place", async (c) => {
       item.id,
     ),
   ];
-  // 창고에 있던 동안은 시간이 멈춰 있었다: 꺼낸 때부터 다시 흐른다.
+  // 넣어 둔 동안은 시간이 멈춰 있었다: 꺼낸 때부터 다시 흐른다.
   if (item.state) {
     const s = parse<{ t: number }>(item.state);
     stmts.push(c.env.DB.prepare("UPDATE items SET state = ? WHERE id = ?").bind(JSON.stringify({ ...s, t }), item.id));
@@ -1029,7 +1091,7 @@ app.post("/items/:id/place", async (c) => {
 
 app.post("/items/:id/sell", async (c) => {
   const { user, couple, item } = await myItem(c, c.req.param("id"));
-  if (item.place !== "storage") fail(409, "not_in_storage", "창고에 넣은 물건만 팔 수 있어요.");
+  if (item.place !== "storage") fail(409, "not_in_storage", "넣어 둔 물건만 팔 수 있어요.");
   const def = itemDef(item.key)!;
   const t = now();
   // 받은 물건은 깃털 없이 보낸다: 선물로 깃털을 옮기지 못하게.
@@ -1056,18 +1118,9 @@ app.post("/shop/item", async (c) => {
   if (b.for === "partner") return giftItem(c, user, couple, { kind: "item", key: def.key, name: def.name, feathers: def.stars ? 0 : def.price, stars: def.stars ?? 0 }, b.note);
   await mustAfford(db, user, couple, def.price, def.stars);
   const state = await tick(db, couple, t);
-  const room = placed(state.items);
-  let where: { place: "room" | "storage"; x: number; y: number; turn: number; wall: "left" | "right" | null };
-  // 놓아 본 자리(at)가 비어 있으면 그 자리에, 아니면 방의 빈자리(벽 쪽부터, 아무것도 가리지 않는 곳)에, 방이 차면 창고로.
-  const at = b.at && Number.isInteger(b.at.x) && Number.isInteger(b.at.y) ? b.at : null;
-  const turn = at && Number.isInteger(at.turn) ? ((at.turn % 4) + 4) % 4 : 0;
-  if (at && def.kind === "wall" && (at.wall === "left" || at.wall === "right") && fitsWall(room, couple.size, def, at.wall, at.x, undefined))
-    where = { place: "room", x: at.x, y: 0, turn: 0, wall: at.wall };
-  else if (at && def.kind !== "wall" && fitsFloor(room, couple.size, def, at.x, at.y, turn, undefined)) where = { place: "room", x: at.x, y: at.y, turn, wall: null };
-  else {
-    const spot = findSpot(room, couple.size, def);
-    where = spot ? { place: "room", ...spot } : { place: "storage", x: 0, y: 0, turn: 0, wall: null };
-  }
+  // 놓아 본 자리(at)가 비어 있으면 그 자리에, 아니면 방의 빈자리에, 방이 차면 수납 가구 안에(shared/storage.ts).
+  const where = landing(state.items, couple.size, def, { at: b.at });
+  if (!where) fail(409, "no_space", NO_SPACE);
   const newItemId = newId();
   const itemState =
     def.kind === "plant" ? newPlant(t, plantDef(def.key)!) : def.kind === "tank" ? ({ clarity: 100, t } satisfies TankState) : null;
@@ -1075,8 +1128,8 @@ app.post("/shop/item", async (c) => {
     ...(def.stars ? starStmts(db, user.id, -def.stars, `${def.name} 사기`, t) : coinStmts(db, couple.id, -def.price, `${def.name} 사기`, user.id, t)),
     db
       .prepare(
-        `INSERT INTO items (id, couple_id, key, place, x, y, flip, wall, state, stored_at, created_at, engrave)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO items (id, couple_id, key, place, x, y, flip, wall, state, stored_at, created_at, engrave, inside)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         newItemId,
@@ -1091,6 +1144,7 @@ app.post("/shop/item", async (c) => {
         where.place === "storage" ? t : null,
         t,
         def.engrave ? JSON.stringify(firstEngrave(def.engrave, couple, t)) : null,
+        where.place === "storage" ? where.inside : null,
       ),
     db.prepare("INSERT OR IGNORE INTO collected (couple_id, key, at) VALUES (?, ?, ?)").bind(couple.id, def.key, t),
   ]);
@@ -1101,7 +1155,7 @@ app.post("/shop/item", async (c) => {
     couple.id,
     [
       ...(paid ? [paid] : []),
-      ...(def.stars ? [] : [{ delta: -def.price, reason: where.place === "room" ? `${josa(def.name, "을", "를")} 방에 놓았어요` : `방이 꽉 차서 ${josa(def.name, "을", "를")} 창고에 넣었어요` }]),
+      ...(def.stars ? [] : [{ delta: -def.price, reason: where.place === "room" ? `${josa(def.name, "을", "를")} 방에 놓았어요` : `방이 꽉 차서 ${josa(def.name, "을", "를")} ${where.box ?? "수납 가구"}에 넣었어요` }]),
     ],
     { id: newItemId, place: where.place },
   );
@@ -1759,6 +1813,8 @@ app.put("/me/look", async (c) => {
   );
   const problem = lookProblem(look, owned);
   if (problem) fail(409, "not_owned", problem);
+  const room = (await db.prepare("SELECT id, key, place FROM items WHERE couple_id = ? AND place = 'room'").bind(user.couple_id).all<{ id: string; key: string; place: "room" }>()).results;
+  if (!canDress(room)) fail(409, "no_dressing", "옷장이나 옷걸이가 방에 있어야 갈아입을 수 있어요.");
   // 캐릭터·상황복이 빠진 모습(그 칸이 없는 화면)은 지금 것을 그대로 둔다.
   const current = readLook(user.look, await memberIndex(db, user), user.id);
   const clean: Look = readLook(JSON.stringify({ ...current, ...look, char: look.char ?? current.char, outfits: look.outfits ?? current.outfits }), 0, user.id);
@@ -1853,7 +1909,7 @@ app.post("/homes/:slug/trace", async (c) => {
 
 app.post("/items/:id/gift", async (c) => {
   const { user, couple, item } = await myItem(c, c.req.param("id"));
-  if (item.place !== "storage") fail(409, "not_in_storage", "창고에 넣은 물건만 보낼 수 있어요.");
+  if (item.place !== "storage") fail(409, "not_in_storage", "넣어 둔 물건만 보낼 수 있어요.");
   const def = itemDef(item.key)!;
   if (def.kind === "tank") fail(409, "alive", "물고기가 사는 어항은 보낼 수 없어요.");
   const b = await body<{ to: string; note: string }>(c);
@@ -1909,10 +1965,8 @@ app.post("/gifts/:id/open", async (c) => {
   if (!def) fail(404, "no_item", "알 수 없는 물건이에요.");
   const t = now();
   const state = await tick(db, couple, t);
-  const spot = findSpot(placed(state.items), couple.size, def);
-  const where: { place: "room" | "storage"; x: number; y: number; turn: number; wall: "left" | "right" | null } = spot
-    ? { place: "room", ...spot }
-    : { place: "storage", x: 0, y: 0, turn: 0, wall: null };
+  const where = landing(state.items, couple.size, def);
+  if (!where) fail(409, "no_space", `${NO_SPACE} 선물은 선물함에 그대로 있어요.`);
   // 화분은 받은 날부터 다시 자란다(보낸 둥지의 시계를 이어받지 않는다).
   const itemState =
     def.kind === "plant" ? JSON.stringify({ ...parse<{ t: number }>(gift.state ?? JSON.stringify(newPlant(t, plantDef(def.key)!))), t }) : gift.state;
@@ -1921,10 +1975,10 @@ app.post("/gifts/:id/open", async (c) => {
     db.prepare("UPDATE gifts SET opened_at = ? WHERE id = ? AND opened_at IS NULL").bind(t, gift.id),
     db
       .prepare(
-        `INSERT INTO items (id, couple_id, key, place, x, y, flip, wall, state, stored_at, created_at, gift)
-         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1 WHERE changes() > 0`,
+        `INSERT INTO items (id, couple_id, key, place, x, y, flip, wall, state, stored_at, created_at, gift, inside)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ? WHERE changes() > 0`,
       )
-      .bind(id, couple.id, def.key, where.place, where.x, where.y, where.turn, where.wall, itemState, where.place === "storage" ? t : null, t),
+      .bind(id, couple.id, def.key, where.place, where.x, where.y, where.turn, where.wall, itemState, where.place === "storage" ? t : null, t, where.place === "storage" ? where.inside : null),
     db.prepare("INSERT OR IGNORE INTO collected (couple_id, key, at) VALUES (?, ?, ?)").bind(couple.id, def.key, t),
   ]);
   mustChange(r[0]);
@@ -1932,7 +1986,7 @@ app.post("/gifts/:id/open", async (c) => {
   return respondHome(
     c,
     couple.id,
-    [{ delta: 0, reason: where.place === "room" ? `${josa(def.name, "을", "를")} 방에 놓았어요` : `${josa(def.name, "을", "를")} 창고에 넣었어요` }],
+    [{ delta: 0, reason: where.place === "room" ? `${josa(def.name, "을", "를")} 방에 놓았어요` : `${josa(def.name, "을", "를")} ${where.box ?? "수납 가구"}에 넣었어요` }],
     { id, place: where.place },
   );
 });

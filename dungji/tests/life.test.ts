@@ -182,7 +182,8 @@ describe("방 안의 길과 자리", () => {
   it("가구 칸은 걸을 수 없고, 길은 가구를 돌아간다", () => {
     expect(world.walkable(0, 1)).toBe(false); // 침대
     expect(world.walkable(3, 3)).toBe(true); // 러그 위
-    const path = route(world, { x: 2.5, y: 0.5 }, { x: 2.5, y: 4.5 })!;
+    expect(world.walkable(2, 0)).toBe(false); // 서랍장
+    const path = route(world, { x: 4.5, y: 0.5 }, { x: 2.5, y: 4.5 })!;
     expect(path).not.toBeNull();
     for (let d = 0; d <= lengthOf(path); d += 0.1) {
       const { p } = along(path, d);
