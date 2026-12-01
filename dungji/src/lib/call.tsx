@@ -269,7 +269,7 @@ function CallOverlay() {
   if (st.s === "idle") return null;
   if (st.s === "incoming")
     return (
-      <div className="fixed inset-0 z-50 grid place-items-center bg-[oklch(0_0_0/55%)] p-4" role="alertdialog" aria-label={`${st.name}님의 전화`}>
+      <div className="fixed inset-0 z-50 grid place-items-center bg-[rgb(31_24_20/55%)] p-4" role="alertdialog" aria-label={`${st.name}님의 전화`}>
         <div className="w-full max-w-sm rounded-2xl border border-edge-soft bg-popover p-6 text-center">
           <div className="mx-auto mb-4 grid size-16 place-items-center rounded-full bg-glass-raised text-foreground">
             <Icon name="phone" className="size-7" />

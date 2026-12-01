@@ -64,7 +64,7 @@ export function MoreMenu({ items, label = "더 보기" }: { items: MenuItem[]; l
         <Icon name="dots" className="size-5" />
       </button>
       {open && (
-        <div id={id} role="menu" className={`absolute right-0 z-20 min-w-36 overflow-hidden rounded-xl border border-edge bg-popover py-1 shadow-[0_8px_24px_oklch(0_0_0/30%)] ${down ? "top-full mt-1" : "bottom-full mb-1"}`}>
+        <div id={id} role="menu" className={`absolute right-0 z-20 min-w-36 overflow-hidden rounded-xl border border-edge bg-popover py-1 shadow-[var(--shadow-float)] ${down ? "top-full mt-1" : "bottom-full mb-1"}`}>
           {items.map((it) => (
             <button
               key={it.label}

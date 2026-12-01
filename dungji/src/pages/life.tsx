@@ -45,7 +45,7 @@ export function ActorMenu({ at, title, detail, actions, onClose }: { at: { x: nu
   const above = at.y > 260;
   const style = above ? { left, bottom: window.innerHeight - at.y + 18, width } : { left, top: at.y + 18, width };
   return createPortal(
-    <div ref={ref} role="dialog" aria-label={title} className="fixed z-40 rounded-xl border border-edge-soft bg-popover p-2 shadow-[0_10px_30px_rgba(0,0,0,.18)]" style={style}>
+    <div ref={ref} role="dialog" aria-label={title} className="fixed z-40 rounded-xl border border-edge-soft bg-popover p-2 shadow-[var(--shadow-float)]" style={style}>
       <div className="px-2 pt-1 pb-2">
         <p className="text-title font-semibold">{title}</p>
         {detail && <p className="mt-0.5 text-aside text-dim">{detail}</p>}

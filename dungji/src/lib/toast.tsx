@@ -45,7 +45,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toast && (
           <div
             key={toast.id}
-            className="toast flex max-w-md items-center gap-2 rounded-full border border-edge bg-popover px-4 py-2.5 text-ui text-foreground shadow-[0_8px_24px_oklch(0_0_0/35%)]"
+            className="toast flex max-w-md items-center gap-2 rounded-full border border-edge bg-popover px-4 py-2.5 text-ui text-foreground shadow-[var(--shadow-float)]"
           >
             {toast.delta !== undefined && (
               <span className={`tnum flex shrink-0 items-center gap-1 font-medium ${toast.delta >= 0 ? "text-foreground" : "text-dim"}`}>
