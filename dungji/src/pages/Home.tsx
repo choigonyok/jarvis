@@ -34,7 +34,7 @@ import { NeighborsPanel } from "./Neighbors";
 import { BoxSheet, CareSheet, ItemSheet, LedgerSheet, NameSheet, PutSheet, SettingsSheet, ShopSheet, type ShopTab, type ShopView } from "./sheets";
 import { boxesOf, canDress, holdsOf, isDressing } from "../../shared/storage";
 import { JoinedSheet, joinedToCelebrate, nextFirst } from "./invite";
-import { Faces, FirstLead, InviteLead, NestSheet, partOfDay, PersonCard, StatChips, subLine, TAB_NAMES, TabNav, TodayCard, TodaySheet, ToolRail, useLastSeen, useWidth, type Tab, type Task } from "./home-parts";
+import { Faces, FirstLead, InviteLead, NestSheet, partOfDay, StatChips, subLine, TAB_NAMES, TabNav, TodayCard, TodaySheet, ToolRail, useLastSeen, useWidth, type Tab, type Task } from "./home-parts";
 import { MoreSheet, passReady } from "./more-menu";
 import { CARE_PLACES, careLabel, CareHint, CareMeters, careNeedy, carePlace } from "./care";
 import { HappyLine } from "./happy";
@@ -451,7 +451,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
     return () => clearTimeout(timer);
   }, [homeId, isOwner, tab, uploadRoom]);
 
-  // 둘의 마지막 접속(머리 줄 얼굴의 작은 판, 두 사람 카드): 보는 동안 나간 것도 바로 셈한다
+  // 둘의 마지막 접속(머리 줄 얼굴의 작은 판): 보는 동안 나간 것도 바로 셈한다
   const lastSeen = useLastSeen(home?.members ?? NO_MEMBERS, live.online);
 
   if (error)
@@ -772,7 +772,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
   const first = owner && !solo && !tasks.length ? nextFirst(home) : null;
   const firstGo: Record<string, () => void> = { partner: showInvite, buy: () => setSheet({ kind: "shop" }), diary: () => setTab("diary"), visit: () => setTab("neighbors") };
   const lead = solo ? <InviteLead home={home} onOpen={openToday} /> : first ? <FirstLead step={first} onOpen={openToday} onGo={firstGo[first.key]} /> : undefined;
-  const today = (open: boolean) => <TodayCard tasks={tasks} when={when} open={open} lead={open ? undefined : lead} onAll={openToday} onNeighbors={() => setTab("neighbors")} />;
+  const today = <TodayCard tasks={tasks} when={when} lead={lead} onAll={openToday} onNeighbors={() => setTab("neighbors")} />;
   const visitCard = (
     <section className="visit float-card" aria-label="놀러 와서 할 것">
       <VisitActions home={home} life={life} me={me.id} onHome={setHome} />
@@ -832,9 +832,9 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
       }}
     />
   ) : null;
-  // 방 아래쪽에 뜨는 것: 꾸미기·대 보기 줄, 폰은 접힌 할 일 카드(놀러 간 방은 할 것). 패드부터는 오른쪽에 뜬 칸이 맡는다.
+  // 방 아래쪽에 뜨는 것: 꾸미기·대 보기 줄, 폰은 접힌 할 일 카드(놀러 간 방은 할 것). 패드부터 우리 방은 카드 없이 방만, 놀러 간 방은 오른쪽에 뜬 칸에 할 것.
   const big = width !== "phone";
-  const bottom = bar ?? (big ? null : owner ? today(false) : visitCard);
+  const bottom = bar ?? (big ? null : owner ? today : visitCard);
   const calm = owner && !editing && !preview;
   // 방의 돌봄 아이콘(src/pages/care.tsx): 필요한 사람이 있는 돌봄마다, 그 돌봄을 하는 가구 위에. 우리 블라썸에서, 꾸미기·대 보기 밖에서만.
   const carePins = calm
@@ -917,7 +917,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
 
       {roomTab ? (
         <main className="home-stage">
-          {/* 방: 머리 줄 아래를 다 채운다. 칩·도구 줄·카드·오른쪽 칸(패드부터)은 그 위에 뜬다. */}
+          {/* 방: 머리 줄 아래를 다 채운다. 칩·도구 줄·카드(폰)·오른쪽 칸(패드부터 놀러 간 방)은 그 위에 뜬다. */}
           <section className={`home-room${owner ? " has-rail" : ""}`} aria-label="방">
             <a href="#after-room" className="skip-link">
               방 건너뛰기
@@ -985,18 +985,10 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
               {bottom}
             </div>
             {big && <div className="home-zoom" ref={setZoomSlot} />}
-            {/* 패드부터: 방 위 오른쪽에 뜬 칸(두 사람 카드와 오늘 목록, 놀러 간 방은 할 것). 꾸미는 동안은 비킨다. */}
-            {big && !editing && !preview && (
-              <aside className="home-side" aria-label={owner ? "둘의 오늘" : "놀러 와서 할 것"}>
-                {owner ? (
-                  <>
-                    <PersonCard partner={partner} online={partnerOnline} lastSeen={partner ? lastSeen[partner.id] : undefined} onPoke={() => partner && void poke(partner.id)} onCall={callPartner} onInvite={showInvite} />
-                    {lead && <section className="today float-card is-open">{lead}</section>}
-                    {today(true)}
-                  </>
-                ) : (
-                  visitCard
-                )}
+            {/* 패드부터 놀러 간 방: 방 위 오른쪽에 뜬 칸에 할 것. 꾸미는 동안은 비킨다. */}
+            {big && !owner && !editing && !preview && (
+              <aside className="home-side" aria-label="놀러 와서 할 것">
+                {visitCard}
               </aside>
             )}
           </section>

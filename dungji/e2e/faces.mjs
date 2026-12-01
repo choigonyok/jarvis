@@ -1,6 +1,6 @@
 // 머리 줄 얼굴의 작은 판(src/pages/home-parts.tsx 의 Faces): 넓은 화면은 손을 올리면, 폰은 누르면 이름과 '지금 접속 중' 또는
 // '마지막 접속 …'이 뜬다. 상대가 나가는 것을 보면 다시 읽지 않아도 '방금 전'이 되고, 키보드로 와도 열리고 Esc 로 닫힌다.
-// 이웃이 놀러 온 블라썸에서는 판이 없다(마지막 접속은 둘에게만). 넓은 화면의 두 사람 카드에도 마지막 접속 한 줄.
+// 이웃이 놀러 온 블라썸에서는 판이 없다(마지막 접속은 둘에게만).
 //
 //   node --experimental-sqlite e2e/faces.mjs [http://127.0.0.1:8788] [.wrangler-test] [chromium|webkit] [촬영 폴더]
 
@@ -103,8 +103,6 @@ const settle = (loc) => loc.evaluate((el) => Promise.all(el.getAnimations({ subt
     await settle(pop(page));
     await page.screenshot({ path: join(SHOTS, `faces-wide-left-${ENGINE}.png`), clip: { x: 900, y: 0, width: 500, height: 220 } });
   }
-  const card = page.locator(".person").first();
-  check("넓은 화면: 두 사람 카드에도 마지막 접속 한 줄", (await card.innerText()).includes("마지막 접속 방금 전"), await card.innerText());
   await page.mouse.move(200, 600);
 
   // 키보드로 오면 열리고 Esc 로 닫힌다

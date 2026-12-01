@@ -1,5 +1,5 @@
 // 우리 방 화면의 조각들(DESIGN.md '화면 구조'): 머리 줄, 탭(아래 유리 막대·머리 줄 안의 알약), 오른쪽 유리 도구 줄,
-// 방 위의 칩, 오늘 할 일 카드(폰은 접어서 한 장, 패드는 펼쳐서 왼쪽 위, 넓은 화면은 오른쪽 칸), 두 사람 카드,
+// 방 위의 칩, 오늘 할 일 카드(폰만, 접어서 한 장),
 // '오늘'·'우리 블라썸' 시트. 무엇을 할지는 Home.tsx 가 정하고, 여기서는 그리기만 한다.
 
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -334,14 +334,14 @@ function TaskRow({ t }: { t: Task }) {
 }
 
 /**
- * 오늘 할 일 카드. 폰은 접어서 한 줄(첫 할 일과 그 단추, 카드를 누르면 '오늘' 시트), 패드·넓은 화면은 펼쳐서 몇 줄.
+ * 폰의 오늘 할 일 카드: 접어서 한 줄(첫 할 일과 그 단추, 카드를 누르면 '오늘' 시트). 패드부터는 없다.
  * 혼자인 블라썸은 초대, 처음 두 주는 '처음 할 것'이 먼저 온다(어느 것을 보일지는 부르는 쪽이 lead 로 준다).
  */
-export function TodayCard({ tasks, when, open, lead, onAll, onNeighbors }: { tasks: Task[]; when: string; open: boolean; lead?: ReactNode; onAll: () => void; onNeighbors: () => void }) {
-  if (lead) return <section className={`today float-card${open ? " is-open" : ""}`}>{lead}</section>;
+export function TodayCard({ tasks, when, lead, onAll, onNeighbors }: { tasks: Task[]; when: string; lead?: ReactNode; onAll: () => void; onNeighbors: () => void }) {
+  if (lead) return <section className="today float-card">{lead}</section>;
   if (!tasks.length)
     return (
-      <section className={`today float-card${open ? " is-open" : ""}`} aria-label={`오늘 ${when}`}>
+      <section className="today float-card" aria-label={`오늘 ${when}`}>
         <div className="today-head">
           <span className="task-icon" aria-hidden>
             <Icon name="sparkle" className="size-[18px]" />
@@ -353,44 +353,23 @@ export function TodayCard({ tasks, when, open, lead, onAll, onNeighbors }: { tas
         </div>
       </section>
     );
-  if (!open) {
-    const t = tasks[0];
-    return (
-      <section className="today float-card" aria-label={`오늘 ${when} 할 일`}>
-        <div className="today-head">
-          <span className="task-icon" aria-hidden>
-            <Icon name={t.icon} className="size-[18px]" />
-          </span>
-          <button type="button" className="today-open focus-ring" onClick={onAll}>
-            <span className="today-kicker tnum">{tasks.length > 1 ? `오늘 ${when} 할 일 ${tasks.length}개 중 하나` : `오늘 ${when} 할 일`}</span>
-            <span className="today-line">{t.text}</span>
-          </button>
-          {t.action && (
-            <button type="button" onClick={t.action.run} className="btn btn-approve task-go">
-              {t.action.label}
-            </button>
-          )}
-        </div>
-      </section>
-    );
-  }
-  const shown = tasks.slice(0, 3);
+  const t = tasks[0];
   return (
-    <section className="today float-card is-open" aria-labelledby="today-title">
-      <h2 id="today-title" className="today-title">
-        오늘 {when}
-        <span className="tnum today-count">{tasks.length}</span>
-      </h2>
-      <ul className="today-list">
-        {shown.map((t) => (
-          <TaskRow key={t.key} t={t} />
-        ))}
-      </ul>
-      {tasks.length > shown.length && (
-        <button type="button" className="today-more focus-ring" onClick={onAll}>
-          {tasks.length - shown.length}개 더 보기
+    <section className="today float-card" aria-label={`오늘 ${when} 할 일`}>
+      <div className="today-head">
+        <span className="task-icon" aria-hidden>
+          <Icon name={t.icon} className="size-[18px]" />
+        </span>
+        <button type="button" className="today-open focus-ring" onClick={onAll}>
+          <span className="today-kicker tnum">{tasks.length > 1 ? `오늘 ${when} 할 일 ${tasks.length}개 중 하나` : `오늘 ${when} 할 일`}</span>
+          <span className="today-line">{t.text}</span>
         </button>
-      )}
+        {t.action && (
+          <button type="button" onClick={t.action.run} className="btn btn-approve task-go">
+            {t.action.label}
+          </button>
+        )}
+      </div>
     </section>
   );
 }
@@ -433,42 +412,6 @@ export function FirstLead({ step, onOpen, onGo }: { step: NonNullable<ReturnType
         {step.go}
       </button>
     </div>
-  );
-}
-
-/** 넓은 화면 오른쪽 칸 맨 위: 상대가 지금 어디 있는지와 부르는 단추 */
-export function PersonCard({ partner, online, lastSeen, onPoke, onCall, onInvite }: { partner?: Member; online: boolean; lastSeen?: number; onPoke: () => void; onCall: () => void; onInvite: () => void }) {
-  if (!partner)
-    return (
-      <section className="person float-card">
-        <p className="person-line">함께 살 사람을 기다려요</p>
-        <p className="person-sub">초대를 보내면 상대가 이 블라썸에 들어와요.</p>
-        <button type="button" className="btn btn-approve mt-3 h-11 w-full" onClick={onInvite}>
-          <Icon name="share" className="size-[18px]" />
-          초대 보내기
-        </button>
-      </section>
-    );
-  return (
-    <section className="person float-card">
-      <div className="flex items-center gap-3">
-        <Face member={partner} size={44} online={online} />
-        <div className="min-w-0">
-          <p className="person-line">{online ? `${josa(partner.name, "이", "가")} 방에 있어요` : `${partner.name}님은 나가 있어요`}</p>
-          <p className="person-sub">{online ? "지금 둘 다 들어와 있어요" : lastSeen ? lastSeenLine(false, lastSeen) : "콕 찌르면 알림이 가요"}</p>
-        </div>
-      </div>
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        <button type="button" className="btn btn-approve h-11" onClick={onPoke}>
-          <Icon name="poke" className="size-[18px]" />
-          콕 찌르기
-        </button>
-        <button type="button" className="btn btn-raised h-11" onClick={onCall} aria-disabled={!online} aria-label={online ? `${partner.name}님과 통화하기` : `통화: ${partner.name}님이 나가 있어요`}>
-          <Icon name="phone" className="size-[18px]" />
-          통화
-        </button>
-      </div>
-    </section>
   );
 }
 

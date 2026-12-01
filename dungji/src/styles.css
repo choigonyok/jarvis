@@ -1772,7 +1772,7 @@ body.sheet-open {
   color: var(--lamp-ink);
 }
 
-/* 둘의 얼굴(머리 줄, 넓은 화면의 두 사람 카드) */
+/* 둘의 얼굴(머리 줄) */
 .faces {
   display: flex;
   align-items: center;
@@ -2511,24 +2511,6 @@ button.chip::after {
   font-size: 13.5px;
   font-weight: 800;
 }
-.today.is-open {
-  padding: 16px 16px 8px;
-}
-.today-title {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin: 0 0 4px;
-  font-size: 20px;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-}
-.today-count {
-  color: var(--dim);
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 0;
-}
 .today-list {
   margin: 0;
   padding: 0;
@@ -2555,34 +2537,11 @@ button.chip::after {
   font-weight: 600;
   line-height: 1.35;
 }
-.today-more {
-  width: 100%;
-  min-height: 44px;
-  border-radius: 12px;
-  color: var(--link);
-  font-size: 13.5px;
-  font-weight: 700;
-}
 /* 꾸미기·대 보기 줄, 놀러 온 방의 할 것 */
 .edit-bar,
 .visit {
   padding: 12px;
   border-radius: 22px;
-}
-
-.person {
-  padding: 16px;
-  border-radius: 22px;
-}
-.person-line {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 800;
-}
-.person-sub {
-  margin: 2px 0 0;
-  color: var(--dim);
-  font-size: 12.5px;
 }
 
 /* 방 안 상대의 머리 위 이름표(src/life/Actor.tsx): 이름만 적은 흰 알약(누르지 않는다) */
@@ -2791,8 +2750,8 @@ button.chip::after {
   }
 }
 
-/* 패드부터(48rem): 화면을 좌우로 나누지 않는다. 방이 머리 줄 아래를 다 채우고, 도구 줄은 왼쪽 가운데, 오른쪽에는 두 사람 카드와
-   '오늘' 목록이 방 위에 뜬다(.home-side). 배율은 왼쪽 아래, 탭 바는 아래 가운데(넓은 화면은 머리 줄 가운데). 통화는 두 사람 카드에. */
+/* 패드부터(48rem): 화면을 좌우로 나누지 않는다. 방이 머리 줄 아래를 다 채우고, 도구 줄은 왼쪽 가운데. 우리 방은 그 위에 카드를 띄우지
+   않고 방을 화면 가운데에 둔다. 놀러 간 방만 오른쪽에 할 것이 뜬다(.home-side). 배율은 왼쪽 아래, 탭 바는 아래 가운데(넓은 화면은 머리 줄 가운데). */
 @media (width >= 48rem) {
   .home {
     --side-w: min(23rem, 42vw);
@@ -2807,21 +2766,22 @@ button.chip::after {
   .home-title h1 {
     font-size: 26px;
   }
-  .home-call {
-    display: none;
-  }
-  /* 가장 작게 볼 때 방이 왼쪽 도구 줄과 오른쪽 칸 사이에 든다 */
+  /* 가장 작게 볼 때 방이 든 틀. 놀러 간 방은 오른쪽 칸 왼쪽에, 우리 방은 왼쪽 도구 줄 폭만큼 양쪽을 비워 화면 가운데에 */
   .home-sky,
   .home-room.has-rail .home-sky {
     padding: calc(var(--head-h, 0px) + 64px) calc(var(--side-w) + 40px) calc(var(--tabbar-space) + 16px) 24px;
   }
   .home-room.has-rail .home-sky {
     padding-left: calc(var(--rail-w) + 40px);
+    padding-right: calc(var(--rail-w) + 40px);
   }
   .chips {
     top: 16px;
     left: 20px;
     right: calc(var(--side-w) + 40px);
+  }
+  .home-room.has-rail .chips {
+    right: 20px;
   }
   .rail {
     top: 50%;
@@ -2906,10 +2866,14 @@ button.chip::after {
   }
   .home-room.has-rail .home-sky {
     padding-left: calc(var(--rail-w) + 56px);
+    padding-right: calc(var(--rail-w) + 56px);
   }
   .chips {
     top: 20px;
     left: 32px;
+  }
+  .home-room.has-rail .chips {
+    right: 32px;
   }
   .rail {
     left: 32px;
