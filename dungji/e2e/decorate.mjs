@@ -66,7 +66,10 @@ const SEEN_JOINED = () => {
 };
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
-/** 소파와 러그가 함께 눌리는 자리(화면 좌표): 소파 그림 안을 훑어 두 물건이 다 잡히는 곳 */
+/**
+ * 소파와 러그가 함께 눌리는 자리(화면 좌표): 소파 그림 안을 훑어, 맨 위가 소파이고 그 아래에 러그도 잡히는 곳.
+ * 맨 위가 소파여야 누르기가 방에 닿는다(꾸미기 줄 같은 떠 있는 판이 덮은 곳은 그 판이 받는다).
+ */
 const overlapPoint = (page) =>
   page.evaluate(
     ([a, b]) => {
@@ -76,7 +79,7 @@ const overlapPoint = (page) =>
           const x = box.left + box.width * fx;
           const y = box.top + box.height * fy;
           const ids = document.elementsFromPoint(x, y).map((el) => el.closest("[data-item]")?.getAttribute("data-item"));
-          if (ids.includes(a) && ids.includes(b) && ids.indexOf(a) < ids.indexOf(b)) return { x, y };
+          if (ids[0] === a && ids.includes(b)) return { x, y };
         }
       return null;
     },
@@ -132,23 +135,25 @@ for (const [label, opts] of [
   await page.getByRole("button", { name: "다 꾸몄어요" }).waitFor({ timeout: 5_000 });
   check(`${label}: 겹친 자리를 꾹 누르면 위의 소파를 고른 채 꾸미기`, (await pressed(page, sofaId)) && !(await pressed(page, rugId)));
   const tap = (q) => (label === "phone" ? page.touchscreen.tap(q.x, q.y) : page.mouse.click(q.x, q.y));
-  await tap(p);
+  // 꾸미기에 들어가면 아래에 꾸미기 줄이 떠서 꾹 누른 자리를 덮을 수 있다(넓은 화면에서 소파 아랫부분). 덮이지 않은 겹친 자리를 다시 찾는다.
+  const q = (await overlapPoint(page)) ?? p;
+  await tap(q);
   await page.waitForTimeout(250);
   check(`${label}: 같은 자리를 누르면 아래의 러그`, (await pressed(page, rugId)) && !(await pressed(page, sofaId)));
   if (SHOTS) await page.screenshot({ path: join(SHOTS, `decorate-${label}-rug-${ENGINE}.png`) });
-  await tap(p);
+  await tap(q);
   await page.waitForTimeout(250);
   check(`${label}: 한 번 더 누르면 다시 소파(돌아가며)`, (await pressed(page, sofaId)) && !(await pressed(page, rugId)));
-  await tap(p);
+  await tap(q);
   await page.waitForTimeout(250);
   check(`${label}: 또 누르면 러그`, await pressed(page, rugId));
 
   // 고른 러그를 그 자리에서 끌면 러그가 옮겨진다(소파는 그대로)
   if (label === "desktop") {
     const rugBefore = pos(rugId);
-    await page.mouse.move(p.x, p.y);
+    await page.mouse.move(q.x, q.y);
     await page.mouse.down();
-    for (let k = 1; k <= 10; k++) await page.mouse.move(p.x - k * 9, p.y + k * 5);
+    for (let k = 1; k <= 10; k++) await page.mouse.move(q.x - k * 9, q.y + k * 5);
     await page.mouse.up();
     let rugNow = pos(rugId);
     for (let i = 0; i < 20 && rugNow.x === rugBefore.x && rugNow.y === rugBefore.y; i++) {
