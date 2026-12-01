@@ -255,6 +255,11 @@ sql("UPDATE couples SET meals = 0 WHERE id = ?", homeId);
 sql("UPDATE users SET full = 20, care_t = ? WHERE id = ?", Date.now(), meSky.id);
 r = await sky.post(`/members/${meSky.id}/feed`);
 check("도시락이 0 이면 배고파도 밥 먹기는 아무것도 바꾸지 않는다", r.status === 409 && r.error === "no_meal" && one("SELECT full FROM users WHERE id = ?", meSky.id).full === 20, r);
+
+// ── 캐릭터의 행복도: 처음 100, 지금은 아무것도 바꾸지 않는다(돌봄을 해도 그대로) ──
+mh = await home();
+check("둘의 캐릭터에 행복도가 있다(처음 100)", [meSky.id, meSea.id].every((id) => memberOf(mh, id).happy === 100), mh.members.map((m) => m.happy));
+check("밥·씻기·놀기를 해도 행복도는 그대로", one("SELECT happy FROM users WHERE id = ?", meSky.id).happy === 100 && memberOf(await home(sea), meSky.id).happy === 100);
 sql("UPDATE couples SET meals = 3 WHERE id = ?", homeId);
 
 // ── 위젯 ──

@@ -119,6 +119,14 @@ check("먼지를 누르면 꽃잎 +3", await toastHas(a, "청소"));
 await a.waitForTimeout(300);
 check("먼지가 두 개로", (await dirtCount(a)) === 2, await dirtCount(a));
 
+// ── 행복도: 내 것은 칩 줄에 늘, 상대 것은 상대를 누른 판에 ──
+check("칩 줄에 내 캐릭터의 행복도", await visible(a.locator(".chip", { hasText: "행복도 100" })));
+await a.locator(`.room-view [data-actor="${eun.me.id}"]`).first().focus();
+await a.keyboard.press("Enter");
+const partnerMenu = a.getByRole("dialog", { name: "바다" });
+check("상대를 누르면 그 판에 상대의 행복도", (await visible(partnerMenu)) && (await partnerMenu.locator(".happy-line").innerText()).replace(/\s+/g, " ").includes("행복도 100"));
+await a.keyboard.press("Escape");
+
 // ── 상점에서 사면 방에 놓이고 바로 고른 채 꾸미기 ──
 // 우리 방 칸은 화면이 넘어가지 않는다: 낮은 폰에서도 방 그림이 화면 맨 위(투명한 머리 줄 뒤)부터 끝까지 채운다(이 대목만 화면을 낮춘다).
 await a.setViewportSize({ width: 390, height: 560 });

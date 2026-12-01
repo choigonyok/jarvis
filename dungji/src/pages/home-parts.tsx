@@ -251,8 +251,25 @@ export function ToolRail({ badge, onDecorate, onOpen }: { badge: number; onDecor
   );
 }
 
-/** 방 위 왼쪽의 칩 줄: 청결, 꽃잎(내역), 별, 오늘의 기념일, 날씨 장수 */
-export function StatChips({ home, owner, starsOn, onLedger, onStars, onPeddler }: { home: HomeView; owner: boolean; starsOn: boolean; onLedger: () => void; onStars: () => void; onPeddler?: () => void }) {
+/** 방 위 왼쪽의 칩 줄: 청결, 꽃잎(내역), 별, 내 캐릭터의 행복도, 오늘의 기념일, 날씨 장수 */
+export function StatChips({
+  home,
+  owner,
+  starsOn,
+  happy,
+  onLedger,
+  onStars,
+  onPeddler,
+}: {
+  home: HomeView;
+  owner: boolean;
+  starsOn: boolean;
+  /** 내 캐릭터의 행복도(우리 블라썸에서만) */
+  happy?: number;
+  onLedger: () => void;
+  onStars: () => void;
+  onPeddler?: () => void;
+}) {
   const clean = home.cleanliness;
   const word = clean >= 85 ? "반짝반짝" : clean >= 60 ? "괜찮아요" : clean >= 35 ? "먼지가 보여요" : "치울 때가 됐어요";
   return (
@@ -272,6 +289,19 @@ export function StatChips({ home, owner, starsOn, onLedger, onStars, onPeddler }
         <button type="button" className="chip focus-ring" onClick={onStars} aria-label={`별 ${home.stars}개, 별 보기`}>
           <StarCount n={home.stars} />
         </button>
+      )}
+      {owner && happy !== undefined && (
+        <span className="chip" title="내 캐릭터 행복도">
+          <Icon name="happy" className="size-4" />
+          {/* 폰·패드는 꽃잎·별 칩처럼 아이콘과 수만(네 칩이 한 줄에 들게), 넓은 화면은 '행복도' 글자도 */}
+          <span className="tnum">
+            <span className="sr-only">내 캐릭터 행복도 </span>
+            <span className="hidden lg:inline" aria-hidden>
+              행복도{" "}
+            </span>
+            {happy}
+          </span>
+        </span>
       )}
       {home.anniversary && (
         <span className="chip">

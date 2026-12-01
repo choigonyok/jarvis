@@ -212,6 +212,8 @@ export interface Member {
   full: number;
   clean: number;
   mood: number;
+  /** 행복도(0~100, migrations/0009_happy.sql). 지금은 바뀌지 않는다 - 바뀌는 기준은 나중에 정한다. */
+  happy: number;
 }
 
 /** 누가 놀러 올 수 있나: 누구나, 우리가 놀러 간 둥지(이웃)만, 우리만 */

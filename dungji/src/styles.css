@@ -2083,6 +2083,12 @@ button.chip::after {
   border-radius: 2px;
   background: var(--glass-raised);
 }
+/* 좁은 폰은 청결 막대를 접는다(청결 % 는 그대로): 청결·꽃잎·별·행복도 네 칩이 한 줄에 들게 */
+@media (width < 26rem) {
+  .chips .chip-meter {
+    display: none;
+  }
+}
 .chip-meter > span {
   display: block;
   height: 100%;
@@ -2329,6 +2335,24 @@ button.chip::after {
 .care-pips > .is-on {
   background: var(--foreground);
   box-shadow: none;
+}
+/* 상대를 누른 판의 행복도 한 줄(src/pages/happy.tsx): 돌봄 눈금 위, 판 안의 흰 줄 */
+.happy-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--glass);
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 600;
+}
+.happy-value {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 800;
 }
 /* 넣을 수납 가구 고르기: 가구 그림, 이름, 칸 */
 .box-pick {

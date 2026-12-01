@@ -299,11 +299,11 @@ function notify(c: C, coupleId: string, what: "home" | "diary" | "guestbook", ac
 
 async function members(db: D1Database, coupleId: string, online: string[]): Promise<Member[]> {
   const rows = await db
-    .prepare("SELECT id, name, look, seen_at, full, clean, mood, care_t, created_at FROM users WHERE couple_id = ? ORDER BY created_at")
+    .prepare("SELECT id, name, look, seen_at, full, clean, mood, care_t, created_at, happy FROM users WHERE couple_id = ? ORDER BY created_at")
     .bind(coupleId)
-    .all<{ id: string; name: string; look: string | null; seen_at: number } & CareRow>();
+    .all<{ id: string; name: string; look: string | null; seen_at: number; happy: number } & CareRow>();
   const t = now();
-  return rows.results.map((r, i) => ({ id: r.id, name: r.name, online: online.includes(r.id), look: readLook(r.look, i, r.id), seenAt: r.seen_at, ...careNow(r, t) }));
+  return rows.results.map((r, i) => ({ id: r.id, name: r.name, online: online.includes(r.id), look: readLook(r.look, i, r.id), seenAt: r.seen_at, ...careNow(r, t), happy: r.happy }));
 }
 
 /** 그 사람이 둥지에 들어온 차례(처음 모습을 고르는 데 쓴다) */

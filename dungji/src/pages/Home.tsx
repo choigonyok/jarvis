@@ -37,6 +37,7 @@ import { JoinedSheet, joinedToCelebrate, nextFirst } from "./invite";
 import { Faces, FirstLead, InviteLead, NestSheet, partOfDay, PersonCard, StatChips, subLine, TAB_NAMES, TabNav, TodayCard, TodaySheet, ToolRail, useLastSeen, useWidth, type Tab, type Task } from "./home-parts";
 import { MoreSheet, passReady } from "./more-menu";
 import { CareButtons, CareMeters, firstNeed } from "./care";
+import { HappyLine } from "./happy";
 import { onStarsChanged, starsShown } from "../lib/stars";
 
 type SheetState =
@@ -677,6 +678,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
           <>
             <span className="block">{detail}</span>
             <span className="block">{careLine(member)}</span>
+            <HappyLine who={member} />
             {careDetail(member, false)}
           </>
         ),
@@ -960,7 +962,15 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
                   return m ? <ActorMenu at={menu} title={m.title} detail={m.detail} actions={m.actions} wide={m.wide} onClose={() => setMenu(null)} /> : null;
                 })()}
             </div>
-            <StatChips home={shown} owner={owner} starsOn={starsShown(home)} onLedger={() => setSheet({ kind: "ledger" })} onStars={() => setTab("stars")} onPeddler={() => setSheet({ kind: "peddler" })} />
+            <StatChips
+              home={shown}
+              owner={owner}
+              starsOn={starsShown(home)}
+              happy={owner ? home.members.find((m) => m.id === me.id)?.happy : undefined}
+              onLedger={() => setSheet({ kind: "ledger" })}
+              onStars={() => setTab("stars")}
+              onPeddler={() => setSheet({ kind: "peddler" })}
+            />
             {calm && <ToolRail badge={home.gifts ?? 0} onDecorate={startEditing} onOpen={openTool} />}
             <div className="home-bottom">
               {!big && <div className="home-zoom" ref={setZoomSlot} />}
