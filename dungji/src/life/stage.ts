@@ -107,6 +107,14 @@ const hash = (s: string) => {
 };
 /** 정면(보는 사람 쪽) */
 const FRONT = Math.PI / 4;
+/**
+ * 보는 사람에게서 멀어지는 쪽(등이 보이는 쪽)을 보나: 손그림 캐릭터가 뒷모습(1시·11시) 그림을 쓰는 방향과 같다
+ * (src/life/sprite.tsx 의 dirOf - 앞모습은 (−π/4, 3π/4], 화면 오른쪽으로 똑바로 가는 −π/4 는 뒷모습)
+ */
+export function awayFromViewer(face: number) {
+  const a = Math.atan2(Math.sin(face), Math.cos(face));
+  return !(a > -Math.PI / 4 && a <= (3 * Math.PI) / 4);
+}
 /** 프레임마다 다시 그려야 하는 몸짓(크게 움직인다) */
 const BUSY = new Set<Pose>(["walk", "happy", "dance", "wave", "hug", "five", "poked", "dress", "play", "eat", "water"]);
 
@@ -424,9 +432,9 @@ export class Stage {
       since = t - leg.arrive;
     } else {
       ({ x, y } = leg.stand);
-      // 멈춰 서면 천천히 보는 사람 쪽으로 돌아선다(눈이 마주친다).
+      // 멈춰 서면 천천히 보는 사람 쪽으로 돌아선다(눈이 마주친다). 멀어지며(등을 보이며) 걷다 멈추면 그 쪽을 그대로 본다.
       const k = ease((t - leg.arrive - 600) / 900);
-      face = leg.lastDir + turnTo(leg.lastDir, FRONT) * k;
+      face = awayFromViewer(leg.lastDir) ? leg.lastDir : leg.lastDir + turnTo(leg.lastDir, FRONT) * k;
       pose = leg.act === "wait" ? "wait" : leg.act === "nap" ? "sleep" : "stand";
       since = t - leg.arrive;
     }

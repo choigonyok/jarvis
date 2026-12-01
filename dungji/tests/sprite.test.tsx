@@ -2,9 +2,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { PNG } from "pngjs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { COLORS, DEFAULT_OUTFITS, lookProblem, OUTFIT_FILLS, wearDef, type Look } from "../shared/look";
+import { COLORS, DEFAULT_LOOKS, DEFAULT_OUTFITS, lookProblem, OUTFIT_FILLS, wearDef, type Look } from "../shared/look";
 import { Character, type CharView, type Pose } from "../src/life/char";
-import { LIE_TILT, limbMove, SpriteCharacter } from "../src/life/sprite";
+import { STARTER } from "../shared/catalog";
+import type { Placed } from "../shared/rules";
+import { buildWorld } from "../src/life/spots";
+import { awayFromViewer, Stage } from "../src/life/stage";
+import { dirOf, LIE_TILT, limbMove, SpriteCharacter } from "../src/life/sprite";
 
 type Pt = [number, number];
 type WalkLayer = { at: Pt; w: number; h: number; limb?: string; pivot?: Pt; head?: boolean };
@@ -109,6 +113,59 @@ describe("손으로 그린 사람: 누운 그림과 모자", () => {
     expect(limbMove(m.walk, idx("arm_r"), quarter)).toMatch(new RegExp(` ${arm.pivot![0]} ${arm.pivot![1]}\\)$`));
     // 흔들지 않는 층(몸·머리)은 움직임이 없다
     m.walk.forEach((w, i) => !w.limb && expect(limbMove(m.walk, i, quarter)).toBeNull());
+    // 뒷모습의 팔은 덜 돈다(멀어지며 걸을 때 팔의 앞뒤는 거의 화면 안팎이라): 가까운 팔(왼팔) 10° 까지
+    const ne = metaOf("bear").ne;
+    const near = ne.walk.findIndex((w) => w.limb === "arm_l");
+    const backTurn = (t: number) => Number(limbMove(ne.walk, near, t, true)!.match(/^rotate\(([-0-9.]+) /)![1]);
+    expect(Math.abs(backTurn(quarter))).toBeGreaterThan(8);
+    expect(Math.abs(backTurn(quarter))).toBeLessThanOrEqual(10);
+    expect(Math.abs(Number(limbMove(ne.walk, near, quarter)!.match(/^rotate\(([-0-9.]+) /)![1]))).toBeGreaterThan(20);
+    // 화면도 뒷모습이면 덜 돌린 값을 쓴다
+    const svg = markup({ ...view("bear", "walk", -Math.PI / 2), t: quarter });
+    expect(svg).toContain(`rotate(${(-backTurn(quarter)).toFixed(2) === "-0.00" ? "0.00" : (Number(limbMove(ne.walk, near, quarter, true)!.match(/^rotate\(([-0-9.]+) /)![1])).toFixed(2)} ${ne.walk[near].pivot![0]} ${ne.walk[near].pivot![1]})`);
+  });
+
+  it("뒷모습(등을 보이는 쪽)의 판단이 손그림 캐릭터의 뒷모습 그림 방향과 같다", () => {
+    const angles = [...Array.from({ length: 629 }, (_, i) => -Math.PI + i * 0.01), ...Array.from({ length: 9 }, (_, i) => -Math.PI + (i * Math.PI) / 4)];
+    for (const f of angles) expect(awayFromViewer(f), `${f}`).toBe(dirOf(f) === "ne" || dirOf(f) === "nw");
+    // 화면 오른쪽으로 똑바로 가는 길(격자 대각선)은 뒷모습
+    expect(awayFromViewer(Math.atan2(-1, 1))).toBe(true);
+  });
+
+  it("걷다 멈추면: 앞모습으로 걸었으면 보는 사람 쪽으로 돌아서고, 등을 보이며 걸었으면 그 쪽을 그대로 본다", () => {
+    const starter = (): Placed[] => STARTER.map((s, i) => ({ id: `s${i}`, key: s.key, x: s.x, y: s.y, turn: s.turn ?? 0, wall: s.wall ?? null }));
+    const noon = Date.parse("2026-11-30T12:00:00+09:00");
+    const world = buildWorld(7, starter());
+    let away = 0;
+    let toward = 0;
+    for (let cx = 0; cx < 7; cx++)
+      for (let cy = 0; cy < 7; cy++) {
+        if (!world.walkable(cx, cy)) continue;
+        const stage = new Stage("home-walk", buildWorld(7, starter()), new Set());
+        stage.setActors([{ id: "sky", name: "하늘", look: DEFAULT_LOOKS[0], guest: false, waiting: false }]);
+        stage.offset = noon - Date.now();
+        if (!stage.command("sky", { x: cx + 0.5, y: cy + 0.5 })) continue;
+        const arrive = stage.arrivalOf("sky")!;
+        // 멈추기 바로 전에 걷던 모습의 방향(그 방향의 그림이 보였다)
+        stage.offset += arrive - 30 - stage.now();
+        stage.tick();
+        const walking = stage.view("sky")!;
+        if (walking.pose !== "walk") continue;
+        const last = walking.face;
+        stage.offset += arrive + 3000 - stage.now();
+        stage.tick();
+        const v = stage.view("sky")!;
+        expect(v.pose, `${cx},${cy}`).toBe("stand");
+        if (awayFromViewer(last)) {
+          away++;
+          expect(dirOf(v.face), `${cx},${cy}`).toBe(dirOf(last));
+        } else {
+          toward++;
+          expect(Math.cos(v.face - Math.PI / 4), `${cx},${cy}`).toBeCloseTo(1);
+        }
+      }
+    expect(away).toBeGreaterThan(2);
+    expect(toward).toBeGreaterThan(2);
   });
 
   it("걷는 그림의 층 파일이 모든 색으로, 머리만 있는 층이 아니면 모든 옷으로 있다 - 옷을 입으면 그 층은 옷 그림만", () => {

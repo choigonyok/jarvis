@@ -264,11 +264,22 @@ const LEG_SWING = 28;
 const ARM_SWING = 24;
 const STEP_LIFT = 14;
 /**
+ * 뒷모습(1시·11시)의 팔은 이만큼만 돈다: 멀어지며 걸을 때 팔의 앞뒤는 거의 화면 안쪽·바깥쪽이라, 화면에서 크게 돌리면 뒤로 갈 때
+ * 팔을 옆으로 들어 올린 것처럼(지느러미처럼) 보이고 앞으로 갈 때 등을 가로질러 쓴다.
+ */
+const ARM_SWING_BACK = 10;
+/**
  * 먼 팔(몸 너머의 팔)은 앞뒤로 이만큼만 간다: PSD 에 몸 밖으로 보이는 조각만 그려져 있어(몸에 가린 나머지 팔은 없다) 앞으로 더
  * 나가면 그려지지 않은 안쪽이 비어 팔이 갈고리처럼 보이고, 뒤로 더 가면 몸 앞을 지나가는 것처럼 보인다. 먼 팔을 통째로(가린 곳까지)
  * 그린 PSD 면 이 값을 1 로.
  */
 const FAR_ARM = 0.15;
+
+/** 먼 팔 층의 차례: 팔이 둘이면 먼저(아래에) 그리는 것. 없으면 -1 */
+export function farArm(layers: WalkLayer[]) {
+  const arms = layers.flatMap((l, i) => (l.limb?.startsWith("arm") ? [i] : []));
+  return arms.length > 1 ? arms[0] : -1;
+}
 
 /**
  * 걷는 동안 팔·다리 한 층의 움직임(그림 px 의 SVG transform): 팔은 어깨(몸에 붙은 점)를 축으로 앞뒤로 돌리고, 다리는 그 점의
@@ -276,21 +287,16 @@ const FAR_ARM = 0.15;
  * 앞은 보는 쪽(그림의 오른쪽, 7시·11시는 그림째 뒤집힌다).
  * 왼다리와 오른팔이 함께, 오른다리와 왼팔이 함께 나가고, 앞으로 내딛는 동안 다리를 든다.
  * 같은 종류에서 먼저(아래에) 그리는 것이 먼 쪽이다(farArm). 뒷모습처럼 다리가 하나면 그 다리가 가까운 다리.
+ * back 은 뒷모습 그림(팔을 덜 돌린다, ARM_SWING_BACK).
  */
-/** 먼 팔 층의 차례: 팔이 둘이면 먼저(아래에) 그리는 것. 없으면 -1 */
-export function farArm(layers: WalkLayer[]) {
-  const arms = layers.flatMap((l, i) => (l.limb?.startsWith("arm") ? [i] : []));
-  return arms.length > 1 ? arms[0] : -1;
-}
-
-export function limbMove(layers: WalkLayer[], i: number, t: number): string | null {
+export function limbMove(layers: WalkLayer[], i: number, t: number, back = false): string | null {
   const l = layers[i];
   if (!l.limb || !l.pivot) return null;
   const leg = l.limb.startsWith("leg");
   const far = !leg && farArm(layers) === i;
   const ph = (t / 1000) * Math.PI * 2 * WALK_HZ;
   const sign = (l.limb.endsWith("_l") ? 1 : -1) * (leg ? 1 : -1);
-  let deg = Math.sin(ph) * sign * (leg ? LEG_SWING : ARM_SWING);
+  let deg = Math.sin(ph) * sign * (leg ? LEG_SWING : back ? ARM_SWING_BACK : ARM_SWING);
   if (far) deg *= FAR_ARM;
   if (!leg) return `rotate(${(-deg).toFixed(2)} ${l.pivot[0]} ${l.pivot[1]})`;
   const lift = Math.max(0, Math.cos(ph) * sign) * STEP_LIFT;
@@ -375,7 +381,7 @@ export function SpriteCharacter({ v, part }: { v: CharView; part?: CharPart }) {
                   // 가장자리로 몸 색이 비쳐 옷 무늬에 이음새가 보인다
                   const key = outfit && !w.head ? outfit : color;
                   const layer = <image href={charArt(dirPath, `${img}-w${i}-${key}`)} x={w.at[0]} y={w.at[1]} width={w.w} height={w.h} />;
-                  const move = limbMove(m.walk, i, t);
+                  const move = limbMove(m.walk, i, t, !front);
                   return move ? (
                     <g key={i} transform={move}>
                       {layer}
