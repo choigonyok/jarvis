@@ -744,7 +744,7 @@ body.sheet-open {
   }
 
   /* ── 현관(로그인·가입, src/pages/Auth.tsx): 로고, 해와 방 그림, 큰 제목 한 줄, 단추(DESIGN.md '현관').
-     폰은 한 줄기로 위에서 아래로 흐르고, 패드부터는 왼쪽 칸에 그림, 오른쪽 판에 글과 단추를 둔다.
+     폰은 한 줄기로 위에서 아래로 흐르고, 패드부터는 그림을 크게 깔고 글과 단추는 그 위에 뜬 카드에 둔다.
      해의 크기와 자리는 방 그림 너비의 비율(cqw)이라 그림이 커지면 함께 커진다. ── */
   .entry {
     --sun: #e39a5f;
@@ -1256,37 +1256,48 @@ body.sheet-open {
     }
   }
 
-  /* 패드부터: 화면을 좌우로 나누지 않는다. 해와 방이 화면에 깔리고(로고는 왼쪽 위, 그림은 카드 왼쪽에 남은 자리의 가운데),
-     글과 단추는 오른쪽에 뜬 카드에 든다. 카드 안의 글은 왼쪽 정렬. */
+  /* 패드부터: 화면을 나누지 않는다. 해와 방을 화면 기준으로 크게 깔고, 글과 단추는 그 위에 뜬 카드에 든다. 카드는 아래쪽에
+     붙어 그림의 오른쪽 아래를 덮는다. 가로 화면은 그림의 오른쪽 4분의 1에 카드가 걸치고 그림과 카드를 한 묶음으로 화면
+     가운데에 두며, 세로 화면은 그림을 위에 넓게 깔고 카드가 아래에서 올라와 겹친다. 카드 안의 글은 왼쪽 정렬.
+     --scene-w 는 방 그림 상자의 너비다(해와 후광은 그 위로 너비의 19% 만큼 솟는다). 로고는 그림의 왼쪽 끝에 맞춘다. */
   @media (width >= 48rem) {
     .entry {
       --card-w: min(27rem, 46vw);
       --card-gap: max(5vw, 32px);
+      /* 해까지 그림 전체가 로고 아래에 들고, 카드 왼쪽에 그림의 4분의 3이 남을 만큼, 880px 까지 */
+      --scene-w: min(880px, calc((100svh - 120px) * 1.04), calc((100vw - var(--card-gap) - var(--card-w) - 40px) / 0.75));
+      --pair-w: calc(var(--scene-w) * 0.75 + var(--card-w));
+      /* 카드의 오른쪽 여백: 묶음이 화면 가운데에 오도록, 좁으면 --card-gap */
+      --edge-x: max(var(--card-gap), calc((100vw - var(--pair-w)) / 2));
+      /* 그림의 왼쪽 끝 */
+      --scene-x: max(40px, calc(100vw - var(--edge-x) - var(--pair-w)));
       position: relative;
       flex-direction: row;
-      align-items: center;
+      align-items: flex-end;
       justify-content: flex-end;
-      padding: calc(env(safe-area-inset-top) + 32px) max(var(--card-gap), env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 32px) 32px;
+      padding: calc(env(safe-area-inset-top) + 32px) max(var(--edge-x), env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 48px) 32px;
     }
+    /* 그림은 아래에서 36px 위에 선다. 큰 화면에서 880px 에 걸려 높이가 남으면 그 반만큼 올려 위아래 가운데에 둔다. */
     .entry-side {
       position: absolute;
       inset: 0;
       display: flex;
-      align-items: center;
-      justify-content: center;
+      align-items: flex-end;
+      justify-content: flex-start;
       min-width: 0;
-      padding: calc(env(safe-area-inset-top) + 88px) calc(var(--card-w) + var(--card-gap) + 24px) 48px max(40px, env(safe-area-inset-left));
+      padding: 0 0 calc(env(safe-area-inset-bottom) + 36px + max(0px, (100svh - 120px - var(--scene-w) * 0.956) / 2)) max(var(--scene-x), env(safe-area-inset-left));
     }
     .entry-brand {
       position: absolute;
       top: calc(env(safe-area-inset-top) + 36px);
-      left: max(40px, env(safe-area-inset-left));
+      left: max(var(--scene-x), env(safe-area-inset-left));
       height: 30px;
     }
     .entry-scene,
     .entry.is-form .entry-scene,
     .entry.is-code .entry-scene {
-      width: min(100%, 720px, 78svh);
+      flex: none;
+      width: var(--scene-w);
       margin: 0;
     }
     .entry-slip {
@@ -1344,20 +1355,35 @@ body.sheet-open {
       background: transparent;
     }
   }
+  /* 세로 화면(세로로 든 패드): 그림을 너비만큼 위에 깔고, 카드가 아래에서 올라와 방 높이의 2할쯤 덮는다.
+     카드 높이는 처음 판 기준 470px 로 잡는다(처음 보는 계정의 판처럼 더 길면 더 덮는다). */
+  @media (width >= 48rem) and (orientation: portrait) {
+    .entry {
+      --scene-w: min(880px, calc(100vw - 80px), calc((100svh - 602px) * 1.27));
+      --edge-x: var(--card-gap);
+      --scene-x: calc((100vw - var(--scene-w)) / 2);
+    }
+    .entry-side {
+      padding-bottom: calc(env(safe-area-inset-bottom) + 518px - var(--scene-w) * 0.17);
+    }
+  }
   @media (width >= 64rem) {
     .entry-title {
       font-size: 40px;
     }
   }
-  /* 가로로 눕힌 폰처럼 낮은 화면: 제목과 그림을 줄이고 카드 여백을 좁혀 단추가 한 화면에 든다 */
+  /* 가로로 눕힌 폰처럼 낮은 화면: 제목과 그림을 줄이고 카드 여백을 좁혀 단추가 한 화면에 든다. 화면은 넘어가지 않고
+     카드가 화면보다 길면 카드 안에서 넘긴다. */
   @media (width >= 48rem) and (height < 560px) {
     .entry {
+      --scene-w: min(880px, calc((100svh - 64px) * 1.04), calc((100vw - var(--card-gap) - var(--card-w) - 40px) / 0.75));
+      height: 100dvh;
+      min-height: 0;
       padding-top: calc(env(safe-area-inset-top) + 12px);
       padding-bottom: calc(env(safe-area-inset-bottom) + 12px);
     }
     .entry-side {
-      padding-top: calc(env(safe-area-inset-top) + 56px);
-      padding-bottom: 16px;
+      padding-bottom: calc(env(safe-area-inset-bottom) + 16px);
     }
     .entry-brand {
       top: calc(env(safe-area-inset-top) + 18px);

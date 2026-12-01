@@ -212,7 +212,7 @@ check(
 await j.context().close();
 
 // ── 크기마다 ──
-// 폰은 한 줄기(그림 위, 단추 아래), 패드부터는 왼쪽 그림·오른쪽 판. 두 단추는 늘 첫 화면에 든다.
+// 폰은 한 줄기(그림 위, 단추 아래), 패드부터는 판이 그림 위에 떠서 그림의 오른쪽 아래를 덮는다. 두 단추는 늘 첫 화면에 든다.
 for (const [name, size, split] of [
   ["작은 폰", { width: 320, height: 568 }, false],
   ["SE", { width: 375, height: 667 }, false],
@@ -237,16 +237,26 @@ for (const [name, size, split] of [
         // 두 단추는 같은 너비로 판을 채우고, 첫 화면 안에 있다
         wide: buttons.length === 2 && buttons.every((r) => Math.abs(r.width - buttons[0].width) < 1 && r.width > actions.width * 0.95),
         fold: Math.max(...buttons.map((r) => r.bottom)) <= innerHeight,
-        // 폰은 그림이 판 위에, 패드부터는 그림이 판 왼쪽에
-        split: scene.right <= panel.left + 1,
+        // 패드부터는 판이 그림 위에 떠서 그림의 오른쪽 아래를 덮는다: 둘이 겹치고, 겹친 곳의 가운데가 그림의 오른쪽 아래 쪽이며, 거기서 판이 위다
+        float: ((x, y) =>
+          scene.left < panel.left &&
+          panel.left < scene.right - 20 &&
+          panel.top < scene.bottom - 20 &&
+          x > scene.left + scene.width / 2 &&
+          y >= scene.top + scene.height * 0.4 &&
+          Boolean(document.elementFromPoint(x, y)?.closest(".entry-panel")))(
+          (panel.left + Math.min(scene.right, panel.right)) / 2,
+          (Math.max(scene.top, panel.top) + Math.min(scene.bottom, panel.bottom)) / 2,
+        ),
+        // 폰은 그림이 판 위에
         stacked: scene.bottom <= panel.top + 1,
         // 해는 그림 뒤 가운데
         sun: ((s) => Math.abs(s.left + s.width / 2 - (scene.left + scene.width / 2)) < 2)(box(".entry-sun")),
       };
     });
     check(
-      `${name} ${path}: 옆으로 넘치지 않고, 누르는 것은 44px, 두 단추는 같은 너비로 첫 화면에, ${split ? "그림은 왼쪽" : "그림은 위"}`,
-      m.over <= 0 && m.small.length === 0 && m.wide && m.fold && m.sun && (split ? m.split : m.stacked),
+      `${name} ${path}: 옆으로 넘치지 않고, 누르는 것은 44px, 두 단추는 같은 너비로 첫 화면에, ${split ? "카드가 그림의 오른쪽 아래를 덮는다" : "그림은 위"}`,
+      m.over <= 0 && m.small.length === 0 && m.wide && m.fold && m.sun && (split ? m.float : m.stacked),
       m,
     );
     await p.context().close();

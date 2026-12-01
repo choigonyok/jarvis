@@ -6,8 +6,8 @@ import { useEffect, useRef, useState } from "react";
 
 const SRC = "/entry/room-dusk-1008.webp";
 const SRCSET = "/entry/room-dusk-1008.webp 1008w, /entry/room-dusk-2016.webp 2016w";
-/** 폰은 화면 너비, 패드는 왼쪽 칸의 절반 남짓, 넓은 화면은 720px 까지 */
-const SIZES = "(min-width: 64rem) min(46vw, 720px), (min-width: 48rem) 52vw, 96vw";
+/** 폰은 화면 너비, 패드부터는 화면에 크게 깔려 880px 까지(styles.css 의 --scene-w) */
+const SIZES = "(min-width: 48rem) min(90vw, 880px), 96vw";
 
 /** 해와 방. 그림을 다 받으면 들어선다(느린 망에서는 기다리다 그만두고 있는 대로 보인다). */
 export function EntryScene() {
