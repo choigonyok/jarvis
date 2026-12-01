@@ -134,6 +134,8 @@ node --experimental-sqlite e2e/oauth.mjs http://localhost:8795 .wrangler-test [c
 node --experimental-sqlite e2e/more.mjs    # 76가지(별, 생일·찜, 시즌, 포장 선물·꼬리표, 각인, 몸짓·네컷, 짝 옷·상황복, 패스, 방 저장, 날씨 장수, 동물, 위젯, 집들이 투표·정산)
 # 사람 그림 점검: vite 개발 서버의 /chars.html?poses=stand,walk,sit&looks=0,1(몸짓마다 여덟 방향, &hat=hat_santa·&cape=·&glasses=glasses_alien 면 모두 그것을)
 # 잠든 사람 점검: /bedsheet.html(침대·싱글 침대·요를 네 방향으로, 자리마다 눕힌다. &hat=hat_santa, &glasses=glasses_alien, &night=1, &chars=classic, &sleepers=0 은 빈 침대·1 은 한 사람)
+# 테두리 진하기: 캐릭터·옷·누운 그림·모자 위 귀의 선은 몸(옷) 색을 48% 어둡게(LINE), 사용자가 칠한 테두리(모자·망토·안경·가구)는
+#   칠한 색보다 20% 어둡게(scripts/outline.mjs 의 OUTLINE: 같은 색 계열의 더 밝은 색 곁에 붙은 더 어두운 색을 테두리로 본다)
 # 캐릭터 그림 만들기: PSD 의 5시·뒷모습·"눈" 레이어에서 방향·색마다 그림을 뽑는다(세 캐릭터 모두 같은 비율, 줄이지 않고 PSD 크기 그대로)
 # 앞모습 걷기도 함께: WALK=<걷기.psd>(프레임 애니메이션, 프레임마다 켜진 레이어만 본다. 고양이로 그린 걷는 그림의 몸·다리에 곰·토끼는 제 머리를 얹는다)
 WALK=<걷기.psd> node --experimental-strip-types scripts/char-sprites.mjs <고양이.psd> public/chars/cat

@@ -31,13 +31,14 @@ import { join } from "node:path";
 import { initializeCanvas, readPsd } from "ag-psd";
 import { PNG } from "pngjs";
 import { COLORS } from "../shared/look.ts";
+import { darkenOutlines } from "./outline.mjs";
 
 /** PSD 1px → 그림 K px(서 있는 그림과 같다) */
 const K = 881 / 881;
 /** 선을 두껍게 하는 반지름(원본 px) */
 const THICK = 2;
-/** 선 색: 몸 색을 LINE 만큼 어둡게 */
-const LINE = Number(process.env.LINE ?? 0.35);
+/** 선 색: 몸 색을 LINE 만큼 어둡게(char-sprites.mjs 와 같은 값) */
+const LINE = Number(process.env.LINE ?? 0.48);
 /** 눈 색(서 있는 그림의 눈과 같다) */
 const EYE = [0x3a, 0x2e, 0x2a];
 /** 누운 얼굴(눕2)의 눈·코 자리(PSD px). 이 안에 다 든 잉크 덩어리는 선이 아니라 눈이라 눈 색으로, 눈 굵기로 칠한다. */
@@ -424,7 +425,8 @@ const ANCHORS = {
 };
 
 /**
- * 쓰는 것(모자·망토·안경): 그린 색 그대로, 방향마다 한 장과 기준점. noInk 면 검은 선(과 그 가장자리 1px)을 비운다.
+ * 쓰는 것(모자·망토·안경): 그린 색 그대로(사용자가 칠한 테두리만 OUTLINE 만큼 어둡게, scripts/outline.mjs), 방향마다 한 장과 기준점.
+ * noInk 면 검은 선(과 그 가장자리 1px)을 비운다.
  * fit(몸 PSD 들)을 주면 FRONT_EARS 에 적은 방향은 캐릭터마다 가까운 귀만큼 판 그림을 따로(크기·기준점은 같게) 만든다.
  * dots 는 [방향, x, y, r]: 그 방향 그림에 눈 색 점을 더한다.
  */
@@ -452,6 +454,7 @@ function wear(file, folder, pairs, { noInk = false, fit = [], dots = [] } = {}) 
       const edge = dilate(inkOf(rgba, W * H), W, H, 1);
       for (let i = 0; i < W * H; i++) if (edge[i]) rgba[i * 4 + 3] = 0;
     }
+    darkenOutlines(rgba, W, H);
     for (const [v, cx, cy, r] of dots) {
       if (v !== view) continue;
       for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++)

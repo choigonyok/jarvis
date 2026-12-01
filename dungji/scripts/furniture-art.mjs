@@ -12,6 +12,7 @@
 //   _over_l    왼쪽 아래(가까운 쪽) 자리의 이불
 //   _over      두 사람 다음에 그리는 조각(뒷모습의 머리판 앞쪽). 그 가로 범위의 머리판 전체로 넓혀 뽑는다(widen).
 //   character_r·character_l  자리를 맞추려고 넣어 둔 누운 곰(그림으로 뽑지 않는다)
+// 사용자가 칠한 테두리(나무·천·이불의 조금 어두운 선)는 OUTLINE 만큼 어둡게 뽑는다(scripts/outline.mjs).
 // 나오는 것: 그림 폴더의 <view>-under.webp·<view>-r.webp·<view>-l.webp·back-top.webp(cwebp 무손실, brew install webp)와
 //   자료 파일(PSD 좌표의 그림 상자, 바닥 마름모의 위 꼭짓점과 넓이, 누운 사람의 머리 가운데와 각도, 누르는 윤곽 outline).
 // 누운 곰 레이어에 public/chars/bear 의 누운 그림(뒤집은 것)을 돌려 겹쳐 보며 가장 잘 맞는 머리 가운데와 각도를 찾는다.
@@ -23,6 +24,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { initializeCanvas, readPsd } from "ag-psd";
 import { PNG } from "pngjs";
+import { darkenOutlines } from "./outline.mjs";
 
 const [file, key, outArg, dataArg] = process.argv.slice(2);
 if (!file || !key) {
@@ -257,6 +259,8 @@ for (const [view, re, side] of [
   const f = floor(mask([parts.under, ...(parts.top ? [parts.top] : [])]));
   const v = { origin: f.origin };
   for (const [name, p] of Object.entries(parts)) {
+    // 사용자가 칠한 테두리를 OUTLINE 만큼 어둡게(앞 조각 넓히기는 원래 색으로 맞춘 뒤)
+    darkenOutlines(p.png.data, p.png.width, p.png.height);
     const png = join(tmp, `${view}-${name}.png`);
     writeFileSync(png, PNG.sync.write(p.png));
     execFileSync("cwebp", ["-quiet", "-lossless", "-z", "9", png, "-o", join(OUT, `${view}-${name}.webp`)]);

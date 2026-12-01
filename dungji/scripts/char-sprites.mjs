@@ -33,8 +33,11 @@ const WALK = process.env.WALK;
 const HEAD_BOTTOM = 700;
 /** 선을 두껍게 하는 반지름(원본 px) */
 const THICK = 2;
-/** 선 색: 몸 색을 LINE 만큼 어둡게(물건 테두리처럼 제 색의 어두운 색, 어느 색이든 같은 비율). 눈은 짙은 갈색. */
-const LINE = Number(process.env.LINE ?? 0.35);
+/**
+ * 선 색: 몸 색을 LINE 만큼 어둡게(물건 테두리처럼 제 색의 어두운 색, 어느 색이든 같은 비율). 눈은 짙은 갈색.
+ * 0.48 은 몸 색의 0.52배: 사용자가 고른 진하기(몸 색의 0.65배인 선보다 20% 더 어둡게).
+ */
+const LINE = Number(process.env.LINE ?? 0.48);
 const EYE = [0x3a, 0x2e, 0x2a];
 const darken = (rgb, k) => rgb.map((v) => Math.round(v * (1 - k)));
 
