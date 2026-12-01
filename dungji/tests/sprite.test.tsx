@@ -85,7 +85,7 @@ describe("손으로 그린 사람: 누운 그림과 모자", () => {
       }
   });
 
-  it("팔·다리: 왼다리와 오른팔이 함께, 오른다리와 왼팔이 반대로 앞뒤로 가고, 팔은 어깨를 축으로 돌고 다리는 기울며 앞으로 내딛을 때 든다", () => {
+  it("팔·다리: 왼다리와 오른팔이 함께, 오른다리와 왼팔이 반대로 앞뒤로 가고, 팔은 어깨를 축으로 돌고 다리는 기울며 앞으로 내딛을 때 든다(먼 팔은 조금만)", () => {
     const m = metaOf("bear").se;
     const idx = (limb: string) => m.walk.findIndex((w) => w.limb === limb);
     const quarter = 1000 / 1.9 / 4;
@@ -96,10 +96,10 @@ describe("손으로 그린 사람: 누운 그림과 모자", () => {
     expect(skew("leg_l", quarter)).toBeGreaterThan(0.3);
     expect(skew("leg_r", quarter)).toBeLessThan(-0.3);
     expect(turn("arm_r", quarter)).toBeLessThan(-10);
-    // 먼 팔(앞모습의 왼팔)은 뒤로 조금만
+    // 먼 팔(앞모습의 왼팔)은 그려진 조각 안에서만 조금: PSD 에 몸에 가린 곳이 없어 앞으로 많이 나가면 안쪽이 빈다
     expect(turn("arm_l", quarter)).toBeGreaterThan(0);
-    expect(turn("arm_l", quarter)).toBeLessThan(-turn("arm_r", quarter) * 0.5);
-    expect(turn("arm_l", 3 * quarter)).toBeLessThan(-10);
+    expect(turn("arm_l", 3 * quarter)).toBeLessThan(0);
+    for (const t of [quarter, 3 * quarter]) expect(Math.abs(turn("arm_l", t))).toBeLessThan(Math.abs(turn("arm_r", quarter)) * 0.2);
     // 앞으로 가는 동안(뒤에서 앞으로) 든다: 왼다리는 t 0 에서 앞으로 가는 중, 오른다리는 땅에
     expect(lift("leg_l", 0)).toBeGreaterThan(10);
     expect(lift("leg_r", 0)).toBeCloseTo(0);
