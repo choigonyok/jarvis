@@ -2,12 +2,12 @@
 // 방 위의 칩, 오늘 할 일 카드(폰은 접어서 한 장, 패드는 펼쳐서 왼쪽 위, 넓은 화면은 오른쪽 칸), 두 사람 카드,
 // '오늘'·'우리 블라썸' 시트. 무엇을 할지는 Home.tsx 가 정하고, 여기서는 그리기만 한다.
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { HomeView, Me, Member } from "../../shared/api";
 import { SKY_NAME } from "../../shared/places";
 import { Portrait } from "../life/portrait";
 import { josa } from "../lib/josa";
-import { daysSince } from "../lib/time";
+import { daysSince, lastSeenLine } from "../lib/time";
 import { Petals, Icon, Stars as StarCount } from "../ui/icons";
 import { Sheet } from "../ui/sheet";
 import { FirstWeek, InviteCard, nextFirst, useInviteShare } from "./invite";
@@ -85,15 +85,107 @@ function Face({ member, size = 34, online }: { member: Member; size?: number; on
   );
 }
 
-/** 머리 줄의 두 사람 얼굴(들어와 있으면 초록 점). 화면 읽기에는 한 줄로 읽힌다. */
-export function Faces({ members, onlineIds, meId }: { members: Member[]; onlineIds: string[]; meId: string }) {
-  const said = members.map((m) => `${m.name}${m.id === meId ? "(나)" : ""} ${onlineIds.includes(m.id) ? "들어와 있어요" : "나가 있어요"}`).join(", ");
+/**
+ * 둘의 마지막 접속: 서버가 준 때(마지막으로 둥지에 있었던 때 - 들어온 때, 마지막 창이 닫힌 때)에, 이 화면을 보는 동안
+ * 나가는 것을 본 때를 더한다. 그래서 상대가 방금 나가면 다시 읽지 않아도 '마지막 접속 방금 전'이 된다.
+ */
+export function useLastSeen(members: Member[], onlineIds: string[]) {
+  const [left, setLeft] = useState<Record<string, number>>({});
+  const before = useRef(onlineIds);
+  useEffect(() => {
+    const gone = before.current.filter((id) => !onlineIds.includes(id));
+    before.current = onlineIds;
+    if (!gone.length) return;
+    const t = Date.now();
+    setLeft((l) => ({ ...l, ...Object.fromEntries(gone.map((id) => [id, t])) }));
+  }, [onlineIds]);
+  return useMemo<Record<string, number>>(() => Object.fromEntries(members.map((m) => [m.id, Math.max(m.seenAt, left[m.id] ?? 0)])), [members, left]);
+}
+
+/**
+ * 머리 줄의 두 사람 얼굴(들어와 있으면 초록 점). 우리 블라썸(lastSeen 을 받을 때)에서는 얼굴에 손을 올리거나(넓은 화면)
+ * 누르거나(폰) 키보드로 오면 그 아래에 작은 판이 뜬다: 이름, 그 아래 '지금 접속 중' 또는 '마지막 접속 3분 전'.
+ * 이웃의 블라썸에서는 판이 없다(마지막 접속은 둘에게만 보인다). 화면 읽기에는 얼굴마다 이름과 그 한 줄로 읽힌다.
+ */
+export function Faces({ members, onlineIds, meId, lastSeen }: { members: Member[]; onlineIds: string[]; meId: string; lastSeen?: Record<string, number> }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  // 판 밖을 누르거나 Esc 면 닫는다(폰은 누른 얼굴을 다시 눌러도 닫힌다)
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(null);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(null);
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  if (!lastSeen) {
+    const said = members.map((m) => `${m.name}${m.id === meId ? "(나)" : ""} ${onlineIds.includes(m.id) ? "들어와 있어요" : "나가 있어요"}`).join(", ");
+    return (
+      <div className="faces" role="img" aria-label={said}>
+        {members.map((m) => (
+          <Face key={m.id} member={m} online={onlineIds.includes(m.id)} />
+        ))}
+      </div>
+    );
+  }
   return (
-    <div className="faces" role="img" aria-label={said}>
+    <div ref={box} className="faces" role="group" aria-label="둘의 접속">
       {members.map((m) => (
-        <Face key={m.id} member={m} online={onlineIds.includes(m.id)} />
+        <FaceStatus
+          key={m.id}
+          member={m}
+          me={m.id === meId}
+          online={onlineIds.includes(m.id)}
+          seenAt={lastSeen[m.id] ?? m.seenAt}
+          open={open === m.id}
+          onOpen={() => setOpen(m.id)}
+          onClose={() => setOpen((o) => (o === m.id ? null : o))}
+        />
       ))}
     </div>
+  );
+}
+
+/** 마우스로 가리킬 수 있는 화면(손을 올리면 열린다). 폰·패드의 손가락은 누르면 열고 다시 누르거나 밖을 누르면 닫는다. */
+const HOVER = "(hover: hover) and (pointer: fine)";
+const canHover = () => typeof window !== "undefined" && window.matchMedia(HOVER).matches;
+
+function FaceStatus({ member, me, online, seenAt, open, onOpen, onClose }: { member: Member; me: boolean; online: boolean; seenAt: number; open: boolean; onOpen: () => void; onClose: () => void }) {
+  const id = useId();
+  // 판이 열려 있는 동안 '3분 전'이 흘러가게
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!open) return;
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, [open]);
+  const name = `${member.name}${me ? "(나)" : ""}`;
+  return (
+    <span className="face-hold" onMouseEnter={() => canHover() && onOpen()} onMouseLeave={() => canHover() && onClose()}>
+      <button
+        type="button"
+        className="face-btn focus-ring"
+        aria-label={`${name}, ${lastSeenLine(online, seenAt)}`}
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => (open && !canHover() ? onClose() : onOpen())}
+        onFocus={(e) => e.currentTarget.matches(":focus-visible") && onOpen()}
+        onBlur={onClose}
+      >
+        <Face member={member} online={online} />
+      </button>
+      {open && (
+        <span id={id} className="face-pop" aria-hidden="true">
+          <span className="face-pop-name">{name}</span>
+          <span className={`face-pop-line${online ? " is-on" : ""}`}>{lastSeenLine(online, seenAt, now)}</span>
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -300,7 +392,7 @@ export function FirstLead({ step, onOpen, onGo }: { step: NonNullable<ReturnType
 }
 
 /** 넓은 화면 오른쪽 칸 맨 위: 상대가 지금 어디 있는지와 부르는 단추 */
-export function PersonCard({ partner, online, onPoke, onCall, onInvite }: { partner?: Member; online: boolean; onPoke: () => void; onCall: () => void; onInvite: () => void }) {
+export function PersonCard({ partner, online, lastSeen, onPoke, onCall, onInvite }: { partner?: Member; online: boolean; lastSeen?: number; onPoke: () => void; onCall: () => void; onInvite: () => void }) {
   if (!partner)
     return (
       <section className="person float-card">
@@ -318,7 +410,7 @@ export function PersonCard({ partner, online, onPoke, onCall, onInvite }: { part
         <Face member={partner} size={44} online={online} />
         <div className="min-w-0">
           <p className="person-line">{online ? `${josa(partner.name, "이", "가")} 방에 있어요` : `${partner.name}님은 나가 있어요`}</p>
-          <p className="person-sub">{online ? "지금 둘 다 들어와 있어요" : "콕 찌르면 알림이 가요"}</p>
+          <p className="person-sub">{online ? "지금 둘 다 들어와 있어요" : lastSeen ? lastSeenLine(false, lastSeen) : "콕 찌르면 알림이 가요"}</p>
         </div>
       </div>
       <div className="mt-3 grid grid-cols-2 gap-2">

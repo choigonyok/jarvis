@@ -34,7 +34,7 @@ import { NeighborsPanel } from "./Neighbors";
 import { BoxSheet, CareSheet, ItemSheet, LedgerSheet, NameSheet, PutSheet, SettingsSheet, ShopSheet, type ShopTab, type ShopView } from "./sheets";
 import { boxesOf, canDress, holdsOf, isDressing } from "../../shared/storage";
 import { JoinedSheet, joinedToCelebrate, nextFirst } from "./invite";
-import { Faces, FirstLead, InviteLead, NestSheet, partOfDay, PersonCard, StatChips, subLine, TAB_NAMES, TabNav, TodayCard, TodaySheet, ToolRail, useWidth, type Tab, type Task } from "./home-parts";
+import { Faces, FirstLead, InviteLead, NestSheet, partOfDay, PersonCard, StatChips, subLine, TAB_NAMES, TabNav, TodayCard, TodaySheet, ToolRail, useLastSeen, useWidth, type Tab, type Task } from "./home-parts";
 import { MoreSheet, passReady } from "./more-menu";
 import { CareButtons, CareMeters, firstNeed } from "./pet-care";
 import { onStarsChanged, starsShown } from "../lib/stars";
@@ -90,6 +90,9 @@ export interface HomeActions {
   /** 동물을 돌본다(밥·씻기기·놀기): 서버가 받으면 내 사람이 동물 곁에 가서 그 몸짓을 한다(상대 화면에도) */
   care: (petId: string, what: PetCareAct) => Promise<void>;
 }
+
+/** 둥지를 읽기 전(마지막 접속 훅이 늘 같은 빈 목록을 받게) */
+const NO_MEMBERS: Member[] = [];
 
 /** 놓아 보는 물건(아직 사지 않았다) */
 type Trial = { key: string; x: number; y: number; turn: number; wall: "left" | "right" | null };
@@ -446,6 +449,9 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
     }, 5000);
     return () => clearTimeout(timer);
   }, [homeId, isOwner, tab, uploadRoom]);
+
+  // 둘의 마지막 접속(머리 줄 얼굴의 작은 판, 두 사람 카드): 보는 동안 나간 것도 바로 셈한다
+  const lastSeen = useLastSeen(home?.members ?? NO_MEMBERS, live.online);
 
   if (error)
     return (
@@ -869,7 +875,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
           </div>
           <TabNav place="top" tabs={tabs} tab={tab} owner={owner} dot={dot} onTab={setTab} />
           <div className="home-tools">
-            <Faces members={home.members} onlineIds={onlineIds} meId={me.id} />
+            <Faces members={home.members} onlineIds={onlineIds} meId={me.id} lastSeen={owner ? lastSeen : undefined} />
             {owner && partner && (
               <button
                 type="button"
@@ -955,7 +961,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
               <aside className="home-side" aria-label={owner ? "둘의 오늘" : "놀러 와서 할 것"}>
                 {owner ? (
                   <>
-                    <PersonCard partner={partner} online={partnerOnline} onPoke={() => partner && void poke(partner.id)} onCall={callPartner} onInvite={showInvite} />
+                    <PersonCard partner={partner} online={partnerOnline} lastSeen={partner ? lastSeen[partner.id] : undefined} onPoke={() => partner && void poke(partner.id)} onCall={callPartner} onInvite={showInvite} />
                     {lead && <section className="today float-card is-open">{lead}</section>}
                     {today(true)}
                   </>

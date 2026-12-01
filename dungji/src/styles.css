@@ -1811,6 +1811,82 @@ body.sheet-open {
 .face-dot.is-on {
   display: block;
 }
+/* 우리 블라썸의 얼굴: 누르는 자리는 44px(얼굴 34px 둘레 5px), 겹침은 얼굴끼리와 같다 */
+.face-hold {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+.face-hold + .face-hold {
+  margin-left: -8px;
+}
+.face-btn {
+  display: inline-flex;
+  margin: -5px;
+  padding: 5px;
+  border-radius: 999px;
+  cursor: default;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+/* 얼굴 아래 작은 판(DESIGN.md '머리 줄'): 이름, 그 아래 지금 어떤지. 머리 줄 오른쪽 끝이라 판의 오른쪽을 얼굴에 맞춘다 */
+.face-pop {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 10px);
+  right: -6px;
+  display: grid;
+  gap: 2px;
+  padding: 9px 13px 10px;
+  border: 1px solid var(--edge-soft);
+  border-radius: 14px;
+  background: var(--popover);
+  color: var(--foreground);
+  box-shadow:
+    0 10px 28px rgb(31 24 20 / 18%),
+    0 2px 6px rgb(31 24 20 / 10%);
+  white-space: nowrap;
+  text-align: left;
+  pointer-events: none;
+  transform-origin: calc(100% - 23px) 0;
+  animation: pop 0.16s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+/* 얼굴 쪽을 가리키는 작은 꼭지 */
+.face-pop::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  right: 18px;
+  width: 10px;
+  height: 10px;
+  border-top: 1px solid var(--edge-soft);
+  border-left: 1px solid var(--edge-soft);
+  background: var(--popover);
+  transform: rotate(45deg);
+}
+.face-pop-name {
+  font-size: var(--text-ui);
+  font-weight: 700;
+}
+.face-pop-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dim);
+  font-size: var(--text-aside);
+}
+.face-pop-line.is-on::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--online);
+}
+@media (prefers-reduced-motion: reduce) {
+  .face-pop {
+    animation: none;
+  }
+}
 
 /* 탭: 아래 유리 막대(폰·패드) */
 .tabs-bottom {

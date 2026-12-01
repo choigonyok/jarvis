@@ -59,3 +59,13 @@ export function spanWord(ms: number) {
   const h = Math.floor(m / 60);
   return m % 60 ? `${h}시간 ${m % 60}분` : `${h}시간`;
 }
+
+/**
+ * 머리 줄 얼굴의 작은 판 한 줄: 지금 들어와 있으면 '지금 접속 중', 아니면 '마지막 접속 3분 전'(ago 의 모양, 1분 안은 '방금 전').
+ * 마지막 접속은 그 사람의 마지막 창이 닫힌 때(worker/live.ts)나 들어온 때 중 늦은 것이다.
+ */
+export function lastSeenLine(online: boolean, seenAt: number, now = Date.now()) {
+  if (online) return "지금 접속 중";
+  const when = ago(seenAt, now);
+  return `마지막 접속 ${when === "방금" ? "방금 전" : when}`;
+}
