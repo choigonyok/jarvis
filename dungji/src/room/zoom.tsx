@@ -6,6 +6,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "../ui/icons";
+import { HOLD_MS, HOLD_SHOW_MS, HoldRing, holdSlop } from "./hold";
 
 export const MIN_ZOOM = 1;
 export const MAX_ZOOM = 4;
@@ -13,7 +14,6 @@ export const START_ZOOM = 2;
 /** 단추로 오가는 배율 */
 const STEPS = [1, 1.5, 2, 3, 4];
 const SLOP = 6; // 마우스가 이만큼(px) 움직이면 끌어 넘기기
-const HOLD_MS = 450; // 방의 길게 눌러 들어 올리기(src/room/Room.tsx)와 같은 값
 const EDGE = 40; // 물건을 끌며 틀 가장자리에서 이만큼(px) 안으로 오면 방이 그쪽으로 넘어간다
 const EDGE_SPEED = 14; // 가장자리(또는 그 밖)에서 한 프레임에 넘어가는 px
 
@@ -50,6 +50,8 @@ type Props = {
   fill?: boolean;
   /** 배율 단추를 둘 곳. 주면 그 안에 그리고(아직 없으면 null), 안 주면 틀 오른쪽 아래에 그린다. */
   controls?: HTMLElement | null;
+  /** 꾹 누르기: 방 어디서든 HOLD_MS 동안 누르고 있으면 부른다(꾸미기 열기). 누르는 동안 고리가 차오른다. 없으면 듣지 않는다. */
+  onHold?: () => void;
   children: ReactNode;
 };
 
@@ -57,7 +59,7 @@ type Props = {
  * 하늘(부모, position: relative·padding 이 방 둘레 여백) 안에 둔다. 폰처럼 부모 높이가 정해지지 않은 곳에서는
  * 숨은 받침이 방 비율만큼 높이를 잡는다(넓은 화면은 부모가 높이를 정하고 받침은 숨는다).
  */
-export function RoomZoom({ box, focus, onMove, fill = false, controls, children }: Props) {
+export function RoomZoom({ box, focus, onMove, fill = false, controls, onHold, children }: Props) {
   const portRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const artRef = useRef<HTMLDivElement>(null);
@@ -390,6 +392,77 @@ export function RoomZoom({ box, focus, onMove, fill = false, controls, children 
     window.addEventListener("pointercancel", stop);
   }
 
+  // 꾹 누르기(onHold): 손가락(마우스)이 HOLD_MS 동안 거의 움직이지 않으면 부른다. 물건 위의 누르기는 방(Room)도 같은 때에
+  // 그 물건을 들어 올린다. 다른 손가락이 닿거나(키우기), 방이 넘어가거나, 떼면 그만둔다. 사람·먼지처럼 누르기를 제 것으로
+  // 받는(전파를 멈추는) 것 위에서도 듣도록 틀에서 먼저(capture) 듣는다.
+  const holdRef = useRef(onHold);
+  holdRef.current = onHold;
+  const [ring, setRing] = useState<{ x: number; y: number; touch: boolean; done: boolean; key: number } | null>(null);
+  useEffect(() => {
+    const port = portRef.current;
+    if (!port) return;
+    let h: { id: number; x: number; y: number; slop: number; timers: number[] } | null = null;
+    let fade = 0;
+    const stop = () => {
+      if (!h) return;
+      h.timers.forEach((t) => clearTimeout(t));
+      h = null;
+      setRing((r) => (r?.done ? r : null));
+    };
+    const down = (e: PointerEvent) => {
+      // 꾹 누른 뒤 오지 않은 클릭을 기다리던 것은 새 누르기에서 잊는다
+      swallow.current = false;
+      if (!e.isPrimary) return stop();
+      stop();
+      if (!holdRef.current || (e.pointerType === "mouse" && e.button !== 0)) return;
+      const { pointerId: id, clientX: x, clientY: y, timeStamp: key } = e;
+      const touch = e.pointerType !== "mouse";
+      const cur = { id, x, y, slop: holdSlop(e.pointerType), timers: [] as number[] };
+      cur.timers.push(
+        window.setTimeout(() => setRing({ x, y, touch, done: false, key }), HOLD_SHOW_MS),
+        window.setTimeout(() => {
+          h = null;
+          const run = holdRef.current;
+          if (!run) return setRing(null);
+          // 뗄 때 오는 클릭(바닥을 누르면 걷기, 사람을 누르면 작은 판)은 버린다
+          swallow.current = true;
+          navigator.vibrate?.(12);
+          setRing({ x, y, touch, done: true, key });
+          clearTimeout(fade);
+          fade = window.setTimeout(() => setRing((r) => (r?.key === key ? null : r)), 320);
+          run();
+        }, HOLD_MS),
+      );
+      h = cur;
+    };
+    const move = (e: PointerEvent) => {
+      if (h && e.pointerId === h.id && Math.hypot(e.clientX - h.x, e.clientY - h.y) >= h.slop) stop();
+    };
+    const end = (e: PointerEvent) => {
+      if (h && e.pointerId === h.id) stop();
+    };
+    port.addEventListener("pointerdown", down, true);
+    window.addEventListener("pointermove", move, true);
+    window.addEventListener("pointerup", end, true);
+    window.addEventListener("pointercancel", end, true);
+    port.addEventListener("scroll", stop, { passive: true });
+    port.addEventListener("wheel", stop, { passive: true });
+    window.addEventListener("blur", stop);
+    document.addEventListener("visibilitychange", stop);
+    return () => {
+      stop();
+      clearTimeout(fade);
+      port.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("pointermove", move, true);
+      window.removeEventListener("pointerup", end, true);
+      window.removeEventListener("pointercancel", end, true);
+      port.removeEventListener("scroll", stop);
+      port.removeEventListener("wheel", stop);
+      window.removeEventListener("blur", stop);
+      document.removeEventListener("visibilitychange", stop);
+    };
+  }, []);
+
   const canOut = level > MIN_ZOOM + 0.01;
   const canIn = level < MAX_ZOOM - 0.01;
   const pct = Math.round(level * 100);
@@ -441,6 +514,7 @@ export function RoomZoom({ box, focus, onMove, fill = false, controls, children 
         </div>
       </div>
       {controls === undefined ? zoomButtons : controls && createPortal(zoomButtons, controls)}
+      {ring && <HoldRing key={ring.key} x={ring.x} y={ring.y} touch={ring.touch} done={ring.done} />}
     </>
   );
 }

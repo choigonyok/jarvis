@@ -12,6 +12,7 @@ import { DRAWN } from "../life/char";
 import { occupantBounds, type Spot } from "../life/spots";
 import type { Stage } from "../life/stage";
 import { PeddlerStall, PresentBox } from "./extras";
+import { HOLD_MS, holdSlop } from "./hold";
 import { Flat, FLOOR_FRAME, leftWallFrame, proj, pts, RIGHT_WALL_FRAME, roomBox, shade, unproj, WALL_H } from "./iso";
 import { asTurn, type Turn } from "./model";
 import type { Phase } from "../lib/time";
@@ -67,7 +68,6 @@ interface Props {
 const T = 0.18; // 벽 두께
 const SLAB = 0.32; // 바닥 두께
 const SLOP = 6; // 손가락이 이만큼(px) 움직여야 끌기, 그보다 덜 움직이고 떼면 누르기
-const HOLD_MS = 450; // 꾸미기 밖에서 물건을 이만큼 누르고 있으면 들어 올린다
 
 /** 누르고 있는 손가락 하나 */
 interface Press {
@@ -313,10 +313,11 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
   function onMovePointer(e: RPointerEvent) {
     const pr = press.current;
     if (!pr || pr.pointerId !== e.pointerId) return;
-    const far = Math.hypot(e.clientX - pr.x0, e.clientY - pr.y0) >= SLOP;
+    const dist = Math.hypot(e.clientX - pr.x0, e.clientY - pr.y0);
+    const far = dist >= SLOP;
     if (pr.hold) {
-      // 들어 올리기 전에 움직였으면 화면을 넘기는 것이다
-      if (far) {
+      // 들어 올리기 전에 움직였으면 화면을 넘기는 것이다(방 어디서나 꾹 누르기와 같은 기준 - src/room/hold.tsx)
+      if (dist >= holdSlop(e.pointerType)) {
         clearTimeout(pr.hold);
         press.current = null;
       }

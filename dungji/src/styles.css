@@ -643,6 +643,10 @@ body.sheet-open {
     overscroll-behavior-x: contain;
     scrollbar-width: none;
     touch-action: pan-x pan-y;
+    /* 꾹 누르기는 꾸미기다: 이름표 글자가 잡히거나 그림 저장 메뉴가 뜨지 않게 */
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
   }
   .room-view::-webkit-scrollbar {
     display: none;
@@ -2156,6 +2160,124 @@ button.chip::after {
   .rail-btn:hover {
     background: var(--frost-pick);
   }
+}
+
+/* 꾹 누르기 고리(src/room/hold.tsx): 누른 자리 둘레에 등불색 고리가 차오르고, 다 차면 등불이 켜지듯 한 번 번지며 사라진다.
+   손가락은 고리 가운데를 가리므로 손가락보다 크게, 마우스는 작게. 어떤 방 위에서도 보이게 흰 바탕 고리와 옅은 그늘을 둔다. */
+.hold-ring {
+  position: fixed;
+  z-index: 35;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 2px rgb(59 44 37 / 35%));
+  animation: hold-in 0.12s ease-out;
+}
+.hold-ring[data-touch] {
+  width: 76px;
+  height: 76px;
+  margin: -38px 0 0 -38px;
+}
+.hold-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.hold-ring-track {
+  fill: none;
+  stroke: rgb(255 252 248 / 80%);
+  stroke-width: 8;
+}
+.hold-ring-fill {
+  fill: none;
+  stroke: var(--lamp);
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: hold-fill var(--hold-fill, 450ms) linear forwards;
+}
+.hold-ring-edge {
+  stroke: rgb(59 44 37 / 55%);
+  stroke-width: 10;
+}
+.hold-ring-glow {
+  fill: var(--lamp);
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.hold-ring[data-done] {
+  animation: hold-out 0.3s ease-out forwards;
+}
+.hold-ring[data-done] .hold-ring-fill {
+  animation: none;
+  stroke-dashoffset: 0;
+}
+.hold-ring[data-done] .hold-ring-glow {
+  animation: hold-bloom 0.3s ease-out forwards;
+}
+@keyframes hold-in {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+@keyframes hold-fill {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes hold-out {
+  to {
+    opacity: 0;
+    transform: scale(1.2);
+  }
+}
+@keyframes hold-bloom {
+  from {
+    opacity: 0.55;
+    transform: scale(0.5);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.15);
+  }
+}
+/* 움직임을 줄이는 설정이어도 차오르는 고리는 남긴다: 꾸미기가 열리기까지의 시간을 알리는 것이라서. 번짐은 끈다. */
+@media (prefers-reduced-motion: reduce) {
+  .hold-ring-fill {
+    animation-duration: var(--hold-fill, 450ms) !important;
+  }
+}
+
+/* 안내 판(src/pages/hold-guide.tsx): 도구 줄 쪽에서 살짝 커지며 뜬다 */
+.hold-guide {
+  animation: pop 0.22s ease-out;
+}
+/* 안내 판의 그림: 손가락 둘레에 덜 찬 고리 */
+.hold-hint {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+}
+.hold-hint > .hold-art {
+  position: absolute;
+  inset: 0;
+}
+.hold-hint .hold-ring-track {
+  stroke: color-mix(in oklab, var(--foreground) 12%, transparent);
+}
+.hold-hint-hand {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  color: var(--foreground);
 }
 
 /* 수납 가구의 칸: 서랍 칸처럼 가는 직사각형을 늘어놓고, 넣은 칸은 잉크로 채운다 */

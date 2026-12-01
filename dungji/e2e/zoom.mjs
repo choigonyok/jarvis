@@ -110,6 +110,22 @@ const offCenter = (page) =>
     return Math.round(Math.hypot(dx, dy));
   });
 const visBtn = (page, name) => page.getByRole("button", { name, exact: true }).filter({ visible: true }).first();
+/** 방 틀 안에서 물건·사람·먼지·단추가 아닌 자리(바닥, 벽, 방 둘레) 하나: 가운데(fx0, fy0)에서 가까운 것부터.
+ *  돌아다니는 사람이나 잠깐 뜬 판·알림 위에서 누르면 그것이 누르기를 받아 방이 넘어가지 않는다. */
+const plainPoint = (page, fx0 = 0.5, fy0 = 0.55) =>
+  page.evaluate(([fx0, fy0]) => {
+    const r = document.querySelector(".room-view").getBoundingClientRect();
+    const spots = [];
+    for (let fy = 0.3; fy <= 0.8; fy += 0.05) for (let fx = 0.3; fx <= 0.7; fx += 0.05) spots.push([fx, fy]);
+    spots.sort((p, q) => Math.hypot(p[0] - fx0, p[1] - fy0) - Math.hypot(q[0] - fx0, q[1] - fy0));
+    for (const [fx, fy] of spots) {
+      const x = r.left + r.width * fx;
+      const y = r.top + r.height * fy;
+      const el = document.elementFromPoint(x, y);
+      if (el?.closest(".room-view") && !el.closest("[data-item], [data-actor], [data-dirt], .actor-tag, button, a, [role='button']")) return { x, y };
+    }
+    return null;
+  }, [fx0, fy0]);
 
 for (const [name, size, touch] of [
   ["phone", { width: 390, height: 844 }, true],
@@ -203,8 +219,9 @@ for (const [name, size, touch] of [
       document.addEventListener("click", () => window.__clicks++);
     });
     const sA = await state(page);
-    const fx = port.x + port.width * 0.5;
-    const fy = port.y + port.height * 0.6;
+    const from = await plainPoint(page, 0.5, 0.6);
+    const fx = from.x;
+    const fy = from.y;
     // 넘길 자리가 더 남은 쪽으로 끈다(키운 자리에 따라 이미 한쪽 끝일 수 있다). 마우스를 오른쪽으로 끌면 방이 따라와 왼쪽이 보인다.
     const dirX = sA.sl > (sA.sw - sA.cw) / 2 ? 1 : -1;
     const dirY = sA.st > (sA.sh - sA.ch) / 2 ? 1 : -1;
@@ -218,17 +235,7 @@ for (const [name, size, touch] of [
     check(`${name}: 마우스로 끌면 넘어간다`, Math.abs(sB.sl - sA.sl) > 100 && Math.abs(sB.st - sA.st) > 60, { from: [sA.sl, sA.st], to: [sB.sl, sB.st] });
     check(`${name}: 끌고 난 클릭은 버린다`, (await page.evaluate(() => window.__clicks)) === 0);
     // 끌지 않은 클릭: 방 틀 안에서 물건·사람·먼지·단추가 아닌 자리(바닥, 벽, 방 둘레)를 찾아 누른다
-    const plain = await page.evaluate(() => {
-      const r = document.querySelector(".room-view").getBoundingClientRect();
-      for (let fy = 0.3; fy <= 0.8; fy += 0.1)
-        for (let fx = 0.3; fx <= 0.7; fx += 0.05) {
-          const x = r.left + r.width * fx;
-          const y = r.top + r.height * fy;
-          const el = document.elementFromPoint(x, y);
-          if (el?.closest(".room-view") && !el.closest("[data-item], [data-actor], [data-dirt], .actor-tag, button, a, [role='button']")) return { x, y };
-        }
-      return null;
-    });
+    const plain = await plainPoint(page);
     if (plain) await page.mouse.click(plain.x, plain.y);
     check(`${name}: 끌지 않은 클릭은 그대로`, plain && (await page.evaluate(() => window.__clicks)) === 1, plain);
     await shot(page, `${name}-panned`);
@@ -239,7 +246,8 @@ for (const [name, size, touch] of [
     await page.reload();
     await page.locator(".room-view .room-svg").waitFor();
     await page.waitForTimeout(600);
-    await visBtn(page, "꾸미기").click();
+    await visBtn(page, "꾸미기 안내").click();
+    await visBtn(page, "지금 꾸미기").click();
     await page.waitForTimeout(400);
     const items = (await call(sky.cookie, "GET", `/homes/${slug}`)).json.home.items;
     const tulip = items.find((i) => i.key === "plant_tulip");

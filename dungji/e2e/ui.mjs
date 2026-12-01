@@ -145,7 +145,8 @@ await shoot(chrome, yun, VIEWS[1], `/h/${slug}`, "pad-care-tank", {
 });
 await shoot(chrome, yun, VIEWS[0], `/h/${slug}`, "phone-edit", {
   before: async (p) => {
-    await p.getByRole("button", { name: "꾸미기" }).click();
+    await p.getByRole("button", { name: "꾸미기 안내" }).click();
+    await p.getByRole("button", { name: "지금 꾸미기" }).click();
     await p.locator(".room-editable").first().dispatchEvent("pointerdown");
     await p.waitForTimeout(300);
   },
@@ -154,7 +155,8 @@ await shoot(chrome, yun, VIEWS[0], `/h/${slug}`, "phone-edit", {
 const SE = { name: "se", width: 375, height: 667, mobile: true };
 await shoot(chrome, yun, SE, `/h/${slug}`, "se-edit", {
   before: async (p) => {
-    await p.getByRole("button", { name: "꾸미기" }).click();
+    await p.getByRole("button", { name: "꾸미기 안내" }).click();
+    await p.getByRole("button", { name: "지금 꾸미기" }).click();
     // 바닥 물건(소파)을 골라야 돌리기가 나온다(벽 장식은 '다른 벽으로')
     await p.locator(`[data-item="${id("sofa_two")}"]`).focus();
     await p.keyboard.press("Enter");

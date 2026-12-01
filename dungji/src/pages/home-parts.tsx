@@ -10,6 +10,7 @@ import { josa } from "../lib/josa";
 import { daysSince, lastSeenLine } from "../lib/time";
 import { Petals, Icon, Stars as StarCount } from "../ui/icons";
 import { Sheet } from "../ui/sheet";
+import { HoldGuide } from "./hold-guide";
 import { FirstWeek, InviteCard, nextFirst, useInviteShare } from "./invite";
 import { NestPanel } from "./life";
 
@@ -199,19 +200,31 @@ export function subLine(home: HomeView, owner: boolean) {
 }
 
 /**
- * 오른쪽 유리 도구 줄: 꾸미기·상점과 '더 보기'. 넣어 두기와 옷 갈아입기는 방의 수납 가구·옷장(옷걸이)을 눌러 한다.
+ * 오른쪽 유리 도구 줄: 안내(ⓘ)·상점과 '더 보기'. 꾸미기는 방을 꾹 눌러 열고(src/room/hold.tsx), ⓘ 는 그 방법을 알리는 판과
+ * 길게 누를 수 없는 손을 위한 `지금 꾸미기` 단추를 연다. 넣어 두기와 옷 갈아입기는 방의 수납 가구·옷장(옷걸이)을 눌러 한다.
  * 상점 단추의 수는 열지 않은 선물(선물함은 상점 안에 있다).
  */
 export function ToolRail({ badge, onDecorate, onOpen }: { badge: number; onDecorate: () => void; onOpen: (kind: "shop" | "more") => void }) {
+  const [guide, setGuide] = useState(false);
+  const infoRef = useRef<HTMLButtonElement>(null);
   const items: [string, string, () => void, string?][] = [
-    ["decorate", "꾸미기", onDecorate],
+    ["info", "안내", () => setGuide((v) => !v), "꾸미기 안내"],
     ["bag", "상점", () => onOpen("shop"), badge > 0 ? `상점, 열지 않은 선물 ${badge}개` : undefined],
     ["more", "더 보기", () => onOpen("more")],
   ];
   return (
     <div className="rail frost" role="group" aria-label="블라썸에서 할 것">
       {items.map(([icon, label, run, aria]) => (
-        <button key={icon} type="button" className="rail-btn focus-ring" onClick={run} aria-label={aria}>
+        <button
+          key={icon}
+          ref={icon === "info" ? infoRef : undefined}
+          type="button"
+          className="rail-btn focus-ring"
+          onClick={run}
+          aria-label={aria}
+          aria-haspopup={icon === "info" ? "dialog" : undefined}
+          aria-expanded={icon === "info" ? guide : undefined}
+        >
           <Icon name={icon} className="rail-icon" />
           <span className="tnum rail-label">{label}</span>
           {icon === "bag" && badge > 0 && (
@@ -221,6 +234,19 @@ export function ToolRail({ badge, onDecorate, onOpen }: { badge: number; onDecor
           )}
         </button>
       ))}
+      {guide && (
+        <HoldGuide
+          anchor={infoRef.current}
+          onDecorate={() => {
+            setGuide(false);
+            onDecorate();
+          }}
+          onClose={(back) => {
+            setGuide(false);
+            if (back) infoRef.current?.focus();
+          }}
+        />
+      )}
     </div>
   );
 }

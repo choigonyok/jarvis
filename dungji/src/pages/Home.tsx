@@ -904,7 +904,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
               방 건너뛰기
             </a>
             <div ref={roomRef} className="sky home-sky">
-              <RoomZoom box={roomBox(home.size)} focus={proj(home.size / 2, home.size / 2, 0.8)} onMove={() => setMenu(null)} fill controls={zoomSlot}>
+              <RoomZoom box={roomBox(home.size)} focus={proj(home.size / 2, home.size / 2, 0.8)} onMove={() => setMenu(null)} fill controls={zoomSlot} onHold={calm ? startEditing : undefined}>
                 <Room
                   home={view}
                   phase={phase}
