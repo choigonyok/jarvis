@@ -1,5 +1,6 @@
 // 서 있는 그림(char-sprites.mjs) 밖의 그림을 PSD 에서 뽑는다: 침대에 누운 모습과, 머리에 쓰거나 몸에 두르는 것(모자·망토).
-// 서 있는 그림과 같은 비율 K, 같은 선 굵기, 같은 선 색(몸 색을 LINE 만큼 어둡게)으로 만든다.
+// 서 있는 그림과 같은 비율 K, 같은 선 굵기(그린 선을 2px 원판으로 넓힌 선 면적의 1.3배: outline.mjs 의 charThick), 같은 선 색
+// (몸 색을 LINE 만큼 어둡게)으로 만든다. 쓰는 것은 사용자가 칠한 테두리를 어둡게 하고 1.3배로 굵게 한다(darkenOutlines·thickenOutlines).
 //
 //   누운 모습: node --experimental-strip-types scripts/char-poses.mjs lie <누워용.psd>
 //     레이어 "곰눕2·토끼눕2·고냥눕2"(얼굴이 보임: 머리가 오른쪽 위, 발이 왼쪽 아래)와
@@ -31,12 +32,10 @@ import { join } from "node:path";
 import { initializeCanvas, readPsd } from "ag-psd";
 import { PNG } from "pngjs";
 import { COLORS } from "../shared/look.ts";
-import { darkenOutlines } from "./outline.mjs";
+import { charThick, darkenOutlines, thickenOutlines, thickenSoft } from "./outline.mjs";
 
 /** PSD 1px → 그림 K px(서 있는 그림과 같다) */
 const K = 881 / 881;
-/** 선을 두껍게 하는 반지름(원본 px) */
-const THICK = 2;
 /** 선 색: 몸 색을 LINE 만큼 어둡게(char-sprites.mjs 와 같은 값: 몸 색의 0.8배) */
 const LINE = Number(process.env.LINE ?? 0.2);
 /** 눈 색(서 있는 그림의 눈과 같다) */
@@ -336,17 +335,34 @@ function mergeMeta(path, add) {
   return next;
 }
 
-/** 몸처럼 칠한다: 두껍게 한 선은 몸 색을 LINE 만큼 어둡게, 그 밖의 그린 곳은 몸 색(eyes 가 있으면 그곳은 눈 색) */
+/**
+ * 몸처럼 칠한다: 두껍게 한 선(몫 0~1)은 몸 색을 LINE 만큼 어둡게 해 그린 곳 위에 그 몫만큼 겹치고, 그 밖의 그린 곳은 몸 색
+ * (eyes 가 있으면 그곳은 눈 색).
+ */
 function paint(rgba, thick, c, eyes) {
   const n = thick.length;
   const dark = darken(c, LINE);
   const out = new Uint8ClampedArray(n * 4);
   for (let i = 0; i < n; i++) {
-    if (eyes?.[i]) out.set([...EYE, 255], i * 4);
-    else if (thick[i]) out.set([...dark, 255], i * 4);
-    else if (rgba[i * 4 + 3] > 0) out.set([...c, rgba[i * 4 + 3]], i * 4);
+    if (eyes?.[i]) {
+      out.set([...EYE, 255], i * 4);
+      continue;
+    }
+    const t = thick[i];
+    const a = rgba[i * 4 + 3] / 255;
+    const al = t + (1 - t) * a;
+    if (!al) continue;
+    for (let k = 0; k < 3; k++) out[i * 4 + k] = Math.round((t * dark[k] + (1 - t) * a * c[k]) / al);
+    out[i * 4 + 3] = Math.round(al * 255);
   }
   return out;
+}
+
+/** 선 마스크(0/1)를 캐릭터 선 굵기로: 반지름은 charThick(그린 선 면적으로 정한다) */
+function thickLine(mask, W, H) {
+  const a = Float32Array.from(mask);
+  const r = charThick([{ a, w: W, h: H }]);
+  return { r, thick: thickenSoft(a, W, H, r) };
 }
 
 const LIE_CHARS = [
@@ -373,10 +389,11 @@ function lie(file) {
       const ink = inkOf(rgba, n);
       const eyes = pose === "face" ? inkInside(ink, W, H, FACE) : new Uint8Array(n);
       const line = ink.map((v, i) => (v && !eyes[i] ? 1 : 0));
-      const thick = dilate(line, W, H, THICK);
+      const { r, thick } = thickLine(line, W, H);
+      console.log(`${char} ${pose}: 선을 넓히는 반지름 ${r.toFixed(2)}px`);
       const eyeThick = dilate(eyes, W, H, 1);
       const b = bbox(rgba, W, H);
-      const pad = THICK + 4;
+      const pad = Math.ceil(r) + 4;
       const crop = { x0: b.x0 - pad, y0: b.y0 - pad, x1: b.x1 + pad, y1: b.y1 + pad };
       for (const [key, col] of Object.entries(COLORS))
         writeFileSync(join(outDir, `lie-${pose}-${key}.png`), PNG.sync.write(shrink(paint(rgba, thick, hex(col.base), eyeThick), W, crop, K)));
@@ -402,9 +419,9 @@ function ears(file) {
   const anchor = anchorOf(canvas(/^head_anchor/), W, H);
   for (const [char, layer] of EAR_LAYERS) {
     const rgba = canvas(layer);
-    const thick = dilate(inkOf(rgba, W * H), W, H, THICK);
+    const { thick, r } = thickLine(inkOf(rgba, W * H), W, H);
     const b = bbox(rgba, W, H);
-    const pad = THICK + 4;
+    const pad = Math.ceil(r) + 4;
     const crop = { x0: b.x0 - pad, y0: b.y0 - pad, x1: b.x1 + pad, y1: b.y1 + pad };
     const outDir = join("public/chars", char);
     for (const [key, col] of Object.entries(COLORS))
@@ -455,6 +472,7 @@ function wear(file, folder, pairs, { noInk = false, fit = [], dots = [] } = {}) 
       for (let i = 0; i < W * H; i++) if (edge[i]) rgba[i * 4 + 3] = 0;
     }
     darkenOutlines(rgba, W, H);
+    console.log(`${view}: 테두리`, JSON.stringify(thickenOutlines(rgba, W, H)));
     for (const [v, cx, cy, r] of dots) {
       if (v !== view) continue;
       for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++)

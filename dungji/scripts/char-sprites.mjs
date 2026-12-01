@@ -9,7 +9,8 @@
 // 세 캐릭터는 같은 몸에 머리·귀만 달라 줄이지 않고 PSD 크기 그대로(1px = 그림 1px) 뽑는다: 모든 캐릭터가 한 비율이다.
 //
 // 칠: 칠 레이어는 옷장의 색, 선 레이어는 그 색을 LINE 만큼 어둡게(색마다 같은 비율), 눈은 짙은 갈색. 방을 작게 볼 때도 보이게
-// 선은 THICK 만큼, 눈은 1px 두껍게 한다(그린 선의 부드러운 가장자리는 그대로 넓힌다).
+// 선은 THICK 만큼, 눈은 1px 두껍게 한다(그린 선의 부드러운 가장자리는 그대로 넓힌다). THICK 은 선 면적으로 정한다: 그린 선을
+// 2px 원판으로 넓힌 선의 1.3배(scripts/outline.mjs 의 LINE_WIDTH·charThick, 사용자가 정한 선 굵기).
 // 옷(상황복·시즌 옷·짝 옷)은 원래 그림 위에 겹치는 덧그림이다: 머리·귀가 아닌 부위(몸·팔·다리·꼬리)를 옷 바탕과 무늬로, 그 선을
 // 옷 색을 LINE 만큼 어둡게 칠하고, 그 위를 덮는 머리·귀 자리는 비운다.
 
@@ -18,14 +19,13 @@ import { join } from "node:path";
 import { initializeCanvas, readPsd } from "ag-psd";
 import { PNG } from "pngjs";
 import { COLORS, OUTFIT_FILLS } from "../shared/look.ts";
+import { charThick, thickenSoft } from "./outline.mjs";
 
 const [file, outRoot = "public/chars"] = process.argv.slice(2);
 if (!file) {
   console.error("node scripts/char-sprites.mjs <캐릭터.psd> [출력 폴더=public/chars]");
   process.exit(1);
 }
-/** 선을 두껍게 하는 반지름(원본 px) */
-const THICK = 2;
 /** 선 색: 몸(옷) 색을 LINE 만큼 어둡게. 0.2 는 몸 색의 0.8배(사용자가 정한 진하기: 캐릭터 색보다 20% 어둡게). */
 const LINE = Number(process.env.LINE ?? 0.2);
 const EYE = [0x3a, 0x2e, 0x2a];
@@ -49,6 +49,21 @@ const groupOf = (name) => {
   if (!g) throw new Error(`그룹 ${name} 이 없어요`);
   return g;
 };
+/** 선을 두껍게 하는 반지름(원본 px, 소수도): 앞·뒷모습의 모든 선 레이어를 BASE_THICK 원판으로 넓힌 면적의 LINE_WIDTH 배가 되게 */
+const THICK = (() => {
+  const lines = [];
+  (function walk(ls) {
+    for (const l of ls ?? []) {
+      if (l.children) walk(l.children);
+      else if (/line/.test(l.name ?? "") && l.imageData?.width) {
+        const { width: w, height: h, data } = l.imageData;
+        lines.push({ w, h, a: Float32Array.from({ length: w * h }, (_, i) => data[i * 4 + 3] / 255) });
+      }
+    }
+  })([groupOf("front"), groupOf("back")]);
+  return charThick(lines);
+})();
+console.log(`선을 넓히는 반지름 ${THICK.toFixed(2)}px`);
 /** PSD 의 캐릭터: 귀 그룹 ear_<캐릭터> 의 이름 */
 const CHARS = [...new Set(groupOf("front").children.map((l) => l.name?.match(/^ear_(\w+)$/)?.[1]).filter(Boolean))];
 
@@ -82,6 +97,16 @@ function thicken(p, r) {
   return { x0: p.x0 - r, y0: p.y0 - r, w, h, a };
 }
 
+/** 선을 원 모양으로 r 만큼(소수도) 넓힌다: 가장자리 한 칸은 걸친 만큼(outline.mjs 의 thickenSoft), 레이어는 그만큼 커진다 */
+function thickenLine(p, r) {
+  const R = Math.ceil(r);
+  const w = p.w + 2 * R;
+  const h = p.h + 2 * R;
+  const a = new Float32Array(w * h);
+  for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) a[(y + R) * w + x + R] = p.a[y * p.w + x];
+  return { x0: p.x0 - R, y0: p.y0 - R, w, h, a: thickenSoft(a, w, h, r) };
+}
+
 /**
  * 한 캐릭터·한 방향의 부위들(아래에서 위로): kind 는 fill(칠)·line(선), head 는 머리·귀(옷이 덮지 않는 곳).
  * 눈(eyes_…)은 따로: 이름 차례로 뜬 눈·감은 눈.
@@ -106,7 +131,7 @@ function partsOf(group, char) {
       if (only && !only[1].split(",").map((s) => s.trim()).includes(char)) continue;
       if (l.hidden) continue;
       const line = /line/.test(name);
-      parts.push({ name, kind: line ? "line" : "fill", head: head || /^head/.test(name), raw: alphaOf(l), p: line ? thicken(alphaOf(l), THICK) : alphaOf(l) });
+      parts.push({ name, kind: line ? "line" : "fill", head: head || /^head/.test(name), raw: alphaOf(l), p: line ? thickenLine(alphaOf(l), THICK) : alphaOf(l) });
     }
   })(group.children, false);
   eyes.sort((a, b) => a.name.localeCompare(b.name));
@@ -233,7 +258,7 @@ for (const char of CHARS) {
   for (const [dir, groupName] of VIEWS) {
     const { parts, eyes } = partsOf(groupOf(groupName), char);
     const b = bboxOf(parts.map((q) => q.raw));
-    const pad = THICK + 4;
+    const pad = Math.ceil(THICK) + 4;
     const crop = { x0: b.x0 - pad, y0: b.y0 - pad, x1: b.x1 + 1 + pad, y1: b.y1 + 1 + pad };
     for (const [key, col] of Object.entries(COLORS)) {
       const fill = hex(col.base);

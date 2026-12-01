@@ -24,7 +24,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { initializeCanvas, readPsd } from "ag-psd";
 import { PNG } from "pngjs";
-import { darkenOutlines } from "./outline.mjs";
+import { darkenOutlines, thickenOutlines } from "./outline.mjs";
 
 const [file, key, outArg, dataArg] = process.argv.slice(2);
 if (!file || !key) {
@@ -259,8 +259,9 @@ for (const [view, re, side] of [
   const f = floor(mask([parts.under, ...(parts.top ? [parts.top] : [])]));
   const v = { origin: f.origin };
   for (const [name, p] of Object.entries(parts)) {
-    // 사용자가 칠한 테두리를 OUTLINE 만큼 어둡게(앞 조각 넓히기는 원래 색으로 맞춘 뒤)
+    // 사용자가 칠한 테두리를 OUTLINE 만큼 어둡게(앞 조각 넓히기는 원래 색으로 맞춘 뒤), LINE_WIDTH 배로 굵게
     darkenOutlines(p.png.data, p.png.width, p.png.height);
+    thickenOutlines(p.png.data, p.png.width, p.png.height);
     const png = join(tmp, `${view}-${name}.png`);
     writeFileSync(png, PNG.sync.write(p.png));
     execFileSync("cwebp", ["-quiet", "-lossless", "-z", "9", png, "-o", join(OUT, `${view}-${name}.webp`)]);
