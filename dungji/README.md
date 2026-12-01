@@ -170,7 +170,7 @@ node --experimental-strip-types scripts/char-sprites.mjs <character_standing.psd
 node --experimental-strip-types scripts/char-poses.mjs lie <character_lying.psd>
 # 모자 위 귀와 쓰는 것: 모자·망토는 그린 방향의 레이어를 방향=레이어로 짝지어 기준점(서 있는 모습은 head_anchor…, 누운 모습은 anchor_lay·head_anchor_sleep…)과 함께 뽑는다
 node --experimental-strip-types scripts/char-poses.mjs ears <모자위귀.psd>   # 곰귀·토끼귀·고양귀 → public/chars/*/ears-se-<색>.png, meta.json 의 ears
-node --experimental-strip-types scripts/char-poses.mjs wear <산타.psd> hats/santa se=stand ne=stand2 lie-face=sleep2 lie-back=sleep1
+node --experimental-strip-types scripts/char-poses.mjs wear <clothes_santa_hat.psd> hats/santa --keep "se-under=hat front under" "se-over=hat front over" "ne-under=hat back under" "ne-over=hat back over"   # 산타 모자: 귀 아래 장·귀(<방향>-ears-<색>.png)·귀 위 장, 누운 모습(lie-*)은 예전 그림 그대로
 node --experimental-strip-types scripts/char-poses.mjs wear <산타망토.psd> capes/santa --no-ink "se=망또 앞" "ne=망또 뒤"
 # 생일 고깔모자·외계인 선글라스(한 PSD, stand22 가 둘이라 아래에서 몇 번째인지 #n). 고깔은 기준 캐릭터(앞모습 고양이, 그 밖은 곰)의 귀에 맞춰
 # 파여 있어 --fit 이 귀가 다른 캐릭터(토끼)의 뒷모습·누운 얼굴을 그 귀 모양대로 판다(char-poses.mjs 의 FRONT_EARS). 앞모습은 화면이 모자 위 귀를 얹는다

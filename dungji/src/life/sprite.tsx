@@ -136,13 +136,16 @@ const WEAR_VIEWS: WearView[] = ["se", "ne", "lie-face", "lie-back"];
  * 생일 고깔모자의 뒷모습·누운 얼굴은 캐릭터마다 그 귀 모양대로 판 그림(byChar)이다.
  * 누운 모습(lie-*)의 그림은 지금 누운 그림과 다른 누운 그림에 그려져, 기준점을 지금 누운 그림의 머리 가운데(모자)·눈 가운데(안경)에
  * 맞춘 값으로 둔다(public/<dir>/meta.json 도 같은 값).
+ * between: 귀 사이로 쓰는 모자(산타 모자). 캐릭터 PSD 와 같은 캔버스에 그려 서 있는 모습은 귀 아래 장(under)·캐릭터의 귀(<방향>-ears-<색>.png)·
+ * 귀 위 장(over) 차례로 몸과 같은 틀(뒷모습은 몸처럼 뒤집는다)에서 캐릭터 기준점에 겹친다. 누운 모습은 lie-* 한 장.
  */
-const WEAR_ART: Record<string, { dir: string; ears?: boolean } & Partial<Record<WearView, WearPart>>> = {
+const WEAR_ART: Record<string, { dir: string; ears?: boolean; between?: Record<"se" | "ne", Record<"under" | "over", WearPart>> } & Partial<Record<WearView, WearPart>>> = {
   hat_santa: {
     dir: "/hats/santa",
-    ears: true,
-    se: { w: 540, h: 446, anchor: [313, 657] },
-    ne: { w: 548, h: 414, anchor: [287, 546] },
+    between: {
+      se: { under: { w: 569, h: 459, anchor: [297, 664] }, over: { w: 469, h: 435, anchor: [235, 648] } },
+      ne: { under: { w: 576, h: 460, anchor: [256, 601] }, over: { w: 505, h: 413, anchor: [221, 601] } },
+    },
     "lie-face": { w: 384, h: 510, anchor: [-12, 349] },
     "lie-back": { w: 414, h: 475, anchor: [371, 90] },
   },
@@ -241,6 +244,10 @@ export function preloadSprites(looks: Pick<Look, "char" | "color" | "outfits" | 
           const p = art[k];
           if (p) urls.push(wearHref(art.dir, k, p, charName(l.char)));
         }
+      if (art?.between) {
+        for (const v of ["se", "ne"] as const) for (const k of ["under", "over"] as const) urls.push(`${art.dir}/${v}-${k}.png?v=${CHAR_ART}`);
+        if (COLORS[l.color]) urls.push(charArt(dir, `se-ears-${l.color}`), charArt(dir, `ne-ears-${l.color}`));
+      }
     }
     if (l.hat && WEAR_ART[l.hat]?.ears && COLORS[l.color]) urls.push(charArt(dir, `ears-se-${l.color}`));
   }
@@ -319,6 +326,21 @@ function wearImage(key: string | null | undefined, view: WearView, at: Pt, char:
   const p = art?.[view];
   if (!art || !p) return null;
   return <image href={wearHref(art.dir, view, p, char)} x={at[0] - p.anchor[0]} y={at[1] - p.anchor[1]} width={p.w} height={p.h} />;
+}
+
+/** 귀 사이로 쓰는 모자(between): 몸 그림 틀에서 귀 아래 장·귀·귀 위 장. 그런 모자가 아니면 없음 */
+function betweenImages(key: string | null | undefined, view: "se" | "ne", at: Pt, dirPath: string, color: string, m: Part) {
+  const b = key ? WEAR_ART[key]?.between?.[view] : undefined;
+  if (!key || !b) return null;
+  const dir = WEAR_ART[key].dir;
+  const one = (k: "under" | "over") => <image href={`${dir}/${view}-${k}.png?v=${CHAR_ART}`} x={at[0] - b[k].anchor[0]} y={at[1] - b[k].anchor[1]} width={b[k].w} height={b[k].h} />;
+  return (
+    <>
+      {one("under")}
+      <image href={charArt(dirPath, `${view}-ears-${color}`)} width={m.w} height={m.h} />
+      {one("over")}
+    </>
+  );
 }
 
 /** 모자 위 귀(앞모습): 가까운 귀가 모자 앞에 오는 모자를 쓰면 그 귀 그림을 캐릭터 그림의 기준점에 겹쳐 모자 위에 얹는다 */
@@ -413,6 +435,7 @@ export function SpriteCharacter({ v, part }: { v: CharView; part?: CharPart }) {
               {wearImage(v.look.glasses, front ? "se" : "ne", wearAt, charName(v.look.char))}
               {wearImage(v.look.cape, front ? "se" : "ne", wearAt, charName(v.look.char))}
               {wearImage(v.look.hat, front ? "se" : "ne", wearAt, charName(v.look.char))}
+              <g transform={bodyTurn}>{betweenImages(v.look.hat, img, m.anchor, dirPath, color, m)}</g>
               {front && earsImage(v.look.hat, metaOf(v.look.char).ears?.se, dirPath, color, m.anchor)}
             </g>
           </g>

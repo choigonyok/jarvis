@@ -130,12 +130,12 @@ const limbOf = (name) => {
 function partsOf(group, char) {
   const parts = [];
   const eyes = [];
-  (function walk(ls, head) {
+  (function walk(ls, head, inEar) {
     for (const l of ls ?? []) {
       const name = l.name ?? "";
       const ear = name.match(/^ear_(\w+)$/);
       if (l.children) {
-        if (ear ? ear[1] === char : !l.hidden) walk(l.children, head || Boolean(ear));
+        if (ear ? ear[1] === char : !l.hidden) walk(l.children, head || Boolean(ear), inEar || Boolean(ear));
         continue;
       }
       if (!l.imageData || !l.imageData.width) continue;
@@ -147,9 +147,9 @@ function partsOf(group, char) {
       if (only && !only[1].split(",").map((s) => s.trim()).includes(char)) continue;
       if (l.hidden && !only) continue;
       const line = /line/.test(name);
-      parts.push({ name, kind: line ? "line" : "fill", head: head || /^head/.test(name), limb: limbOf(name), raw: alphaOf(l), p: line ? thickenLine(alphaOf(l), THICK) : alphaOf(l) });
+      parts.push({ name, kind: line ? "line" : "fill", head: head || /^head/.test(name), ear: Boolean(inEar), limb: limbOf(name), raw: alphaOf(l), p: line ? thickenLine(alphaOf(l), THICK) : alphaOf(l) });
     }
-  })(group.children, false);
+  })(group.children, false, false);
   eyes.sort((a, b) => a.name.localeCompare(b.name));
   return { parts, eyes };
 }
@@ -322,6 +322,9 @@ for (const char of CHARS) {
       const line = darken(fill, LINE);
       const layers = parts.map((q) => ({ p: q.p, color: () => (q.kind === "line" ? line : fill) }));
       writeFileSync(join(outDir, `${dir}-${key}.png`), PNG.sync.write(compose(layers, crop)));
+      // 귀만(서 있는 그림과 같은 크기·자리): 귀 사이로 쓰는 모자(산타 모자)는 모자 아래 장·귀·모자 위 장 차례로 겹친다
+      const ears = parts.filter((q) => q.ear).map((q) => ({ p: q.p, color: () => (q.kind === "line" ? line : fill) }));
+      if (ears.length) writeFileSync(join(outDir, `${dir}-ears-${key}.png`), PNG.sync.write(compose(ears, crop)));
     }
     const cx = (b.x0 + b.x1) / 2;
     for (const [key, fill] of Object.entries(OUTFIT_FILLS)) {

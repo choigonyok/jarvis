@@ -537,8 +537,8 @@ const VIEWS = ["se", "ne", "lie-face", "lie-back"];
  * (다른 누운 그림에 그린 것은 head_anchor_sleep…: 그 기준점은 지금 누운 그림에 맞지 않아 src/life/sprite.tsx 의 WEAR_ART 처럼 옮겨 쓴다)
  */
 const ANCHORS = {
-  se: [/^head_anchor_stand/, /^head_anchor(?!_sleep)/],
-  ne: [/^head_anchor_stand/, /^head_anchor(?!_sleep)/],
+  se: [/^head_anchor_stand/, /^anchor_stand/, /^head_anchor(?!_sleep)/],
+  ne: [/^head_anchor_stand/, /^anchor_stand/, /^head_anchor(?!_sleep)/],
   "lie-face": [/^anchor_lay/, /^head_anchor_sleep/],
   "lie-back": [/^anchor_lay/, /^head_anchor_sleep/],
 };
@@ -549,7 +549,7 @@ const ANCHORS = {
  * fit(몸 PSD 들)을 주면 FRONT_EARS 에 적은 방향은 캐릭터마다 가까운 귀만큼 판 그림을 따로(크기·기준점은 같게) 만든다.
  * dots 는 [방향, x, y, r]: 그 방향 그림에 눈 색 점을 더한다.
  */
-function wear(file, folder, pairs, { noInk = false, fit = [], dots = [] } = {}) {
+function wear(file, folder, pairs, { noInk = false, fit = [], dots = [], keep = false } = {}) {
   const { W, H, canvas } = open(file);
   const bodies = fit.map(open);
   for (const b of bodies) if (b.W !== W || b.H !== H) throw new Error("--fit 의 PSD 는 그림 PSD 와 캔버스 크기가 같아야 해요");
@@ -567,7 +567,8 @@ function wear(file, folder, pairs, { noInk = false, fit = [], dots = [] } = {}) 
   mkdirSync(outDir, { recursive: true });
   const meta = {};
   for (const [view, layer] of pairs) {
-    if (!VIEWS.includes(view)) throw new Error(`모르는 방향이에요: ${view}`);
+    const base = view.replace(/-(under|over)$/, "");
+    if (!VIEWS.includes(base)) throw new Error(`모르는 방향이에요: ${view}`);
     const rgba = canvas(layer);
     if (noInk) {
       const edge = dilate(inkOf(rgba, W * H), W, H, 1);
@@ -596,7 +597,7 @@ function wear(file, folder, pairs, { noInk = false, fit = [], dots = [] } = {}) 
       }
     else writeFileSync(join(outDir, `${view}.png`), PNG.sync.write(shrink(rgba, W, crop, K)));
     let point = null;
-    for (const re of ANCHORS[view]) {
+    for (const re of ANCHORS[base]) {
       try {
         point = anchorOf(canvas(re), W, H);
         break;
@@ -607,7 +608,12 @@ function wear(file, folder, pairs, { noInk = false, fit = [], dots = [] } = {}) 
     if (!point) throw new Error(`${view} 의 기준점 레이어가 없어요`);
     meta[view] = { w: Math.round((crop.x1 - crop.x0) * K), h: Math.round((crop.y1 - crop.y0) * K), anchor: toSprite(point, crop), ...(ears ? { byChar: true } : {}) };
   }
-  writeFileSync(join(outDir, "meta.json"), JSON.stringify(meta, null, 2));
+  // --keep: 이번에 뽑지 않은 방향(새 그림이 없는 누운 모습)은 meta.json 의 것을 그대로 둔다
+  const metaPath = join(outDir, "meta.json");
+  const kept = keep && existsSync(metaPath) ? JSON.parse(readFileSync(metaPath, "utf8")) : {};
+  const drawn = new Set(Object.keys(meta).map((v) => v.replace(/-(under|over)$/, "")));
+  for (const v of Object.keys(kept)) if (drawn.has(v.replace(/-(under|over)$/, ""))) delete kept[v];
+  writeFileSync(metaPath, JSON.stringify({ ...kept, ...meta }, null, 2));
   console.log(folder, JSON.stringify(meta));
 }
 
@@ -623,7 +629,7 @@ const dots = option("dot").map((v) => {
 });
 if (mode === "lie" && file) lie(file);
 else if (mode === "ears" && file) ears(file);
-else if (mode === "wear" && file && folder && pairs.length) wear(file, folder, pairs, { noInk: rest.includes("--no-ink"), fit, dots });
+else if (mode === "wear" && file && folder && pairs.length) wear(file, folder, pairs, { noInk: rest.includes("--no-ink"), keep: rest.includes("--keep"), fit, dots });
 else {
   console.error("node scripts/char-poses.mjs lie <누워용.psd>\nnode scripts/char-poses.mjs ears <모자위귀.psd>\nnode scripts/char-poses.mjs wear <그림.psd> <폴더> [--no-ink] [--fit=<몸.psd>,…] [--dot=<방향>:<x>,<y>,<r>] <방향>=<레이어> …");
   process.exit(1);

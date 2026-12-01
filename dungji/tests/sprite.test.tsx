@@ -18,7 +18,7 @@ type CharMeta = {
   lie: Record<"face" | "back", { w: number; h: number; head: Pt; anchor: Pt }>;
   ears: { se: { w: number; h: number; anchor: Pt } };
 };
-type HatMeta = Record<"se" | "ne" | "lie-face" | "lie-back", { w: number; h: number; anchor: Pt; byChar?: boolean }>;
+type HatMeta = Record<"se-under" | "se-over" | "ne-under" | "ne-over" | "lie-face" | "lie-back", { w: number; h: number; anchor: Pt; byChar?: boolean }>;
 type CapeMeta = Record<"se" | "ne", { w: number; h: number; anchor: Pt }>;
 
 const CHARS = ["bear", "rabbit", "cat"] as const;
@@ -44,25 +44,53 @@ describe("손으로 그린 사람: 누운 그림과 모자", () => {
     for (const c of CHARS)
       for (const color of Object.keys(COLORS))
         for (const side of ["lie-face", "lie-back", "se", "ne"]) expect(existsSync(`public/chars/${c}/${side}-${color}.png`), `${c} ${side} ${color}`).toBe(true);
-    for (const k of ["se", "ne", "lie-face", "lie-back"]) expect(existsSync(`public/hats/santa/${k}.png`), k).toBe(true);
+    for (const k of ["se-under", "se-over", "ne-under", "ne-over", "lie-face", "lie-back"]) expect(existsSync(`public/hats/santa/${k}.png`), k).toBe(true);
+    for (const c of CHARS) for (const color of Object.keys(COLORS)) for (const d of ["se", "ne"]) expect(existsSync(`public/chars/${c}/${d}-ears-${color}.png`), `${c} ${d} ears ${color}`).toBe(true);
     for (const k of ["se", "ne"]) expect(existsSync(`public/capes/santa/${k}.png`), k).toBe(true);
     for (const c of CHARS) for (const color of Object.keys(COLORS)) expect(existsSync(`public/chars/${c}/ears-se-${color}.png`), `${c} ears ${color}`).toBe(true);
   });
 
-  it("산타 모자를 쓰면 앞모습에서 가까운 귀를 기준점에 맞춰 모자 위에 얹는다(뒷모습·잘 때·모자 없을 때는 없다)", () => {
+  it("생일 고깔모자를 쓰면 앞모습에서 가까운 귀를 기준점에 맞춰 모자 위에 얹는다(뒷모습·잘 때·모자 없을 때는 없다)", () => {
     for (const c of CHARS) {
       const m = metaOf(c);
       for (const face of [0, Math.PI / 2]) {
-        const svg = markup(view(c, "stand", face));
+        const svg = markup(view(c, "stand", face, "hat_party"));
         const ears = image(svg, `/chars/${c}/ears-se-color_palesky.png`);
         expect(ears, `${c} ${face}`).toEqual({ x: m.se.anchor[0] - m.ears.se.anchor[0], y: m.se.anchor[1] - m.ears.se.anchor[1], w: m.ears.se.w, h: m.ears.se.h });
-        expect(svg.indexOf("/hats/santa/se.png")).toBeLessThan(svg.indexOf("/ears-se-"));
+        expect(svg.indexOf("/hats/party/se.png")).toBeLessThan(svg.indexOf("/ears-se-"));
       }
-      for (const face of [-Math.PI / 2, Math.PI]) expect(markup(view(c, "stand", face))).not.toContain("/ears-se-");
-      for (const face of [0, Math.PI / 2, -Math.PI / 2, Math.PI]) expect(markup(view(c, "sleep", face))).not.toContain("/ears-se-");
+      for (const face of [-Math.PI / 2, Math.PI]) expect(markup(view(c, "stand", face, "hat_party"))).not.toContain("/ears-se-");
+      for (const face of [0, Math.PI / 2, -Math.PI / 2, Math.PI]) expect(markup(view(c, "sleep", face, "hat_party"))).not.toContain("/ears-se-");
       expect(markup(view(c, "stand", 0, null))).not.toContain("/ears-se-");
-      expect(markup(view(c, "stand", 0, "hat_beret"))).not.toContain("/ears-se-");
+      expect(markup(view(c, "stand", 0, "hat_santa"))).not.toContain("/ears-se-");
       expect(markup(view(c, "stand", 0, null, "cape_santa"))).not.toContain("/ears-se-");
+    }
+  });
+
+  it("산타 모자는 귀 사이로 쓴다: 몸 틀에서 모자 아래 장·그 캐릭터의 귀·모자 위 장 차례로 캐릭터 기준점에 겹친다(서 있든 걷든)", () => {
+    for (const c of CHARS) {
+      const m = metaOf(c);
+      for (const pose of ["stand", "walk"] as Pose[])
+        for (const [dir, face] of [
+          ["se", 0],
+          ["se", Math.PI / 2],
+          ["ne", -Math.PI / 2],
+          ["ne", Math.PI],
+        ] as const) {
+          const svg = markup({ ...view(c, pose, face), t: 131 });
+          const a = m[dir].anchor;
+          for (const k of ["under", "over"] as const) {
+            const p = santa[`${dir}-${k}`];
+            expect(image(svg, `/hats/santa/${dir}-${k}.png`), `${c} ${pose} ${dir} ${k}`).toEqual({ x: a[0] - p.anchor[0], y: a[1] - p.anchor[1], w: p.w, h: p.h });
+          }
+          expect(image(svg, `/chars/${c}/${dir}-ears-color_palesky.png`)).toEqual({ x: 0, y: 0, w: m[dir].w, h: m[dir].h });
+          const at = (path: string) => svg.indexOf(path);
+          expect(at(`/hats/santa/${dir}-under`)).toBeLessThan(at(`/${dir}-ears-`));
+          expect(at(`/${dir}-ears-`)).toBeLessThan(at(`/hats/santa/${dir}-over`));
+          if (dir === "se") expect(at("/se-eyes-")).toBeLessThan(at("/hats/santa/"));
+          if (dir === "ne") expect(svg.slice(0, at("/hats/santa/")).lastIndexOf("<g ")).toBe(svg.lastIndexOf(`<g transform="matrix(-1 0 0 1 ${2 * m.ne.feet[0]} 0)">`, at("/hats/santa/")));
+        }
+      for (const face of [0, Math.PI]) expect(markup(view(c, "sleep", face))).not.toContain("-ears-");
     }
   });
 
@@ -200,9 +228,10 @@ describe("손으로 그린 사람: 누운 그림과 모자", () => {
         const svg = markup(view(c, "stand", face));
         const body = image(svg, `/chars/${c}/${dir}-color_palesky.png`);
         expect(body, `${c} ${dir}`).toEqual({ x: 0, y: 0, w: m[dir].w, h: m[dir].h });
-        const hat = image(svg, `/hats/santa/${dir}.png`);
-        const wa = wearAt(m, dir);
-        expect(hat, `${c} ${dir}`).toEqual({ x: wa[0] - santa[dir].anchor[0], y: wa[1] - santa[dir].anchor[1], w: santa[dir].w, h: santa[dir].h });
+        const hat = image(svg, `/hats/santa/${dir}-under.png`);
+        const a = m[dir].anchor;
+        const p = santa[`${dir}-under`];
+        expect(hat, `${c} ${dir}`).toEqual({ x: a[0] - p.anchor[0], y: a[1] - p.anchor[1], w: p.w, h: p.h });
       }
     }
   });
@@ -213,8 +242,8 @@ describe("손으로 그린 사람: 누운 그림과 모자", () => {
       const m = metaOf(c);
       const turn = `matrix(-1 0 0 1 ${2 * m.ne.feet[0]} 0)`;
       for (const pose of ["stand", "walk"] as Pose[]) {
-        const one = markup({ ...view(c, pose, -Math.PI / 2, "hat_santa"), t: 131 });
-        const eleven = markup({ ...view(c, pose, Math.PI, "hat_santa"), t: 131 });
+        const one = markup({ ...view(c, pose, -Math.PI / 2, "hat_party"), t: 131 });
+        const eleven = markup({ ...view(c, pose, Math.PI, "hat_party"), t: 131 });
         // 몸(옷·걷는 층 포함)은 한 번 더 뒤집는 묶음 안
         expect(one, `${c} ${pose}`).toContain(`<g transform="${turn}">`);
         expect(eleven, `${c} ${pose}`).toContain(`<g transform="${turn}">`);
@@ -223,7 +252,7 @@ describe("손으로 그린 사람: 누운 그림과 모자", () => {
         expect(outerFlip(eleven), `${c} ${pose}`).toBe(true);
         // 모자는 몸 묶음 밖
         const body = one.slice(one.indexOf(`<g transform="${turn}">`));
-        expect(body.indexOf("/hats/santa/")).toBeGreaterThan(body.indexOf("</g>"));
+        expect(body.indexOf("/hats/party/")).toBeGreaterThan(body.indexOf("</g>"));
       }
       // 앞모습에는 뒤집는 묶음이 없다
       expect(markup(view(c, "stand", 0))).not.toContain("matrix(-1 ");
