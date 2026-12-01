@@ -19,22 +19,22 @@ type Part = { w: number; h: number; anchor: Pt };
  */
 const META: Record<string, { se: Meta; ne: Meta; lie: { face: LieMeta; back: LieMeta }; ears: { se: Part } }> = {
   cat: {
-    se: { w: 191, h: 300, feet: [96, 295], anchor: [103, 213] },
-    ne: { w: 190, h: 297, feet: [95, 292], anchor: [92, 213] },
-    lie: { face: { w: 297, h: 219, head: [151, 107], headR: 95, anchor: [73, 130] }, back: { w: 296, h: 221, head: [137, 116], headR: 95, anchor: [68, 142] } },
-    ears: { se: { w: 51, h: 48, anchor: [80, 148] } },
+    se: { w: 561, h: 881, feet: [281, 867], anchor: [303, 626] },
+    ne: { w: 557, h: 872, feet: [279, 858], anchor: [271, 626] },
+    lie: { face: { w: 872, h: 642, head: [442, 314], headR: 280, anchor: [214, 383] }, back: { w: 870, h: 650, head: [402, 340], headR: 280, anchor: [199, 418] } },
+    ears: { se: { w: 151, h: 140, anchor: [234, 435] } },
   },
   bear: {
-    se: { w: 191, h: 280, feet: [96, 275], anchor: [103, 193] },
-    ne: { w: 190, h: 276, feet: [95, 271], anchor: [92, 192] },
-    lie: { face: { w: 274, h: 204, head: [151, 93], headR: 95, anchor: [73, 116] }, back: { w: 274, h: 214, head: [115, 116], headR: 95, anchor: [46, 143] } },
-    ears: { se: { w: 70, h: 51, anchor: [80, 152] } },
+    se: { w: 561, h: 823, feet: [281, 809], anchor: [303, 568] },
+    ne: { w: 557, h: 811, feet: [279, 797], anchor: [271, 565] },
+    lie: { face: { w: 804, h: 600, head: [442, 272], headR: 280, anchor: [214, 341] }, back: { w: 806, h: 628, head: [337, 341], headR: 280, anchor: [134, 419] } },
+    ears: { se: { w: 207, h: 151, anchor: [234, 448] } },
   },
   rabbit: {
-    se: { w: 191, h: 325, feet: [96, 320], anchor: [103, 238] },
-    ne: { w: 190, h: 320, feet: [95, 316], anchor: [92, 236] },
-    lie: { face: { w: 305, h: 231, head: [151, 119], headR: 95, anchor: [73, 143] }, back: { w: 307, h: 235, head: [148, 116], headR: 95, anchor: [79, 142] } },
-    ears: { se: { w: 70, h: 98, anchor: [78, 199] } },
+    se: { w: 561, h: 955, feet: [281, 941], anchor: [303, 700] },
+    ne: { w: 557, h: 941, feet: [279, 927], anchor: [271, 695] },
+    lie: { face: { w: 895, h: 678, head: [442, 350], headR: 280, anchor: [214, 419] }, back: { w: 903, h: 691, head: [435, 340], headR: 280, anchor: [232, 418] } },
+    ears: { se: { w: 207, h: 288, anchor: [230, 585] } },
   },
 };
 type WearView = "se" | "ne" | "lie-face" | "lie-back";
@@ -51,34 +51,34 @@ const WEAR_ART: Record<string, { dir: string; ears?: boolean } & Partial<Record<
   hat_santa: {
     dir: "/hats/santa",
     ears: true,
-    se: { w: 184, h: 152, anchor: [107, 224] },
-    ne: { w: 187, h: 141, anchor: [98, 186] },
-    "lie-face": { w: 131, h: 174, anchor: [-50, 126] },
-    "lie-back": { w: 141, h: 162, anchor: [24, 65] },
+    se: { w: 540, h: 446, anchor: [313, 657] },
+    ne: { w: 548, h: 414, anchor: [287, 546] },
+    "lie-face": { w: 384, h: 510, anchor: [-148, 371] },
+    "lie-back": { w: 414, h: 475, anchor: [70, 190] },
   },
   hat_party: {
     dir: "/hats/party",
     ears: true,
-    se: { w: 96, h: 104, anchor: [63, 227] },
-    ne: { w: 97, h: 107, anchor: [53, 211], byChar: true },
-    "lie-face": { w: 74, h: 43, anchor: [-125, 97], byChar: true },
-    "lie-back": { w: 93, h: 90, anchor: [41, 17] },
+    se: { w: 281, h: 306, anchor: [186, 667] },
+    ne: { w: 284, h: 313, anchor: [156, 620], byChar: true },
+    "lie-face": { w: 217, h: 127, anchor: [-366, 286], byChar: true },
+    "lie-back": { w: 274, h: 265, anchor: [119, 49] },
   },
   glasses_alien: {
     dir: "/glasses/alien",
-    se: { w: 84, h: 63, anchor: [-5, 98] },
-    ne: { w: 24, h: 29, anchor: [-76, 124] },
-    "lie-face": { w: 89, h: 62, anchor: [-49, 119] },
-    "lie-back": { w: 89, h: 62, anchor: [-19, 99] },
+    se: { w: 246, h: 184, anchor: [-15, 287] },
+    ne: { w: 70, h: 85, anchor: [-222, 364] },
+    "lie-face": { w: 260, h: 183, anchor: [-143, 351] },
+    "lie-back": { w: 260, h: 183, anchor: [-56, 290] },
   },
   cape_santa: {
     dir: "/capes/santa",
-    se: { w: 159, h: 79, anchor: [86, 29] },
-    ne: { w: 161, h: 91, anchor: [77, 37] },
+    se: { w: 468, h: 233, anchor: [252, 86] },
+    ne: { w: 474, h: 268, anchor: [226, 108] },
   },
 };
-/** 그림 1px 의 방 화면 길이: 모든 캐릭터가 한 비율로 줄어 있어 하나다(고양이 앞모습 300px 가 방에서 38) */
-const S = 38 / 300;
+/** 그림 1px 의 방 화면 길이: 모든 캐릭터가 한 비율로 줄어 있어 하나다(고양이 앞모습 881px 가 방에서 38) */
+const S = 38 / 881;
 /** 누운 머리 가운데의 높이: 자리 높이(요 위)에서 베개 두께와 머리 반지름만큼 위, 베개에 조금 묻힌다(방 단위) */
 const HEAD_Z = 0.34;
 /** 누운 머리 가운데를 자리(베개 가운데)에서 머리맡 쪽으로 옮기는 거리(방 단위): 머리는 베개 안쪽에, 몸은 요 위에 */

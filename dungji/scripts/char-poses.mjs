@@ -33,7 +33,7 @@ import { PNG } from "pngjs";
 import { COLORS } from "../shared/look.ts";
 
 /** PSD 1px → 그림 K px(서 있는 그림과 같다) */
-const K = 300 / 881;
+const K = 881 / 881;
 /** 선을 두껍게 하는 반지름(원본 px) */
 const THICK = 2;
 /** 선 색: 몸 색을 LINE 만큼 어둡게 */

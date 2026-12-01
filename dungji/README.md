@@ -134,7 +134,7 @@ node --experimental-sqlite e2e/oauth.mjs http://localhost:8795 .wrangler-test [c
 node --experimental-sqlite e2e/more.mjs    # 76가지(별, 생일·찜, 시즌, 포장 선물·꼬리표, 각인, 몸짓·네컷, 짝 옷·상황복, 패스, 방 저장, 날씨 장수, 동물, 위젯, 집들이 투표·정산)
 # 사람 그림 점검: vite 개발 서버의 /chars.html?poses=stand,walk,sit&looks=0,1(몸짓마다 여덟 방향, &hat=hat_santa·&cape=·&glasses=glasses_alien 면 모두 그것을)
 # 잠든 사람 점검: /bedsheet.html(침대·싱글 침대·요를 네 방향으로, 자리마다 눕힌다. &hat=hat_santa, &glasses=glasses_alien, &night=1, &chars=classic)
-# 캐릭터 그림 만들기: PSD 의 5시·뒷모습·"눈" 레이어에서 방향·색마다 그림을 뽑는다(세 캐릭터 모두 같은 비율)
+# 캐릭터 그림 만들기: PSD 의 5시·뒷모습·"눈" 레이어에서 방향·색마다 그림을 뽑는다(세 캐릭터 모두 같은 비율, 줄이지 않고 PSD 크기 그대로)
 # 앞모습 걷기도 함께: WALK=<걷기.psd>(프레임 애니메이션, 프레임마다 켜진 레이어만 본다. 고양이로 그린 걷는 그림의 몸·다리에 곰·토끼는 제 머리를 얹는다)
 WALK=<걷기.psd> node --experimental-strip-types scripts/char-sprites.mjs <고양이.psd> public/chars/cat
 WALK=<걷기.psd> node --experimental-strip-types scripts/char-sprites.mjs <곰토끼.psd> public/chars/bear 곰5 곰2
@@ -149,7 +149,7 @@ node --experimental-strip-types scripts/char-poses.mjs wear <산타망토.psd> c
 node --experimental-strip-types scripts/char-poses.mjs wear <왹져썬구리랑생일꼬깔콘.psd> hats/party --fit=<곰토끼.psd>,<누워용.psd> "se=stand22#2" ne=stand1 lie-face=sleep2 lie-back=sleep1
 node --experimental-strip-types scripts/char-poses.mjs wear <왹져썬구리랑생일꼬깔콘.psd> glasses/alien --dot=lie-back:503,352,10 "se=stand22#1" ne=stand11 lie-face=sleep11 lie-back=sleep22
 # 그림을 다시 뽑으면 meta.json 의 크기·기준점을 src/life/sprite.tsx 의 META·WEAR_ART 에 옮긴다(tests/sprite.test.tsx 가 둘을 견준다). 걷기 프레임(WALK=)은 뽑아 두지만 화면은 쓰지 않는다 - 걸으면 서 있는 그림이 통통 튄다
-# 현관의 큰 그림: 같은 그림을 두 배로, 서 있는 둘의 색만(SIZE=600 ONLY=color_palesky … public/entry/bear 곰5 곰2, 토끼는 color_palepink)
+# 현관의 큰 그림: 같은 그림을 600px 로, 서 있는 둘의 색만(SIZE=600 ONLY=color_palesky … public/entry/bear 곰5 곰2, 토끼는 color_palepink)
 # 링크 카드 그림(public/og.png): 현관을 띄워 두고 찍는다
 node e2e/og.mjs [http://127.0.0.1:8788]
 # 앱 아이콘(public/icon-180·192·512.png): public/icon.svg 를 굽는다. 이름을 곁들인 로고는 icons/logo.svg·logo-night.svg(web/DESIGN.md '블라썸의 로고')

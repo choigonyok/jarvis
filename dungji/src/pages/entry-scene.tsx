@@ -1,7 +1,7 @@
 // 현관의 그림: 화면 가득 방의 안쪽 모서리. 왼쪽 벽은 곰의 연하늘, 오른쪽 벽은 토끼의 연분홍이고,
 // 두 벽 사이에 '블라썸'이 적힌 리본 한 장이 걸려 있다. 한 끝은 곰의 벽에, 다른 끝은 토끼의 벽에 꽃핀으로 꽂혔다. 그 아래 둘이 서서 맞이한다.
 // 벽의 기울기는 방 그림과 같은 비율(가로 2 : 세로 1)이고, 리본과 꽃핀은 캐릭터처럼 옅은 몸에 제 색의 어두운 선이다.
-// 자리와 크기는 styles.css 의 '현관'이 한 단위(--u)로 정한다. 그림은 scripts/char-sprites.mjs 가 PSD 에서 두 배로 뽑은 것.
+// 자리와 크기는 styles.css 의 '현관'이 한 단위(--u)로 정한다. 그림은 scripts/char-sprites.mjs 가 PSD 에서 600px 로 뽑은 것.
 
 import { useEffect, useId, useState } from "react";
 import { phaseOf } from "../lib/time";
