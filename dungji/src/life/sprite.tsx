@@ -1,7 +1,9 @@
 // 손으로 그린 캐릭터(곰·토끼·고양이, PSD 에서 뽑은 그림, scripts/char-sprites.mjs·char-poses.mjs)로 사람을 그린다.
+// 캐릭터 PSD 의 뒷모습(back)은 11시(왼쪽 위)를 보는 그림이라 11시에는 그대로, 1시에는 발을 축으로 뒤집어 쓴다(머리·몸·꼬리·옷·
+// 걷는 층 모두). 모자·망토·안경의 뒷모습 그림은 1시를 보는 그림이라 1시에 그대로, 11시에 뒤집는다(BACK_WEAR).
 // 그림은 서 있는 모습과 누운 모습이고 몸짓은 그림을 움직여 낸다: 걸으면 팔·다리를 앞뒤로 흔들며 걸음마다 살짝 뜨고,
-// 기쁘면 폴짝, 앉으면 그 판 위에, 자면 누운 그림의 머리를 베개 위에. 방향은 네 대각선: 5시(오른쪽 아래)와 1시(오른쪽 위, 뒷모습) 그림을 쓰고 7시·11시는 좌우로
-// 뒤집는다. 안경·망토·모자는 캐릭터 그림의 기준점(anchor)에 그 그림의 기준점을 겹쳐 얹는다(몸·옷·눈 위에 안경과 망토, 그 위에 모자).
+// 기쁘면 폴짝, 앉으면 그 판 위에, 자면 누운 그림의 머리를 베개 위에. 방향은 네 대각선: 5시(오른쪽 아래)와 뒷모습 그림을 쓰고 7시는 좌우로
+// 뒤집는다(뒷모습은 맨 위 설명대로). 안경·망토·모자는 캐릭터 그림의 기준점(anchor)에 그 그림의 기준점을 겹쳐 얹는다(몸·옷·눈 위에 안경과 망토, 그 위에 모자).
 // 앞모습에서 가까운 귀가 모자 앞에 오는 모자(산타·생일 고깔)를 쓰면 그 귀(사용자가 그린 모자 위 귀)를 같은 방식으로 모자 위에 얹는다.
 
 import { Fragment } from "react";
@@ -172,6 +174,12 @@ const WEAR_ART: Record<string, { dir: string; ears?: boolean } & Partial<Record<
 export const SPRITE_PX = 38 / 881;
 const S = SPRITE_PX;
 /**
+ * 뒷모습에서 모자·망토·안경을 얹는 점: 캐릭터 뒷모습 그림(11시를 봄, 뒤집기 전)의 기준점(anchor)에서 이만큼(그림 px) 옮긴 점을
+ * 1시로 뒤집은 몸 위에 둔다. 쓰는 것의 뒷모습 그림은 예전 1시 그림(IMG_3108 의 '거냥이 1시')에 맞춰 그려졌고, 지금 뒷모습을 뒤집어
+ * 그 그림과 실루엣을 겹치면(95% 겹침) 예전 기준점이 여기에 온다. 세 캐릭터는 몸이 같아 하나다.
+ */
+export const BACK_WEAR: Pt = [22, 15];
+/**
  * 누운 그림을 머리 가운데를 축으로 돌리는 각도(도, 얼굴·뒤통수 그림 기준). 음수면 발 쪽이 내려가 상체가 서서
  * 베개에 기대 앉은 듯 보인다. 뒤집어 쓰는 방향은 반대로 돌려 네 방향이 같은 자세다. 손으로 그린 침대는 그림에 그려 둔
  * 자세(CharView 의 tilt)를 쓴다.
@@ -284,10 +292,10 @@ export function farArm(layers: WalkLayer[]) {
 /**
  * 걷는 동안 팔·다리 한 층의 움직임(그림 px 의 SVG transform): 팔은 어깨(몸에 붙은 점)를 축으로 앞뒤로 돌리고, 다리는 그 점의
  * 높이를 축으로 앞뒤로 기울인다(skewX - 돌리면 짧고 넓은 발의 윗가장자리가 몸에서 떨어져 틈이 보인다, 팔을 기울이면 늘어나 보인다).
- * 앞은 보는 쪽(그림의 오른쪽, 7시·11시는 그림째 뒤집힌다).
+ * 앞은 보는 쪽(앞모습 그림은 오른쪽, 뒷모습 그림은 왼쪽 - 화면이 방향에 맞춰 그림째 뒤집는다).
  * 왼다리와 오른팔이 함께, 오른다리와 왼팔이 함께 나가고, 앞으로 내딛는 동안 다리를 든다.
  * 같은 종류에서 먼저(아래에) 그리는 것이 먼 쪽이다(farArm). 뒷모습처럼 다리가 하나면 그 다리가 가까운 다리.
- * back 은 뒷모습 그림(팔을 덜 돌린다, ARM_SWING_BACK).
+ * back 은 뒷모습 그림: 11시를 보는 그림이라 앞이 그림의 왼쪽이고, 팔을 덜 돌린다(ARM_SWING_BACK).
  */
 export function limbMove(layers: WalkLayer[], i: number, t: number, back = false): string | null {
   const l = layers[i];
@@ -296,7 +304,7 @@ export function limbMove(layers: WalkLayer[], i: number, t: number, back = false
   const far = !leg && farArm(layers) === i;
   const ph = (t / 1000) * Math.PI * 2 * WALK_HZ;
   const sign = (l.limb.endsWith("_l") ? 1 : -1) * (leg ? 1 : -1);
-  let deg = Math.sin(ph) * sign * (leg ? LEG_SWING : back ? ARM_SWING_BACK : ARM_SWING);
+  let deg = Math.sin(ph) * sign * (leg ? LEG_SWING : back ? ARM_SWING_BACK : ARM_SWING) * (back ? -1 : 1);
   if (far) deg *= FAR_ARM;
   if (!leg) return `rotate(${(-deg).toFixed(2)} ${l.pivot[0]} ${l.pivot[1]})`;
   const lift = Math.max(0, Math.cos(ph) * sign) * STEP_LIFT;
@@ -367,6 +375,9 @@ export function SpriteCharacter({ v, part }: { v: CharView; part?: CharPart }) {
   const flip = lying ? lieLeft : mirror;
   const place = `translate(${fx.toFixed(2)} ${fy.toFixed(2)}) rotate(${rot.toFixed(1)}) scale(${flip ? -1 : 1} ${squash.toFixed(3)}) translate(${(-ax).toFixed(2)} ${(-ay).toFixed(2)})`;
   const top = fy - (m.feet[1] - 8) * S;
+  // 뒷모습: 몸 그림은 발을 지나는 세로줄을 축으로 한 번 더 뒤집고(11시 그림 → 1시), 쓰는 것은 뒤집은 몸에서 예전 기준점이 오는 자리에
+  const bodyTurn = front ? undefined : `matrix(-1 0 0 1 ${2 * m.feet[0]} 0)`;
+  const wearAt: Pt = front ? m.anchor : [2 * m.feet[0] - (m.anchor[0] + BACK_WEAR[0]), m.anchor[1] + BACK_WEAR[1]];
 
   return (
     <g opacity={v.fade ?? 1}>
@@ -375,31 +386,33 @@ export function SpriteCharacter({ v, part }: { v: CharView; part?: CharPart }) {
           {!lying && v.pose !== "ride" && <ellipse cx={fx} cy={proj(v.x, v.y, v.z - sink)[1]} rx={11 - lift * 18} ry={5 - lift * 8} fill="rgba(40,30,20,0.2)" />}
           <g transform={place}>
             <g transform={`scale(${S})`}>
-              {walking ? (
-                m.walk.map((w, i) => {
-                  // 옷을 입으면 머리가 아닌 층은 옷 그림만: 옷 그림이 그 층을 빈틈없이 덮어, 몸 색을 밑에 깔면 팔·다리의 부드러운
-                  // 가장자리로 몸 색이 비쳐 옷 무늬에 이음새가 보인다
-                  const key = outfit && !w.head ? outfit : color;
-                  const layer = <image href={charArt(dirPath, `${img}-w${i}-${key}`)} x={w.at[0]} y={w.at[1]} width={w.w} height={w.h} />;
-                  const move = limbMove(m.walk, i, t, !front);
-                  return move ? (
-                    <g key={i} transform={move}>
-                      {layer}
-                    </g>
-                  ) : (
-                    <Fragment key={i}>{layer}</Fragment>
-                  );
-                })
-              ) : (
-                <>
-                  <image href={charArt(dirPath, `${img}-${color}`)} width={m.w} height={m.h} />
-                  {outfit && <image href={charArt(dirPath, `${img}-${outfit}`)} width={m.w} height={m.h} />}
-                </>
-              )}
+              <g transform={bodyTurn}>
+                {walking ? (
+                  m.walk.map((w, i) => {
+                    // 옷을 입으면 머리가 아닌 층은 옷 그림만: 옷 그림이 그 층을 빈틈없이 덮어, 몸 색을 밑에 깔면 팔·다리의 부드러운
+                    // 가장자리로 몸 색이 비쳐 옷 무늬에 이음새가 보인다
+                    const key = outfit && !w.head ? outfit : color;
+                    const layer = <image href={charArt(dirPath, `${img}-w${i}-${key}`)} x={w.at[0]} y={w.at[1]} width={w.w} height={w.h} />;
+                    const move = limbMove(m.walk, i, t, !front);
+                    return move ? (
+                      <g key={i} transform={move}>
+                        {layer}
+                      </g>
+                    ) : (
+                      <Fragment key={i}>{layer}</Fragment>
+                    );
+                  })
+                ) : (
+                  <>
+                    <image href={charArt(dirPath, `${img}-${color}`)} width={m.w} height={m.h} />
+                    {outfit && <image href={charArt(dirPath, `${img}-${outfit}`)} width={m.w} height={m.h} />}
+                  </>
+                )}
+              </g>
               {eyes && <image href={charArt(dirPath, `se-eyes-${eyes}`)} width={m.w} height={m.h} />}
-              {wearImage(v.look.glasses, front ? "se" : "ne", m.anchor, charName(v.look.char))}
-              {wearImage(v.look.cape, front ? "se" : "ne", m.anchor, charName(v.look.char))}
-              {wearImage(v.look.hat, front ? "se" : "ne", m.anchor, charName(v.look.char))}
+              {wearImage(v.look.glasses, front ? "se" : "ne", wearAt, charName(v.look.char))}
+              {wearImage(v.look.cape, front ? "se" : "ne", wearAt, charName(v.look.char))}
+              {wearImage(v.look.hat, front ? "se" : "ne", wearAt, charName(v.look.char))}
               {front && earsImage(v.look.hat, metaOf(v.look.char).ears?.se, dirPath, color, m.anchor)}
             </g>
           </g>

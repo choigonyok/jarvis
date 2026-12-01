@@ -3,11 +3,11 @@
 //   → <출력 폴더>/{cat,bear,rabbit}/{se,ne}-<색>.png, {se,ne}-<옷>.png, se-eyes-{open,closed}.png,
 //     걷는 그림의 층 {se,ne}-w<차례>-<색|옷>.png, meta.json 의 se·ne(걷는 층은 walk)
 //
-// PSD 의 짜임(character_standing.psd): 그룹 front(5시, 오른쪽 아래를 봄)·back(1시, 오른쪽 위를 봄, 뒷모습) 안에 부위마다 칠 레이어와
+// PSD 의 짜임(character_standing.psd): 그룹 front(5시, 오른쪽 아래를 봄)·back(11시, 왼쪽 위를 봄, 뒷모습 - 화면이 1시에는 뒤집는다) 안에 부위마다 칠 레이어와
 // 선 레이어(이름에 line)가 아래에서 위로 쌓여 있다. 그 안의 그룹 ear_cat·ear_bear·ear_rabbit 은 캐릭터마다 귀라 그 캐릭터의
 // 것만 쓰고, 이름 끝의 괄호 "(bear,rabbit)" 는 그 캐릭터들에게만 쓴다(뒷모습 꼬리는 고양이 것 tail(cat), 곰·토끼 것 tail(bear,rabbit)).
 // 캐릭터 몫 레이어는 숨겨져 있어도 쓴다(PSD 는 한 캐릭터만 보이게 두고 저장된다). eyes_1·eyes_2 는 뜬 눈·감은 눈
-// (코 포함), 맨 위의 anchor_stand 는 기준점(모자·망토·안경 그림의 기준점을 여기에 겹친다). 7시·11시는 화면이 좌우로 뒤집어 쓴다.
+// (코 포함), 맨 위의 anchor_stand 는 기준점(모자·망토·안경 그림의 기준점을 여기에 겹친다). 7시·1시는 화면이 좌우로 뒤집어 쓴다(src/life/sprite.tsx).
 // 세 캐릭터는 같은 몸에 머리·귀만 달라 줄이지 않고 PSD 크기 그대로(1px = 그림 1px) 뽑는다: 모든 캐릭터가 한 비율이다.
 //
 // 칠: 칠 레이어는 옷장의 색, 선 레이어는 그 색을 LINE 만큼 어둡게(색마다 같은 비율), 눈은 짙은 갈색. 방을 작게 볼 때도 보이게

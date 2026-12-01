@@ -8,13 +8,13 @@ import { STARTER } from "../shared/catalog";
 import type { Placed } from "../shared/rules";
 import { buildWorld } from "../src/life/spots";
 import { awayFromViewer, Stage } from "../src/life/stage";
-import { dirOf, LIE_TILT, limbMove, SpriteCharacter } from "../src/life/sprite";
+import { BACK_WEAR, dirOf, LIE_TILT, limbMove, SpriteCharacter } from "../src/life/sprite";
 
 type Pt = [number, number];
 type WalkLayer = { at: Pt; w: number; h: number; limb?: string; pivot?: Pt; head?: boolean };
 type CharMeta = {
-  se: { w: number; h: number; anchor: Pt; walk: WalkLayer[] };
-  ne: { w: number; h: number; anchor: Pt; walk: WalkLayer[] };
+  se: { w: number; h: number; feet: Pt; anchor: Pt; walk: WalkLayer[] };
+  ne: { w: number; h: number; feet: Pt; anchor: Pt; walk: WalkLayer[] };
   lie: Record<"face" | "back", { w: number; h: number; head: Pt; anchor: Pt }>;
   ears: { se: { w: number; h: number; anchor: Pt } };
 };
@@ -28,6 +28,8 @@ const cape = JSON.parse(readFileSync("public/capes/santa/meta.json", "utf8")) as
 
 const look = (c: string, hat: string | null = "hat_santa", capeKey: string | null = null): Look => ({ char: `char_${c}`, hood: "hood_bear", color: "color_palesky", hat, cape: capeKey, glasses: null, outfits: { ...DEFAULT_OUTFITS, night: null } });
 const view = (c: string, pose: Pose, face: number, hat: string | null = "hat_santa", capeKey: string | null = null): CharView => ({ x: 1, y: 1, z: pose === "sleep" ? 0.5 : 0, face, pose, t: 0, look: look(c, hat, capeKey) });
+/** 서 있는 그림에서 쓰는 것을 얹는 점: 앞모습은 기준점, 뒷모습은 몸을 1시로 뒤집은 뒤 예전 기준점이 오는 자리(BACK_WEAR) */
+const wearAt = (m: CharMeta, dir: "se" | "ne"): Pt => (dir === "se" ? m.se.anchor : [2 * m.ne.feet[0] - (m.ne.anchor[0] + BACK_WEAR[0]), m.ne.anchor[1] + BACK_WEAR[1]]);
 const markup = (v: CharView) => renderToStaticMarkup(<svg>{SpriteCharacter({ v })}</svg>);
 /** 그림(image) 하나의 속성: href 가 path 를 품은 것 */
 function image(svg: string, path: string) {
@@ -83,7 +85,7 @@ describe("손으로 그린 사람: 누운 그림과 모자", () => {
         const at = m.walk.map((_, i) => stride.indexOf(`/${dir}-w${i}-`));
         expect([...at].sort((a, b) => a - b)).toEqual(at);
         // 팔·다리만 움직이고, 두 발이 몸 밑을 지날 때(t 0)보다 발을 벌린 때 낮다
-        const moved = (stride.match(/<g transform="(matrix|rotate)\(/g) ?? []).length;
+        const moved = (stride.match(/<g transform="(matrix\(1 |rotate\()/g) ?? []).length;
         expect(moved, `${c} ${dir}`).toBe(m.walk.filter((w) => w.limb).length);
         expect(placeOf(stride)![1], `${c} ${dir}`).toBeGreaterThan(placeOf(mid)![1]);
       }
@@ -199,9 +201,38 @@ describe("손으로 그린 사람: 누운 그림과 모자", () => {
         const body = image(svg, `/chars/${c}/${dir}-color_palesky.png`);
         expect(body, `${c} ${dir}`).toEqual({ x: 0, y: 0, w: m[dir].w, h: m[dir].h });
         const hat = image(svg, `/hats/santa/${dir}.png`);
-        expect(hat, `${c} ${dir}`).toEqual({ x: m[dir].anchor[0] - santa[dir].anchor[0], y: m[dir].anchor[1] - santa[dir].anchor[1], w: santa[dir].w, h: santa[dir].h });
+        const wa = wearAt(m, dir);
+        expect(hat, `${c} ${dir}`).toEqual({ x: wa[0] - santa[dir].anchor[0], y: wa[1] - santa[dir].anchor[1], w: santa[dir].w, h: santa[dir].h });
       }
     }
+  });
+
+  it("뒷모습 그림(PSD 의 back)은 11시를 본다: 1시에는 몸을 발 축으로 뒤집고 쓰는 것은 그대로, 11시에는 몸은 그대로 쓰는 것을 뒤집는다", () => {
+    const outerFlip = (svg: string) => /<g transform="translate\([^"]*scale\(-1 /.test(svg);
+    for (const c of CHARS) {
+      const m = metaOf(c);
+      const turn = `matrix(-1 0 0 1 ${2 * m.ne.feet[0]} 0)`;
+      for (const pose of ["stand", "walk"] as Pose[]) {
+        const one = markup({ ...view(c, pose, -Math.PI / 2, "hat_santa"), t: 131 });
+        const eleven = markup({ ...view(c, pose, Math.PI, "hat_santa"), t: 131 });
+        // 몸(옷·걷는 층 포함)은 한 번 더 뒤집는 묶음 안
+        expect(one, `${c} ${pose}`).toContain(`<g transform="${turn}">`);
+        expect(eleven, `${c} ${pose}`).toContain(`<g transform="${turn}">`);
+        // 1시: 바깥은 뒤집지 않아 몸만 뒤집히고 모자는 그대로, 11시: 바깥을 뒤집어 몸은 그대로·모자는 뒤집힌다
+        expect(outerFlip(one), `${c} ${pose}`).toBe(false);
+        expect(outerFlip(eleven), `${c} ${pose}`).toBe(true);
+        // 모자는 몸 묶음 밖
+        const body = one.slice(one.indexOf(`<g transform="${turn}">`));
+        expect(body.indexOf("/hats/santa/")).toBeGreaterThan(body.indexOf("</g>"));
+      }
+      // 앞모습에는 뒤집는 묶음이 없다
+      expect(markup(view(c, "stand", 0))).not.toContain("matrix(-1 ");
+    }
+    // 뒷모습 그림의 앞은 그림의 왼쪽: 같은 박자에 앞모습과 반대로 기울인다
+    const ne = metaOf("bear").ne;
+    const leg = ne.walk.findIndex((w) => w.limb === "leg_l");
+    const k = (back: boolean) => Number(limbMove(ne.walk, leg, 131, back)!.match(/^matrix\(1 0 ([-0-9.]+)/)![1]);
+    expect(k(true)).toBeCloseTo(-k(false));
   });
 
   it("자면 누운 그림: 발 쪽이 왼쪽 아래면 얼굴, 오른쪽 아래면 뒤집은 얼굴, 오른쪽 위면 뒤통수, 왼쪽 위면 뒤집은 뒤통수", () => {
@@ -273,7 +304,8 @@ describe("손으로 그린 사람: 누운 그림과 모자", () => {
         ["ne", -Math.PI / 2],
       ] as const) {
         const svg = markup(view(c, "stand", face, "hat_santa", "cape_santa"));
-        expect(image(svg, `/capes/santa/${dir}.png`), `${c} ${dir}`).toEqual({ x: m[dir].anchor[0] - cape[dir].anchor[0], y: m[dir].anchor[1] - cape[dir].anchor[1], w: cape[dir].w, h: cape[dir].h });
+        const wa = wearAt(m, dir);
+        expect(image(svg, `/capes/santa/${dir}.png`), `${c} ${dir}`).toEqual({ x: wa[0] - cape[dir].anchor[0], y: wa[1] - cape[dir].anchor[1], w: cape[dir].w, h: cape[dir].h });
         const at = (path: string) => svg.indexOf(path);
         expect(at(`/chars/${c}/${dir}-color_palesky.png`)).toBeLessThan(at("/capes/santa/"));
         expect(at("/capes/santa/")).toBeLessThan(at("/hats/santa/"));
@@ -344,9 +376,10 @@ describe("생일 고깔모자와 외계인 선글라스", () => {
       const m = metaOf(c);
       for (const [dir, face] of STAND) {
         const svg = markup(wearing(c, "stand", face, "hat_party", "glasses_alien"));
-        expect(image(svg, `/glasses/alien/${dir}.png`), `${c} ${dir}`).toEqual({ x: m[dir].anchor[0] - alien[dir].anchor[0], y: m[dir].anchor[1] - alien[dir].anchor[1], w: alien[dir].w, h: alien[dir].h });
+        const wa = wearAt(m, dir);
+        expect(image(svg, `/glasses/alien/${dir}.png`), `${c} ${dir}`).toEqual({ x: wa[0] - alien[dir].anchor[0], y: wa[1] - alien[dir].anchor[1], w: alien[dir].w, h: alien[dir].h });
         const hat = file("/hats/party", party, dir, c);
-        expect(image(svg, hat), `${c} ${dir}`).toEqual({ x: m[dir].anchor[0] - party[dir].anchor[0], y: m[dir].anchor[1] - party[dir].anchor[1], w: party[dir].w, h: party[dir].h });
+        expect(image(svg, hat), `${c} ${dir}`).toEqual({ x: wa[0] - party[dir].anchor[0], y: wa[1] - party[dir].anchor[1], w: party[dir].w, h: party[dir].h });
         const at = (path: string) => svg.indexOf(path);
         expect(at(`/chars/${c}/${dir}-color_palesky.png`)).toBeLessThan(at("/glasses/alien/"));
         expect(at("/glasses/alien/")).toBeLessThan(at(hat));
