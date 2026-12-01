@@ -2403,6 +2403,35 @@ button.chip::after {
   border-radius: 999px;
   color: var(--foreground);
 }
+/* 카메라 고정·자유(src/room/zoom.tsx): 배율 단추 앞, 얇은 금으로 나눈다. 고정이면 아이콘 안을 등불색으로(뒤에 원은 깔지 않는다) */
+.camera-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 999px;
+}
+@media (width >= 64rem) {
+  .camera-btn {
+    padding: 0 12px 0 10px;
+  }
+}
+.camera-btn.is-on svg {
+  fill: color-mix(in oklab, var(--lamp) 75%, transparent);
+}
+.zoom-ctl-rule {
+  width: 1px;
+  height: 20px;
+  margin: 0 2px;
+  background: var(--edge);
+}
+/* 카메라 고정이면 손으로 넘기지 않는다(스크립트만 넘긴다) */
+.room-view[data-follow="1"] {
+  overflow: hidden;
+}
 
 /* 할 일 카드 */
 .today {
@@ -2489,6 +2518,38 @@ button.chip::after {
 .visit {
   padding: 12px;
   border-radius: 22px;
+}
+/* 꾸미기 줄의 ⓘ: 고른 물건의 설명을 줄 안에 편다(켜면 아이콘 안을 등불색으로, 도구 줄 아이콘처럼 뒤에 원은 깔지 않는다) */
+.edit-info {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -10px -8px -6px 0;
+  border-radius: 999px;
+  color: var(--dim);
+}
+.edit-info.is-on {
+  color: var(--foreground);
+}
+.edit-info.is-on svg {
+  fill: color-mix(in oklab, var(--lamp) 75%, transparent);
+}
+@media (hover: hover) {
+  .edit-info:hover {
+    color: var(--foreground);
+  }
+}
+.edit-info-box {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--glass);
+  border: 1px solid var(--edge-soft);
+  font-size: var(--text-aside, 13px);
+  line-height: 1.5;
+  color: var(--dim);
 }
 
 /* 방 안 상대의 머리 위 이름표(src/life/Actor.tsx): 이름만 적은 흰 알약(누르지 않는다) */

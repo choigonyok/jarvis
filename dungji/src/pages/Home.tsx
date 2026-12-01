@@ -937,7 +937,24 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
               방 건너뛰기
             </a>
             <div ref={roomRef} className="sky home-sky">
-              <RoomZoom box={roomBox(home.size)} focus={proj(home.size / 2, home.size / 2, 0.8)} onMove={() => setMenu(null)} fill controls={zoomSlot} onHold={calm ? startEditing : undefined}>
+              <RoomZoom
+                box={roomBox(home.size)}
+                focus={proj(home.size / 2, home.size / 2, 0.8)}
+                onMove={() => setMenu(null)}
+                fill
+                controls={zoomSlot}
+                onHold={calm ? startEditing : undefined}
+                // 카메라 고정: 내 캐릭터의 몸 가운데(누우면 낮게)를 틀 가운데에. 꾸미는 동안은 따라가지 않는다(물건을 끌어 가장자리로 넘긴다).
+                follow={
+                  !editing && life?.mine
+                    ? () => {
+                        const v = life.mine ? life.stage.view(life.mine) : null;
+                        return v ? proj(v.x, v.y, v.z + (v.pose === "sleep" ? 0.3 : 0.7)) : null;
+                      }
+                    : undefined
+                }
+                onCamera={(m) => toast.show(m === "fixed" ? "카메라를 고정했어요. 내 캐릭터가 가운데에 와요" : "카메라를 풀었어요. 방을 손으로 넘겨 봐요")}
+              >
                 <Room
                   home={view}
                   phase={phase}
@@ -1156,6 +1173,9 @@ function EditBar({
 }) {
   const def = item ? itemDef(item.key) : undefined;
   const wall = def?.kind === "wall";
+  // 고른 물건의 설명(ⓘ): 다른 물건을 고르면 접는다
+  const [infoOf, setInfoOf] = useState<string | null>(null);
+  const showInfo = Boolean(item && def && infoOf === item.id);
   // 화면에서 칸이 늘어선 방향: ↖ 은 x 를 하나 줄이고, ↗ 은 y 를 하나 줄인다(방이 비스듬해서).
   const arrows: [string, string, number, number][] = wall
     ? [
@@ -1171,15 +1191,36 @@ function EditBar({
       ];
   return (
     <div className="edit-bar float-card">
-      <p className="px-1 text-ui text-dim">
-        {def ? (
-          <>
-            <b className="font-medium text-ink">{josa(def.name, "을", "를")}</b> 끌거나 화살표로 옮겨요.{wall ? "" : " 돌리면 뒷모습도 보여요."}
-          </>
-        ) : (
-          "물건을 끌어서 옮기거나, 눌러 고른 뒤 화살표로 옮겨요."
+      <div className="flex items-start gap-1">
+        <p className="min-w-0 flex-1 px-1 pt-0.5 text-ui text-dim">
+          {def ? (
+            <>
+              <b className="font-medium text-ink">{josa(def.name, "을", "를")}</b> 끌거나 화살표로 옮겨요.{wall ? "" : " 돌리면 뒷모습도 보여요."}
+            </>
+          ) : (
+            "물건을 끌어서 옮기거나, 눌러 고른 뒤 화살표로 옮겨요."
+          )}
+        </p>
+        {item && def && (
+          <button
+            type="button"
+            className={`edit-info focus-ring${showInfo ? " is-on" : ""}`}
+            aria-label={`${def.name} 설명`}
+            aria-expanded={showInfo}
+            aria-controls="edit-info"
+            onClick={() => setInfoOf(showInfo ? null : item.id)}
+          >
+            <Icon name="info" className="size-[18px]" />
+          </button>
         )}
-      </p>
+      </div>
+      {showInfo && def && (
+        <div id="edit-info" className="edit-info-box" role="note">
+          <b className="font-medium text-ink">{def.name}</b>
+          <p className="mt-0.5">{def.blurb}</p>
+          {(def.holds || def.hangs) && <p className="mt-1">{def.holds ? `물건을 ${def.holds}개까지 넣어 둬요.` : `옷을 ${def.hangs}벌까지 걸어 둬요.`}</p>}
+        </div>
+      )}
       {def && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <div className="flex gap-1.5" role="group" aria-label="한 칸씩 옮기기">

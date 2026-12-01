@@ -2,9 +2,12 @@
 // 틀은 하늘(부모)을 꽉 채우는 스크롤 칸이고, 그 안에서 방 그림이 배율만큼 커진다. 넘기기는 브라우저 스크롤 그대로
 // (손가락·트랙패드), 마우스는 끌어서 넘긴다. 확대는 두 손가락 벌리기, 트랙패드 꼬집기(ctrl+휠·사파리 gesture), 단추.
 // 손짓 중에는 React 를 다시 그리지 않고 크기와 스크롤만 직접 바꾼다(방 그림은 다시 그려지지 않는다).
+// 카메라: 고정이면 내 캐릭터(follow)를 틀 가운데에 두고 프레임마다 따라간다(손으로는 넘기지 않고, 키우기는 캐릭터를 기준으로).
+// 자유면 손으로 넘긴다. 고른 것은 이 기기에 남는다(src/lib/camera.ts).
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { setCameraMode, useCameraMode, type CameraMode } from "../lib/camera";
 import { Icon } from "../ui/icons";
 import { HOLD_MS, HOLD_SHOW_MS, HoldRing, holdSlop } from "./hold";
 
@@ -16,6 +19,7 @@ const STEPS = [1, 1.5, 2, 3, 4];
 const SLOP = 6; // 마우스가 이만큼(px) 움직이면 끌어 넘기기
 const EDGE = 40; // 물건을 끌며 틀 가장자리에서 이만큼(px) 안으로 오면 방이 그쪽으로 넘어간다
 const EDGE_SPEED = 14; // 가장자리(또는 그 밖)에서 한 프레임에 넘어가는 px
+const FOLLOW_MS = 50; // 카메라 고정: 캐릭터를 따라가는 부드러움(남은 거리가 이 시간마다 1/e 로 준다 - 걸을 때 몇 px 뒤에 붙는다)
 
 type Frame = { W: number; H: number; pl: number; pr: number; pt: number; pb: number; fw: number; fh: number };
 /** 방 그림 위의 한 점(그림 너비·높이에 대한 비율)을 틀 안의 한 자리(px)에 둔다 */
@@ -23,20 +27,29 @@ type Anchor = { fx: number; fy: number; vx: number; vy: number };
 
 const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
 
-/** 배율 z 일 때 안쪽 판의 크기와 방 그림의 자리. 그림이 틀보다 작은 쪽은 여백 안에서 가운데에 둔다. */
-function layout(f: Frame, z: number) {
+/**
+ * 배율 z 일 때 안쪽 판의 크기와 방 그림의 자리. 그림이 틀보다 작은 쪽은 여백 안에서 가운데에 둔다.
+ * roomy(카메라 고정, 가장 작게 볼 때는 빼고): 방의 어느 점이든 틀 가운데에 올 수 있게 둘레에 틀 반만큼 하늘을 더 둔다
+ * (방 끝에 선 캐릭터도 가운데에 - 그만큼 방 밖의 하늘이 보인다).
+ */
+function layout(f: Frame, z: number, roomy = false) {
   const cw = f.fw * z;
   const ch = f.fh * z;
   const needW = cw + f.pl + f.pr;
   const needH = ch + f.pt + f.pb;
-  return {
-    cw,
-    ch,
-    Wc: needW <= f.W + 0.5 ? f.W : needW,
-    Hc: needH <= f.H + 0.5 ? f.H : needH,
-    ox: f.pl + Math.max(0, (f.W - f.pl - f.pr - cw) / 2),
-    oy: f.pt + Math.max(0, (f.H - f.pt - f.pb - ch) / 2),
-  };
+  let Wc = needW <= f.W + 0.5 ? f.W : needW;
+  let Hc = needH <= f.H + 0.5 ? f.H : needH;
+  let ox = f.pl + Math.max(0, (f.W - f.pl - f.pr - cw) / 2);
+  let oy = f.pt + Math.max(0, (f.H - f.pt - f.pb - ch) / 2);
+  if (roomy && z > MIN_ZOOM + 0.001) {
+    const mx = f.pl + (f.W - f.pl - f.pr) / 2;
+    const my = f.pt + (f.H - f.pt - f.pb) / 2;
+    ox = Math.max(ox, mx);
+    oy = Math.max(oy, my);
+    Wc = Math.max(Wc, ox + cw + f.W - mx);
+    Hc = Math.max(Hc, oy + ch + f.H - my);
+  }
+  return { cw, ch, Wc, Hc, ox, oy };
 }
 
 type Props = {
@@ -52,6 +65,13 @@ type Props = {
   controls?: HTMLElement | null;
   /** 꾹 누르기: 방 어디서든 HOLD_MS 동안 누르고 있으면 부른다(꾸미기 열기). 누르는 동안 고리가 차오른다. 없으면 듣지 않는다. */
   onHold?: () => void;
+  /**
+   * 카메라 고정일 때 틀 가운데에 둘 그림 좌표(내 캐릭터): 프레임마다 부른다. null 이면(방에 내 캐릭터가 없다) 따라가지 않는다.
+   * 주지 않으면(꾸미는 중) 고정이어도 따라가지 않고 손으로 넘긴다.
+   */
+  follow?: () => readonly [number, number] | null;
+  /** 사람이 카메라 단추로 고정·자유를 바꿨다(알림을 띄운다) */
+  onCamera?: (mode: CameraMode) => void;
   children: ReactNode;
 };
 
@@ -59,7 +79,7 @@ type Props = {
  * 하늘(부모, position: relative·padding 이 방 둘레 여백) 안에 둔다. 폰처럼 부모 높이가 정해지지 않은 곳에서는
  * 숨은 받침이 방 비율만큼 높이를 잡는다(넓은 화면은 부모가 높이를 정하고 받침은 숨는다).
  */
-export function RoomZoom({ box, focus, onMove, fill = false, controls, onHold, children }: Props) {
+export function RoomZoom({ box, focus, onMove, fill = false, controls, onHold, follow, onCamera, children }: Props) {
   const portRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const artRef = useRef<HTMLDivElement>(null);
@@ -80,13 +100,33 @@ export function RoomZoom({ box, focus, onMove, fill = false, controls, onHold, c
   const aspect = box[2] / box[3];
   const focusFx = (focus[0] - box[0]) / box[2];
   const focusFy = (focus[1] - box[1]) / box[3];
+  const boxRef = useRef(box);
+  boxRef.current = box;
+  const camera = useCameraMode();
+  const following = camera === "fixed" && Boolean(follow);
+  const followRef = useRef(follow);
+  followRef.current = follow;
+  const followingRef = useRef(following);
+  followingRef.current = following;
+  /** 지금 판이 카메라 고정의 둘레(layout 의 roomy)를 두었나: 고정을 켜고 끌 때 보던 자리를 지키며 바꾼다 */
+  const roomy = useRef(false);
+
+  /** 카메라 고정: 내 캐릭터를 여백 안쪽 가운데에 두는 자리(따라가지 않거나 캐릭터가 없으면 null) */
+  function followAnchor(): Anchor | null {
+    if (!followingRef.current || !frame.current) return null;
+    const p = followRef.current?.();
+    if (!p) return null;
+    const b = boxRef.current;
+    const [vx, vy] = middle();
+    return { fx: (p[0] - b[0]) / b[2], fy: (p[1] - b[1]) / b[3], vx, vy };
+  }
 
   /** 틀 안의 한 자리(px)에 지금 보이는 그림 점 */
   function anchorAt(vx: number, vy: number): Anchor | null {
     const port = portRef.current;
     const f = frame.current;
     if (!port || !f) return null;
-    const L = layout(f, zoom.current);
+    const L = layout(f, zoom.current, roomy.current);
     return { fx: (port.scrollLeft + vx - L.ox) / L.cw, fy: (port.scrollTop + vy - L.oy) / L.ch, vx, vy };
   }
 
@@ -104,7 +144,7 @@ export function RoomZoom({ box, focus, onMove, fill = false, controls, onHold, c
     const f = frame.current;
     if (!port || !stage || !art || !f) return;
     zoom.current = clampZoom(z);
-    const L = layout(f, zoom.current);
+    const L = layout(f, zoom.current, roomy.current);
     stage.style.width = `${L.Wc}px`;
     stage.style.height = `${L.Hc}px`;
     art.style.left = `${L.ox}px`;
@@ -129,13 +169,17 @@ export function RoomZoom({ box, focus, onMove, fill = false, controls, onHold, c
 
   /** 단추: 다음 배율로 부드럽게(틀 가운데를 지키며) */
   function step(dir: 1 | -1) {
+    const base = goal.current ?? zoom.current;
+    zoomTo(dir > 0 ? (STEPS.find((s) => s > base + 0.01) ?? MAX_ZOOM) : ([...STEPS].reverse().find((s) => s < base - 0.01) ?? MIN_ZOOM));
+  }
+
+  /** 배율 to 로 부드럽게(틀 가운데를 지키며, 카메라 고정이면 내 캐릭터를 가운데에 둔 채) */
+  function zoomTo(to: number) {
     if (!frame.current) return;
     touched.current = true;
     const now = zoom.current;
-    const base = goal.current ?? now;
-    const to = dir > 0 ? (STEPS.find((s) => s > base + 0.01) ?? MAX_ZOOM) : ([...STEPS].reverse().find((s) => s < base - 0.01) ?? MIN_ZOOM);
     const [vx, vy] = middle();
-    const a = anchorAt(vx, vy);
+    const a = followAnchor() ?? anchorAt(vx, vy);
     halt();
     moveRef.current?.();
     setLevel(to);
@@ -172,6 +216,8 @@ export function RoomZoom({ box, focus, onMove, fill = false, controls, onHold, c
       const fw = Math.max(1, Math.min(W - pl - pr, (H - pt - pb) * aspect));
       const before = touched.current && frame.current ? anchorAt(...middle()) : null;
       frame.current = { W, H, pl, pr, pt, pb, fw, fh: fw / aspect };
+      // 처음 잴 때 이미 카메라 고정이면 둘레도 함께(고정을 켜고 끄는 때는 아래 효과가 맞춘다)
+      roomy.current = followingRef.current;
       const [vx, vy] = middle();
       apply(zoom.current, before ? { ...before, vx, vy } : { fx: focusFx, fy: focusFy, vx, vy });
     };
@@ -226,8 +272,8 @@ export function RoomZoom({ box, focus, onMove, fill = false, controls, onHold, c
       if (e.cancelable) e.preventDefault();
       const t = two(e);
       const [vx, vy] = local(t.mx, t.my);
-      // 두 손가락 사이에 잡은 그림 점을 손가락 가운데에 붙여 둔다(벌리며 옮기기도 된다)
-      later(pinch.z0 * (t.d / pinch.d0), { fx: pinch.a.fx, fy: pinch.a.fy, vx, vy });
+      // 두 손가락 사이에 잡은 그림 점을 손가락 가운데에 붙여 둔다(벌리며 옮기기도 된다). 카메라 고정이면 캐릭터를 가운데에 둔 채 키운다.
+      later(pinch.z0 * (t.d / pinch.d0), followAnchor() ?? { fx: pinch.a.fx, fy: pinch.a.fy, vx, vy });
     };
     const tend = (e: TouchEvent) => {
       touching = e.touches.length;
@@ -240,7 +286,7 @@ export function RoomZoom({ box, focus, onMove, fill = false, controls, onHold, c
       touched.current = true;
       if (!e.ctrlKey) return;
       e.preventDefault();
-      const a = anchorAt(...local(e.clientX, e.clientY));
+      const a = followAnchor() ?? anchorAt(...local(e.clientX, e.clientY));
       if (!a) return;
       halt();
       const d = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
@@ -264,7 +310,7 @@ export function RoomZoom({ box, focus, onMove, fill = false, controls, onHold, c
       e.preventDefault();
       if (touching || !gesture) return;
       const g = e as GestureEvent;
-      const a = anchorAt(...local(g.clientX, g.clientY));
+      const a = followAnchor() ?? anchorAt(...local(g.clientX, g.clientY));
       if (a) later(gesture.z0 * g.scale, a);
       moveRef.current?.();
     };
@@ -358,7 +404,7 @@ export function RoomZoom({ box, focus, onMove, fill = false, controls, onHold, c
   const swallow = useRef(false);
   function onPointerDown(e: React.PointerEvent) {
     touched.current = true;
-    if (e.pointerType !== "mouse" || e.button !== 0 || zoom.current <= MIN_ZOOM + 0.001) return;
+    if (e.pointerType !== "mouse" || e.button !== 0 || zoom.current <= MIN_ZOOM + 0.001 || followingRef.current) return;
     const port = portRef.current!;
     const onItem = Boolean((e.target as Element).closest?.("[data-item],[data-grab]"));
     drag.current = { x: e.clientX, y: e.clientY, sl: port.scrollLeft, st: port.scrollTop, t: performance.now(), onItem, live: false };
@@ -445,7 +491,11 @@ export function RoomZoom({ box, focus, onMove, fill = false, controls, onHold, c
     window.addEventListener("pointermove", move, true);
     window.addEventListener("pointerup", end, true);
     window.addEventListener("pointercancel", end, true);
-    port.addEventListener("scroll", stop, { passive: true });
+    // 넘기면 그만둔다. 스크립트가 옮긴 스크롤(카메라 고정의 따라가기)은 사람이 넘긴 것이 아니다.
+    const scrolled = () => {
+      if (Math.abs(port.scrollLeft - placed.current[0]) > 1 || Math.abs(port.scrollTop - placed.current[1]) > 1) stop();
+    };
+    port.addEventListener("scroll", scrolled, { passive: true });
     port.addEventListener("wheel", stop, { passive: true });
     window.addEventListener("blur", stop);
     document.addEventListener("visibilitychange", stop);
@@ -456,12 +506,66 @@ export function RoomZoom({ box, focus, onMove, fill = false, controls, onHold, c
       window.removeEventListener("pointermove", move, true);
       window.removeEventListener("pointerup", end, true);
       window.removeEventListener("pointercancel", end, true);
-      port.removeEventListener("scroll", stop);
+      port.removeEventListener("scroll", scrolled);
       port.removeEventListener("wheel", stop);
       window.removeEventListener("blur", stop);
       document.removeEventListener("visibilitychange", stop);
     };
   }, []);
+
+  // 카메라 고정을 켜고 끌 때: 판의 둘레를 바꾸고 보던 자리를 그대로 둔다(그다음 따라가기가 캐릭터로 데려간다)
+  useLayoutEffect(() => {
+    if (roomy.current === following || !frame.current) return;
+    const before = anchorAt(...middle());
+    roomy.current = following;
+    apply(zoom.current, before);
+    // anchorAt·apply·middle 은 ref 만 읽는다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [following]);
+
+  // 카메라 고정: 프레임마다 내 캐릭터를 가운데로. 처음 열 때(아직 아무도 손대지 않았을 때)는 바로 그 자리에, 그 뒤는 부드럽게 따라간다.
+  useEffect(() => {
+    if (!following) return;
+    const port = portRef.current;
+    if (!port) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let raf = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick);
+      const dt = Math.min(100, now - last);
+      last = now;
+      const f = frame.current;
+      // 단추로 배율을 바꾸는 중에는 그 움직임이 캐릭터를 가운데에 둔다
+      if (!f || goal.current !== null) return;
+      const a = followAnchor();
+      if (!a) return;
+      const L = layout(f, zoom.current, roomy.current);
+      const tx = Math.min(Math.max(0, L.ox + a.fx * L.cw - a.vx), port.scrollWidth - port.clientWidth);
+      const ty = Math.min(Math.max(0, L.oy + a.fy * L.ch - a.vy), port.scrollHeight - port.clientHeight);
+      const dx = tx - port.scrollLeft;
+      const dy = ty - port.scrollTop;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
+      // 남은 거리가 1px 안이면 바로 맞춘다(스크롤 값이 화소에 맞춰 반올림돼 조금씩 다가가다 멈추지 않게)
+      const k = reduce || !touched.current ? 1 : 1 - Math.exp(-dt / FOLLOW_MS);
+      port.scrollLeft = Math.abs(dx) < 1 ? tx : port.scrollLeft + dx * k;
+      port.scrollTop = Math.abs(dy) < 1 ? ty : port.scrollTop + dy * k;
+      placed.current = [port.scrollLeft, port.scrollTop];
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+    // followAnchor·layout 은 ref 만 읽는다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [following]);
+
+  /** 카메라 단추: 고정 ↔ 자유. 가장 작게(방 전체) 보고 있으면 가운데에 둘 수 없어서 고정을 켤 때 처음 배율로 키운다. */
+  function toggleCamera() {
+    const next: CameraMode = camera === "fixed" ? "free" : "fixed";
+    touched.current = true;
+    setCameraMode(next);
+    onCamera?.(next);
+    if (next === "fixed" && zoom.current <= MIN_ZOOM + 0.001) zoomTo(START_ZOOM);
+  }
 
   const canOut = level > MIN_ZOOM + 0.01;
   const canIn = level < MAX_ZOOM - 0.01;
@@ -474,6 +578,20 @@ export function RoomZoom({ box, focus, onMove, fill = false, controls, onHold, c
       aria-label={`방 보기 배율 ${pct}%`}
       className={`zoom-ctl float-card${controls === undefined ? " absolute right-2 bottom-2 z-10" : ""}`}
     >
+      <button
+        type="button"
+        className={`camera-btn focus-ring${camera === "fixed" ? " is-on" : ""}`}
+        aria-label="카메라 고정"
+        aria-pressed={camera === "fixed"}
+        title={camera === "fixed" ? "카메라 고정: 내 캐릭터가 가운데에 있어요" : "카메라 자유: 손으로 넘겨 봐요"}
+        onClick={toggleCamera}
+      >
+        <Icon name={camera === "fixed" ? "locateFixed" : "locate"} className="size-[18px]" />
+        <span className="hidden text-aside font-medium lg:inline" aria-hidden>
+          {camera === "fixed" ? "고정" : "자유"}
+        </span>
+      </button>
+      <span className="zoom-ctl-rule" aria-hidden />
       <button type="button" className="focus-ring grid size-11 place-items-center rounded-full disabled:opacity-35" disabled={!canOut} aria-label="방 작게 보기" onClick={() => step(-1)}>
         <Icon name="zoomOut" className="size-[18px]" />
       </button>
@@ -494,6 +612,7 @@ export function RoomZoom({ box, focus, onMove, fill = false, controls, onHold, c
         ref={portRef}
         className="room-view"
         data-panning={panning ? "1" : undefined}
+        data-follow={following ? "1" : undefined}
         onPointerDown={onPointerDown}
         onClickCapture={(e) => {
           if (!swallow.current) return;
@@ -502,8 +621,10 @@ export function RoomZoom({ box, focus, onMove, fill = false, controls, onHold, c
           e.preventDefault();
         }}
         onScroll={(e) => {
+          // 사람이 넘긴 것만: 스크립트가 둔 자리(배율 바꾸기·카메라 고정의 따라가기)는 방 위에 띄운 판을 닫지 않는다
           const el = e.currentTarget;
-          if (Math.abs(el.scrollLeft - placed.current[0]) > 1 || Math.abs(el.scrollTop - placed.current[1]) > 1) touched.current = true;
+          if (Math.abs(el.scrollLeft - placed.current[0]) <= 1 && Math.abs(el.scrollTop - placed.current[1]) <= 1) return;
+          touched.current = true;
           moveRef.current?.();
         }}
       >

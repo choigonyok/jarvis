@@ -131,6 +131,7 @@ node --experimental-sqlite e2e/api.mjs     # API 112가지(jarvis 입장권, 아
 node --experimental-sqlite e2e/entry.mjs   # 현관 65가지(네이버·Google 단추만, 초대 코드 칸, 가입 주소·초대 링크, 다녀온 까닭, 프레임 안, 나가기, 크기마다 넘침·44px·두 단추가 첫 화면에). 끝에 webkit 을 주면 사파리 엔진으로
 node --experimental-sqlite e2e/flow.mjs    # 화면 조작 51가지(크롬). 끝에 webkit 을 주면 사파리 엔진으로
 node --experimental-sqlite e2e/hold.mjs    # 꾹 눌러 꾸미기(ⓘ 안내 판 열기·Esc·지금 꾸미기, 마우스·손가락으로 빈 바닥·사람 위 꾹, 톡·쓸기·두 손가락은 아니다) 35가지. [주소] [persist] [chromium|webkit] [촬영 폴더]
+node --experimental-sqlite e2e/camera.mjs  # 카메라 고정·자유(가운데·걸어도 따라감·손으로 안 넘어감·다시 열어도 이어짐·꾸미기 중엔 쉼·100%에서 켜면 200%), 이름표 폭, 꾸미기 ⓘ 설명 49가지(webkit 48). [주소] [persist] [chromium|webkit] [촬영 폴더]
 node --experimental-sqlite e2e/zoom.mjs    # 방 크게·작게 보기(처음 200%, 100~400%, 두 손가락·ctrl+휠·마우스 끌기, 꾸미기 중 가장자리 넘기기) 다섯 크기. 셋째 인자에 폴더를 주면 촬영, 넷째에 webkit
 node --experimental-sqlite e2e/ui.mjs      # 폰·패드·컴퓨터, 낮·밤, 밝은·어두운 화면 촬영 → e2e/shots
 node --experimental-sqlite e2e/life.mjs    # 둘이 사는 둥지의 API 105가지(옷장, 콕, 방 넓히기, 용돈·세트, 기념일, 연대기, 하트·꽃, 방문 설정, 막기·신고, 선물, 사진, 날씨, 떠나기, 손님 통로, 마지막 창을 닫은 때)

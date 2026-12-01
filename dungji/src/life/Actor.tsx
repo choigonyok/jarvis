@@ -1,6 +1,6 @@
 // 방 안의 사람 하나: 움직임(Stage)이 프레임마다 내는 모습을 그린다. 방(Room)은 이 그림을 가리는 순서의 자리에만 둔다.
 
-import { memo, useCallback, useSyncExternalStore, type KeyboardEvent } from "react";
+import { memo, useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { proj } from "../../shared/iso";
 import { Character } from "./char";
 import type { Stage } from "./stage";
@@ -37,20 +37,7 @@ export const ActorNode = memo(function ActorNode({ stage, id, label, tag, light,
       </g>
     );
   // 흰 알약 이름표(우리 블라썸의 상대): 앉아 있어 그림과 누르는 곳이 나뉘면 누르는 곳(위 층)과 함께 그려 가구에 덮이지 않게
-  const nameTag =
-    tag && light
-      ? (() => {
-          const w = tag.length * 8.2 + 22;
-          return (
-            <g className="actor-tag" pointerEvents="none" aria-hidden opacity={v.fade ?? 1}>
-              <rect className="actor-tag-pill" x={tx - w / 2} y={ty - 16} width={w} height={21} rx={10.5} />
-              <text className="actor-tag-name" x={tx} y={ty - 2.2} textAnchor="middle" fontSize={8.8} fontWeight={700} style={{ fontFamily: "var(--font-sans)" }}>
-                {tag}
-              </text>
-            </g>
-          );
-        })()
-      : null;
+  const nameTag = tag && light ? <NameTag tag={tag} x={tx} y={ty} light fade={v.fade} /> : null;
   const body = (
     <g
       data-actor={id}
@@ -82,14 +69,7 @@ export const ActorNode = memo(function ActorNode({ stage, id, label, tag, light,
           <Character v={v} id={`a-${id}`} part="bubble" />
         </g>
       )}
-      {mode === "full" && tag && !light && (
-        <g pointerEvents="none" opacity={v.fade ?? 1}>
-          <rect x={tx - tag.length * 3.4 - 5} y={ty - 9} width={tag.length * 6.8 + 10} height={12} rx={6} fill="rgba(38,48,45,.78)" />
-          <text x={tx} y={ty - 0.5} textAnchor="middle" fontSize={7.6} fontWeight={600} fill="#fff" style={{ fontFamily: "var(--font-sans)" }}>
-            {tag}
-          </text>
-        </g>
-      )}
+      {mode === "full" && tag && !light && <NameTag tag={tag} x={tx} y={ty} fade={v.fade} />}
     </g>
   );
   return nameTag ? (
@@ -101,3 +81,51 @@ export const ActorNode = memo(function ActorNode({ stage, id, label, tag, light,
     body
   );
 });
+
+/**
+ * 머리 위 이름표: 알약은 글자 폭에 양옆 TAG_PAD 만큼만 둔다. 폭은 그려진 글자를 재서 정한다(한글·영문·숫자의 폭이 달라
+ * 글자 수로 어림하면 영문 이름에 여백이 크게 남았다). 글꼴이 늦게 오면(글자 조각을 받는 중) 다 받은 뒤 다시 잰다.
+ * light: 흰 알약(우리 블라썸의 상대), 아니면 어두운 알약(놀러 온 이웃).
+ */
+const TAG_PAD = 6;
+function NameTag({ tag, x, y, light = false, fade }: { tag: string; x: number; y: number; light?: boolean; fade?: number }) {
+  const size = light ? 8.8 : 7.6;
+  const ref = useRef<SVGTextElement>(null);
+  // 재기 전의 어림: 한글 한 자는 글자 크기의 0.87배, 그 밖은 0.6배쯤(Pretendard 굵게)
+  const [textW, setTextW] = useState(() => [...tag].reduce((w, ch) => w + size * (/[\u3131-\uD7A3]/.test(ch) ? 0.87 : 0.6), 0));
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      const w = el.getComputedTextLength?.() ?? 0;
+      if (w > 0) setTextW(w);
+    };
+    measure();
+    const fonts = typeof document !== "undefined" ? document.fonts : undefined;
+    fonts?.ready.then(measure).catch(() => {});
+    fonts?.addEventListener?.("loadingdone", measure);
+    return () => fonts?.removeEventListener?.("loadingdone", measure);
+  }, [tag]);
+  const h = light ? 17 : 12;
+  const w = Math.max(h, textW + TAG_PAD * 2 * (light ? 1 : 0.75));
+  // 알약의 가운데 높이(글자의 가운데): 흰 알약은 ty−5.5, 어두운 알약은 ty−3
+  const mid = light ? y - 5.5 : y - 3;
+  return (
+    <g className={light ? "actor-tag" : undefined} pointerEvents="none" aria-hidden opacity={fade ?? 1}>
+      <rect className={light ? "actor-tag-pill" : undefined} x={x - w / 2} y={mid - h / 2} width={w} height={h} rx={h / 2} fill={light ? undefined : "rgba(38,48,45,.78)"} />
+      <text
+        ref={ref}
+        className={light ? "actor-tag-name" : undefined}
+        x={x}
+        y={mid + size * 0.36}
+        textAnchor="middle"
+        fontSize={size}
+        fontWeight={light ? 700 : 600}
+        fill={light ? undefined : "#fff"}
+        style={{ fontFamily: "var(--font-sans)" }}
+      >
+        {tag}
+      </text>
+    </g>
+  );
+}
