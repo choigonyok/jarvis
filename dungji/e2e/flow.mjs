@@ -356,8 +356,9 @@ await c.getByLabel("방명록에 남길 말").fill("탁자가 귀여워요!");
 await c.getByRole("button", { name: "남기기" }).click();
 check("방명록 +5", await toastHas(c, "방명록"));
 check("남긴 방명록이 보인다", await c.getByText("탁자가 귀여워요!").first().isVisible());
-await a.getByRole("button", { name: "이웃", exact: true }).first().click();
-await a.getByRole("tab", { name: "방명록" }).click();
+// 이웃이 남긴 방명록이 실시간으로 오면 탭에 새 글 점('새 글')이 붙어 이름이 '이웃 새 글'이 된다
+await a.getByRole("button", { name: /^이웃( 새 글)?$/ }).first().click();
+await a.getByRole("tab", { name: /^방명록/ }).click();
 check("주인 방명록에 이웃 글", await visible(a.getByText("탁자가 귀여워요!").first(), 3000));
 await a.getByRole("button", { name: "답글" }).first().click();
 await a.getByLabel("답글").fill("고마워요");
