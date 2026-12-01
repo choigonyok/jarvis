@@ -3,7 +3,7 @@
 
 import type { HomeView, PetView } from "../../shared/api";
 import { careWord, PET_FOOD, petNeeds, type PetCareAct } from "../../shared/goods";
-import { Feathers, Icon } from "../ui/icons";
+import { Petals, Icon } from "../ui/icons";
 
 export const CARE_ACTS: { act: PetCareAct; label: string; icon: string }[] = [
   { act: "feed", label: "밥 주기", icon: "bowl" },
@@ -53,7 +53,7 @@ export function CareMeters({ pet }: { pet: PetView }) {
 /** 남은 사료 한 줄: '사료 3끼 남았어요' 또는 '사료가 없어요' */
 export const foodLine = (home: HomeView) => ((home.petFood ?? 0) > 0 ? `사료 ${home.petFood}끼 남았어요` : "사료가 없어요");
 
-/** 사료 줄: 남은 끼니와 한 봉지 사기(깃털). 한도까지 찼거나 깃털이 모자라면 단추가 그렇게 말한다. */
+/** 사료 줄: 남은 끼니와 한 봉지 사기(꽃잎). 한도까지 찼거나 꽃잎이 모자라면 단추가 그렇게 말한다. */
 export function FoodRow({ home, onBuy }: { home: HomeView; onBuy: () => void }) {
   const food = home.petFood ?? 0;
   const full = food + PET_FOOD.meals > PET_FOOD.max;
@@ -69,10 +69,10 @@ export function FoodRow({ home, onBuy }: { home: HomeView; onBuy: () => void }) 
         {full ? (
           "가득 찼어요"
         ) : short ? (
-          "깃털이 모자라요"
+          "꽃잎이 모자라요"
         ) : (
           <>
-            {PET_FOOD.meals}끼 사기 <Feathers n={PET_FOOD.price} />
+            {PET_FOOD.meals}끼 사기 <Petals n={PET_FOOD.price} />
           </>
         )}
       </button>
@@ -101,7 +101,7 @@ export function CareButtons({ pet, home, onCare, onBuy }: { pet: PetView; home: 
             <Icon name={c.icon} className="size-[18px]" />
             {buy ? "사료 사기" : c.label}
             {c.act === "feed" && (
-              <span className="tnum text-aside font-normal">{buy ? <Feathers n={PET_FOOD.price} /> : `${food}끼 남음`}</span>
+              <span className="tnum text-aside font-normal">{buy ? <Petals n={PET_FOOD.price} /> : `${food}끼 남음`}</span>
             )}
           </button>
         );

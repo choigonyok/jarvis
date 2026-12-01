@@ -228,12 +228,12 @@ check("사료가 없으면 밥을 주지 못한다", r.status === 409 && r.error
 check("동물이 없는 둥지는 사료를 사지 않는다", (await moon.post("/pet-food")).error === "no_pet");
 const coinsBeforeFood = one("SELECT coins FROM couples WHERE id = ?", homeId).coins;
 r = await sky.post("/pet-food");
-check("사료 한 봉지를 산다(깃털 30, 다섯 끼)", r.status === 200 && r.home.petFood === 5 && one("SELECT coins FROM couples WHERE id = ?", homeId).coins === coinsBeforeFood - 30, { status: r.status, food: r.home?.petFood });
-check("깃털 장부에 사료가 남는다", one("SELECT delta, reason FROM ledger WHERE couple_id = ? ORDER BY rowid DESC LIMIT 1", homeId)?.reason === "사료 한 봉지");
+check("사료 한 봉지를 산다(꽃잎 30, 다섯 끼)", r.status === 200 && r.home.petFood === 5 && one("SELECT coins FROM couples WHERE id = ?", homeId).coins === coinsBeforeFood - 30, { status: r.status, food: r.home?.petFood });
+check("꽃잎 장부에 사료가 남는다", one("SELECT delta, reason FROM ledger WHERE couple_id = ? ORDER BY rowid DESC LIMIT 1", homeId)?.reason === "사료 한 봉지");
 const xpBeforeCare = one("SELECT xp FROM passes WHERE couple_id = ? AND season = ?", homeId, season)?.xp ?? 0;
 r = await sky.post(`/pets/${pet.id}/feed`);
 check("밥을 주면 배가 다 차고 사료가 한 끼 준다", r.status === 200 && petOf(r.home).full === 100 && r.home.petFood === 4 && r.rewards?.[0]?.reason === "나비야가 밥을 먹었어요", { pet: r.home && petOf(r.home), food: r.home?.petFood, rewards: r.rewards });
-check("돌보면 패스 점수가 오르고(밥 2) 깃털은 그대로", one("SELECT xp FROM passes WHERE couple_id = ? AND season = ?", homeId, season).xp === xpBeforeCare + 2 && one("SELECT coins FROM couples WHERE id = ?", homeId).coins === coinsBeforeFood - 30);
+check("돌보면 패스 점수가 오르고(밥 2) 꽃잎은 그대로", one("SELECT xp FROM passes WHERE couple_id = ? AND season = ?", homeId, season).xp === xpBeforeCare + 2 && one("SELECT coins FROM couples WHERE id = ?", homeId).coins === coinsBeforeFood - 30);
 check("상대도 밥 준 것을 본다", petOf(await home(sea)).full === 100);
 check("깨끗하면 씻기지 못한다", (await sky.post(`/pets/${pet.id}/wash`)).error === "clean");
 sql("UPDATE pets SET clean = 30 WHERE id = ?", pet.id);

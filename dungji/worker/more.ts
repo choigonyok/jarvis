@@ -508,7 +508,7 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
     return h.respondHome(c, couple.id);
   });
 
-  // 동물 돌보기: 밥(사료 한 끼를 쓴다)·씻기기·놀아 주기. 아직 할 때가 아니면 그렇다고 말한다. 깃털은 주지 않고 패스 점수만 오른다.
+  // 동물 돌보기: 밥(사료 한 끼를 쓴다)·씻기기·놀아 주기. 아직 할 때가 아니면 그렇다고 말한다. 꽃잎은 주지 않고 패스 점수만 오른다.
   const CARE: Record<PetCareAct, { busy: [string, string]; xp: number; done: (name: string) => string }> = {
     feed: { busy: ["full", "아직 배불러요."], xp: PASS_XP.petFeed, done: (n) => `${josa(n, "이", "가")} 밥을 먹었어요` },
     wash: { busy: ["clean", "아직 깨끗해요."], xp: PASS_XP.petWash, done: (n) => `${josa(n, "을", "를")} 씻겼어요` },
@@ -537,14 +537,14 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
     });
   }
 
-  // 사료 사기: 한 봉지(몇 끼)를 깃털로. 둥지가 함께 쓴다.
+  // 사료 사기: 한 봉지(몇 끼)를 꽃잎으로. 둥지가 함께 쓴다.
   app.post("/pet-food", async (c) => {
     const { user, couple } = await h.myHome(c);
     const db = c.env.DB;
     const pets = await db.prepare("SELECT COUNT(*) AS n FROM pets WHERE couple_id = ?").bind(couple.id).first<{ n: number }>();
     if (!pets?.n) fail(409, "no_pet", "함께 사는 동물이 없어요. 먼저 데려와 주세요.");
     if (couple.pet_food + PET_FOOD.meals > PET_FOOD.max) fail(409, "too_much", `사료는 ${PET_FOOD.max}끼까지 둘 수 있어요. 지금 ${couple.pet_food}끼 있어요.`);
-    if (couple.coins < PET_FOOD.price) fail(409, "no_coins", `깃털이 ${PET_FOOD.price - couple.coins}개 모자라요.`);
+    if (couple.coins < PET_FOOD.price) fail(409, "no_coins", `꽃잎이 ${PET_FOOD.price - couple.coins}개 모자라요.`);
     const t = h.now();
     await h.write(db, [
       ...h.coinStmts(db, couple.id, -PET_FOOD.price, PET_FOOD.name, user.id, t),
