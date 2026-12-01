@@ -8,7 +8,7 @@ import { LIE_TILT, SpriteCharacter } from "../src/life/sprite";
 
 type Pt = [number, number];
 type CharMeta = {
-  se: { w: number; h: number; anchor: Pt; walk: { img: string; ms: number; head: number; eyes: number }[] };
+  se: { w: number; h: number; anchor: Pt };
   ne: { w: number; h: number; anchor: Pt };
   lie: Record<"face" | "back", { w: number; h: number; head: Pt; anchor: Pt }>;
   ears: { se: { w: number; h: number; anchor: Pt } };

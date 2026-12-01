@@ -37,8 +37,8 @@ import { darkenOutlines } from "./outline.mjs";
 const K = 881 / 881;
 /** 선을 두껍게 하는 반지름(원본 px) */
 const THICK = 2;
-/** 선 색: 몸 색을 LINE 만큼 어둡게(char-sprites.mjs 와 같은 값) */
-const LINE = Number(process.env.LINE ?? 0.48);
+/** 선 색: 몸 색을 LINE 만큼 어둡게(char-sprites.mjs 와 같은 값: 몸 색의 0.8배) */
+const LINE = Number(process.env.LINE ?? 0.2);
 /** 눈 색(서 있는 그림의 눈과 같다) */
 const EYE = [0x3a, 0x2e, 0x2a];
 /** 누운 얼굴(눕2)의 눈·코 자리(PSD px). 이 안에 다 든 잉크 덩어리는 선이 아니라 눈이라 눈 색으로, 눈 굵기로 칠한다. */

@@ -145,13 +145,12 @@ afconvert -f m4af -d aac -b 128000 -q 127 <원본.wav> public/bgm/jazz-classical
 node --experimental-sqlite e2e/toss.mjs http://localhost:8815 [.wrangler-test] [chromium|webkit] [촬영 폴더]   # 50~51가지(돌아오기·금액 대조·승인·거절·이미 승인됨·잠시 실패 뒤 확인·닫기, 폰·넓은 화면, jarvis 안 새 창). 결제창 키·결제위젯 키로 한 번씩
 # 사람 그림 점검: vite 개발 서버의 /chars.html?poses=stand,walk,sit&looks=0,1(몸짓마다 여덟 방향, &hat=hat_santa·&cape=·&glasses=glasses_alien 면 모두 그것을)
 # 잠든 사람 점검: /bedsheet.html(침대·싱글 침대·요를 네 방향으로, 자리마다 눕힌다. &hat=hat_santa, &glasses=glasses_alien, &night=1, &chars=classic, &sleepers=0 은 빈 침대·1 은 한 사람)
-# 테두리 진하기: 캐릭터·옷·누운 그림·모자 위 귀의 선은 몸(옷) 색을 48% 어둡게(LINE), 사용자가 칠한 테두리(모자·망토·안경·가구)는
+# 테두리 진하기: 캐릭터·옷·누운 그림·모자 위 귀의 선은 몸(옷) 색을 20% 어둡게(LINE, 몸 색의 0.8배), 사용자가 칠한 테두리(모자·망토·안경·가구)는
 #   칠한 색보다 20% 어둡게(scripts/outline.mjs 의 OUTLINE: 같은 색 계열의 더 밝은 색 곁에 붙은 더 어두운 색을 테두리로 본다)
-# 캐릭터 그림 만들기: PSD 의 5시·뒷모습·"눈" 레이어에서 방향·색마다 그림을 뽑는다(세 캐릭터 모두 같은 비율, 줄이지 않고 PSD 크기 그대로)
-# 앞모습 걷기도 함께: WALK=<걷기.psd>(프레임 애니메이션, 프레임마다 켜진 레이어만 본다. 고양이로 그린 걷는 그림의 몸·다리에 곰·토끼는 제 머리를 얹는다)
-WALK=<걷기.psd> node --experimental-strip-types scripts/char-sprites.mjs <고양이.psd> public/chars/cat
-WALK=<걷기.psd> node --experimental-strip-types scripts/char-sprites.mjs <곰토끼.psd> public/chars/bear 곰5 곰2
-WALK=<걷기.psd> node --experimental-strip-types scripts/char-sprites.mjs <곰토끼.psd> public/chars/rabbit 토끼5 토끼2
+# 캐릭터 그림 만들기: 캐릭터 PSD(character_1.psd) 하나에서 세 캐릭터를 방향·색마다 뽑는다(같은 비율, 줄이지 않고 PSD 크기 그대로).
+#   그룹 front(5시)·back(뒷모습) 안에 부위마다 칠 레이어와 선 레이어(이름에 line), 귀는 그룹 ear_cat·ear_bear·ear_rabbit, 이름 끝 "(bear,rabbit)" 은
+#   그 캐릭터에게만, eyes_1·eyes_2 는 뜬 눈·감은 눈, anchor_stand 는 모자·망토·안경을 겹치는 기준점. 칠은 옷장의 색, 선은 그 색의 0.8배
+node --experimental-strip-types scripts/char-sprites.mjs <character_1.psd>
 # 누운 모습과 쓰는 것: 누운 그림은 "곰눕2"(얼굴)·"곰눕"(뒤통수) 레이어를 세 캐릭터 모두, 모자·망토는 그린 방향의 레이어를 방향=레이어로 짝지어 기준점(head_anchor…)과 함께 뽑는다
 node --experimental-strip-types scripts/char-poses.mjs lie <누워용.psd>
 node --experimental-strip-types scripts/char-poses.mjs ears <모자위귀.psd>   # 곰귀·토끼귀·고양귀 → public/chars/*/ears-se-<색>.png, meta.json 의 ears
@@ -165,7 +164,8 @@ node --experimental-strip-types scripts/char-poses.mjs wear <왹져썬구리랑�
 #   그려 둔 누운 곰(character_r·character_l)에 누운 그림을 겹쳐 머리 자리·각도를 찾는다 → public/furniture/<key>/*.webp(cwebp 무손실)와 src/room/furniture/<key>.ts.
 #   PSD 는 캐릭터 그림과 같은 비율로 그리고, 원본은 public 에 두지 않는다
 node scripts/furniture-art.mjs <basic_double_bed.psd> bed_wood
-# 그림을 다시 뽑으면 meta.json 의 크기·기준점을 src/life/sprite.tsx 의 META·WEAR_ART 에 옮긴다(tests/sprite.test.tsx 가 둘을 견준다). 걷기 프레임(WALK=)은 뽑아 두지만 화면은 쓰지 않는다 - 걸으면 서 있는 그림이 통통 튄다
+# 그림을 다시 뽑으면 meta.json 의 크기·기준점을 src/life/sprite.tsx 의 META·WEAR_ART 에 옮긴다(tests/sprite.test.tsx 가 둘을 견준다). 앞모습 그림의 높이와
+#   얼굴 자리는 머리 줄 얼굴 동그라미(src/pages/home-parts.tsx 의 ART_H·Face)도 쓴다. 캐릭터를 바꾸면 현관의 방 그림과 링크 카드도 다시 굽는다
 # 현관의 방 그림(public/entry/room-dusk-1008·2016.webp): vite 개발 서버의 /entrysheet.html?style=doodle(src/dev/EntrySheet.tsx)이
 #   해 질 녘 손그림풍 방에 둘(곰 연하늘·토끼 연분홍)을 소파에 앉히면, 방 그림만 투명 바탕으로 크게 찍어 굽는다(cwebp -q 84 -alpha_q 90, 너비 2016·1008).
 #   굽는 폴더를 주면 거기에 구워 견줘 본다

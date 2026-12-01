@@ -17,6 +17,8 @@ const OUT = process.argv[3] ?? "public/entry";
 const browser = await chromium.launch({ channel: "chrome" });
 const page = await browser.newPage({ viewport: { width: 760, height: 900 }, deviceScaleFactor: 3 });
 page.on("pageerror", (e) => console.error("화면 오류:", e.message));
+// 장면의 시각(EntrySheet 의 NOW, 해 질 녘)에서 시계가 흐르게: 밤에 구우면 둘이 소파 대신 자러 가고 잠옷을 입는다
+await page.clock.install({ time: new Date(2026, 10, 30, 18, 40) });
 await page.goto(`${BASE}/entrysheet.html?style=doodle`);
 await page.waitForFunction(() => window.__entryReady === true, null, { timeout: 60_000 });
 const dir = mkdtempSync(join(tmpdir(), "entry-art-"));

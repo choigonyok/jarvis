@@ -90,9 +90,15 @@ function Sheet() {
     ]);
     const placed = home.items.map((i) => ({ id: i.id, key: i.key, x: i.x, y: i.y, turn: i.turn, wall: i.wall }));
     const seats = buildWorld(home.size, placed).spots.filter((s) => s.item === SOFA);
-    stage.command("demo-a", seats[0], 10 * 60_000);
-    stage.command("demo-b", seats[1], 10 * 60_000);
+    // 처음 선 자리(창가처럼 물건 앞)에서는 길이 막혀 시키지 못할 수 있다: 받아들일 때까지 다시 시킨다
+    const sent = { a: false, b: false };
+    const send = () => {
+      sent.a ||= stage.command("demo-a", seats[0], 10 * 60_000) !== null;
+      sent.b ||= stage.command("demo-b", seats[1], 10 * 60_000) !== null;
+    };
+    send();
     const timer = window.setInterval(() => {
+      send();
       if (stage.seatOf("demo-a")?.item !== SOFA || stage.seatOf("demo-b")?.item !== SOFA) return;
       window.clearInterval(timer);
       // 앉는 움직임이 다 끝난 뒤

@@ -20,20 +20,20 @@ type Part = { w: number; h: number; anchor: Pt };
  */
 const META: Record<string, { se: Meta; ne: Meta; lie: { face: LieMeta; back: LieMeta }; ears: { se: Part } }> = {
   cat: {
-    se: { w: 561, h: 881, feet: [281, 867], anchor: [303, 626] },
-    ne: { w: 557, h: 872, feet: [279, 858], anchor: [271, 626] },
+    se: { w: 570, h: 908, feet: [285, 893], anchor: [279, 622] },
+    ne: { w: 565, h: 903, feet: [282, 888], anchor: [266, 622] },
     lie: { face: { w: 872, h: 642, head: [442, 314], headR: 280, anchor: [214, 383] }, back: { w: 870, h: 650, head: [402, 340], headR: 280, anchor: [199, 418] } },
     ears: { se: { w: 151, h: 140, anchor: [234, 435] } },
   },
   bear: {
-    se: { w: 561, h: 823, feet: [281, 809], anchor: [303, 568] },
-    ne: { w: 557, h: 811, feet: [279, 797], anchor: [271, 565] },
+    se: { w: 570, h: 853, feet: [285, 838], anchor: [279, 567] },
+    ne: { w: 565, h: 846, feet: [282, 831], anchor: [266, 565] },
     lie: { face: { w: 804, h: 600, head: [442, 272], headR: 280, anchor: [214, 341] }, back: { w: 806, h: 628, head: [337, 341], headR: 280, anchor: [134, 419] } },
     ears: { se: { w: 207, h: 151, anchor: [234, 448] } },
   },
   rabbit: {
-    se: { w: 561, h: 955, feet: [281, 941], anchor: [303, 700] },
-    ne: { w: 557, h: 941, feet: [279, 927], anchor: [271, 695] },
+    se: { w: 570, h: 981, feet: [285, 966], anchor: [279, 695] },
+    ne: { w: 565, h: 983, feet: [282, 968], anchor: [266, 702] },
     lie: { face: { w: 895, h: 678, head: [442, 350], headR: 280, anchor: [214, 419] }, back: { w: 903, h: 691, head: [435, 340], headR: 280, anchor: [232, 418] } },
     ears: { se: { w: 207, h: 288, anchor: [230, 585] } },
   },
@@ -79,7 +79,7 @@ const WEAR_ART: Record<string, { dir: string; ears?: boolean } & Partial<Record<
   },
 };
 /**
- * 그림 1px 의 방 화면 길이: 모든 캐릭터가 한 비율로 줄어 있어 하나다(고양이 앞모습 881px 가 방에서 38).
+ * 그림 1px 의 방 화면 길이: 모든 캐릭터가 PSD 크기 그대로라 하나다(PSD 881px 가 방에서 38, 고양이 앞모습은 39 쯤).
  * 손으로 그린 가구도 같은 비율로 그린다(src/room/drawn.tsx): 누운 사람과 침대의 크기가 그린 그대로다.
  */
 export const SPRITE_PX = 38 / 881;
