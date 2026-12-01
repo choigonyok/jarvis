@@ -14,7 +14,7 @@ export function BgmSetting() {
         </span>
         <p className="min-w-0 flex-1 text-ui">
           <span className="block font-semibold">배경 음악</span>
-          <span className="block text-aside text-dim">블라썸 안에서 잔잔한 재즈가 흘러요. 통화할 때는 멈춰요</span>
+          <span className="block text-aside text-dim">블라썸 안에서 잔잔한 재즈가 흘러요</span>
         </p>
         <button
           type="button"

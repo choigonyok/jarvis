@@ -49,6 +49,5 @@
   // 네이버 로그인은 NAVER_CLIENT_ID·NAVER_CLIENT_SECRET(developers.naver.com 의 앱), Google 로그인은 GOOGLE_CLIENT_ID·
   // GOOGLE_CLIENT_SECRET(Google Cloud 의 OAuth 클라이언트) - 없으면 현관에 그 단추가 없다,
   // 이 기기로 알림 받기(웹 푸시)는 VAPID_PUBLIC·VAPID_PRIVATE(node scripts/vapid-keys.mjs 가 찍는 base64url 두 값, 공개 열쇠
-  // 65바이트·비밀 수 d 32바이트)와 고를 때만 VAPID_SUBJECT(기본 https://blossome.choigonyok.com) - 없으면 설정에 그 줄이 없다,
-  // 통화용 TURN 은 고를 때만 - CF_TURN_KEY_ID·CF_TURN_KEY_TOKEN 또는 TURN_URLS·TURN_USERNAME·TURN_CREDENTIAL.
+  // 65바이트·비밀 수 d 32바이트)와 고를 때만 VAPID_SUBJECT(기본 https://blossome.choigonyok.com) - 없으면 설정에 그 줄이 없다.
 }

@@ -2,12 +2,11 @@
 // 브라우저는 사람이 화면을 만지기 전에는 소리를 내지 못하게 하니, 첫 손짓(누르기·키)에 시작한다.
 // 웹 오디오로 튼다: 이음새 없이 되풀이되고, 아이폰에서도 크기를 바꿀 수 있다(오디오 태그의 volume 은 아이폰에서 늘 1).
 // 흐르는 동안만 아이폰의 소리 종류를 '음악 재생'으로 바꿔 무음 모드에서도 들린다(./audio-session).
-// 화면이 안 보이거나(콘솔의 다른 칸에 가 있을 때도) 통화가 울리거나 이어져 있으면 멈춘다.
+// 화면이 안 보이면(콘솔의 다른 칸에 가 있을 때도) 멈춘다.
 // 켜고 끄기와 크기는 이 기기에 남는다(설정의 '이 기기'). 처음에는 켜져 있다.
 
 import { useEffect, useSyncExternalStore } from "react";
 import { audioSession } from "./audio-session";
-import { useCall } from "./call";
 import { inSight, onSight } from "./embed";
 
 const SRC = "/bgm/jazz-classical.m4a";
@@ -73,8 +72,6 @@ export function useBgmPrefs(): BgmPrefs {
 
 /** 블라썸 안이 떠 있는 수(StrictMode 의 두 번 붙이기도 센다) */
 let mounted = 0;
-/** 음악을 잠시 멈추게 하는 까닭들(통화) */
-const holds = new Set<string>();
 
 let ctx: AudioContext | null = null;
 let gain: GainNode | null = null;
@@ -84,7 +81,7 @@ let buffer: Promise<AudioBuffer> | null = null;
 let quiet: ReturnType<typeof setTimeout> | undefined;
 let armed = false;
 
-const want = () => prefs.on && mounted > 0 && holds.size === 0 && inSight();
+const want = () => prefs.on && mounted > 0 && inSight();
 const volume = () => prefs.level * prefs.level;
 
 /** 파일은 미리 받아 둔다(1MB). 풀기(디코딩)는 손짓으로 소리 판이 생긴 뒤에 한다. */
@@ -226,20 +223,8 @@ function mount() {
   };
 }
 
-/** 까닭이 이어지는 동안 음악을 멈춘다(통화). */
-function hold(why: string, on: boolean) {
-  if (on) holds.add(why);
-  else holds.delete(why);
-  sync();
-}
-
-/** 블라썸 안(App 의 로그인한 갈래, CallProvider 안쪽)에 하나 둔다. 통화가 울리거나 이어져 있으면 멈춘다. */
+/** 블라썸 안(App 의 로그인한 갈래)에 하나 둔다. */
 export function Bgm() {
-  const busy = useCall().state.s !== "idle";
   useEffect(mount, []);
-  useEffect(() => {
-    hold("call", busy);
-    return () => hold("call", false);
-  }, [busy]);
   return null;
 }

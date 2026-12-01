@@ -110,15 +110,8 @@ export interface Env {
   JARVIS?: JarvisDoor;
   /** 시험용: 둥지를 떠난 뒤 상대에게 보내기까지 기다리는 밀리초(기본 30초, worker/tell.ts 의 GRACE) */
   TELL_AFTER_MS?: string;
-  /** 직접 둔 TURN 서버(예: coturn): "turn:turn.example.com:3478,turns:turn.example.com:5349" */
-  TURN_URLS?: string;
-  TURN_USERNAME?: string;
-  TURN_CREDENTIAL?: string;
   /** jarvis 웹과 나눠 가진 비밀: jarvis 가 서명한 입장권을 확인한다(api/sso/jarvis). */
   JARVIS_SSO_SECRET?: string;
-  /** Cloudflare Realtime TURN 키가 있으면 통화마다 짧은 자격을 만든다. */
-  CF_TURN_KEY_ID?: string;
-  CF_TURN_KEY_TOKEN?: string;
   /** 모든 둥지의 별 충전을 받는 결제 대행사: "toss" 이고 토스페이먼츠 라이브 키가 있어야 열린다(worker/paymode.ts). 없으면 '준비 중'이다. */
   PAY_PROVIDER?: string;
   /**
@@ -2242,7 +2235,7 @@ async function refreshWeather(db: D1Database, couple: CoupleRow) {
   }
 }
 
-// ── 실시간·통화 ──────────────────────────────────────────────────
+// ── 실시간 ──────────────────────────────────────────────────────
 
 app.get("/live", async (c) => {
   const user = requireUser(c);
@@ -2254,7 +2247,7 @@ app.get("/live", async (c) => {
   headers.set("x-user-name", encodeURIComponent(user.name));
   const db = c.env.DB;
   headers.set("x-user-look", encodeURIComponent(JSON.stringify(readLook(user.look, await memberIndex(db, user), user.id))));
-  // 이웃 둥지에 놀러 와 있는 창: 그 둥지의 통로에 손님으로 들어간다(움직임만 오가고 통화·알림은 없다).
+  // 이웃 둥지에 놀러 와 있는 창: 그 둥지의 통로에 손님으로 들어간다(움직임만 오가고 알림은 없다).
   let target = user.couple_id;
   const slug = c.req.query("home");
   if (slug) {
@@ -2271,36 +2264,6 @@ app.get("/live", async (c) => {
     }
   }
   return liveStub(c.env, target).fetch(new Request("https://live/connect", { headers }));
-});
-
-interface IceServer {
-  urls: string | string[];
-  username?: string;
-  credential?: string;
-}
-
-app.get("/call/ice", async (c) => {
-  requireUser(c);
-  const servers: IceServer[] = [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }];
-  const env = c.env;
-  if (env.CF_TURN_KEY_ID && env.CF_TURN_KEY_TOKEN) {
-    try {
-      const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${env.CF_TURN_KEY_ID}/credentials/generate`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${env.CF_TURN_KEY_TOKEN}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ ttl: 6 * 3600 }),
-      });
-      if (r.ok) {
-        const j = (await r.json()) as { iceServers: IceServer | IceServer[] };
-        servers.push(...(Array.isArray(j.iceServers) ? j.iceServers : [j.iceServers]));
-      }
-    } catch {
-      // TURN 없이도 대부분의 망에서는 이어진다.
-    }
-  } else if (env.TURN_URLS) {
-    servers.push({ urls: env.TURN_URLS.split(",").map((s) => s.trim()), username: env.TURN_USERNAME, credential: env.TURN_CREDENTIAL });
-  }
-  return c.json({ iceServers: servers });
 });
 
 // ── 볼 사람·갖고 싶은 것·사는 길·남는 것(worker/more.ts) ──────

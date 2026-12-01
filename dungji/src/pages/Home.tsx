@@ -7,7 +7,6 @@ import { careLine, careNeeds, MEALS, MOTIONS, PETS, tagLine, type CareAct } from
 import { outfitNow } from "../../shared/look";
 import type { Emote, WidgetView } from "../../shared/api";
 import { api, ApiError, get } from "../lib/api";
-import { useCall } from "../lib/call";
 import { EMBEDDED, tellParent } from "../lib/embed";
 import { useLive } from "../lib/live";
 import { go, goBackTo, linkTo, useLocation } from "../lib/router";
@@ -129,7 +128,6 @@ function markSeen(homeId: string, what: string) {
 export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: Me | null) => void }) {
   const loc = useLocation();
   const live = useLive();
-  const call = useCall();
   const toast = useToast();
   const [home, setHome] = useState<HomeView | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -234,12 +232,6 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
     document.addEventListener("visibilitychange", on);
     return () => document.removeEventListener("visibilitychange", on);
   }, [load]);
-
-  // 상대가 새로 들어왔으면 통화 상대를 알기 위해 내 정보를 다시 읽는다.
-  useEffect(() => {
-    if (home?.owner && home.members.length === 2 && !me.partner)
-      void get<{ me: Me | null }>("/me").then((r) => r.me && onMe(r.me));
-  }, [home, me.partner, onMe]);
 
   // 둘이 함께 살기 시작한 날: 이 기기에서 한 번 축하한다(다른 시트와 이름 묻기가 먼저다).
   useEffect(() => {
@@ -470,7 +462,6 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
   const phase = phaseOf(now);
   const onlineIds = owner ? live.online : home.members.filter((m) => m.online).map((m) => m.id);
   const partner = owner ? home.members.find((m) => m.id !== me.id) : undefined;
-  const partnerOnline = Boolean(partner && onlineIds.includes(partner.id));
   // 별로만 파는 날씨 장수는 별을 얻을 길이 있는 사람에게만 찾아온다(수레와 알림)
   const starsOk = !owner || starsShown(home);
   const base: HomeView = starsOk || !home.peddler ? home : { ...home, peddler: null };
@@ -745,13 +736,6 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
 
   const startEditing = () => setEditing(true);
 
-  /** 상대가 들어와 있으면 통화, 아니면 부르는 길(방에서 콕 찌르기)을 알린다 */
-  const callPartner = () => {
-    if (!partner) return;
-    if (partnerOnline) call.start();
-    else toast.show(`${partner.name}님이 들어오면 통화할 수 있어요. 방에서 ${partner.name}님을 눌러 콕 찔러 불러 보세요`);
-  };
-
   /** 초대 카드가 있는 '오늘' 시트를 연다 */
   const showInvite = () => setSheet({ kind: "today" });
 
@@ -856,7 +840,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
 
   return (
     <div ref={rootRef} className={`home ${roomTab ? "is-room" : "is-page"}`} data-embedded={EMBEDDED ? "" : undefined}>
-      {/* 머리 줄: 블라썸 이름(누르면 우리 블라썸 시트)과 둘의 이름·함께한 날, 둘의 얼굴, 통화, 설정. 놀러 간 방은 앞에 돌아가는 길.
+      {/* 머리 줄: 블라썸 이름(누르면 우리 블라썸 시트)과 둘의 이름·함께한 날, 둘의 얼굴, 설정. 놀러 간 방은 앞에 돌아가는 길.
           탭은 넓은 화면과 jarvis 안에서 이 줄에, 그 밖에는 화면 아래 유리 막대에 선다. 바탕은 투명하다. */}
       <header ref={headRef} className="home-head" data-stuck={stuck ? "" : undefined}>
         <div className="home-head-row">
@@ -895,17 +879,6 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
           <TabNav place="top" tabs={tabs} tab={tab} owner={owner} dot={dot} onTab={setTab} />
           <div className="home-tools">
             <Faces members={home.members} onlineIds={onlineIds} meId={me.id} lastSeen={owner ? lastSeen : undefined} />
-            {owner && partner && (
-              <button
-                type="button"
-                onClick={callPartner}
-                aria-disabled={!partnerOnline || call.state.s !== "idle"}
-                className={`icon-btn home-call focus-ring${partnerOnline ? " is-on" : ""}`}
-                aria-label={partnerOnline ? `${partner.name}님과 통화하기` : `통화: ${partner.name}님이 나가 있어요`}
-              >
-                <Icon name="phone" className="size-5" />
-              </button>
-            )}
             {owner && (
               <button type="button" className="icon-btn home-gear focus-ring" onClick={() => setSheet({ kind: "settings" })} aria-label="블라썸 설정">
                 <Icon name="gear" className="size-5" />

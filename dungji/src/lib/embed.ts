@@ -1,4 +1,4 @@
-// 콘솔(jarvis) 안에 띄워져 있을 때: 콘솔 쪽으로 보내는 말(준비됨, 통화 상태).
+// 콘솔(jarvis) 안에 띄워져 있을 때: 콘솔 쪽으로 보내는 말(준비됨)과 콘솔에서 듣는 말(보이나).
 // 받는 쪽은 web/src/components/nest/host.tsx 다.
 
 /** 다른 화면(jarvis) 안에 띄워져 있나 */
@@ -20,7 +20,7 @@ export function tellParent(msg: { type: string; [k: string]: unknown }) {
   if (origin) window.parent.postMessage(msg, origin);
 }
 
-// 콘솔은 다른 칸으로 가도 이 프레임을 숨긴 채 살려 둔다(통화가 이어지게). 그동안 이 화면은 켜져 있어도
+// 콘솔은 다른 칸으로 가도 이 프레임을 숨긴 채 살려 둔다(돌아오면 보던 그대로). 그동안 이 화면은 켜져 있어도
 // 보이지 않으니, 상대가 한 일은 둥지 안이 아니라 jarvis 알림으로 가야 한다(worker/live.ts). 둥지 칸이 열려
 // 있는지는 콘솔이 알려 준다(dungji:shown). 알려 주지 않는 콘솔이면 보이는 것으로 둔다.
 let shown = true;

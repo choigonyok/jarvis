@@ -1,5 +1,5 @@
 // 화면을 실제로 눌러 보는 시험: 청소, 사기, 꺼내기, 끌어 옮기기, 물 주기, 일기, 방명록,
-// 이웃 찾기, 상대가 바꾼 것이 바로 보이는지, 그리고 둘 사이 음성통화가 이어지는지.
+// 이웃 찾기, 상대가 바꾼 것이 바로 보이는지.
 //
 //   node --experimental-sqlite e2e/flow.mjs [http://127.0.0.1:8788] [.wrangler-test] [chromium|webkit]
 
@@ -60,11 +60,11 @@ const engine = ENGINE === "webkit" ? webkit : chromium;
 const browser = await engine.launch(
   ENGINE === "webkit"
     ? {}
-    : { channel: "chrome", args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"] },
+    : { channel: "chrome", args: ["--autoplay-policy=no-user-gesture-required"] },
 );
 const errors = [];
 async function open(user, path, size = { width: 390, height: 844 }) {
-  const ctx = await browser.newContext({ viewport: size, hasTouch: false, timezoneId: "Asia/Seoul", locale: "ko-KR", permissions: ENGINE === "webkit" ? [] : ["microphone"] });
+  const ctx = await browser.newContext({ viewport: size, hasTouch: false, timezoneId: "Asia/Seoul", locale: "ko-KR" });
   await ctx.addInitScript(SEEN_JOINED);
   await ctx.addCookies([{ name: "dj", value: user.cookie.split("=")[1], url: BASE }]);
   const page = await ctx.newPage();
@@ -368,33 +368,7 @@ check("우리 둥지로 돌아오면 보던 이웃 칸이 다시 열린다", a.u
 await a.getByRole("button", { name: "우리 방" }).first().click();
 await a.locator("h1", { hasText: `숲속 둥지 ${tag}` }).waitFor();
 
-// ── 음성통화 ──
-if (ENGINE === "chromium") {
-  await a.waitForTimeout(800);
-  const callBtn = a.getByRole("button", { name: "바다님과 통화하기" });
-  check("상대가 들어와 있으면 통화 버튼이 켜진다", await callBtn.isEnabled());
-  await callBtn.click();
-  check("거는 중", await visible(a.getByText("바다님에게 거는 중"), 3000));
-  const ring = b.getByRole("alertdialog", { name: "하늘님의 전화" });
-  check("상대에게 전화가 온다", await visible(ring, 8000));
-  await ring.getByRole("button", { name: "받기" }).click();
-  const talking = (page, name) => visible(page.getByText(new RegExp(`${name}님과 통화 중`)), 15000);
-  await a.getByText(/바다님과 통화 중/).waitFor({ timeout: 15000 }).catch(() => undefined);
-  check("건 쪽: 연결됨(통화 중)", await talking(a, "바다"));
-  check("받은 쪽: 연결됨(통화 중)", await talking(b, "하늘"));
-  await b.waitForTimeout(1500);
-  const audio = await b.evaluate(() => {
-    const el = document.querySelector("audio[data-role=call-audio]");
-    const tracks = el?.srcObject?.getAudioTracks?.() ?? [];
-    return { tracks: tracks.length, live: tracks.some((t) => t.readyState === "live"), paused: el?.paused };
-  });
-  check("상대의 소리가 들어온다(오디오 트랙 재생 중)", audio.tracks > 0 && audio.live && audio.paused === false, audio);
-  await a.getByRole("button", { name: "마이크 끄기" }).click();
-  check("음소거", await a.getByRole("button", { name: "마이크 켜기" }).isVisible());
-  await a.getByRole("button", { name: "끊기" }).click();
-  check("끊으면 상대 화면에서도 통화가 끝난다", await visible(b.getByText("통화가 끝났어요"), 5000));
-  check("통화 줄이 사라진다", !(await b.getByText(/통화 중/).isVisible().catch(() => false)));
-}
+check("머리 줄에 통화 단추가 없다", (await a.getByRole("button", { name: /통화/ }).count()) === 0);
 
 // ── 돌봄은 단추가 아니라 가구 위 아이콘으로: 식탁 위 밥그릇, 욕조 위 거품 ──
 {

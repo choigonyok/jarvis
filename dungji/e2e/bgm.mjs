@@ -1,6 +1,6 @@
 // 배경 음악(src/lib/bgm.ts) 시험: 첫 손짓 전에는 소리 판을 만들지 않고, 손짓하면 곡을 되풀이로 틀고,
-// 설정의 켜고 끄기·크기가 바로 듣고 이 기기에 남는지, 화면이 안 보이거나 통화가 울리면 멈췄다가 이어지는지,
-// 흐르는 동안만 소리 종류(navigator.audioSession)가 '음악 재생'이고 통화는 기본으로 돌린 뒤 마이크를 여는지.
+// 설정의 켜고 끄기·크기가 바로 듣고 이 기기에 남는지, 화면이 안 보이면 멈췄다가 이어지는지,
+// 흐르는 동안만 소리 종류(navigator.audioSession)가 '음악 재생'인지.
 // 브라우저의 자동 재생 막기를 그대로 둔다(flow.mjs 처럼 풀지 않는다).
 //
 //   node --experimental-sqlite e2e/bgm.mjs [http://127.0.0.1:8788] [.wrangler-test] [chromium|webkit] [촬영 폴더]
@@ -45,7 +45,7 @@ async function signup(login, name, extra) {
 const yun = await signup("byun", "하늘", { mode: "create", homeName: `음악 둥지 ${tag}` });
 const slug = yun.me.home;
 const invite = (await call(yun.cookie, "GET", `/homes/${slug}`)).json.home.invite;
-const eun = await signup("beun", "바다", { mode: "join", invite });
+await signup("beun", "바다", { mode: "join", invite }); // 둘이 사는 둥지
 
 /** 소리 판과 곡을 엿본다: 만든 AudioContext, 시작한 곡(AudioBufferSourceNode), 곡이 이어진 크기 노드 */
 const SPY = () => {
@@ -54,15 +54,8 @@ const SPY = () => {
   Storage.prototype.getItem = function (key) {
     return typeof key === "string" && key.startsWith("dungji:joined:") ? "1" : get.call(this, key);
   };
-  // 소리 종류: 사파리에만 있다. 크롬에는 같은 모양의 가짜를 두고, 마이크를 열 때의 종류를 적어 둔다
+  // 소리 종류: 사파리에만 있다. 크롬에는 같은 모양의 가짜를 둔다
   if (!("audioSession" in navigator)) Object.defineProperty(Navigator.prototype, "audioSession", { configurable: true, value: { type: "auto" } });
-  if (navigator.mediaDevices?.getUserMedia) {
-    const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
-    navigator.mediaDevices.getUserMedia = (c) => {
-      window.__micSession = navigator.audioSession.type;
-      return gum(c);
-    };
-  }
   const Real = window.AudioContext;
   window.__ctxs = [];
   window.AudioContext = class extends Real {
@@ -96,17 +89,16 @@ const probe = (page) =>
       time: s ? s.context.currentTime : null,
       gain: window.__gain ? Math.round(window.__gain.gain.value * 1000) / 1000 : null,
       session: navigator.audioSession?.type ?? null,
-      mic: window.__micSession ?? null,
     };
   });
 const near = (a, b, d = 0.03) => typeof a === "number" && Math.abs(a - b) <= d;
 
 const engine = ENGINE === "webkit" ? webkit : chromium;
-const browser = await engine.launch(ENGINE === "webkit" ? {} : { channel: "chrome", args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
+const browser = await engine.launch(ENGINE === "webkit" ? {} : { channel: "chrome" });
 const errors = [];
 const songAsked = { n: 0 };
 async function open(user, { size = { width: 390, height: 844 }, theme = "dark", count = false } = {}) {
-  const ctx = await browser.newContext({ viewport: size, timezoneId: "Asia/Seoul", locale: "ko-KR", colorScheme: theme, permissions: ENGINE === "webkit" ? [] : ["microphone"] });
+  const ctx = await browser.newContext({ viewport: size, timezoneId: "Asia/Seoul", locale: "ko-KR", colorScheme: theme });
   await ctx.addInitScript(SPY);
   await ctx.addCookies([{ name: "dj", value: user.cookie.split("=")[1], url: BASE }]);
   const page = await ctx.newPage();
@@ -214,35 +206,6 @@ await a.waitForTimeout(2600);
 p = await probe(a);
 check("거기서 켜면 받아서 바로 흐른다(크기는 남은 80)", p.state === "running" && near(p.gain, 0.64), p);
 await sheet.getByRole("button", { name: "닫기" }).first().click().catch(() => a.keyboard.press("Escape"));
-
-// ── 통화가 울리면 멈춘다 ──
-if (ENGINE === "chromium") {
-  const b = await open(eun);
-  await b.getByRole("button", { name: "블라썸 설정" }).click();
-  await b.waitForTimeout(2200);
-  await b.keyboard.press("Escape");
-  check("상대 쪽도 첫 손짓에 흐른다", (await probe(b)).state === "running");
-  await a.waitForTimeout(800);
-  await a.getByRole("button", { name: "바다님과 통화하기" }).click();
-  check("거는 중", await visible(a.getByText("바다님에게 거는 중"), 3000));
-  const ring = b.getByRole("alertdialog", { name: "하늘님의 전화" });
-  check("상대에게 전화가 온다", await visible(ring, 8000));
-  await a.waitForTimeout(500);
-  p = await probe(a);
-  check("거는 쪽은 소리 종류를 기본으로 돌린 뒤 마이크를 연다", p.mic === "auto", p);
-  check("거는 동안 건 쪽 음악이 멈춘다", p.state === "suspended" && p.session === "auto", p);
-  p = await probe(b);
-  check("울리는 동안 받는 쪽 음악이 멈춘다", p.state === "suspended" && p.session === "auto", p);
-  await ring.getByRole("button", { name: "받기" }).click();
-  await a.getByText(/바다님과 통화 중/).waitFor({ timeout: 15000 }).catch(() => undefined);
-  check("통화 중에도 멈춰 있다", (await probe(a)).state === "suspended" && (await probe(b)).state === "suspended");
-  check("받는 쪽도 기본 종류에서 마이크를 연다", (await probe(b)).mic === "auto");
-  await a.getByRole("button", { name: "끊기" }).click();
-  await visible(b.getByText("통화가 끝났어요"), 5000);
-  await a.waitForTimeout(1500);
-  const [pa, pb] = [await probe(a), await probe(b)];
-  check("끊으면 둘 다 다시 흐른다(음악 재생 종류로)", pa.state === "running" && pb.state === "running" && near(pa.gain, 0.64) && near(pb.gain, 0.25) && pa.session === "playback" && pb.session === "playback", { pa, pb });
-}
 
 // ── 낮 화면·넓은 화면의 설정 줄 ──
 if (SHOTS) {

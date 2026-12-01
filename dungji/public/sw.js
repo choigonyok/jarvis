@@ -33,7 +33,7 @@ self.addEventListener("notificationclick", (event) => {
   event.waitUntil(open(path));
 });
 
-/** 열린 블라썸이 있으면 앞으로 가져와 그 주소로 옮기게 하고(새로 고치지 않아 통화가 끊기지 않는다), 없으면 새로 연다. */
+/** 열린 블라썸이 있으면 앞으로 가져와 그 주소로 옮기게 하고(새로 고치지 않아 보던 화면이 그대로다), 없으면 새로 연다. */
 async function open(path) {
   const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
   const here = wins.find((w) => new URL(w.url).origin === self.location.origin);

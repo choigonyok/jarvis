@@ -1,6 +1,6 @@
 // jarvis 웹 안의 둥지 화면: 로컬 jarvis(next start)와 로컬 둥지(wrangler dev)를 함께 띄우고 연다.
 // jarvis 의 둥지 탭 → /api/nest/ticket → iframe 이 둥지 /api/sso/jarvis → 이름 묻기 → 둥지,
-// 그리고 다른 탭에 다녀와도 iframe 이 다시 열리지 않는지(통화가 이어지는지).
+// 그리고 다른 탭에 다녀와도 iframe 이 다시 열리지 않는지(보던 화면 그대로인지).
 //
 //   JARVIS=http://localhost:3301 node --experimental-sqlite e2e/jarvis.mjs [.wrangler-test]
 // jarvis 는 DUNGJI_URL=http://localhost:8788, DUNGJI_SSO_SECRET=<둥지의 JARVIS_SSO_SECRET> 로,
@@ -76,7 +76,7 @@ check("블라썸 화면은 숨고", !(await frameEl.isVisible()));
 await page.getByRole("link", { name: "블라썸", exact: true }).first().click();
 await page.waitForURL("**/nest");
 const kept = await page.locator('iframe[title="블라썸"]').evaluate((el) => el.dataset.mark);
-check("다른 탭에 다녀와도 같은 블라썸 화면(다시 열지 않아 통화가 이어진다)", kept === "kept", kept);
+check("다른 탭에 다녀와도 같은 블라썸 화면(다시 열지 않는다)", kept === "kept", kept);
 check("블라썸 화면은 하나만 있다", (await page.locator('iframe[title="블라썸"]').count()) === 1);
 
 // 다른 탭을 보는 중에 전화가 오면 콘솔 위에 띠가 뜨고, 누르면 둥지로 간다

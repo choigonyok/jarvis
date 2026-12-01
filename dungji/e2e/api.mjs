@@ -330,7 +330,7 @@ check("우리 둥지에 다녀간 이웃", r.visitors.some((v) => v.slug === slu
 r = await a.get("/ledger");
 check("꽃잎 내역", r.rows.length > 5 && r.rows.some((x) => x.reason === "물 주기"), r.rows?.slice(0, 3));
 
-// ── 실시간: 들어와 있음, 통화 신호 ──
+// ── 실시간: 들어와 있음, 상대가 바꾼 것 ──
 function open(client) {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(BASE.replace("http", "ws") + "/api/live", { headers: { cookie: client.cookie } });
@@ -369,25 +369,10 @@ r = await c.get(`/homes/${slugA}`);
 check("이웃에게도 불 켜진 창(둘 다 들어와 있음)", r.home.members.every((m) => m.online), r.home.members);
 
 wb.send({ type: "call", sdp: "v=0 offer" });
-const ring = await wa.wait((m) => m.type === "call");
-check("전화가 상대에게 간다", ring.sdp === "v=0 offer" && ring.fromSid === helloB.sid && ring.name === "은", ring);
-const wa2 = await open(a); // 같은 사람의 다른 창
-await wa2.wait((m) => m.type === "hello");
-wb.send({ type: "call", sdp: "v=0 offer2" });
-await wa.wait((m) => m.type === "call" && m.sdp === "v=0 offer2");
-await wa2.wait((m) => m.type === "call" && m.sdp === "v=0 offer2");
-wa.send({ type: "answer", to: helloB.sid, sdp: "v=0 answer" });
-const ans = await wb.wait((m) => m.type === "answer");
-check("받은 쪽의 답이 건 쪽에만", ans.sdp === "v=0 answer" && ans.to === helloB.sid, ans);
-const taken = await wa2.wait((m) => m.type === "taken");
-check("같은 사람의 다른 창은 울림을 멈춘다", Boolean(taken));
-wb.send({ type: "ice", to: hello.sid, candidate: { candidate: "candidate:1 1 udp 1 1.2.3.4 5 typ host", sdpMid: "0", sdpMLineIndex: 0 } });
-const ice = await wa.wait((m) => m.type === "ice");
-check("ICE 후보 전달", ice.candidate.sdpMid === "0", ice);
-let leak = false;
-wa2.wait((m) => m.type === "ice", 500).then(() => (leak = true)).catch(() => {});
+let rang = false;
+wa.wait((m) => m.type === "call", 500).then(() => (rang = true)).catch(() => {});
 await new Promise((res) => setTimeout(res, 600));
-check("받는 사람이 정해진 말은 다른 창에 안 간다", !leak);
+check("통화 신호는 건네지 않는다", !rang);
 await a.post(`/homes/${slugA}/dirt/${(await a.get(`/homes/${slugA}`)).home.dirt[0].id}/clean`);
 const changed = await wb.wait((m) => m.type === "changed");
 check("상대가 바꾸면 '바뀌었어요'가 온다", changed.what === "home", changed);
@@ -395,9 +380,8 @@ wb.ws.close();
 const gone = await wa.wait((m) => m.type === "presence" && m.online.length === 1);
 check("상대가 나가면 불이 꺼진다", gone.online.length === 1);
 wa.ws.close();
-wa2.ws.close();
 r = await a.get("/call/ice");
-check("STUN 서버 목록", r.iceServers?.[0]?.urls?.some((u) => u.startsWith("stun:")), r);
+check("통화 연결 주소는 없다", r.status === 404, r);
 
 // ── jarvis 에서 들어오기(입장권) ──
 const SSO_SECRET = process.env.JARVIS_SSO_SECRET ?? "local-test-secret-for-dungji";

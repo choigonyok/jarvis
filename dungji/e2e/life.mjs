@@ -285,9 +285,6 @@ check("손님이 걸으면 주인 창도 같은 계획을 받는다(보낸 사�
 host.ws.send(JSON.stringify({ type: "emote", e: "wave", to: meMoon.id }));
 await wait(400);
 check("주인이 손을 흔들면 손님 창이 받는다", guest.got.some((m) => m.type === "emote" && m.e === "wave" && m.from === meSky.id && m.to === meMoon.id), guest.got.filter((m) => m.type === "emote"));
-guest.ws.send(JSON.stringify({ type: "call", sdp: "x" }));
-await wait(300);
-check("손님은 통화 신호를 보낼 수 없다", !host.got.some((m) => m.type === "call"));
 guest.ws.send(JSON.stringify({ type: "plan", plan: { from: [3, 3], to: { x: 999, y: 1 } } }));
 await wait(300);
 check("방 밖으로 가는 계획은 버린다", host.got.filter((m) => m.type === "plan").length === 1);

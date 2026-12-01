@@ -241,9 +241,6 @@ Google 로 들어오기는 Google Cloud 프로젝트의 OAuth 클라이언트(�
 뿐이라 앱 게시(프로덕션)에 Google 의 검증이 필요 없다 - '테스트' 상태로 두면 테스트 사용자로 넣은 계정만 들어온다.
 비밀은 `GOOGLE_CLIENT_ID`·`GOOGLE_CLIENT_SECRET`. `wrangler secret put` 은 값을 묻는 칸이 있어야 하니, Claude Code 의
 `!` 셸이 아니라 터미널에서 치거나 클립보드·대화 창으로 파이프한다.
-대칭 NAT 망에서도 통화가 이어지게 하려면 Cloudflare Realtime TURN 키(`CF_TURN_KEY_ID`,
-`CF_TURN_KEY_TOKEN`)나 직접 띄운 coturn(`TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL`)을 블라썸
-Worker 의 비밀로 넣는다(없으면 STUN 만 쓴다).
 
 ## 로컬에서 Worker 런타임 그대로 돌려보기
 

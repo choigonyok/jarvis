@@ -1,7 +1,4 @@
-// 둥지마다 하나: 지금 들어와 있는 사람(불 켜진 창), 놀러 온 이웃, 사람들의 움직임(계획·몸짓), 둘 사이 통화의 신호,
-// 상대에게 알릴 한 일.
-// 소리는 여기를 지나지 않는다. 브라우저 둘이 WebRTC 로 직접 주고받고, 여기서는
-// 연결을 맺는 데 필요한 말(SDP·ICE)만 상대에게 건넨다.
+// 둥지마다 하나: 지금 들어와 있는 사람(불 켜진 창), 놀러 온 이웃, 사람들의 움직임(계획·몸짓), 상대에게 알릴 한 일.
 //
 // 둘 중 한 사람이 우리 둥지에서 무언가 하면(worker/index.ts 의 notify) 들어와 있는 창에 바로 알리고
 // (changed - 상대의 창은 한 줄로 띄운다), 상대의 기기나 jarvis 로 갈 것은 장부(worker/tell.ts)에 모았다가
@@ -47,9 +44,6 @@ const PLAN_MAX = 10 * 60_000;
 const SAY_EVERY = 120;
 
 const num = (v: unknown, lo: number, hi: number) => typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
-
-type Relay = Extract<LiveMessage, { type: "call" | "answer" | "ice" | "hangup" | "decline" }>;
-const RELAYED = new Set(["call", "answer", "ice", "hangup", "decline"]);
 
 /** 창은 25초마다 ping 한다(src/lib/live.tsx). 이만큼 아무 소식이 없으면 잠든 창이다. */
 const FRESH = 75_000;
@@ -129,7 +123,7 @@ export class HomeLive extends DurableObject<Env> {
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
     if (typeof raw !== "string" || raw.length > 64_000) return;
-    let msg: Relay | { type: "seen"; on: boolean } | { type: "plan"; plan: Partial<Plan> } | { type: "emote"; e: Emote; to?: string };
+    let msg: { type: "seen"; on: boolean } | { type: "plan"; plan: Partial<Plan> } | { type: "emote"; e: Emote; to?: string };
     try {
       msg = JSON.parse(raw) as typeof msg;
     } catch {
@@ -169,23 +163,6 @@ export class HomeLive extends DurableObject<Env> {
       }
       const data = JSON.stringify(out);
       for (const other of this.ctx.getWebSockets()) if (other !== ws) send(other, data);
-      return;
-    }
-    // 통화는 둘 사이에서만
-    if (me.role === "guest" || !RELAYED.has(msg.type)) return;
-    const out = JSON.stringify({ ...msg, from: me.userId, fromSid: me.sid, name: me.name });
-    const to = "to" in msg ? msg.to : undefined;
-    for (const other of this.ctx.getWebSockets()) {
-      if (other === ws) continue;
-      const a = other.deserializeAttachment() as Attachment;
-      if (a.role === "guest") continue;
-      // 받는 사람이 정해진 말은 그 창에만, 아니면 상대의 모든 창에(같은 사람의 다른 창은 빼고).
-      if (to ? a.sid === to : a.userId !== me.userId) send(other, out);
-    }
-    // 전화를 받은 창이 정해지면 같은 사람의 다른 창은 울리지 않게 한다.
-    if (msg.type === "answer" || msg.type === "decline") {
-      const taken = JSON.stringify({ type: "taken", from: me.userId, fromSid: me.sid } satisfies LiveMessage);
-      for (const other of this.ctx.getWebSockets(me.userId)) if (other !== ws) send(other, taken);
     }
   }
 

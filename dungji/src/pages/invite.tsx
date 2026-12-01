@@ -207,7 +207,7 @@ export function JoinedSheet({ home, me, onClose }: { home: HomeView; me: Me; onC
         ))}
       </div>
       <p className="joined-line">{line}</p>
-      <p className="mt-2 text-center text-body text-dim">방을 같이 꾸미고, 일기를 함께 쓰고, 둘 다 들어와 있으면 통화도 해요. 오늘의 방은 연대기에 남았어요.</p>
+      <p className="mt-2 text-center text-body text-dim">방을 같이 꾸미고, 일기를 함께 쓰고, 서로를 돌봐요. 오늘의 방은 연대기에 남았어요.</p>
     </Sheet>
   );
 }

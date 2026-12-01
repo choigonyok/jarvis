@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { usePathname, useRouter } from "next/navigation";
-import { Phone } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { Failed } from "@/components/shell/failed";
 import { useRole } from "@/components/shell/role";
 import { themeNow } from "@/lib/theme";
@@ -11,9 +10,9 @@ import { cn } from "@/lib/utils";
 /**
  * 둥지 (dungji.choigonyok.com), framed and kept alive between tabs.
  *
- * A voice call in 둥지 runs in the frame's page: a frame that came and went
- * with its tab would hang up the moment someone looked at 대화. It lives here
- * instead, beside every page, from the first visit to 둥지 until sign-out,
+ * A frame that came and went with its tab would open 둥지 again, on a new
+ * ticket, every time someone came back from 대화. It lives here instead,
+ * beside every page, from the first visit to 둥지 until sign-out,
  * and stands over the space the tab leaves for it (components/nest/nest.tsx);
  * away from the tab it is hidden where it is. A frame moved in the DOM
  * reloads, so it is never moved.
@@ -21,26 +20,21 @@ import { cn } from "@/lib/utils";
  * It opens with a one-minute ticket from /api/nest/ticket: 둥지 is another
  * site with its own accounts, and the ticket is how it knows who is here.
  * Both are under choigonyok.com, so 둥지's own sign-in cookie, set inside this
- * frame, is a first-party one - Safari keeps it. The frame may use the
- * microphone (the call) and nothing else of this page.
+ * frame, is a first-party one - Safari keeps it. The frame may play sound,
+ * write to the clipboard and share, and nothing else of this page.
  *
  * 둥지 wears the console's colours and type (dungji/src/styles.css) and its
  * theme: the one the header's switch chose goes with the ticket, and a switch
  * afterwards is told to the frame (dungji/src/lib/theme.ts).
  *
- * The frame tells this page two things (dungji/src/lib/embed.ts): that its
- * home is drawn - the waiting line stays until then, so no empty page shows
- * between - and its call's state. A call that rings, or goes on, while another
- * tab is looked at would be in a hidden frame: a line at the top says so on
- * every tab, and takes one back to 둥지.
+ * The frame tells this page that its home is drawn (dungji/src/lib/embed.ts):
+ * the waiting line stays until then, so no empty page shows between.
  *
  * This page tells the frame whether it is in sight. Hidden here, 둥지 still
  * looks open to itself, and what the other one does there meanwhile has to
  * reach this person as a notification rather than as a line in a frame nobody
  * sees (dungji/worker/live.ts).
  */
-
-type CallState = { state: "idle" | "incoming" | "outgoing" | "connecting" | "active"; name: string };
 
 
 let slot: HTMLElement | null = null;
@@ -62,7 +56,7 @@ function subscribe(listener: () => void) {
 
 /** Mounted once, in the root layout. */
 export function NestHost() {
-  // Signing out leaves 둥지, and a call in it, with the person who used it.
+  // Signing out leaves 둥지 with the person who used it.
   return usePathname() === "/login" ? null : <Host />;
 }
 
@@ -90,24 +84,21 @@ function Host() {
   const [src, setSrc] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>("ticket");
   const [attempt, setAttempt] = useState(0);
-  const [call, setCall] = useState<CallState>({ state: "idle", name: "" });
-  const router = useRouter();
   const shown = here !== null;
   const shownNow = useRef(shown);
 
-  // What the frame says: that it is drawn, and its call. Only from 둥지's own origin.
+  // What the frame says: that it is drawn. Only from 둥지's own origin.
   // A frame that has just drawn is told at once whether it is in sight.
   useEffect(() => {
     if (!src) return;
     const origin = new URL(src).origin;
     const hear = (e: MessageEvent) => {
       if (e.origin !== origin) return;
-      const data = e.data as { type?: string; state?: CallState["state"]; name?: string } | null;
+      const data = e.data as { type?: string } | null;
       if (data?.type === "dungji:ready") {
         setPhase("ready");
         frame.current?.contentWindow?.postMessage({ type: "dungji:shown", shown: shownNow.current }, origin);
       }
-      if (data?.type === "dungji:call" && data.state) setCall({ state: data.state, name: data.name ?? "" });
     };
     addEventListener("message", hear);
     return () => removeEventListener("message", hear);
@@ -205,60 +196,40 @@ function Host() {
 
   if (!opened) return null;
 
-  const calling = call.state !== "idle" && !here;
-
   return (
-    <>
-      {calling ? (
-        <button
-          type="button"
-          onClick={() => router.push("/nest")}
-          // Above the header's glass and the tab bar, on whichever tab is open.
-          className="liquid-glass fixed left-1/2 z-50 flex h-11 -translate-x-1/2 items-center gap-2 rounded-full pr-4 pl-3.5 text-ui text-foreground focus-ring"
-          style={{ top: "calc(var(--top-space) + 0.5rem)" }}
-        >
-          <Phone aria-hidden className={cn("size-4", call.state === "incoming" && "anim-breathe")} strokeWidth={1.8} />
-          {call.state === "incoming"
-            ? `${call.name}님의 전화 · 받으러 가기`
-            : call.state === "active"
-              ? `${call.name}님과 통화 중 · 블라썸으로`
-              : `${call.name}님과 잇는 중 · 블라썸으로`}
-        </button>
+    <div
+      ref={box}
+      // Under the header's panels and sheets (z-50) and the tab bar (z-40).
+      className="fixed z-30 bg-background"
+      style={{ visibility: here ? "visible" : "hidden" }}
+      // Away from the tab, it takes no keys and no taps.
+      inert={!here}
+    >
+      {src ? (
+        <iframe
+          key={attempt}
+          ref={frame}
+          src={src}
+          title="블라썸"
+          allow="autoplay; clipboard-write; web-share"
+          onLoad={() => setTimeout(() => setPhase((p) => (p === "loading" ? "ready" : p)), READY_FALLBACK_MS)}
+          className={cn(
+            "block size-full border-0 transition-opacity duration-150 motion-reduce:transition-none",
+            phase === "ready" ? "opacity-100" : "opacity-0",
+          )}
+        />
       ) : null}
-      <div
-        ref={box}
-        // Under the header's panels and sheets (z-50) and the tab bar (z-40).
-        className="fixed z-30 bg-background"
-        style={{ visibility: here ? "visible" : "hidden" }}
-        // Away from the tab, it takes no keys and no taps (a call in it goes on).
-        inert={!here}
-      >
-        {src ? (
-          <iframe
-            key={attempt}
-            ref={frame}
-            src={src}
-            title="블라썸"
-            allow="microphone; autoplay; clipboard-write; web-share"
-            onLoad={() => setTimeout(() => setPhase((p) => (p === "loading" ? "ready" : p)), READY_FALLBACK_MS)}
-            className={cn(
-              "block size-full border-0 transition-opacity duration-150 motion-reduce:transition-none",
-              phase === "ready" ? "opacity-100" : "opacity-0",
-            )}
-          />
-        ) : null}
-        {phase === "ready" ? null : (
-          <Status
-            phase={phase}
-            onRetry={() => {
-              setPhase("ticket");
-              setSrc(null);
-              setAttempt((n) => n + 1);
-            }}
-          />
-        )}
-      </div>
-    </>
+      {phase === "ready" ? null : (
+        <Status
+          phase={phase}
+          onRetry={() => {
+            setPhase("ticket");
+            setSrc(null);
+            setAttempt((n) => n + 1);
+          }}
+        />
+      )}
+    </div>
   );
 }
 

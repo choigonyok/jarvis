@@ -439,14 +439,6 @@ export const MOOD_NAMES: Record<Mood, string> = {
   tired: "지침",
 };
 
-/** RTCIceCandidateInit 과 같은 모양(서버 타입에는 DOM 이 없어 따로 둔다) */
-export interface IceInit {
-  candidate?: string;
-  sdpMid?: string | null;
-  sdpMLineIndex?: number | null;
-  usernameFragment?: string | null;
-}
-
 /** 놀러 와 있는 사람(그 둥지의 실시간 통로에 들어온 이웃) */
 export interface Guest {
   id: string;
@@ -480,11 +472,5 @@ export type LiveMessage =
   | { type: "emote"; from: string; e: Emote; to?: string; at: number }
   /** 둥지가 바뀌었다. acts·name: 둘 중 한 사람(name)이 우리 둥지에서 한 일(shared/news.ts) */
   | { type: "changed"; what: "home" | "diary" | "guestbook"; by: string; acts?: Act[]; name?: string }
-  | { type: "call"; from: string; fromSid: string; sdp: string; name: string }
-  | { type: "answer"; from: string; fromSid: string; to: string; sdp: string }
-  | { type: "ice"; from: string; fromSid: string; to: string; candidate: IceInit }
-  | { type: "hangup"; from: string; fromSid: string; to?: string }
-  | { type: "decline"; from: string; fromSid: string; to: string }
-  | { type: "taken"; from: string; fromSid: string }
   /** 이어지면 처음 한 번: 이 창의 번호, 서버 시각, 지금 움직이는 사람들의 마지막 계획 */
   | { type: "hello"; sid: string; now?: number; plans?: Plan[] };

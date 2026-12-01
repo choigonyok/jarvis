@@ -354,13 +354,6 @@ body.sheet-open {
       color: var(--foreground);
     }
   }
-  .call-btn {
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    border-radius: 999px;
-  }
   @media (width >= 40rem) and (pointer: fine) {
     .btn {
       min-height: 36px;
@@ -565,7 +558,7 @@ body.sheet-open {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
-  /* ── 떠 있는 유리(도구 줄, 탭 바, 통화 줄): 번진 유리 한 겹과 반사광(DESIGN.md '유리'). 굴절은 쓰지 않는다.
+  /* ── 떠 있는 유리(도구 줄, 탭 바): 번진 유리 한 겹과 반사광(DESIGN.md '유리'). 굴절은 쓰지 않는다.
      유리 안에 또 유리를 두지 않는다: backdrop-filter 를 가진 요소 안에서는 뒤의 방이 아니라 바깥 유리가 비친다. ── */
   .frost {
     position: relative;
@@ -725,10 +718,6 @@ body.sheet-open {
     animation-direction: reverse;
   }
 
-  /* 위쪽에 뜨는 통화 줄, 아래쪽 탭 바 위의 알림 */
-  .call-bar {
-    top: calc(env(safe-area-inset-top) + 10px);
-  }
   /* 알림은 머리 줄(64px, 넓은 화면 76px, jarvis 안은 탭 줄까지) 바로 아래에 뜬다: 블라썸 이름과 탭을 가리지 않는다.
      현관처럼 그 줄이 없는 화면도 같은 자리. */
   .toasts {
@@ -1758,7 +1747,7 @@ body.sheet-open {
     0 0 2px var(--background),
     0 0 5px var(--background);
 }
-.home-tools .icon-btn:not(.is-on) > svg {
+.home-tools .icon-btn > svg {
   filter: drop-shadow(0 0 2px var(--background)) drop-shadow(0 0 6px var(--background));
 }
 .home-tools {
@@ -1766,10 +1755,6 @@ body.sheet-open {
   flex: none;
   align-items: center;
   gap: 2px;
-}
-.home-call.is-on {
-  background: var(--lamp);
-  color: var(--lamp-ink);
 }
 
 /* 둘의 얼굴(머리 줄) */
