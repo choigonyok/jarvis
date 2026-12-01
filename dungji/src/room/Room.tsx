@@ -8,6 +8,7 @@ import type { HomeView, ItemView } from "../../shared/api";
 import type { CareAct } from "../../shared/goods";
 import { fitsFloor, fitsWall, footprint, hiddenItems, nextTurn, occluded, type Placed } from "../../shared/rules";
 import { drawDirt, drawItem, drawItemSplit, drawWall, type DrawCtx } from "./art";
+import { isOn, toggleOf } from "../../shared/toggles";
 import { ActorNode } from "../life/Actor";
 import { DRAWN } from "../life/char";
 import { occupantBounds, type Spot } from "../life/spots";
@@ -171,7 +172,7 @@ const FloorArt = memo(function FloorArt({ itemKey, turn, ctx }: { itemKey: strin
 function useCtxCache() {
   const cache = useRef(new Map<string, { sig: string; ctx: DrawCtx }>());
   return useCallback((key: string, ctx: DrawCtx) => {
-    const sig = JSON.stringify([ctx.night, ctx.lit, ctx.sky, ctx.plant, ctx.tank, ctx.weather, ctx.flag, ctx.photo, ctx.blur, ctx.party, ctx.id, ctx.engrave]);
+    const sig = JSON.stringify([ctx.night, ctx.lit, ctx.sky, ctx.plant, ctx.tank, ctx.weather, ctx.flag, ctx.photo, ctx.blur, ctx.party, ctx.id, ctx.engrave, ctx.on]);
     const had = cache.current.get(key);
     if (had && had.sig === sig) return had.ctx;
     cache.current.set(key, { sig, ctx });
@@ -546,6 +547,7 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
       tank: e.item.tank,
       flag: e.item.key === "mailbox" ? Boolean(mailFlag) : undefined,
       engrave: e.item.engrave,
+      on: !ghost && isOn(e.item.key, e.item.on, lit),
     });
     const sitters = ghost ? undefined : seated.get(e.item.id);
     const rug = Boolean(def?.under) && !editing && Boolean(onFloor);
@@ -607,7 +609,7 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
       "data-item": item.id,
       role: "button",
       tabIndex: 0,
-      "aria-label": editing ? `${name} ${selected === item.id ? "고름, 화살표로 옮기기" : "고르기"}` : name,
+      "aria-label": editing ? `${name} ${selected === item.id ? "고름, 화살표로 옮기기" : "고르기"}` : toggleOf(item.key) && isOn(item.key, item.on, lit) ? `${name}, 켜짐` : name,
       "aria-pressed": editing ? selected === item.id : undefined,
       onKeyDown: (ev: React.KeyboardEvent) => {
         if (ev.key !== "Enter" && ev.key !== " ") return;
@@ -786,6 +788,7 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
                 ...ctxBase,
                 id: `${uid}-${i.id}`,
                 engrave: i.engrave,
+                on: isOn(i.key, i.on, lit),
                 ...(i.key === "wall_photo"
                   ? { photo: typeof home.photos[i.id] === "number" ? `/api/photos/${i.id}?v=${home.photos[i.id]}` : undefined, blur: home.photos[i.id] === null }
                   : {}),
@@ -986,6 +989,8 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
           {room.map((i) => {
             const def = itemDef(i.key);
             if (!def?.glow) return null;
+            // 켜고 끄는 불빛은 켜져 있을 때만
+            if (toggleOf(i.key) && !isOn(i.key, i.on, lit)) return null;
             // 불빛이 나는 자리: 벽 장식은 벽의 눈높이, 바닥 물건은 돌린 넓이의 가운데 위쪽. 큰 등일수록 넓게.
             let at: [number, number];
             if (def.kind === "wall") {

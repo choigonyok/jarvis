@@ -1,11 +1,13 @@
 // 물건 그림 점검 화면(개발용: vite dev 의 /art.html, 빌드에는 들어가지 않는다).
 // 바닥 물건은 네 방향(0 왼쪽 아래를 봄, 1 오른쪽 아래, 2 오른쪽 위 = 뒷모습, 3 왼쪽 위 = 뒷모습)으로, 벽 장식은 벽 한 조각에.
-//   /art.html?group=furniture|kitchen|light|hobby|rug|plant|tank|wall|all&page=0&per=8&night=1&keys=a,b
+//   /art.html?group=furniture|kitchen|light|hobby|rug|plant|tank|wall|all&page=0&per=8&night=1&on=1&keys=a,b
+// on=1 이면 켜고 끄는 물건을 켠 모습으로(shared/toggles.ts).
 // e2e/art.mjs 가 이 화면을 찍는다.
 
 import { createRoot } from "react-dom/client";
 import { ITEMS, type ItemDef } from "../../shared/catalog";
 import { footprint } from "../../shared/rules";
+import { isOn } from "../../shared/toggles";
 import { drawItem, drawWall } from "../room/art";
 import { proj, pts, RIGHT_WALL_FRAME, WALL_H } from "../room/iso";
 import type { Turn } from "../room/model";
@@ -14,6 +16,8 @@ const q = new URLSearchParams(location.search);
 const group = q.get("group") ?? "all";
 const keys = q.get("keys")?.split(",").filter(Boolean);
 const night = q.get("night") === "1";
+/** 켠 모습: on=1 이면 모두 켬, on=0 이면 모두 끔, 없으면 방처럼(불빛은 밤에 켜짐) */
+const onParam = q.get("on");
 const per = Number(q.get("per") ?? 8);
 const page = Number(q.get("page") ?? 0);
 
@@ -36,9 +40,10 @@ function inGroup(d: ItemDef) {
 const list = ITEMS.filter(inGroup);
 const shown = list.slice(page * per, page * per + per);
 const now = new Date(2026, 10, 23, night ? 22 : 14, 10);
-const ctx = (id: string) => ({
+const ctx = (id: string, key = "") => ({
   id,
   night,
+  on: onParam === "1" ? true : onParam === "0" ? false : isOn(key, null, night),
   now,
   sky: night ? "#1E2A4A" : "#CFE6EF",
   plant: { water: 90, stage: 4, maxStage: 4, ready: false, wilted: false, nextHours: null, thirsty: false },
@@ -62,7 +67,7 @@ function FloorCell({ def, turn }: { def: ItemDef; turn: Turn }) {
   return (
     <svg viewBox={`${left - pad} ${top - pad} ${right - left + pad * 2} ${bottom - top + pad * 2}`} style={{ width: (right - left + pad * 2) * 1.25, height: "auto", display: "block" }}>
       {tiles}
-      {drawItem(def.key, ctx(`${def.key}-${turn}`), turn)}
+      {drawItem(def.key, ctx(`${def.key}-${turn}`, def.key), turn)}
     </svg>
   );
 }
@@ -73,7 +78,7 @@ function WallCell({ def }: { def: ItemDef }) {
     <svg viewBox={`-6 ${-WALL_H * 28 - 6} ${span * 28 + 12} ${span * 14 + WALL_H * 28 + 12}`} style={{ width: (span * 28 + 12) * 1.6, height: "auto", display: "block" }}>
       <g transform={RIGHT_WALL_FRAME}>
         <rect x={0} y={0} width={span} height={WALL_H} fill={night ? "#3A3F55" : "#F1ECE2"} />
-        <g transform="translate(0.2 0)">{drawWall(def.key, 0, ctx(def.key))}</g>
+        <g transform="translate(0.2 0)">{drawWall(def.key, 0, ctx(def.key, def.key))}</g>
       </g>
     </svg>
   );

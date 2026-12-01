@@ -62,7 +62,7 @@ const BALLOONS: [number, number, number, string][] = [
   [0.38, 0.72, 1.62, "#B8A6E0"],
 ];
 
-const balloons: Build = (a) => {
+const balloons: Build = (a, { on }) => {
   roundShadow(a, 0.5, 0.56, 0.22);
   a.box({ x: 0.36, y: 0.42, w: 0.28, d: 0.28, h: 0.2, c: C.blush });
   a.box({ x: 0.36, y: 0.42, z: 0.2, w: 0.28, d: 0.28, h: 0.03, c: C.white });
@@ -73,7 +73,8 @@ const balloons: Build = (a) => {
       y,
       z,
       (sx, sy) => (
-        <g>
+        // 켜면 풍선이 하나씩 둥실둥실 흔들린다
+        <g className={on ? "fx-bob" : undefined} style={on ? { animationDelay: `${(x + y) * 0.8}s` } : undefined}>
           <ellipse cx={sx} cy={sy} rx={6.4} ry={7.6} fill={c} stroke={shade(c, -0.3)} strokeWidth={0.6} />
           <ellipse cx={sx - 2.2} cy={sy - 2.6} rx={1.5} ry={2.4} fill="#fff" opacity={0.55} />
           <path d={`M ${sx - 1.2} ${sy + 7.4} L ${sx + 1.2} ${sy + 7.4} L ${sx} ${sy + 5.8} Z`} fill={shade(c, -0.2)} />
@@ -87,7 +88,7 @@ const balloons: Build = (a) => {
 
 // ── 기념 케이크 ──────────────────────────────────────────────────
 
-const cakeStand: Build = (a, { night }) => {
+const cakeStand: Build = (a, { on }) => {
   roundShadow(a, 0.5, 0.5, 0.36);
   a.cyl({ cx: 0.5, cy: 0.5, r: 0.07, h: 0.5, c: C.woodLight });
   a.cyl({ cx: 0.5, cy: 0.5, z: 0.5, r: 0.36, h: 0.05, c: C.white });
@@ -109,10 +110,15 @@ const cakeStand: Build = (a, { night }) => {
       y,
       1.08,
       (sx, sy) => (
-        <g>
-          {night && <circle cx={sx} cy={sy - 2.4} r={5} fill="#FFE3A3" opacity={0.45} />}
-          <path d={`M ${sx} ${sy - 4.6} C ${sx + 1.6} ${sy - 2.6} ${sx + 1.2} ${sy - 0.8} ${sx} ${sy - 0.6} C ${sx - 1.2} ${sy - 0.8} ${sx - 1.6} ${sy - 2.6} ${sx} ${sy - 4.6} Z`} fill="#FFC44D" />
-        </g>
+        // 초: 켜면 불꽃이 일렁이고 빛이 번진다, 끄면 심지만
+        on ? (
+          <g>
+            <circle cx={sx} cy={sy - 2.4} r={5} fill="#FFE3A3" opacity={0.45} />
+            <path className="fx-flicker" d={`M ${sx} ${sy - 4.6} C ${sx + 1.6} ${sy - 2.6} ${sx + 1.2} ${sy - 0.8} ${sx} ${sy - 0.6} C ${sx - 1.2} ${sy - 0.8} ${sx - 1.6} ${sy - 2.6} ${sx} ${sy - 4.6} Z`} fill="#FFC44D" />
+          </g>
+        ) : (
+          <line x1={sx} y1={sy} x2={sx} y2={sy - 1.6} stroke="#3A2E2A" strokeWidth={0.6} strokeLinecap="round" />
+        )
       ),
       0.03,
       0.1,
@@ -122,7 +128,7 @@ const cakeStand: Build = (a, { night }) => {
 
 // ── 추억 나무 ────────────────────────────────────────────────────
 
-const memoryTree: Build = (a, { night }) => {
+const memoryTree: Build = (a, { on }) => {
   roundShadow(a, 0.5, 0.5, 0.36);
   a.cyl({ cx: 0.5, cy: 0.5, r: 0.2, h: 0.28, c: "#D58B6A", taper: -0.03 });
   a.cyl({ cx: 0.5, cy: 0.5, z: 0.28, r: 0.18, h: 0.03, c: C.soil });
@@ -148,7 +154,7 @@ const memoryTree: Build = (a, { night }) => {
       z,
       (sx, sy) => (
         <g>
-          {night && <circle cx={sx} cy={sy} r={4.5} fill="#FFD1DA" opacity={0.5} />}
+          {on && <circle className="fx-pulse" cx={sx} cy={sy} r={4.5} fill="#FFD1DA" opacity={0.5} />}
           <line x1={sx} y1={sy - 6} x2={sx} y2={sy - 2.6} stroke="rgba(80,60,40,.5)" strokeWidth={0.5} />
           <path d={heartPath(sx, sy, 5.4)} fill={i % 2 ? RED : PINK} stroke={shade(RED, -0.3)} strokeWidth={0.4} />
         </g>

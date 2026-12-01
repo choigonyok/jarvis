@@ -1,7 +1,9 @@
 // 씻는 물건의 그림: 욕조. 등은 y = 0(벽) 쪽, 앞은 +y 쪽(왼쪽 아래)이다.
 // 욕조 위에는 캐릭터가 꼬질꼬질하면 씻기기 아이콘이 뜬다(src/room/Room.tsx 의 돌봄 아이콘).
+// 욕조를 누르면 켜고 끈다(shared/toggles.ts): 켜면 꼭지에서 물이 흘러 물결이 일고, 김이 오르고, 오리가 떠서 흔들린다.
 
 import { C, type Build, type P3 } from "../kit";
+import { steam } from "./fx";
 
 const PORCELAIN = "#F4F6F5";
 const RIM = "#FFFFFF";
@@ -10,7 +12,7 @@ const WATER_LINE = "#86BFD3";
 const BRASS = "#C9A15E";
 
 /** 다리 넷 달린 하얀 욕조: 물이 찰랑이고, 한쪽에 거품과 고무 오리, 반대쪽 끝에 놋쇠 수도꼭지 */
-const bathtub: Build = (a) => {
+const bathtub: Build = (a, { on }) => {
   a.shadow({ inset: 0.04 });
   for (const [x, y] of [
     [0.24, 0.26],
@@ -47,7 +49,7 @@ const bathtub: Build = (a) => {
     a.dot(x, y, z - 0.02, (sx, sy) => <circle cx={sx} cy={sy - r * 0.4} r={r} fill="#FFFFFF" stroke="#D6E6EC" strokeWidth={0.6} />, 0.06, 0.06);
   // 고무 오리
   a.dot(1.1, 0.52, z - 0.02, (sx, sy) => (
-    <g>
+    <g className={on ? "fx-bob" : undefined}>
       <ellipse cx={sx} cy={sy - 1.6} rx={3.4} ry={2.2} fill={C.straw} stroke="#C99A2E" strokeWidth={0.5} />
       <circle cx={sx + 2.2} cy={sy - 4.2} r={1.9} fill={C.straw} stroke="#C99A2E" strokeWidth={0.5} />
       <path d={`M ${sx + 3.8} ${sy - 4.3} l 1.6 0.5 l -1.6 0.5 z`} fill="#E8823A" />
@@ -65,6 +67,20 @@ const bathtub: Build = (a) => {
       </>
     );
   });
+  if (!on) return;
+  // 켜면: 꼭지 끝에서 물줄기가 떨어져 물결이 퍼지고, 물 위로 김이 오른다
+  a.add([0.3, 0.46, z - 0.03, 0.42, 0.56, z + 0.13], (v) => {
+    const [x0, y0] = v.p(0.355, 0.51, z + 0.11);
+    const [x1, y1] = v.p(0.37, 0.51, z - 0.03);
+    return (
+      <g pointerEvents="none">
+        <path className="fx-flicker" d={`M ${x0} ${y0} Q ${x0 + 0.8} ${(y0 + y1) / 2} ${x1} ${y1}`} fill="none" stroke="#D3F0FA" strokeWidth={1.7} strokeLinecap="round" />
+        <ellipse className="fx-pulse" cx={x1} cy={y1} rx={4} ry={1.3} fill="none" stroke="#FFFFFF" strokeWidth={0.7} />
+        <ellipse className="fx-pulse" style={{ animationDelay: "1.1s" }} cx={x1} cy={y1} rx={7.5} ry={2.4} fill="none" stroke="#FFFFFF" strokeWidth={0.5} />
+      </g>
+    );
+  });
+  a.dot(0.95, 0.5, z + 0.04, (sx, sy) => steam(sx, sy, 3, "rgba(255,255,255,.85)", 7), 0.3, 0.4);
 };
 
 export const BUILDS: Record<string, Build> = { bathtub };

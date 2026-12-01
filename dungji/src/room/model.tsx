@@ -217,6 +217,11 @@ export class Art {
     });
   }
 
+  /** dot 과 같되 앞(+y)면이 보이는 방향에서만 그린다: 앞면의 전원 불·창의 불빛이 뒷모습에서 등판 너머로 비치지 않는다. */
+  frontDot(x: number, y: number, z: number, draw: (sx: number, sy: number) => ReactNode, r = 0.05, h = r) {
+    return this.add([x - r, y - r, z, x + r, y + r, z + h], (v) => (v.sees(0, 1) ? draw(...v.p(x, y, z)) : null));
+  }
+
   /** 두 점 사이의 막대(다리, 줄, 손잡이) */
   line(a: P3, b: P3, stroke: string, width = 2) {
     const bb: Bounds = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2]), Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.max(a[2], b[2])];

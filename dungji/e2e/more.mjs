@@ -1,5 +1,5 @@
 // 볼 사람·갖고 싶은 것·사는 길·남는 것의 API 시험: 별, 생일, 찜, 시즌 물건, 포장 선물과 꼬리표, 둥지가 가진 것(몸짓·네컷),
-// 각인, 시즌 패스, 방 통째로 저장, 날씨 장수, 함께 키우는 동물, 캐릭터 돌보기(밥·씻기기·놀기, 도시락), 위젯, 주제 집들이(투표·정산).
+// 각인, 시즌 패스, 방 통째로 저장, 날씨 장수, 함께 키우는 동물, 캐릭터 돌보기(밥·씻기기·놀기, 도시락), 물건 켜고 끄기, 위젯, 주제 집들이(투표·정산).
 // 별 충전은 결제가 붙기 전이라 로컬 D1 파일에 별을 넣어 시험한다. 날씨·패스 점수·지난주 출품작도 파일을 고쳐 앞당긴다.
 //
 //   node --experimental-sqlite e2e/more.mjs [http://127.0.0.1:8788] [.wrangler-test]
@@ -261,6 +261,25 @@ mh = await home();
 check("둘의 캐릭터에 행복도가 있다(처음 100)", [meSky.id, meSea.id].every((id) => memberOf(mh, id).happy === 100), mh.members.map((m) => m.happy));
 check("밥·씻기·놀기를 해도 행복도는 그대로", one("SELECT happy FROM users WHERE id = ?", meSky.id).happy === 100 && memberOf(await home(sea), meSky.id).happy === 100);
 sql("UPDATE couples SET meals = 3 WHERE id = ?", homeId);
+
+// ── 물건 켜고 끄기(TV·스탠드·레코드 …) ──
+r = await sky.post("/shop/item", { key: "tv_stand" });
+const tvId = r.added?.id;
+const itemOf = (view, id) => view.items.find((i) => i.id === id);
+check("새로 산 TV 는 누른 적이 없다(on 없음)", r.status === 200 && tvId && itemOf(r.home, tvId).on === undefined, { status: r.status, added: r.added });
+r = await sky.post(`/items/${tvId}/toggle`, { on: true });
+check("TV 를 켠다", r.status === 200 && itemOf(r.home, tvId).on === 1, r.home && itemOf(r.home, tvId));
+check("상대도 켜진 TV 를 본다", itemOf(await home(sea), tvId).on === 1);
+check("놀러 온 이웃도 켜진 TV 를 본다", itemOf((await moon.get(`/homes/${slug}`)).home, tvId)?.on === 1);
+r = await sea.post(`/items/${tvId}/toggle`, { on: false });
+check("상대가 끈다", r.status === 200 && itemOf(r.home, tvId).on === 0);
+check("켤지 끌지 없으면 400", (await sky.post(`/items/${tvId}/toggle`, {})).status === 400);
+const bedId = (await home()).items.find((i) => i.key === "bed_wood")?.id;
+check("침대처럼 켜고 끄지 않는 물건은 409", (await sky.post(`/items/${bedId}/toggle`, { on: true })).error === "no_toggle");
+check("이웃은 우리 물건을 켜지 못한다", (await moon.post(`/items/${tvId}/toggle`, { on: true })).status === 404);
+const stored = await sky.post(`/items/${tvId}/store`);
+r = await sky.post(`/items/${tvId}/toggle`, { on: true });
+check("넣어 둔 물건은 켜지 못한다", stored.status === 200 && r.status === 409 && r.error === "not_room", { stored: stored.status, r });
 
 // ── 위젯 ──
 r = await sky.get("/widget");

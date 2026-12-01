@@ -52,6 +52,8 @@ export interface ItemView {
   tag?: { from: string; occasion: string | null };
   /** 새긴 글자·날짜 */
   engrave?: Engrave;
+  /** 누르면 켜고 끄는 물건을 누른 적 있으면 그 켜짐(1 켬, 0 끔). 없으면 처음 모습(shared/toggles.ts 의 isOn) */
+  on?: 0 | 1;
 }
 
 /** 각인: 글자 네온의 글자, 기념일 달력의 날짜(YYYY-MM-DD)와 이름 */

@@ -4,6 +4,7 @@ import type { HomeResponse, HomeView, ItemView, Me, Member, Reward } from "../..
 import { liveLine, UNNAMED } from "../../shared/news";
 import { findSpot, fitsFloor, fitsWall, nextTurn, type Placed } from "../../shared/rules";
 import { careLine, careNeeds, MEALS, MOTIONS, PETS, tagLine, type CareAct } from "../../shared/goods";
+import { isOn, toggleOf } from "../../shared/toggles";
 import { outfitNow } from "../../shared/look";
 import type { Emote, WidgetView } from "../../shared/api";
 import { api, ApiError, get } from "../lib/api";
@@ -520,6 +521,18 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
       setSheet({ kind: "wardrobe" });
       return;
     }
+    // 켜고 끄는 물건(TV, 스탠드, 레코드, 간식 상자 …, shared/toggles.ts): 누르면 바로 켜지거나 꺼지고 서버에 적는다.
+    // 켜면 그 물건에 쓰는 자리가 있을 때 내 사람이 쓰러 간다(TV 보기, 책 읽기). 다른 일을 서버에 쓰는 중이면 기다린다.
+    if (owner && toggleOf(item.key)) {
+      if (busy.current) return;
+      const next = !isOn(item.key, item.on, phaseOf(now) === "night");
+      setHome((h) => h && { ...h, items: h.items.map((i) => (i.id === item.id ? { ...i, on: next ? 1 : 0 } : i)) });
+      void act(`/items/${item.id}/toggle`, { on: next }).then((r) => {
+        if (!r) void load();
+      });
+      if (next) life?.use(item.id);
+      return;
+    }
     // 사람이 쓸 수 있는 물건(앉기, 눕기, 창밖 보기…)이면 내 사람이 그리로 간다. 이웃 방이면 그 물건의 카드도 띄운다.
     const spot = life?.use(item.id);
     if (spot) {
@@ -791,6 +804,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
         }
         if ((await putAway(selectedItem.id)) === true) setSelected(null);
       }}
+      onEngrave={() => selectedItem && setSheet({ kind: "item", id: selectedItem.id })}
       onBuy={async () => {
         if (!trial) return;
         const r = await act("/shop/item", { key: trial.key, at: { x: trial.x, y: trial.y, turn: trial.turn, wall: trial.wall } });
@@ -1088,6 +1102,7 @@ function EditBar({
   onTurn,
   onStore,
   onBuy,
+  onEngrave,
   onDone,
 }: {
   item?: ItemView;
@@ -1098,6 +1113,8 @@ function EditBar({
   onTurn: (dir: 1 | -1) => void;
   onStore: () => void;
   onBuy: () => void;
+  /** 글자·날을 새기는 물건이면 새기는 시트(물건 시트)를 연다: 누르면 켜고 끄니 여기서 연다 */
+  onEngrave: () => void;
   onDone: () => void;
 }) {
   const def = item ? itemDef(item.key) : undefined;
@@ -1136,9 +1153,17 @@ function EditBar({
             ))}
           </div>
           {wall ? (
-            <button type="button" className="btn btn-raised h-11 flex-1 px-3 text-ui" onClick={onSwitchWall}>
-              다른 벽으로
-            </button>
+            <>
+              <button type="button" className="btn btn-raised h-11 flex-1 px-3 text-ui" onClick={onSwitchWall}>
+                다른 벽으로
+              </button>
+              {def.engrave && !trial && (
+                <button type="button" className="btn btn-raised h-11 px-3 text-ui" onClick={onEngrave}>
+                  <Icon name="pencil" className="size-[18px]" />
+                  새기기
+                </button>
+              )}
+            </>
           ) : (
             <div className="ml-auto flex gap-1.5" role="group" aria-label="돌리기">
               <button type="button" className="btn btn-raised size-11 min-h-0 px-0" onClick={() => onTurn(1)} aria-label="시계 반대 방향으로 돌리기">

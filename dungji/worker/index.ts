@@ -92,6 +92,7 @@ import { mountOauth, oauthOn } from "./oauth";
 import { mountPush, tellOne } from "./push";
 import type { HomeView, PassView, PeddlerView, PetView, PresentView } from "../shared/api";
 import { UNNAMED, UNSET_HOME_NAMES, type Act } from "../shared/news";
+import { toggleOf } from "../shared/toggles";
 import { HomeLive } from "./live";
 import type { JarvisDoor } from "./tell";
 import { fail, hmacHex, HttpError, inviteCode, isDay, josa, newId, sameText, text } from "./util";
@@ -1273,6 +1274,27 @@ app.post("/shop/theme", async (c) => {
   const worn = def.kind === "wallpaper" ? couple.wallpaper : couple.floor;
   notify(c, couple.id, "home", worn === def.key ? [] : [{ k: "theme", part: def.kind, name: def.name }]);
   return respondHome(c, couple.id, rewards);
+});
+
+// ── 켜고 끄기 ───────────────────────────────────────────────────
+
+/**
+ * 방에 놓인 물건을 켜거나 끈다(TV, 스탠드, 레코드, 간식 상자 …, shared/toggles.ts). 화면은 켤지 끌지를 보내고(on),
+ * 서버는 그대로 적는다(두 번 눌러도 같은 답). 들어와 있는 상대의 창은 다시 읽어 바로 보고, 알림 한 통으로는 가지 않는다.
+ */
+app.post("/items/:id/toggle", async (c) => {
+  const { couple } = await myHome(c);
+  const b = await body<{ on: boolean }>(c);
+  if (typeof b.on !== "boolean") fail(400, "bad_on", "켤지 끌지 알려 주세요.");
+  const item = await c.env.DB.prepare("SELECT id, key, place FROM items WHERE id = ? AND couple_id = ?")
+    .bind(c.req.param("id"), couple.id)
+    .first<{ id: string; key: string; place: string }>();
+  if (!item) fail(404, "no_item", "그 물건이 없어요.");
+  if (!toggleOf(item.key)) fail(409, "no_toggle", "켜고 끄는 물건이 아니에요.");
+  if (item.place !== "room") fail(409, "not_room", "방에 놓인 물건만 켜고 꺼요.");
+  await c.env.DB.prepare("UPDATE items SET onoff = ? WHERE id = ?").bind(b.on ? 1 : 0, item.id).run();
+  notify(c, couple.id, "home");
+  return respondHome(c, couple.id);
 });
 
 // ── 화분·어항 돌보기 ─────────────────────────────────────────────

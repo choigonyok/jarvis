@@ -307,11 +307,18 @@ check(
 );
 await a.getByRole("button", { name: "다 꾸몄어요" }).click();
 
-// ── 가구를 누르면 옮기기·넣어 두기 시트 ──
-await a.locator(`[data-item="${table.id}"]`).focus();
+// ── 가구를 누르면 켜고 끈다: 낮은 탁자는 찻잔을 차린다(shared/toggles.ts) ──
+await a.waitForTimeout(500);
+const tableEl = a.locator(`[data-item="${table.id}"]`);
+const tableOn = async () => (await call(yun.cookie, "GET", `/homes/${slug}`)).json.home.items.find((i) => i.id === table.id)?.on;
+await tableEl.focus();
 await a.keyboard.press("Enter");
-check("가구 시트", await visible(a.getByRole("dialog", { name: "낮은 탁자" })));
-await a.getByRole("button", { name: "닫기" }).click();
+await a.waitForTimeout(700);
+check("가구를 누르면 켜진다(낮은 탁자에 찻잔, 시트 없이)", (await tableOn()) === 1 && (await tableEl.getAttribute("aria-label")).includes("켜짐") && !(await a.getByRole("dialog", { name: "낮은 탁자" }).isVisible().catch(() => false)));
+await tableEl.focus();
+await a.keyboard.press("Enter");
+await a.waitForTimeout(700);
+check("다시 누르면 꺼진다", (await tableOn()) === 0 && !(await tableEl.getAttribute("aria-label")).includes("켜짐"));
 
 // ── 화분 물 주기 ──
 const tulip = state.items.find((i) => i.key === "plant_tulip");

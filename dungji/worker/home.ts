@@ -96,6 +96,8 @@ export interface ItemRow {
   engrave: string | null;
   /** 넣어 둔 물건이 든 수납 가구(shared/storage.ts) */
   inside: string | null;
+  /** 누르면 켜고 끄는 물건의 켜짐(1 켬, 0 끔, 누른 적 없으면 null, shared/toggles.ts) */
+  onoff: number | null;
 }
 
 export interface FishRow {
@@ -281,6 +283,7 @@ function itemView(item: ItemRow, fish: FishRow[], now: number, names: Record<str
     wall: item.wall,
   };
   if (item.place === "storage") view.inside = item.inside;
+  if (item.onoff === 0 || item.onoff === 1) view.on = item.onoff;
   if (item.from_id) view.tag = { from: names[item.from_id] ?? "상대", occasion: item.occasion };
   const engrave = readEngrave(item.engrave);
   if (engrave) view.engrave = engrave;

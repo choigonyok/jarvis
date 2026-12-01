@@ -2876,3 +2876,130 @@ button.chip::after {
     bottom: 20px;
   }
 }
+
+/*
+ * 켠 물건의 움직임(src/room/art.tsx·items/*, shared/toggles.ts). 기준점은 그 조각의 상자(fill-box).
+ * 옮기는 거리(fx-rise·fx-bob)는 화면 좌표(a.dot·a.add 의 v.p, px) 기준이다. 면(face)·벽 좌표는 1 이 한 칸이라
+ * style 의 --fx-rise·--fx-bob 을 칸 단위로 줄여 쓴다(예: --fx-rise: -0.5px). 움직임을 줄이는 설정이면 멈춘 그림 그대로다.
+ */
+.fx-spin,
+.fx-spin-slow,
+.fx-swing,
+.fx-sway,
+.fx-bob,
+.fx-rise,
+.fx-flicker,
+.fx-blink,
+.fx-pulse {
+  transform-box: fill-box;
+}
+.fx-spin {
+  transform-origin: center;
+  animation: fx-spin 1.6s linear infinite;
+}
+.fx-spin-slow {
+  transform-origin: center;
+  animation: fx-spin 6s linear infinite;
+}
+.fx-swing {
+  transform-origin: top center;
+  animation: fx-swing 1.8s ease-in-out infinite alternate;
+}
+.fx-sway {
+  transform-origin: bottom center;
+  animation: fx-swing 2.6s ease-in-out infinite alternate;
+}
+.fx-bob {
+  animation: fx-bob 1.2s ease-in-out infinite;
+}
+.fx-rise {
+  animation: fx-rise 2.4s ease-out infinite;
+  animation-delay: var(--fx-delay, 0s);
+}
+.fx-flicker {
+  transform-origin: bottom center;
+  animation: fx-flicker 0.9s ease-in-out infinite alternate;
+}
+.fx-blink {
+  animation: fx-blink 1.6s steps(1) infinite;
+}
+.fx-pulse {
+  animation: fx-pulse 2.2s ease-in-out infinite;
+}
+@keyframes fx-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes fx-swing {
+  from {
+    transform: rotate(-7deg);
+  }
+  to {
+    transform: rotate(7deg);
+  }
+}
+@keyframes fx-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(var(--fx-bob, -2.5px));
+  }
+}
+@keyframes fx-rise {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(var(--fx-rise, -14px));
+    opacity: 0;
+  }
+}
+@keyframes fx-flicker {
+  from {
+    transform: scale(1, 1);
+    opacity: 0.92;
+  }
+  to {
+    transform: scale(0.9, 1.12);
+    opacity: 1;
+  }
+}
+@keyframes fx-blink {
+  0%,
+  60% {
+    opacity: 1;
+  }
+  61%,
+  100% {
+    opacity: 0.35;
+  }
+}
+@keyframes fx-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx-spin,
+  .fx-spin-slow,
+  .fx-swing,
+  .fx-sway,
+  .fx-bob,
+  .fx-rise,
+  .fx-flicker,
+  .fx-blink,
+  .fx-pulse {
+    animation: none;
+  }
+}

@@ -1,8 +1,13 @@
 // 취미·장식 물건 그림(더한 물건). 돌리지 않은 방향의 모형 좌표에 도형을 쌓는다: x 는 오른쪽 아래, y 는 왼쪽 아래,
 // z 는 위. 물건의 등은 y = 0, 앞은 +y 쪽이다(src/room/model.tsx).
+// 누르면 켜고 끄는 물건(shared/toggles.ts)은 ctx.on 이면 켠 모습을 그린다: 불이 켜지고, 열리고, 돌고, 흔들린다.
 
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { Cyl } from "../iso";
 import { C, proj, shade, type Art, type Build, type P3 } from "../kit";
+import type { View } from "../model";
+import { glowDef, halo, notes, sparkles, steam } from "./fx";
+import { breeze, heart } from "./walls";
 
 type B6 = [number, number, number, number, number, number];
 
@@ -80,12 +85,16 @@ const turned = (cx: number, cy: number, w: number, d: number, deg: number): [num
     return [cx + u * c - t * s, cy + u * s + t * c];
   });
 
-/** 화면 좌표로 그리는 조각: p 는 모형 좌표, front 면 앞(+y)이 보일 때만, lift 는 가리는 차례를 앞으로 당긴다. */
+/**
+ * 화면 좌표로 그리는 조각: p 는 모형 좌표, front 면 앞(+y)이 보일 때만, lift 는 가리는 차례를 앞으로 당긴다.
+ * fx 는 그 조각의 움직임(src/styles.css 의 fx-*): 같은 늦춤의 조각끼리 함께 움직인다.
+ */
 interface Bit {
   p: P3;
   draw: (sx: number, sy: number) => ReactNode;
   front?: boolean;
   lift?: number;
+  fx?: { cls: string; style?: CSSProperties };
 }
 
 /** 둥근 조각들(인형, 호박, 잎)을 돌린 방향에서 먼 것부터 그린다. */
@@ -98,8 +107,62 @@ function cluster(a: Art, b: B6, bits: Bit[]) {
         return { t, d: X + Y + t.p[2] + (t.lift ?? 0) };
       })
       .sort((m, n) => m.d - n.d)
-      .map(({ t }, i) => <g key={i}>{t.draw(...v.p(...t.p))}</g>),
+      .map(({ t }, i) => (
+        <g key={i} className={t.fx?.cls} style={t.fx?.style}>
+          {t.draw(...v.p(...t.p))}
+        </g>
+      )),
   );
+}
+
+
+/** fx-rise 의 늦춤(초) */
+const later = (s: number) => ({ "--fx-delay": `${s}s` }) as CSSProperties;
+/** 번갈아 움직이게 하는 늦춤(초, 음수면 처음부터 그 차례에 있다) */
+const lag = (s: number): CSSProperties => ({ animationDelay: `${s}s` });
+
+/** 떠오르는 하트 n 개(화면 좌표): 곰 인형, 인형 무더기, 강아지 집 */
+const hearts = (x: number, y: number, n = 3, c = "#F08CA0") => (
+  <g pointerEvents="none" fill={c} stroke={shade(c, -0.3)} strokeWidth={0.4}>
+    {Array.from({ length: n }, (_, i) => (
+      <path key={i} className="fx-rise" style={later(i * 0.8)} d={heart(x + (i - (n - 1) / 2) * 6, y - (i % 2) * 2.5, 2.3 - (i % 2) * 0.5)} />
+    ))}
+  </g>
+);
+
+/** 수평면 z 위에 모형 좌표 (x, y) 로 그릴 때(돌린 방향 그대로). 안에서 1 이 한 칸이다. */
+const planeT = (v: View, z: number) => {
+  const [o, a, b] = [v.p(0, 0, z), v.p(1, 0, z), v.p(0, 1, z)];
+  return `matrix(${a[0] - o[0]},${a[1] - o[1]},${b[0] - o[0]},${b[1] - o[1]},${o[0]},${o[1]})`;
+};
+
+/**
+ * 뒤 가장자리(y = cy - r)에 경첩을 단 둥근 뚜껑을 deg 만큼 젖힌 입체(휴지통, 빨래 바구니).
+ * 닫혔을 때 가운데 (cx, cy), 아랫면 높이 z, 반지름 r, 두께 t. rings 는 보이는 쪽 면에 긋는 고리의 반지름(엮은 무늬).
+ */
+function lidOpen(a: Art, cx: number, cy: number, z: number, r: number, t: number, deg: number, c: string, rings: number[] = []) {
+  const [hy, cs, sn] = [cy - r, Math.cos(rad(deg)), Math.sin(rad(deg))];
+  // 뚜껑 위의 둘레: 반지름 rho, off 는 아랫면에서 윗면 쪽으로(u 는 경첩을 따라, w 는 경첩에서 뚜껑 쪽으로)
+  const ring = (rho: number, off: number, n = 20): P3[] =>
+    Array.from({ length: n }, (_, i) => {
+      const k = (i / n) * 2 * Math.PI;
+      const [u, w] = [rho * Math.cos(k), r + rho * Math.sin(k)];
+      return [cx + u, hy + w * cs - off * sn, z + w * sn + off * cs];
+    });
+  solid(a, loft(ring(r, 0), ring(r, t)), c);
+  if (!rings.length) return;
+  a.add(boundsOf([...ring(r, 0), ...ring(r, t)]), (v) => {
+    // 윗면의 법선 (0, -sn, cs) 가 시점(+X, +Y, 위) 쪽이면 윗면이, 아니면 아랫면이 보인다
+    const [o, d] = [v.at(0, 0), v.at(0, -sn)];
+    const off = d[0] - o[0] + d[1] - o[1] + cs > 0 ? t + 0.004 : -0.004;
+    return (
+      <g fill="none" stroke={shade(c, -0.28)} strokeWidth={0.6}>
+        {rings.map((rho) => (
+          <polygon key={rho} points={v.pts(ring(rho, off, 28))} />
+        ))}
+      </g>
+    );
+  });
 }
 
 /** 공(화면 가운데 sx, sy, 반지름 r 칸). flat 은 세로를 줄인다. */
@@ -167,7 +230,7 @@ function keyboard(a: Art, x0: number, x1: number, y0: number, y1: number, z: num
 
 const PIANO = "#6B4532";
 
-const piano: Build = (a) => {
+const piano: Build = (a, { on }) => {
   a.shadow();
   a.box({ x: 0.08, y: 0.06, w: 1.84, d: 0.46, h: 1.22, c: PIANO });
   a.face(
@@ -186,7 +249,17 @@ const piano: Build = (a) => {
     a.box({ x: x + 0.02, y: 0.74, w: 0.06, d: 0.07, h: 0.6, c: PIANO });
     a.box({ x, y: 0.52, z: 0.6, w: 0.1, d: 0.34, h: 0.18, c: PIANO });
   }
-  keyboard(a, 0.2, 1.8, 0.53, 0.84, 0.68, 22);
+  // 켜면 건반이 드러나고, 끄면 건반 뚜껑이 비스듬히 덮는다
+  if (on) keyboard(a, 0.2, 1.8, 0.53, 0.84, 0.68, 22);
+  else {
+    const sec = (x: number): P3[] => [
+      [x, 0.53, 0.68],
+      [x, 0.86, 0.68],
+      [x, 0.86, 0.74],
+      [x, 0.53, 0.82],
+    ];
+    solid(a, loft(sec(0.2), sec(1.8)), shade(PIANO, 0.05));
+  }
   // 보면대와 악보
   a.box({ x: 0.55, y: 0.525, z: 0.84, w: 0.9, d: 0.065, h: 0.04, c: shade(PIANO, 0.1) });
   a.face(
@@ -202,12 +275,20 @@ const piano: Build = (a) => {
     </g>,
   );
   for (const x of [0.88, 0.98, 1.08]) a.box({ x, y: 0.52, z: 0.05, w: 0.04, d: 0.1, h: 0.02, c: C.straw });
-  // 뚜껑 위의 메트로놈
+  // 뚜껑 위의 메트로놈: 켜면 바늘이 똑딱이고 음표가 오른다
   solid(a, loft(at(turned(1.6, 0.26, 0.14, 0.12, 0), 1.28), at(turned(1.6, 0.26, 0.04, 0.03, 0), 1.5)), C.woodDark);
-  a.line([1.6, 0.33, 1.31], [1.63, 0.33, 1.45], C.straw, 1);
+  if (!on) {
+    a.line([1.6, 0.33, 1.31], [1.63, 0.33, 1.45], C.straw, 1);
+    return;
+  }
+  a.add([1.6, 0.33, 1.31, 1.6, 0.33, 1.46], (v) => {
+    const [m, n] = [v.p(1.6, 0.33, 1.31), v.p(1.6, 0.33, 1.46)];
+    return <line className="fx-sway" x1={m[0]} y1={m[1]} x2={n[0]} y2={n[1]} stroke={C.straw} strokeWidth={1} strokeLinecap="round" />;
+  });
+  a.dot(0.9, 0.3, 1.36, (sx, sy) => notes(sx, sy - 4), 0.05, 0.3);
 };
 
-const guitarStand: Build = (a) => {
+const guitarStand: Build = (a, { on }) => {
   a.shadow({ x: 0.22, y: 0.2, w: 0.58, d: 0.6 });
   a.line([0.5, 0.16, 0], [0.5, 0.47, 0.8], IRON, 1.6);
   card(a, "y", 0.5, [0.27, 0.73], [0.08, 1.1], (front) => {
@@ -222,6 +303,16 @@ const guitarStand: Build = (a) => {
             <circle cx={0.5} cy={0.5} r={0.06} fill="#3A2618" stroke="#8A5A2E" strokeWidth={0.015} />
             <rect x={0.43} y={0.2} width={0.14} height={0.035} fill="#4A3426" stroke="none" />
             <path d="M 0.487 0.22 V 1.05 M 0.5 0.22 V 1.05 M 0.513 0.22 V 1.05" stroke="#EDE8DE" strokeWidth={0.005} />
+            {/* 켜면 줄이 떨린다: 가운데가 부푼 흐린 줄 */}
+            {on && (
+              <g className="fx-blink">
+                <g fill="#FFF8EA" stroke="none" opacity={0.7}>
+                  {[0.487, 0.5, 0.513].map((x) => (
+                    <path key={x} d={`M ${x} 0.24 Q ${x - 0.011} 0.62 ${x} 1.0 Q ${x + 0.011} 0.62 ${x} 0.24 Z`} />
+                  ))}
+                </g>
+              </g>
+            )}
           </>
         )}
         {[1.03, 1.075].map((z) => (
@@ -233,9 +324,10 @@ const guitarStand: Build = (a) => {
   a.line([0.26, 0.78, 0], [0.5, 0.58, 0.2], IRON, 1.6);
   a.line([0.74, 0.78, 0], [0.5, 0.58, 0.2], IRON, 1.6);
   a.line([0.34, 0.58, 0.1], [0.66, 0.58, 0.1], IRON, 2.2);
+  if (on) a.dot(0.78, 0.62, 0.9, (sx, sy) => notes(sx, sy), 0.05, 0.3);
 };
 
-const keyboardSynth: Build = (a) => {
+const keyboardSynth: Build = (a, { on, id }) => {
   a.shadow({ x: 0.1, y: 0.18, w: 1.8, d: 0.66 });
   for (const x of [0.42, 1.58]) {
     a.line([x, 0.22, 0], [x, 0.76, 0.64], IRON, 1.8);
@@ -253,7 +345,17 @@ const keyboardSynth: Build = (a) => {
           const [sx, sy] = v.p(x, 0.36, 0.72);
           return <circle key={x} cx={sx} cy={sy} r={1.4} fill="#C9CED2" />;
         })}
-        <polygon points={quad(0.7, 1.1, 0.31, 0.42)} fill={C.egg} stroke="#1E2226" strokeWidth={0.6} />
+        {/* 작은 화면: 켜면 밝아지고 소리 물결이 지나간다, 끄면 어둡다 */}
+        <polygon points={quad(0.7, 1.1, 0.31, 0.42)} fill={on ? "#CFFFF2" : "#2B3A44"} stroke="#1E2226" strokeWidth={0.6} />
+        {on && (
+          <polyline
+            points={v.pts(Array.from({ length: 13 }, (_, i): P3 => [0.73 + i * 0.028, 0.365 + 0.03 * Math.sin(i * 1.3), 0.72]))}
+            fill="none"
+            stroke={C.eggDeep}
+            strokeWidth={0.7}
+            strokeLinejoin="round"
+          />
+        )}
         {[C.blush, C.straw, C.egg].map((c, i) => (
           <polygon key={c} points={quad(1.22 + i * 0.08, 1.27 + i * 0.08, 0.33, 0.4)} fill={c} />
         ))}
@@ -274,6 +376,9 @@ const keyboardSynth: Build = (a) => {
     0.14,
     0.3,
   );
+  if (!on) return;
+  a.dot(0.9, 0.365, 0.72, (sx, sy) => halo(`${id}-lcd`, sx, sy, 11, "#9FF5E2", 0.65), 0.02, 0.02);
+  a.dot(0.95, 0.5, 0.95, (sx, sy) => notes(sx, sy - 2), 0.05, 0.3);
 };
 
 // ── 인형 ─────────────────────────────────────────────────────────
@@ -281,7 +386,7 @@ const keyboardSynth: Build = (a) => {
 const FUR = "#C9925E";
 const MUZZLE = "#F2DDC0";
 
-const teddyBig: Build = (a) => {
+const teddyBig: Build = (a, { on }) => {
   roundShadow(a, 0.5, 0.52, 0.38);
   const fur = (p: P3, r: number, lift = 0): Bit => ({ p, lift, draw: (x, y) => ball(x, y, r, FUR) });
   const ear = (p: P3): Bit => ({ p, draw: (x, y) => <>{ball(x, y, 0.08, FUR)}<circle cx={x} cy={y} r={1.6} fill={MUZZLE} /></> });
@@ -310,15 +415,26 @@ const teddyBig: Build = (a) => {
           <path d={`M ${x} ${y + 0.8} v 1.2 M ${x - 1.4} ${y + 2.2} q 1.4 1 2.8 0`} stroke={INK} strokeWidth={0.6} fill="none" />
           <circle cx={x - 3.4} cy={y - 3.6} r={1.1} fill={INK} />
           <circle cx={x + 3.4} cy={y - 3.6} r={1.1} fill={INK} />
+          {on && (
+            <>
+              <ellipse cx={x - 5.4} cy={y - 1.2} rx={1.6} ry={1.1} fill="#F09A9A" opacity={0.75} />
+              <ellipse cx={x + 5.4} cy={y - 1.2} rx={1.6} ry={1.1} fill="#F09A9A" opacity={0.75} />
+            </>
+          )}
         </g>
       ),
     },
   ]);
+  // 켜면 볼이 발그레해지고 머리 위로 하트가 오른다
+  if (on) a.dot(0.5, 0.44, 1.0, (sx, sy) => hearts(sx, sy - 8), 0.05, 0.3);
 };
 
-const plushPile: Build = (a) => {
+const plushPile: Build = (a, { on }) => {
   roundShadow(a, 0.5, 0.55, 0.36);
   const [BEAR, BUNNY, PINK] = ["#B98A63", "#F6F1EA", "#F2B5B0"];
+  // 켜면 인형마다 차례로 들썩인다(같은 인형의 조각은 같은 늦춤)
+  const hop = (s: number): Pick<Bit, "fx"> => (on ? { fx: { cls: "fx-bob", style: lag(s) } } : {});
+  const [bear, bunny, ballHop] = [hop(0), hop(-0.6), hop(-0.3)];
   const eyes = (x: number, y: number, gap: number) => (
     <>
       <circle cx={x - gap} cy={y} r={0.8} fill={INK} />
@@ -328,6 +444,7 @@ const plushPile: Build = (a) => {
   const ear = (p: P3): Bit => ({
     p,
     lift: -0.1,
+    ...bunny,
     draw: (x, y) => (
       <g stroke={shade(BUNNY, -0.3)} strokeWidth={0.6}>
         <ellipse cx={x} cy={y - 4} rx={1.8} ry={4.8} fill={BUNNY} />
@@ -336,14 +453,15 @@ const plushPile: Build = (a) => {
     ),
   });
   cluster(a, [0.16, 0.18, 0, 0.84, 0.86, 0.52], [
-    { p: [0.62, 0.36, 0.17], draw: (x, y) => ball(x, y, 0.15, BEAR) },
-    { p: [0.62, 0.38, 0.38], draw: (x, y) => ball(x, y, 0.11, BEAR) },
-    { p: [0.53, 0.37, 0.49], draw: (x, y) => ball(x, y, 0.045, BEAR) },
-    { p: [0.71, 0.37, 0.49], draw: (x, y) => ball(x, y, 0.045, BEAR) },
+    { p: [0.62, 0.36, 0.17], ...bear, draw: (x, y) => ball(x, y, 0.15, BEAR) },
+    { p: [0.62, 0.38, 0.38], ...bear, draw: (x, y) => ball(x, y, 0.11, BEAR) },
+    { p: [0.53, 0.37, 0.49], ...bear, draw: (x, y) => ball(x, y, 0.045, BEAR) },
+    { p: [0.71, 0.37, 0.49], ...bear, draw: (x, y) => ball(x, y, 0.045, BEAR) },
     {
       p: [0.62, 0.46, 0.36],
       front: true,
       lift: 0.1,
+      ...bear,
       draw: (x, y) => (
         <>
           <ellipse cx={x} cy={y + 1} rx={2.8} ry={2} fill="#EBD3B5" />
@@ -352,14 +470,15 @@ const plushPile: Build = (a) => {
         </>
       ),
     },
-    { p: [0.33, 0.6, 0.12], draw: (x, y) => ball(x, y, 0.12, BUNNY) },
-    { p: [0.33, 0.62, 0.3], draw: (x, y) => ball(x, y, 0.09, BUNNY) },
+    { p: [0.33, 0.6, 0.12], ...bunny, draw: (x, y) => ball(x, y, 0.12, BUNNY) },
+    { p: [0.33, 0.62, 0.3], ...bunny, draw: (x, y) => ball(x, y, 0.09, BUNNY) },
     ear([0.29, 0.6, 0.4]),
     ear([0.37, 0.6, 0.4]),
     {
       p: [0.33, 0.69, 0.29],
       front: true,
       lift: 0.1,
+      ...bunny,
       draw: (x, y) => (
         <>
           <ellipse cx={x} cy={y + 0.6} rx={0.9} ry={0.6} fill={PINK} />
@@ -369,6 +488,7 @@ const plushPile: Build = (a) => {
     },
     {
       p: [0.72, 0.74, 0.1],
+      ...ballHop,
       draw: (x, y) => (
         <>
           {ball(x, y, 0.1, C.egg)}
@@ -377,11 +497,74 @@ const plushPile: Build = (a) => {
       ),
     },
   ]);
+  if (on) a.dot(0.5, 0.5, 0.56, (sx, sy) => hearts(sx, sy - 2, 2), 0.05, 0.3);
 };
 
 // ── 탐험과 운동 ──────────────────────────────────────────────────
 
-const globe: Build = (a) => {
+/** 도는 지구본의 땅: 위도 띠마다 [위도(도), [가운데 경도, 너비(도), 두께(px), 색]…] */
+const LAND: [number, [number, number, number, string][]][] = [
+  [
+    40,
+    [
+      [10, 70, 3.4, "#8DBF6A"],
+      [150, 46, 3, "#E7C98A"],
+      [250, 64, 3.4, "#8DBF6A"],
+    ],
+  ],
+  [
+    12,
+    [
+      [30, 40, 3.6, "#8DBF6A"],
+      [140, 56, 3.4, "#E7C98A"],
+      [260, 30, 3, "#8DBF6A"],
+    ],
+  ],
+  [
+    -18,
+    [
+      [60, 36, 3.4, "#8DBF6A"],
+      [190, 50, 3.6, "#8DBF6A"],
+      [300, 40, 3, "#E7C98A"],
+    ],
+  ],
+];
+
+/**
+ * 도는 땅(화면 좌표, 공의 가운데 x, y, 가로·세로 반지름 rx, ry): 위도 띠마다 눕힌 원 위의 땅이 레코드판처럼 돌고
+ * 앞쪽 반만 보인다. 공 밖은 잘라 낸다.
+ */
+function spinLand(cid: string, x: number, y: number, rx: number, ry: number) {
+  const pole = 0.26 * 28;
+  const pt = (r: number, deg: number) => `${(r * Math.sin(rad(deg))).toFixed(3)} ${(r * Math.cos(rad(deg))).toFixed(3)}`;
+  return (
+    <g clipPath={`url(#${cid})`}>
+      <defs>
+        <clipPath id={cid}>
+          <ellipse cx={x} cy={y} rx={rx} ry={ry} />
+        </clipPath>
+        <clipPath id={`${cid}-near`}>
+          <rect x={-rx - 6} y={0} width={rx * 2 + 12} height={rx + 6} />
+        </clipPath>
+      </defs>
+      {LAND.map(([lat, lands]) => {
+        const r = rx * Math.cos(rad(lat));
+        return (
+          <g key={lat} transform={`translate(${x} ${y - pole * Math.sin(rad(lat))}) scale(-1 0.5)`} clipPath={`url(#${cid}-near)`}>
+            <g className="fx-spin-slow">
+              <circle r={r} fill="none" />
+              {lands.map(([lon, span, t, c]) => (
+                <path key={lon} d={`M ${pt(r, lon - span / 2)} A ${r} ${r} 0 0 0 ${pt(r, lon + span / 2)}`} fill="none" stroke={c} strokeWidth={t * 2} strokeLinecap="round" />
+              ))}
+            </g>
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+const globe: Build = (a, { on, id }) => {
   roundShadow(a, 0.5, 0.5, 0.26);
   a.cyl({ cx: 0.5, cy: 0.5, r: 0.22, h: 0.05, c: C.woodDark });
   a.cyl({ cx: 0.5, cy: 0.5, z: 0.05, r: 0.035, h: 0.22, c: C.woodDark, taper: 0.01 });
@@ -394,9 +577,16 @@ const globe: Build = (a) => {
       return (
         <g>
           <ellipse cx={x} cy={y} rx={rx} ry={ry} fill="#7EC0D6" stroke={shade("#7EC0D6", -0.3)} strokeWidth={0.6} />
-          <path d={`M ${x - 6} ${y - 5} q 3 -2 5 0 q 1 3 -1 5 q -2 2 -1 5 q -3 1 -4 -3 q -2 -3 1 -7 Z`} fill="#8DBF6A" />
-          <path d={`M ${x + 2} ${y - 2} q 4 -2 6 1 q 1 3 -2 4 q -1 3 -3 2 q -2 -3 -1 -7 Z`} fill="#E7C98A" />
-          <path d={`M ${x + 1} ${y + 5} q 3 -1 4 1 q -1 2 -4 1 Z`} fill="#8DBF6A" />
+          {/* 켜면 땅이 흘러 지구본이 돈다 */}
+          {on ? (
+            spinLand(`${id}-globe`, x, y, rx, ry)
+          ) : (
+            <>
+              <path d={`M ${x - 6} ${y - 5} q 3 -2 5 0 q 1 3 -1 5 q -2 2 -1 5 q -3 1 -4 -3 q -2 -3 1 -7 Z`} fill="#8DBF6A" />
+              <path d={`M ${x + 2} ${y - 2} q 4 -2 6 1 q 1 3 -2 4 q -1 3 -3 2 q -2 -3 -1 -7 Z`} fill="#E7C98A" />
+              <path d={`M ${x + 1} ${y + 5} q 3 -1 4 1 q -1 2 -4 1 Z`} fill="#8DBF6A" />
+            </>
+          )}
           <ellipse cx={x - rx * 0.35} cy={y - ry * 0.45} rx={rx * 0.3} ry={ry * 0.16} fill="#fff" opacity={0.35} />
           <g transform={`translate(${x} ${y}) rotate(-20)`} fill="#C9A45C">
             <path d={`M 0 ${ry + 2} A ${rx + 2} ${ry + 2} 0 0 1 0 ${-ry - 2}`} fill="none" stroke="#C9A45C" strokeWidth={1.5} />
@@ -411,7 +601,7 @@ const globe: Build = (a) => {
   );
 };
 
-const telescope: Build = (a) => {
+const telescope: Build = (a, { on }) => {
   roundShadow(a, 0.5, 0.46, 0.36);
   for (const [x, y] of [
     [0.2, 0.68],
@@ -448,50 +638,84 @@ const telescope: Build = (a) => {
       </g>
     );
   });
+  // 켜면 렌즈 둘레에 별이 반짝인다
+  if (on) a.dot(0.5, 0.17, 1.33, (sx, sy) => sparkles(sx, sy - 5, 10), 0.05, 0.3);
 };
 
-const treadmill: Build = (a) => {
+const treadmill: Build = (a, { on, id }) => {
   a.shadow();
   const DECK = "#C9CED2";
   a.box({ x: 0.1, y: 0.06, w: 0.8, d: 0.34, h: 0.28, c: C.egg });
   a.box({ x: 0.12, y: 0.4, w: 0.76, d: 1.52, h: 0.12, c: DECK });
   a.box({ x: 0.2, y: 0.42, z: 0.12, w: 0.6, d: 1.46, h: 0.02, c: "#3A3F45" });
-  a.add([0.2, 0.42, 0.14, 0.8, 1.88, 0.14], (v) => (
-    <g stroke="#566069" strokeWidth={0.6}>
-      {[0.7, 1.0, 1.3, 1.6].map((y) => {
-        const [m, n] = [v.p(0.2, y, 0.14), v.p(0.8, y, 0.14)];
-        return <line key={y} x1={m[0]} y1={m[1]} x2={n[0]} y2={n[1]} />;
-      })}
-    </g>
-  ));
+  a.add([0.2, 0.42, 0.14, 0.8, 1.88, 0.14], (v) => {
+    if (!on)
+      return (
+        <g stroke="#566069" strokeWidth={0.6}>
+          {[0.7, 1.0, 1.3, 1.6].map((y) => {
+            const [m, n] = [v.p(0.2, y, 0.14), v.p(0.8, y, 0.14)];
+            return <line key={y} x1={m[0]} y1={m[1]} x2={n[0]} y2={n[1]} />;
+          })}
+        </g>
+      );
+    // 켜면 벨트의 줄이 계기판 반대쪽(+y)으로 흐른다: 벨트 면 위 모형 좌표에서 줄 간격(0.3)씩 옮기고, 두 벌이 번갈아 이어진다
+    const cid = `${id}-belt`;
+    return (
+      <g transform={planeT(v, 0.14)}>
+        <defs>
+          <clipPath id={cid}>
+            <rect x={0.2} y={0.42} width={0.6} height={1.46} />
+          </clipPath>
+        </defs>
+        <g clipPath={`url(#${cid})`} stroke="#7E8A93" strokeWidth={0.024}>
+          {[0, 1.2].map((s) => (
+            <g key={s} className="fx-rise" style={{ ...later(s), "--fx-rise": "0.3px" } as CSSProperties}>
+              {[0.4, 0.7, 1.0, 1.3, 1.6].map((y) => (
+                <line key={y} x1={0.2} y1={y} x2={0.8} y2={y} />
+              ))}
+            </g>
+          ))}
+        </g>
+      </g>
+    );
+  });
   for (const x of [0.12, 0.8]) a.box({ x, y: 0.4, z: 0.12, w: 0.08, d: 1.52, h: 0.05, c: shade(DECK, 0.1) });
   for (const x of [0.12, 0.82]) {
     a.box({ x, y: 0.14, z: 0.28, w: 0.06, d: 0.08, h: 0.86, c: IRON });
     a.box({ x, y: 0.22, z: 0.94, w: 0.06, d: 0.46, h: 0.05, c: IRON });
   }
   a.box({ x: 0.08, y: 0.08, z: 1.06, w: 0.84, d: 0.24, h: 0.2, c: C.white });
+  // 계기판: 켜면 숫자 칸이 밝아지고 깜박인다
   a.face(
     "y",
     0.32,
     { u: [0.18, 0.82], z: [1.1, 1.22] },
     <g>
-      <rect x={0.18} y={1.1} width={0.64} height={0.12} rx={0.02} fill="#2B3A44" />
-      <rect x={0.24} y={1.13} width={0.16} height={0.06} fill={C.egg} />
-      <rect x={0.44} y={1.13} width={0.12} height={0.06} fill={C.straw} />
-      <circle cx={0.68} cy={1.16} r={0.035} fill={C.blush} />
+      <rect x={0.18} y={1.1} width={0.64} height={0.12} rx={0.02} fill={on ? "#1F3B47" : "#2B3A44"} />
+      <rect x={0.24} y={1.13} width={0.16} height={0.06} fill={on ? "#B6FFF0" : C.egg} />
+      <rect className={on ? "fx-blink" : undefined} x={0.44} y={1.13} width={0.12} height={0.06} fill={on ? "#FFE58A" : C.straw} />
+      <circle cx={0.68} cy={1.16} r={0.035} fill={on ? "#FF8F86" : C.blush} />
     </g>,
   );
+  if (on) a.frontDot(0.5, 0.34, 1.16, (sx, sy) => halo(`${id}-panel`, sx, sy, 13, "#9FF5E2", 0.55), 0.02, 0.02);
 };
 
-const bicycle: Build = (a) => {
+const bicycle: Build = (a, { on }) => {
   a.shadow({ x: 0.1, y: 0.36, w: 1.8, d: 0.28 });
   const FRAME = C.eggDeep;
+  // 켜면 바퀴살이 돈다(바퀴살 묶음이 바퀴 가운데에 대칭이라 그 가운데를 축으로 돈다)
   const wheel = (cx: number) => (
     <g>
-      {[0, 30, 60, 90, 120, 150].map((d) => {
-        const [c, s] = [0.25 * Math.cos(rad(d)), 0.25 * Math.sin(rad(d))];
-        return <line key={d} x1={cx + c} y1={0.32 + s} x2={cx - c} y2={0.32 - s} stroke="#B9C0C5" strokeWidth={0.008} />;
-      })}
+      <g className={on ? "fx-spin" : undefined}>
+        {[0, 30, 60, 90, 120, 150].map((d) => {
+          const [c, s] = [0.25 * Math.cos(rad(d)), 0.25 * Math.sin(rad(d))];
+          return <line key={d} x1={cx + c} y1={0.32 + s} x2={cx - c} y2={0.32 - s} stroke="#B9C0C5" strokeWidth={0.008} />;
+        })}
+        {on &&
+          [20, 200].map((d) => (
+            <circle key={d} cx={cx + 0.17 * Math.cos(rad(d))} cy={0.32 + 0.17 * Math.sin(rad(d))} r={0.026} fill="#F29A3F" stroke={shade("#F29A3F", -0.3)} strokeWidth={0.008} />
+          ))}
+      </g>
       <circle cx={cx} cy={0.32} r={0.285} fill="none" stroke="#3A3F45" strokeWidth={0.05} />
       <circle cx={cx} cy={0.32} r={0.03} fill="#9AA0A6" />
     </g>
@@ -528,7 +752,7 @@ const bicycle: Build = (a) => {
 
 const TENT = "#F2E8D8";
 
-const tent: Build = (a) => {
+const tent: Build = (a, { on, id }) => {
   a.shadow({ x: 0.08, y: 0.08, w: 1.88, d: 1.88 });
   const [y0, y1, top] = [0.12, 1.88, 1.45];
   const [FL, FR, FT, BL, BR, BT]: P3[] = [
@@ -551,13 +775,24 @@ const tent: Build = (a) => {
     [[FL, FR, FT], [BL, BR, BT], [BL, FL, FT, BT], [BR, FR, FT, BT], band(BL, BT, FL, FT), band(BR, BT, FR, FT), band(FL, FT, FR, FT), band(BL, BT, BR, BT)],
     [TENT, TENT, TENT, TENT, C.egg, C.egg, C.egg, C.egg],
   );
-  // 열린 문과 안의 방석
+  // 열린 문과 안의 방석: 켜면 안에 매단 랜턴이 켜져 속이 환하다
   a.face(
     "y",
     y1,
     { u: [0.3, 1.7], z: [0, top] },
     <g stroke={shade(TENT, -0.3)} strokeWidth={0.012}>
-      <path d="M 0.5 0 L 1 1.12 L 1.5 0 Z" fill="#6E5446" stroke="none" />
+      <path d="M 0.5 0 L 1 1.12 L 1.5 0 Z" fill={on ? "#E9B46E" : "#6E5446"} stroke="none" />
+      {on && (
+        <g stroke="none">
+          {glowDef(`${id}-in`, "#FFF4CF", 0.95)}
+          <path d="M 0.5 0 L 1 1.12 L 1.5 0 Z" fill={`url(#${id}-in)`} />
+          <line x1={1} y1={1.08} x2={1} y2={0.86} stroke="#6E5446" strokeWidth={0.012} />
+          <rect x={0.955} y={0.66} width={0.09} height={0.2} rx={0.025} fill="#FFF0B8" stroke="#B9873E" strokeWidth={0.012} />
+          <rect x={0.965} y={0.84} width={0.07} height={0.035} rx={0.01} fill="#7A5A3C" />
+          <rect x={0.965} y={0.64} width={0.07} height={0.03} rx={0.01} fill="#7A5A3C" />
+          <circle cx={1} cy={0.76} r={0.03} fill="#FFFFFF" />
+        </g>
+      )}
       <ellipse cx={1} cy={0.12} rx={0.34} ry={0.12} fill={C.blush} stroke={shade(C.blush, -0.3)} />
       <ellipse cx={0.9} cy={0.22} rx={0.13} ry={0.09} fill={C.straw} stroke={shade(C.straw, -0.3)} />
       <path d="M 1 1.12 Q 0.62 0.6 0.5 0 L 0.3 0 Q 0.56 0.55 1 1.12 Z" fill={shade(TENT, -0.06)} />
@@ -581,6 +816,8 @@ const tent: Build = (a) => {
     );
   });
   pole(1.9);
+  // 문 앞 바닥으로 번지는 불빛(문이 보일 때만)
+  if (on) a.frontDot(1, 1.97, 0, (sx, sy) => halo(`${id}-spill`, sx, sy, 34, "#FFD98A", 0.6, 0.5), 0.03, 0);
 };
 
 // ── 여행과 계절 ──────────────────────────────────────────────────
@@ -623,15 +860,34 @@ const suitcase: Build = (a) => {
   );
 };
 
-/** 리본 두른 상자 하나 */
-function gift(a: Art, x: number, y: number, z: number, w: number, d: number, h: number, c: string, rib: string, knot = true) {
-  a.box({ x, y, z, w, d, h, c });
+/** 리본 두른 상자 하나. open 이면 뚜껑이 위로 떠올라 열리고 속에서 하트가 나온다. */
+function gift(a: Art, x: number, y: number, z: number, w: number, d: number, h: number, c: string, rib: string, knot = true, open = false) {
+  a.box({ x, y, z, w, d, h, c, top: open ? shade(c, -0.5) : undefined });
   const [cx, cy, t] = [x + w / 2, y + d / 2, 0.03];
   const band = (u: number) => <rect x={u - t} y={z} width={t * 2} height={h} fill={rib} />;
   a.face("y", y + d, { u: [cx - t, cx + t], z: [z, z + h] }, band(cx));
   a.face("y", y, { u: [cx - t, cx + t], z: [z, z + h], out: -1 }, band(cx));
   a.face("x", x + w, { u: [cy - t, cy + t], z: [z, z + h] }, band(cy));
   a.face("x", x, { u: [cy - t, cy + t], z: [z, z + h], out: -1 }, band(cy));
+  if (open) {
+    // 뚜껑은 위로 떠 있고, 그 사이로 하트가 들썩이며 나온다(하트는 뚜껑 높이까지 걸쳐 뚜껑보다 나중에 그린다)
+    const lz = z + h + 0.3;
+    gift(a, x - 0.03, y - 0.03, lz, w + 0.06, d + 0.06, 0.06, c, rib, knot);
+    a.dot(
+      cx,
+      cy,
+      z + h,
+      (sx, sy) => (
+        <g className="fx-bob">
+          <path d={heart(sx, sy - 3.4, 3)} fill="#F08CA0" stroke={shade("#F08CA0", -0.3)} strokeWidth={0.5} />
+        </g>
+      ),
+      0.05,
+      0.34,
+    );
+    a.dot(cx, cy, lz + 0.2, (sx, sy) => sparkles(sx, sy + 1, 12), 0.05, 0.1);
+    return;
+  }
   a.add([x, y, z + h, x + w, y + d, z + h], (v) => {
     const q = (x0: number, x1: number, y0: number, y1: number) => v.pts([[x0, y0, z + h], [x1, y0, z + h], [x1, y1, z + h], [x0, y1, z + h]]);
     return (
@@ -644,17 +900,18 @@ function gift(a: Art, x: number, y: number, z: number, w: number, d: number, h: 
   if (knot) a.dot(cx, cy, z + h, (sx, sy) => bow(sx, sy - 2, rib, 0.8), 0.06, 0.1);
 }
 
-const giftBoxes: Build = (a) => {
+const giftBoxes: Build = (a, { on }) => {
   a.shadow({ x: 0.06, y: 0.1, w: 0.9, d: 0.82 });
   gift(a, 0.1, 0.14, 0, 0.46, 0.44, 0.34, C.blush, C.white, false);
   gift(a, 0.18, 0.22, 0.34, 0.3, 0.28, 0.18, C.egg, C.straw);
-  gift(a, 0.6, 0.5, 0, 0.32, 0.36, 0.26, C.straw, "#D9665B");
+  // 켜면 앞의 노란 상자가 열린다
+  gift(a, 0.6, 0.5, 0, 0.32, 0.36, 0.26, C.straw, "#D9665B", true, on);
 };
 
 const TREE = "#3F7D4E";
 const BULBS = ["#FFD36B", "#FF9AA2", "#9FE3D6", "#FFF4D6"];
 
-const xmasTree: Build = (a, { night }) => {
+const xmasTree: Build = (a, { on }) => {
   roundShadow(a, 0.5, 0.5, 0.42);
   a.cyl({ cx: 0.5, cy: 0.5, r: 0.17, h: 0.2, c: "#C96A52", taper: -0.03 });
   a.cyl({ cx: 0.5, cy: 0.5, z: 0.2, r: 0.05, h: 0.12, c: C.woodDark });
@@ -677,11 +934,12 @@ const xmasTree: Build = (a, { night }) => {
       return (
         <g>
           <polyline points={wire.map((p) => p.join(",")).join(" ")} fill="none" stroke="#2B5A36" strokeWidth={0.5} />
+          {/* 전구: 켜면 빛이 번지고 셋씩 번갈아 반짝인다 */}
           {wire.map(([x, y], k) =>
             k % 2 ? null : (
-              <g key={k}>
-                {night && <circle cx={x} cy={y} r={3.4} fill={BULBS[(k / 2 + i) % 4]} opacity={0.45} />}
-                <circle cx={x} cy={y} r={night ? 1.5 : 1.2} fill={night ? "#FFFBEA" : BULBS[(k / 2 + i) % 4]} stroke={night ? BULBS[(k / 2 + i) % 4] : "none"} strokeWidth={0.8} />
+              <g key={k} className={on ? "fx-blink" : undefined} style={on ? lag(-((k / 2 + i) % 3) * 0.53) : undefined}>
+                {on && <circle cx={x} cy={y} r={3.4} fill={BULBS[(k / 2 + i) % 4]} opacity={0.45} />}
+                <circle cx={x} cy={y} r={on ? 1.5 : 1.2} fill={on ? "#FFFBEA" : BULBS[(k / 2 + i) % 4]} stroke={on ? BULBS[(k / 2 + i) % 4] : "none"} strokeWidth={0.8} />
               </g>
             ),
           )}
@@ -708,8 +966,12 @@ const xmasTree: Build = (a, { night }) => {
     1.7,
     (x, y) => (
       <g>
-        {night && <circle cx={x} cy={y - 4} r={8} fill="#FFE9A8" opacity={0.45} />}
-        <polygon points={star(x, y - 4, 5.2)} fill={night ? "#FFE36B" : "#F2C94C"} stroke={shade("#F2C94C", -0.35)} strokeWidth={0.6} />
+        {on && (
+          <g className="fx-pulse">
+            <circle cx={x} cy={y - 4} r={8} fill="#FFE9A8" opacity={0.6} />
+          </g>
+        )}
+        <polygon points={star(x, y - 4, 5.2)} fill={on ? "#FFE36B" : "#F2C94C"} stroke={shade("#F2C94C", -0.35)} strokeWidth={0.6} />
       </g>
     ),
     0.08,
@@ -728,9 +990,9 @@ const pumpkinBody = (x: number, y: number, rx: number, ry: number, c: string) =>
   </g>
 );
 
-const pumpkin: Build = (a) => {
+const pumpkin: Build = (a, { on, id }) => {
   roundShadow(a, 0.5, 0.5, 0.4);
-  cluster(a, [0.08, 0.08, 0, 0.94, 0.94, 0.6], [
+  const bits: Bit[] = [
     {
       p: [0.4, 0.42, 0.2],
       draw: (x, y) => (
@@ -742,16 +1004,36 @@ const pumpkin: Build = (a) => {
       ),
     },
     { p: [0.76, 0.7, 0.12], draw: (x, y) => pumpkinBody(x, y, 8, 4.8, "#F1E3C8") },
-  ]);
+  ];
+  // 켜면 속의 불로 호박 둘레가 은은히 빛나고, 앞에서는 뚫은 얼굴이 환하다
+  if (on)
+    bits.push(
+      { p: [0.4, 0.42, 0.2], lift: -0.01, draw: (x, y) => <g className="fx-pulse">{halo(`${id}-jack`, x, y, 22, "#FFB347", 0.55)}</g> },
+      {
+        p: [0.4, 0.5, 0.25],
+        front: true,
+        lift: 0.02,
+        draw: (x, y) => (
+          <g fill="#FFD95A" stroke="#B4501A" strokeWidth={0.5} strokeLinejoin="round">
+            <path d={`M ${x - 5} ${y - 1.4} l 1.7 -3 l 1.7 3 Z`} />
+            <path d={`M ${x + 1.6} ${y - 1.4} l 1.7 -3 l 1.7 3 Z`} />
+            <path d={`M ${x - 0.8} ${y + 0.4} l 0.8 -1.5 l 0.8 1.5 Z`} />
+            <path d={`M ${x - 5.4} ${y + 1.4} Q ${x} ${y + 6.6} ${x + 5.4} ${y + 1.4} Q ${x + 2.6} ${y + 3.4} ${x + 1.4} ${y + 2.6} L ${x + 0.4} ${y + 3.6} L ${x - 0.6} ${y + 2.8} Q ${x - 3} ${y + 3.6} ${x - 5.4} ${y + 1.4} Z`} />
+          </g>
+        ),
+      },
+    );
+  cluster(a, [0.08, 0.08, 0, 0.94, 0.94, 0.6], bits);
 };
 
 const VASE = "#D8A68A";
 
-const vasePampas: Build = (a) => {
+const vasePampas: Build = (a, { on }) => {
   roundShadow(a, 0.5, 0.5, 0.2);
   a.cyl({ cx: 0.5, cy: 0.5, r: 0.15, h: 0.3, c: VASE, taper: 0.05 });
   a.cyl({ cx: 0.5, cy: 0.5, z: 0.3, r: 0.1, h: 0.09, c: VASE, taper: -0.025, top: shade(VASE, -0.4) });
   // 솜털 이삭: 줄기 끝에서 바깥으로 조금 더 눕고, 겹친 동그라미가 끝으로 갈수록 가늘어진다.
+  // 켜면 이삭마다 꽃병 입을 축으로 흔들린다: 보이지 않는 틀(가운데가 꽃병 입, 아래 끝이 줄기 밑동)로 도는 축을 맞춘다.
   a.dot(
     0.5,
     0.5,
@@ -766,14 +1048,15 @@ const vasePampas: Build = (a) => {
             [20, 10, 13, "#DCC6A0"],
             [2, 12, 13, "#EFE3CB"],
           ] as const
-        ).map(([d, s, l, c]) => {
+        ).map(([d, s, l, c], i) => {
           const dir = (g: number): [number, number] => [Math.sin(rad(g)), -Math.cos(rad(g))];
           const [dx, dy] = dir(d);
           const [ex, ey] = dir(d * 1.25);
           const [sx, sy] = [x + dx * s, y + dy * s];
           const fluff = [2.2, 3, 3.2, 3, 2.6, 2, 1.3].map((r, k): [number, number, number] => [sx + (ex * l * k) / 6, sy + (ey * l * k) / 6, r]);
           return (
-            <g key={d}>
+            <g key={d} className={on ? "fx-sway" : undefined} style={on ? lag(-i * 0.55) : undefined}>
+              {on && <rect x={x - 18} y={y - 31} width={36} height={30} fill="none" />}
               <path d={`M ${x + dx} ${y - 1} Q ${x + dx * s * 0.2} ${y + dy * s * 0.6} ${sx} ${sy}`} stroke="#B89F78" strokeWidth={0.7} fill="none" />
               {fluff.map(([fx, fy, r], k) => (
                 <circle key={`s${k}`} cx={fx + 0.5} cy={fy + 0.6} r={r} fill={shade(c, -0.14)} />
@@ -787,6 +1070,7 @@ const vasePampas: Build = (a) => {
             </g>
           );
         })}
+        {on && breeze(x - 30, y - 13)}
       </g>
     ),
     0.3,
@@ -798,7 +1082,7 @@ const vasePampas: Build = (a) => {
 
 const FIG = ["#2F5E35", "#3D6E3A", "#4C7A3C"];
 
-const treeFig: Build = (a) => {
+const treeFig: Build = (a, { on }) => {
   roundShadow(a, 0.5, 0.5, 0.26);
   a.cyl({ cx: 0.5, cy: 0.5, r: 0.21, h: 0.4, c: "#E8E1D3", taper: -0.03, top: C.soil });
   // 줄기 마디와 잎을 돌린 방향에서 먼 것부터
@@ -818,24 +1102,32 @@ const treeFig: Build = (a) => {
       const ang = (Math.atan2(q[1] - p[1], q[0] - p[0]) * 180) / Math.PI;
       const [cX, cY] = v.at((b[0] + t[0]) / 2, (b[1] + t[1]) / 2);
       const c = FIG[i % 3];
+      // 켜면 잎마다 제 차례로 살랑인다
       parts.push({
         d: cX + cY + (b[2] + t[2]) / 2,
         n: (
-          <g transform={`rotate(${ang} ${mx} ${my})`}>
-            <ellipse cx={mx} cy={my} rx={Math.max(len / 2 + 1.5, 4.5)} ry={3.6} fill={c} stroke={shade(c, -0.3)} strokeWidth={0.5} />
-            <line x1={mx - len / 2} y1={my} x2={mx + len / 2} y2={my} stroke="#7FA36B" strokeWidth={0.5} />
-            <ellipse cx={mx + 1} cy={my - 1.5} rx={len / 4 + 0.6} ry={0.8} fill="#fff" opacity={0.22} />
+          <g className={on ? "fx-sway" : undefined} style={on ? lag(-((i * 0.83) % 2.6)) : undefined}>
+            <g transform={`rotate(${ang} ${mx} ${my})`}>
+              <ellipse cx={mx} cy={my} rx={Math.max(len / 2 + 1.5, 4.5)} ry={3.6} fill={c} stroke={shade(c, -0.3)} strokeWidth={0.5} />
+              <line x1={mx - len / 2} y1={my} x2={mx + len / 2} y2={my} stroke="#7FA36B" strokeWidth={0.5} />
+              <ellipse cx={mx + 1} cy={my - 1.5} rx={len / 4 + 0.6} ry={0.8} fill="#fff" opacity={0.22} />
+            </g>
           </g>
         ),
       });
     }
     const [tx, ty] = v.p(0.5, 0.5, 1.66);
     parts.push({ d: X + Y + 1.8, n: <ellipse cx={tx} cy={ty - 3} rx={1.3} ry={3.4} fill="#C25B4E" /> });
+    // 켜면 곁에 바람 자국이 인다(멈춘 그림에서도 켠 것이 보인다)
+    if (on) {
+      const [bx, by] = v.p(0.5, 0.5, 1.15);
+      parts.push({ d: X + Y + 2, n: breeze(bx - 33, by) });
+    }
     return <g>{parts.sort((m, n) => m.d - n.d).map((p, i) => <g key={i}>{p.n}</g>)}</g>;
   });
 };
 
-const bonsai: Build = (a) => {
+const bonsai: Build = (a, { on }) => {
   a.shadow({ x: 0.12, y: 0.22, w: 0.76, d: 0.56 });
   const POT = "#4F6B7A";
   a.box({ x: 0.22, y: 0.32, w: 0.56, d: 0.36, h: 0.07, c: POT });
@@ -881,7 +1173,37 @@ const bonsai: Build = (a) => {
     { p: [0.68, 0.47, 0.41], draw: pad(0.7) },
     { p: [0.53, 0.5, 0.48], draw: pad(0.85) },
   ]);
+  if (on) perchBird(a, 0.53, 0.5, 0.48, 3);
 };
+
+/** 가지 끝에 앉은 작은 새(켠 분재): (x, y, z) 위 lift px 에 발을 딛고 앞을 보며 들썩이고, 노래 한 소절이 오른다. */
+function perchBird(a: Art, x: number, y: number, z: number, lift: number) {
+  a.add([x - 0.05, y - 0.05, z + 0.14, x + 0.05, y + 0.05, z + 0.32], (v) => {
+    const [sx, sy] = v.p(x, y, z);
+    // 앞(+y)이 화면 왼쪽이면 왼쪽을, 오른쪽이면 오른쪽을 본다
+    const f = v.p(x, y + 1, z)[0] < sx ? 1 : -1;
+    const [BIRD, WING] = ["#8CC2E0", "#6FA3C8"];
+    return (
+      <g pointerEvents="none">
+        <g className="fx-bob" style={{ "--fx-bob": "-1.2px" } as CSSProperties}>
+          <g transform={`translate(${sx} ${sy - lift}) scale(${f} 1)`} strokeWidth={0.4} stroke={shade(BIRD, -0.35)}>
+            <path d="M 0 0 v -1 M 1 0 v -1" stroke="#C98A4A" />
+            <path d="M 2.2 -2.4 L 5 -1.4 L 2.4 -1.2 Z" fill={WING} />
+            <ellipse cx={0.6} cy={-2.6} rx={2.7} ry={1.9} fill={BIRD} />
+            <circle cx={-1.5} cy={-4.4} r={1.6} fill={BIRD} />
+            <path d="M 1 -3.1 q 1.3 -0.7 2 0.6 q -1.1 0.7 -2 -0.6 Z" fill={WING} />
+            <path d="M -3 -4.6 l -1.4 0.4 l 1.3 0.5 Z" fill="#F2B544" stroke="none" />
+            <circle cx={-2} cy={-4.8} r={0.38} fill={INK} stroke="none" />
+            <circle cx={-1.1} cy={-3.8} r={0.5} fill="#F5A3A3" opacity={0.8} stroke="none" />
+          </g>
+        </g>
+        <text className="fx-rise" style={later(0.4)} x={sx - f * 6} y={sy - lift - 7} fontSize={5} fontWeight={700} textAnchor="middle" fontFamily="var(--font-sans)" fill="#3A4448">
+          ♪
+        </text>
+      </g>
+    );
+  });
+}
 
 /** 부채꼴로 벌린 잎 n 장(화면 좌표, 길이 len px) */
 const sprout = (x: number, y: number, n: number, len: number, c: string) =>
@@ -891,7 +1213,7 @@ const sprout = (x: number, y: number, n: number, len: number, c: string) =>
     return <ellipse key={i} cx={cx} cy={cy} rx={len * 0.18} ry={len * 0.5} transform={`rotate(${deg} ${cx} ${cy})`} fill={c} stroke={shade(c, -0.3)} strokeWidth={0.4} />;
   });
 
-const terrarium: Build = (a) => {
+const terrarium: Build = (a, { on, id }) => {
   roundShadow(a, 0.5, 0.5, 0.3);
   a.cyl({ cx: 0.5, cy: 0.5, r: 0.27, h: 0.06, c: C.wood });
   a.cyl({ cx: 0.5, cy: 0.5, z: 0.06, r: 0.24, h: 0.04, c: "#D9CBB0" });
@@ -928,6 +1250,31 @@ const terrarium: Build = (a) => {
       ),
     },
   ]);
+  // 켜면 유리 속 줄 전구가 켜져 숲이 은은히 밝다(유리보다 먼저 그린다)
+  if (on)
+    a.add([0.3, 0.3, 0.15, 0.7, 0.7, 0.5], (v) => {
+      const [x, y] = v.p(0.5, 0.5, 0.3);
+      const wire: [number, number][] = [
+        [-8.4, 1.6],
+        [-5.6, -1.4],
+        [-2, -2.9],
+        [2, -2.9],
+        [5.6, -1.4],
+        [8.4, 1.6],
+      ];
+      return (
+        <g pointerEvents="none">
+          {halo(`${id}-jar`, x, y + 1, 15, "#FFE6A0", 0.65)}
+          <path d={`M ${x - 9.4} ${y + 3} Q ${x} ${y - 6.6} ${x + 9.4} ${y + 3}`} fill="none" stroke="#8A7A5A" strokeWidth={0.4} />
+          {wire.map(([dx, dy], i) => (
+            <g key={i} className="fx-blink" style={lag(-(i % 3) * 0.53)}>
+              <circle cx={x + dx} cy={y + dy + 0.6} r={2} fill="#FFD36B" opacity={0.4} />
+              <circle cx={x + dx} cy={y + dy + 0.6} r={0.9} fill="#FFF8D8" stroke="#F2B544" strokeWidth={0.35} />
+            </g>
+          ))}
+        </g>
+      );
+    });
   // 유리 덮개는 맨 나중에
   a.add([0.24, 0.24, 0.06, 0.76, 0.76, 0.64], (v) => {
     const [sx, s0] = v.p(0.5, 0.5, 0.08);
@@ -950,7 +1297,7 @@ const terrarium: Build = (a) => {
 
 // ── 반려동물 ─────────────────────────────────────────────────────
 
-const dogHouse: Build = (a) => {
+const dogHouse: Build = (a, { on }) => {
   a.shadow({ x: 0.06, y: 0.12, w: 0.9, d: 0.84 });
   const [WALL, ROOF] = ["#E8C9A0", "#C9604E"];
   const [y0, y1] = [0.22, 0.78];
@@ -1006,9 +1353,46 @@ const dogHouse: Build = (a) => {
     0.08,
     0.03,
   );
+  if (!on) return;
+  // 켜면 놀다 간 흔적이 나타난다: 문에서 나온 발자국, 문 앞의 공, 지붕 위로 오르는 하트
+  a.add([0.36, 0.8, 0, 0.64, 1, 0], (v) => (
+    <g fill="rgba(112,86,64,.42)">
+      {(
+        [
+          [0.44, 0.85],
+          [0.55, 0.95],
+        ] as const
+      ).map(([px, py]) => {
+        const [x, y] = v.p(px, py);
+        return (
+          <g key={px}>
+            <ellipse cx={x} cy={y} rx={1.7} ry={1.1} />
+            {[-1.6, -0.55, 0.55, 1.6].map((dx) => (
+              <circle key={dx} cx={x + dx} cy={y - 1.7 + Math.abs(dx) * 0.35} r={0.55} />
+            ))}
+          </g>
+        );
+      })}
+    </g>
+  ));
+  a.dot(
+    0.64,
+    0.86,
+    0,
+    (x, y) => (
+      <g strokeWidth={0.5}>
+        <circle cx={x} cy={y - 2.6} r={2.6} fill="#E0675F" stroke={shade("#E0675F", -0.3)} />
+        <path d={`M ${x - 2.4} ${y - 3.4} q 2.4 1.8 4.8 0`} fill="none" stroke="#fff" strokeWidth={0.7} />
+        <ellipse cx={x - 0.8} cy={y - 3.8} rx={0.8} ry={0.5} fill="#fff" opacity={0.4} />
+      </g>
+    ),
+    0.07,
+    0.19,
+  );
+  a.dot(0.5, 0.5, 0.95, (sx, sy) => hearts(sx, sy - 4, 2), 0.05, 0.3);
 };
 
-const catBed: Build = (a) => {
+const catBed: Build = (a, { on }) => {
   roundShadow(a, 0.5, 0.5, 0.42);
   const [RIM, PAD] = ["#E9AFA6", "#FBEDE4"];
   a.cyl({ cx: 0.5, cy: 0.5, r: 0.4, h: 0.16, c: RIM });
@@ -1040,35 +1424,90 @@ const catBed: Build = (a) => {
     0.06,
     0.2,
   );
+  // 켜면 방석 위에 생선 인형이 놓인다
+  if (on)
+    a.dot(
+      0.46,
+      0.52,
+      0.17,
+      (x, y) => (
+        <g transform={`rotate(-14 ${x} ${y})`} strokeWidth={0.5}>
+          <path d={`M ${x + 3.8} ${y} l 3.2 -2.6 l 0 5.2 Z`} fill={C.straw} stroke={shade(C.straw, -0.3)} />
+          <ellipse cx={x} cy={y} rx={4.6} ry={2.5} fill="#8CC8E8" stroke={shade("#8CC8E8", -0.3)} />
+          <path d={`M ${x - 0.4} ${y - 2.3} v 4.6 M ${x + 1.8} ${y - 2.1} v 4.2`} stroke="#fff" strokeWidth={0.8} />
+          <circle cx={x - 2.6} cy={y - 0.6} r={0.65} fill={INK} />
+          <path d={`M ${x - 4.4} ${y + 0.7} q 0.8 0.5 1.4 0`} fill="none" stroke={INK} strokeWidth={0.4} />
+        </g>
+      ),
+      0.12,
+      0.06,
+    );
 };
 
 // ── 생활 ─────────────────────────────────────────────────────────
 
 const PAGES = "#F6EFDF";
 
-const bookStack: Build = (a) => {
+/** 머그(책 더미): 가운데 (x, y), 바닥 높이 z, 손잡이는 +x 쪽 */
+function mug(a: Art, x: number, y: number, z: number) {
+  a.cyl({ cx: x, cy: y, z, r: 0.075, h: 0.11, c: C.white, top: "#8A5A3C" });
+  a.add([x + 0.075, y - 0.01, z + 0.02, x + 0.12, y + 0.01, z + 0.09], (v) => {
+    const [sx, sy] = v.p(x + 0.1, y, z + 0.055);
+    return <ellipse cx={sx} cy={sy} rx={2.2} ry={2.6} fill="none" stroke="#C9C6BE" strokeWidth={1.2} />;
+  });
+}
+
+const bookStack: Build = (a, { on }) => {
   a.shadow({ x: 0.18, y: 0.2, w: 0.64, d: 0.62 });
   let z = 0;
   // 가운데, 넓이, 두께, 기운 각도, 표지 색, 책등이 있는 옆면(0 뒤, 1 오른쪽, 2 앞, 3 왼쪽)
-  for (const [cx, cy, w, d, t, deg, c, spine] of [
+  const books = [
     [0.5, 0.5, 0.6, 0.44, 0.08, 4, "#5B8FB0", 3],
     [0.48, 0.52, 0.54, 0.4, 0.07, -8, "#E7B74A", 2],
     [0.52, 0.5, 0.58, 0.42, 0.09, 10, "#D9665B", 1],
     [0.5, 0.48, 0.5, 0.38, 0.06, -3, "#6E9E58", 2],
     [0.51, 0.5, 0.46, 0.36, 0.07, 14, "#B07BB8", 3],
-  ] as const) {
+  ] as const;
+  // 켜면 맨 위 책을 펼쳐 둔다(덮인 책 대신)
+  for (const [cx, cy, w, d, t, deg, c, spine] of on ? books.slice(0, -1) : books) {
     const base = turned(cx, cy, w, d, deg);
     solid(a, loft(at(base, z), at(base, z + t)), [c, c, ...[0, 1, 2, 3].map((i) => (i === spine ? c : PAGES))]);
     z += t;
   }
-  a.cyl({ cx: 0.5, cy: 0.5, z, r: 0.075, h: 0.11, c: C.white, top: "#8A5A3C" });
-  a.add([0.575, 0.49, z + 0.02, 0.62, 0.51, z + 0.09], (v) => {
-    const [sx, sy] = v.p(0.6, 0.5, z + 0.055);
-    return <ellipse cx={sx} cy={sy} rx={2.2} ry={2.6} fill="none" stroke="#C9C6BE" strokeWidth={1.2} />;
-  });
+  if (!on) {
+    mug(a, 0.5, 0.5, z);
+    return;
+  }
+  // 펼친 책: 표지 위의 두 쪽이 가운데 골(x = 0.5)로 기울고, 쪽마다 글줄과 앞으로 늘어진 가름끈
+  const cover = "#B07BB8";
+  a.box({ x: 0.25, y: 0.31, z, w: 0.5, d: 0.38, h: 0.015, c: cover });
+  const [z0, lo, hi] = [z + 0.015, z + 0.03, z + 0.055];
+  const page = (x0: number, x1: number, zl: number, zr: number) => {
+    const ring = (y: number, top: boolean): P3[] => [
+      [x0, y, top ? zl : z0],
+      [x1, y, top ? zr : z0],
+    ];
+    const [b0, b1, t0, t1] = [ring(0.33, false), ring(0.67, false), ring(0.33, true), ring(0.67, true)];
+    solid(a, loft([b0[0], b0[1], b1[1], b1[0]], [t0[0], t0[1], t1[1], t1[0]]), PAGES);
+    a.add([Math.min(x0, x1), 0.37, z0, Math.max(x0, x1), 0.63, hi], (v) => (
+      <g stroke="#B9B1A2" strokeWidth={0.45}>
+        {[0.38, 0.43, 0.48, 0.53, 0.58, 0.63].map((y) => {
+          const [m, n] = [v.p(x0 + (x1 - x0) * 0.12, y, zl + (zr - zl) * 0.12), v.p(x0 + (x1 - x0) * 0.85, y, zl + (zr - zl) * 0.85)];
+          return <line key={y} x1={m[0]} y1={m[1]} x2={n[0]} y2={n[1]} />;
+        })}
+      </g>
+    ));
+  };
+  page(0.27, 0.5, hi, lo);
+  page(0.5, 0.73, lo, hi);
+  // 가름끈은 표지 앞 끝에서 늘어진다(책 더미 앞에만 있어 뒷모습에서는 책에 가린다)
+  a.line([0.5, 0.7, z + 0.012], [0.52, 0.74, z - 0.05], C.blush, 1.2);
+  // 머그는 바닥에 내려 두었고 김이 오른다
+  mug(a, 0.84, 0.84, 0);
+  a.dot(0.84, 0.84, 0.11, (sx, sy) => steam(sx, sy - 2, 2, "rgba(255,255,255,.95)", 3), 0.05, 0.3);
 };
 
-const chessTable: Build = (a) => {
+const chessTable: Build = (a, { on }) => {
   a.shadow({ x: 0.12, y: 0.12, w: 0.76, d: 0.76 });
   a.cyl({ cx: 0.5, cy: 0.5, r: 0.22, h: 0.04, c: C.woodDark });
   a.cyl({ cx: 0.5, cy: 0.5, z: 0.04, r: 0.05, h: 0.54, c: C.woodDark });
@@ -1086,9 +1525,9 @@ const chessTable: Build = (a) => {
     );
   });
   // 말: 흰 말이 앞(+y), 검은 말이 뒤
-  const piece = (i: number, j: number, white: boolean, kind: "p" | "r" | "q" | "k") => {
+  const piece = (i: number, j: number, white: boolean, kind: "p" | "r" | "n" | "b" | "q" | "k") => {
     const [f, st] = white ? ["#FBF7EE", "#A8A090"] : ["#3A3F45", "#1E2226"];
-    const tall = { p: 4, r: 5, q: 6.5, k: 7 }[kind];
+    const tall = { p: 4, r: 5, n: 4.6, b: 5.4, q: 6.5, k: 7 }[kind];
     a.dot(
       0.2 + (i + 0.5) * s,
       0.2 + (j + 0.5) * s,
@@ -1097,15 +1536,32 @@ const chessTable: Build = (a) => {
         <g fill={f} stroke={st} strokeWidth={0.5}>
           <ellipse cx={x} cy={y} rx={2.2} ry={1.1} />
           <path d={`M ${x - 1.4} ${y} L ${x - 0.8} ${y - tall} L ${x + 0.8} ${y - tall} L ${x + 1.4} ${y} Z`} />
-          {kind === "r" ? <rect x={x - 1.5} y={y - tall - 1.6} width={3} height={1.8} /> : <circle cx={x} cy={y - tall - 0.8} r={kind === "p" ? 1.5 : 1.2} />}
+          {kind === "r" ? (
+            <rect x={x - 1.5} y={y - tall - 1.6} width={3} height={1.8} />
+          ) : kind === "n" ? (
+            <path d={`M ${x - 1} ${y - tall + 0.4} L ${x - 1.2} ${y - tall - 2.2} L ${x + 1.6} ${y - tall - 1.2} L ${x + 1.4} ${y - tall - 0.2} L ${x + 0.2} ${y - tall - 0.6} L ${x + 1} ${y - tall + 0.4} Z`} />
+          ) : (
+            <circle cx={x} cy={y - tall - 0.8} r={kind === "p" ? 1.5 : 1.2} />
+          )}
           {kind === "k" && <path d={`M ${x} ${y - tall - 2} v -2.4 M ${x - 1} ${y - tall - 3.2} h 2`} />}
-          {kind === "q" && <circle cx={x} cy={y - tall - 2.6} r={0.6} />}
+          {(kind === "q" || kind === "b") && <circle cx={x} cy={y - tall - 2.6} r={0.6} />}
         </g>
       ),
       0.03,
       (tall + 3) / 28,
     );
   };
+  // 켜면 한 판을 처음 자리대로 늘어놓는다(끄면 두던 말 몇 개만 남는다)
+  if (on) {
+    const back = ["r", "n", "b", "q", "k", "b", "n", "r"] as const;
+    for (let i = 0; i < 8; i++) {
+      piece(i, 0, false, back[i]);
+      piece(i, 1, false, "p");
+      piece(i, 6, true, "p");
+      piece(i, 7, true, back[i]);
+    }
+    return;
+  }
   piece(4, 7, true, "k");
   piece(3, 6, true, "p");
   piece(5, 5, true, "p");
@@ -1116,7 +1572,7 @@ const chessTable: Build = (a) => {
   piece(7, 0, false, "r");
 };
 
-const punchingBag: Build = (a) => {
+const punchingBag: Build = (a, { on }) => {
   a.shadow();
   const BAG = "#D9675A";
   for (const x of [0.12, 0.8]) a.box({ x, y: 0.08, w: 0.08, d: 0.84, h: 0.05, c: IRON });
@@ -1125,7 +1581,7 @@ const punchingBag: Build = (a) => {
   a.box({ x: 0.46, y: 0.1, z: 0.05, w: 0.08, d: 0.08, h: 1.8, c: IRON });
   a.box({ x: 0.46, y: 0.18, z: 1.77, w: 0.08, d: 0.52, h: 0.08, c: IRON });
   // 사슬: 팔 끝의 고리에서 가방 테두리 세 곳으로
-  a.add([0.35, 0.56, 1.42, 0.65, 0.77, 1.77], (v) => {
+  const chains = (v: View) => {
     const [h0, h1] = [v.p(0.5, 0.62, 1.77), v.p(0.5, 0.62, 1.6)];
     return (
       <g stroke="#8A9096" strokeWidth={1} strokeDasharray="1.4 0.8" fill="none">
@@ -1142,14 +1598,40 @@ const punchingBag: Build = (a) => {
         })}
       </g>
     );
+  };
+  if (!on) {
+    a.add([0.35, 0.56, 1.42, 0.65, 0.77, 1.77], chains);
+    a.cyl({ cx: 0.5, cy: 0.62, z: 0.4, r: 0.17, h: 1.02, c: BAG, top: shade(BAG, 0.1) });
+    for (const z of [0.5, 1.28]) a.cyl({ cx: 0.5, cy: 0.62, z, r: 0.175, h: 0.06, c: "#3A3F45" });
+    return;
+  }
+  // 켜면 가방이 사슬째 고리에 매달려 흔들린다: 한 조각으로 그려 맨 위 가운데(고리)를 축으로 돈다. 곁에는 흔들림 자국.
+  a.add([0.325, 0.445, 0.4, 0.675, 0.795, 1.77], (v) => {
+    const [X, Y] = v.at(0.5, 0.62);
+    const [sx, sy] = v.p(0.5, 0.62, 0.95);
+    // 흔들림 자국은 기둥이 없는 쪽에
+    const k = v.p(0.5, 0.14, 0)[0] < sx ? 1 : -1;
+    return (
+      <g>
+        <g className="fx-swing">
+          <Cyl cx={X} cy={Y} z={0.4} r={0.17} h={1.02} c={BAG} top={shade(BAG, 0.1)} />
+          {[0.5, 1.28].map((z) => (
+            <Cyl key={z} cx={X} cy={Y} z={z} r={0.175} h={0.06} c="#3A3F45" />
+          ))}
+          {chains(v)}
+        </g>
+        <g className="fx-pulse" pointerEvents="none" fill="none" stroke="#9DB7C4" strokeWidth={1} strokeLinecap="round">
+          <path d={`M ${sx + k * 10.5} ${sy - 6} q ${k * 3.2} 6 0 12`} />
+          <path d={`M ${sx + k * 14} ${sy - 4} q ${k * 2.3} 4 0 8`} />
+        </g>
+      </g>
+    );
   });
-  a.cyl({ cx: 0.5, cy: 0.62, z: 0.4, r: 0.17, h: 1.02, c: BAG, top: shade(BAG, 0.1) });
-  for (const z of [0.5, 1.28]) a.cyl({ cx: 0.5, cy: 0.62, z, r: 0.175, h: 0.06, c: "#3A3F45" });
 };
 
 const WICKER = "#D9B77E";
 
-const laundryBasket: Build = (a) => {
+const laundryBasket: Build = (a, { on }) => {
   roundShadow(a, 0.5, 0.5, 0.36);
   a.cyl({ cx: 0.5, cy: 0.5, r: 0.3, h: 0.4, c: WICKER, taper: -0.04, top: shade(WICKER, -0.45) });
   // 엮은 줄과 손잡이 구멍: 둥글어서 어느 방향에서도 앞쪽 반만 그린다.
@@ -1172,7 +1654,29 @@ const laundryBasket: Build = (a) => {
       </g>
     );
   });
-  // 빨래: 위로 솟고 앞 테두리 너머로 소매 하나가 늘어진다.
+  // 끄면 뚜껑을 덮고 그 밑으로 소매 하나가 비어져 나온다. 켜면(열면) 뚜껑이 뒤로 젖혀지고 빨래가 수북하다.
+  const LID = shade(WICKER, -0.06);
+  if (!on) {
+    a.dot(0.5, 0.5, 0.4, (x, y) => <path d={`M ${x + 3} ${y + 5} q 2 4 1.2 9 l 3.4 0.4 q 0.6 -5 -1.4 -9.4 Z`} fill={C.blush} stroke={shade(C.blush, -0.3)} strokeWidth={0.5} />, 0.3, 0.01);
+    a.cyl({ cx: 0.5, cy: 0.5, z: 0.4, r: 0.35, h: 0.05, c: LID });
+    a.dot(
+      0.5,
+      0.5,
+      0.45,
+      (x, y) => (
+        <g fill="none" stroke={shade(LID, -0.25)} strokeWidth={0.6}>
+          <ellipse cx={x} cy={y} rx={9.6} ry={4.8} />
+          <ellipse cx={x} cy={y} rx={5} ry={2.5} />
+          <path d={`M ${x - 2.6} ${y} q 2.6 -3.6 5.2 0`} stroke={shade(LID, -0.45)} strokeWidth={1.2} strokeLinecap="round" />
+        </g>
+      ),
+      0.3,
+      0.04,
+    );
+    return;
+  }
+  lidOpen(a, 0.5, 0.5, 0.4, 0.35, 0.05, 100, LID, [0.27, 0.14]);
+  // 빨래: 위로 높이 솟고, 앞 테두리 너머로 소매가, 왼쪽 테두리에 양말이 걸린다.
   a.dot(
     0.5,
     0.5,
@@ -1183,22 +1687,43 @@ const laundryBasket: Build = (a) => {
         <ellipse cx={x + 4.5} cy={y - 2.5} rx={6.5} ry={3.6} fill={C.blush} stroke={shade(C.blush, -0.3)} />
         <ellipse cx={x} cy={y - 4.5} rx={5} ry={2.8} fill={C.white} stroke="#C9C6BE" />
         <path d={`M ${x - 3} ${y - 5.5} h 6 M ${x - 3.5} ${y - 4} h 7`} stroke={C.slate} opacity={0.5} />
+        <ellipse cx={x - 3} cy={y - 7.2} rx={4.6} ry={2.6} fill={C.straw} stroke={shade(C.straw, -0.3)} />
+        <ellipse cx={x + 2.6} cy={y - 8.8} rx={4} ry={2.3} fill="#B9A6D9" stroke={shade("#B9A6D9", -0.3)} />
+        <ellipse cx={x - 0.6} cy={y - 10.8} rx={2.8} ry={1.6} fill={C.white} stroke="#C9C6BE" />
         <path d={`M ${x - 13.4} ${y} A 13.4 6.7 0 0 0 ${x + 13.4} ${y}`} fill="none" stroke={shade(WICKER, 0.1)} strokeWidth={1.6} />
         <path d={`M ${x + 3} ${y + 4} q 2 3 1 7 l 3.4 0.4 q 0.6 -4 -1.4 -7.6 Z`} fill={C.blush} stroke={shade(C.blush, -0.3)} />
+        <path d={`M ${x - 9} ${y + 3} q -1 3 -0.4 5.4 l 2.6 0.2 q 0.4 1.2 2.2 0.6 l -0.4 -1.4 l -2 0.2 q -0.6 -2 0.2 -4.6 Z`} fill={C.white} stroke="#C9C6BE" />
       </g>
     ),
-    0.34,
+    0.3,
     0.16,
   );
 };
 
-const trashBin: Build = (a) => {
+const trashBin: Build = (a, { on }) => {
   a.shadow({ x: 0.1, y: 0.16, w: 0.84, d: 0.76 });
   const [GRAY, MINT] = ["#BFC7CC", C.eggDeep];
-  // 일반 쓰레기: 발판 달린 둥근 통
-  a.cyl({ cx: 0.3, cy: 0.38, r: 0.17, h: 0.38, c: GRAY, taper: -0.02 });
-  a.cyl({ cx: 0.3, cy: 0.38, z: 0.38, r: 0.2, h: 0.04, c: shade(GRAY, -0.18) });
-  a.cyl({ cx: 0.3, cy: 0.38, z: 0.42, r: 0.05, h: 0.03, c: shade(GRAY, -0.18) });
+  // 일반 쓰레기: 발판 달린 둥근 통. 켜면(열면) 뚜껑이 뒤로 젖혀지고 속의 구긴 종이가 보인다.
+  a.cyl({ cx: 0.3, cy: 0.38, r: 0.17, h: 0.38, c: GRAY, taper: -0.02, top: on ? "#4A5056" : undefined });
+  if (on) {
+    a.dot(
+      0.3,
+      0.4,
+      0.38,
+      (x, y) => (
+        <g stroke="#B9B4AA" strokeWidth={0.4} fill="none">
+          <circle cx={x - 1} cy={y - 1.2} r={2.8} fill="#FBFAF6" />
+          <path d={`M ${x - 2.8} ${y - 1.6} l 1.4 0.8 l 1 -1.4 l 1.2 1 M ${x - 1.6} ${y + 0.4} l 0.8 -1.2`} />
+        </g>
+      ),
+      0.1,
+      0.08,
+    );
+    lidOpen(a, 0.3, 0.38, 0.38, 0.2, 0.04, 100, shade(GRAY, -0.18));
+  } else {
+    a.cyl({ cx: 0.3, cy: 0.38, z: 0.38, r: 0.2, h: 0.04, c: shade(GRAY, -0.18) });
+    a.cyl({ cx: 0.3, cy: 0.38, z: 0.42, r: 0.05, h: 0.03, c: shade(GRAY, -0.18) });
+  }
   a.box({ x: 0.25, y: 0.575, w: 0.1, d: 0.06, h: 0.03, c: IRON });
   // 분리수거: 투입구 뚫린 네모 통
   a.box({ x: 0.54, y: 0.48, w: 0.34, d: 0.38, h: 0.36, c: MINT });

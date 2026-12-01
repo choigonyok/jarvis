@@ -3,6 +3,7 @@
 
 import type { ReactNode } from "react";
 import { C, legs, mixHex, shade, type Art, type Build, type P3 } from "../kit";
+import { halo, led, steam } from "./fx";
 
 type B6 = [number, number, number, number, number, number];
 
@@ -82,6 +83,16 @@ function mug(a: Art, x: number, y: number, z: number, c: string, s = 1, drink = 
     const [sx, sy] = v.p(x + r + 0.018 * s, y, z + h / 2);
     return <ellipse cx={sx} cy={sy} rx={2 * s} ry={2.4 * s} fill="none" stroke={shade(c, -0.3)} strokeWidth={1.1} />;
   });
+}
+
+/** 머그 위로 오르는 김: mug 와 같은 자리·크기 */
+function mugSteam(a: Art, x: number, y: number, z: number, s = 1) {
+  a.dot(x, y, z + 0.09 * s, (sx, sy) => steam(sx, sy - 2, 2, "rgba(255,255,255,.85)", 2.6), 0.03, 0.2);
+}
+
+/** 앞면(y 면)에서 비어져 나온 책: 면 위의 같은 자리를 덮는다 */
+function pulledBook(a: Art, x: number, yFace: number, z: number, w: number, h: number, c: string) {
+  a.box({ x, y: yFace, z, w, d: 0.15, h, c });
 }
 
 /** 귤 하나(화면 좌표) */
@@ -386,12 +397,24 @@ const gamingChair: Build = (a) => {
 
 // ── 탁자 ─────────────────────────────────────────────────────────
 
-const tableRound: Build = (a) => {
+const tableRound: Build = (a, { on }) => {
   roundShadow(a, 0.5, 0.5, 0.42);
   a.cyl({ cx: 0.5, cy: 0.5, r: 0.2, h: 0.04, c: IRON });
   a.cyl({ cx: 0.5, cy: 0.5, z: 0.04, r: 0.035, h: 0.64, c: IRON });
   a.cyl({ cx: 0.5, cy: 0.5, z: 0.68, r: 0.4, h: 0.05, c: C.woodLight });
   mug(a, 0.37, 0.6, 0.73, C.white, 1.3);
+  // 차린 상: 김 나는 머그와 접시 위 케이크 한 조각
+  if (on) {
+    mugSteam(a, 0.37, 0.6, 0.73, 1.3);
+    a.dot(0.62, 0.66, 0.73, (sx, sy) => (
+      <>
+        <ellipse cx={sx} cy={sy} rx={5.2} ry={2.4} fill={C.white} stroke="#C9C6BE" strokeWidth={0.5} />
+        <path d={`M ${sx - 3.4} ${sy - 0.6} L ${sx + 3.4} ${sy - 1.6} L ${sx + 3.4} ${sy - 4.4} L ${sx - 3.4} ${sy - 3.4} Z`} fill="#F6E3C6" stroke="#D9B98F" strokeWidth={0.4} />
+        <path d={`M ${sx - 3.4} ${sy - 3.4} L ${sx + 3.4} ${sy - 4.4} L ${sx + 1} ${sy - 5.6} Z`} fill="#F7C6CF" stroke="#E6A3B0" strokeWidth={0.4} />
+        <circle cx={sx + 1.2} cy={sy - 5.4} r={0.9} fill="#E5484D" />
+      </>
+    ), 0.08, 0.06);
+  }
   a.cyl({ cx: 0.62, cy: 0.38, z: 0.73, r: 0.06, h: 0.16, c: C.egg, taper: 0.018 });
   a.dot(
     0.62,
@@ -409,7 +432,7 @@ const tableRound: Build = (a) => {
   );
 };
 
-const tableCoffee: Build = (a) => {
+const tableCoffee: Build = (a, { on }) => {
   a.shadow({ x: 0.04, y: 0.1, w: 1.92, d: 0.82 });
   legs(a, 0.12, 0.18, 1.81, 0.75, 0.38, C.woodDark);
   a.box({ x: 0.19, y: 0.2, z: 0.1, w: 1.62, d: 0.6, h: 0.04, c: C.wood });
@@ -420,6 +443,19 @@ const tableCoffee: Build = (a) => {
   a.box({ x: 1.18, y: 0.36, z: 0.45, w: 0.08, d: 0.24, h: 0.03, c: C.ink });
   a.dot(1.22, 0.41, 0.48, (sx, sy) => <circle cx={sx} cy={sy} r={0.9} fill="#E5484D" />, 0.01, 0.01);
   mug(a, 0.62, 0.5, 0.45, C.straw);
+  // 영화 보는 상: 김 나는 머그와 팝콘 한 그릇
+  if (on) {
+    mugSteam(a, 0.62, 0.5, 0.45);
+    a.dot(0.95, 0.62, 0.45, (sx, sy) => (
+      <>
+        <path d={`M ${sx - 5} ${sy - 3} L ${sx + 5} ${sy - 3} L ${sx + 3.6} ${sy + 0.6} L ${sx - 3.6} ${sy + 0.6} Z`} fill="#E5484D" stroke="#B53A3E" strokeWidth={0.5} />
+        <path d={`M ${sx - 2} ${sy - 3} L ${sx - 1.5} ${sy + 0.6} M ${sx + 2} ${sy - 3} L ${sx + 1.5} ${sy + 0.6}`} stroke="#FFFFFF" strokeWidth={0.9} />
+        {[-3.2, -1.2, 0.8, 2.8, -2.2, -0.2, 1.8].map((dx, i) => (
+          <circle key={i} cx={sx + dx} cy={sy - 3.6 - (i > 3 ? 1.6 : 0)} r={1.4} fill="#FFF4D2" stroke="#E8D39A" strokeWidth={0.3} />
+        ))}
+      </>
+    ), 0.08, 0.15);
+  }
 };
 
 const tableSide: Build = (a) => {
@@ -443,7 +479,7 @@ const tableSide: Build = (a) => {
   mug(a, 0.6, 0.62, 0.52, C.blush);
 };
 
-const tableFloor: Build = (a) => {
+const tableFloor: Build = (a, { on }) => {
   a.shadow({ x: 0.06, y: 0.1, w: 1.88, d: 0.82 });
   legs(a, 0.16, 0.2, 1.77, 0.73, 0.25, C.woodDark, 0.07);
   a.box({ x: 0.08, y: 0.12, z: 0.25, w: 1.84, d: 0.76, h: 0.07, c: "#B97A4E" });
@@ -452,7 +488,25 @@ const tableFloor: Build = (a) => {
     [1.36, 0.48],
   ]) {
     a.cyl({ cx: x, cy: y, z: 0.32, r: 0.08, h: 0.06, c: "#DCE6EA", top: C.white, taper: -0.02 });
-    a.dot(x, y, 0.38, (sx, sy) => <ellipse cx={sx} cy={sy - 0.8} rx={3.4} ry={2.2} fill={C.white} stroke="#D6D2CA" strokeWidth={0.4} />, 0.06, 0.04);
+    a.dot(
+      x,
+      y,
+      0.38,
+      (sx, sy) => (
+        <>
+          <ellipse cx={sx} cy={sy - 0.8} rx={3.4} ry={2.2} fill={C.white} stroke="#D6D2CA" strokeWidth={0.4} />
+          {/* 차린 밥상: 소복한 밥과 김 */}
+          {on && (
+            <>
+              <path d={`M ${sx - 3} ${sy - 0.9} q 3 -4 6 0 Z`} fill="#FFFFFF" stroke="#E3DDD0" strokeWidth={0.4} />
+              {steam(sx, sy - 4, 2, "rgba(255,255,255,.85)", 2.4)}
+            </>
+          )}
+        </>
+      ),
+      0.06,
+      0.04,
+    );
     // 숟가락과 젓가락
     a.line([x + 0.15, y - 0.08, 0.32], [x + 0.15, y + 0.2, 0.32], STEEL, 1.1);
     a.dot(x + 0.15, y - 0.12, 0.32, (sx, sy) => <ellipse cx={sx} cy={sy} rx={1.8} ry={1.1} fill={STEEL} />, 0.03, 0.005);
@@ -475,8 +529,10 @@ const tableFloor: Build = (a) => {
   );
 };
 
-const warmTable: Build = (a) => {
+const warmTable: Build = (a, { on, id }) => {
   a.shadow({ inset: 0.02 });
+  // 켜면 이불 자락 둘레 바닥이 따뜻하게 빛난다
+  if (on) a.dot(1, 1, 0, (sx, sy) => halo(`${id}-warm`, sx, sy, 62, "#FFB061", 0.42, 0.55), 1, 0);
   // 이불이 상판 아래에서 바닥까지 퍼지고, 상판 둘레로 이불 윗면이 조금 보인다
   drape(a, 0.02, 0.02, 1.98, 1.98, 0.26, 0.34, "#E58F7B", "#F3D9B0");
   a.box({ x: 0.34, y: 0.34, z: 0.34, w: 1.32, d: 1.32, h: 0.08, c: C.woodLight });
@@ -489,11 +545,12 @@ const warmTable: Build = (a) => {
   ])
     a.dot(x, y, z, (sx, sy) => orange(sx, sy, leaf === 1), 0.05, 0.05);
   mug(a, 0.58, 1.38, 0.42, C.white, 1.2, "#C98B5A");
+  if (on) mugSteam(a, 0.58, 1.38, 0.42, 1.2);
 };
 
 // ── 책상·화장대 ──────────────────────────────────────────────────
 
-const deskComputer: Build = (a) => {
+const deskComputer: Build = (a, { on, id }) => {
   const panel = "#E9E4DC";
   a.shadow({ y: 0.04, d: 0.94 });
   for (const x of [0.06, 1.86]) a.box({ x, y: 0.1, w: 0.08, d: 0.82, h: 0.7, c: panel });
@@ -507,9 +564,10 @@ const deskComputer: Build = (a) => {
       {[0.12, 0.17, 0.22, 0.27].map((z) => (
         <rect key={z} x={1.56} y={z} width={0.18} height={0.018} fill="#4B535A" />
       ))}
-      <circle cx={1.65} cy={0.42} r={0.03} fill={C.egg} />
+      <circle cx={1.65} cy={0.42} r={0.03} fill={on ? "#5BE07A" : "#4B535A"} />
     </>,
   );
+  if (on) a.frontDot(1.65, 0.86, 0.42, (sx, sy) => led(`${id}-pc`, sx, sy), 0.02, 0.02);
   a.box({ x: 0.02, y: 0.06, z: 0.7, w: 1.96, d: 0.9, h: 0.06, c: C.woodLight });
   for (const cx of [0.56, 1.44]) {
     a.box({ x: cx - 0.12, y: 0.16, z: 0.76, w: 0.24, d: 0.16, h: 0.02, c: IRON });
@@ -520,12 +578,16 @@ const deskComputer: Build = (a) => {
     "y",
     0.25,
     { u: [0.19, 0.93], z: [0.93, 1.32] },
-    <>
-      <rect x={0.19} y={0.93} width={0.74} height={0.39} fill="#9ED3EA" />
-      <path d="M 0.19 0.93 L 0.19 1.04 Q 0.38 1.16 0.56 1.06 T 0.93 1.08 L 0.93 0.93 Z" fill="#7DBB6A" />
-      <circle cx={0.8} cy={1.22} r={0.045} fill="#F5D36A" />
-      <rect x={0.42} y={1.07} width={0.05} height={0.08} fill={C.blush} />
-    </>,
+    on ? (
+      <>
+        <rect x={0.19} y={0.93} width={0.74} height={0.39} fill="#9ED3EA" />
+        <path d="M 0.19 0.93 L 0.19 1.04 Q 0.38 1.16 0.56 1.06 T 0.93 1.08 L 0.93 0.93 Z" fill="#7DBB6A" />
+        <circle cx={0.8} cy={1.22} r={0.045} fill="#F5D36A" />
+        <rect x={0.42} y={1.07} width={0.05} height={0.08} fill={C.blush} />
+      </>
+    ) : (
+      <rect x={0.19} y={0.93} width={0.74} height={0.39} fill="#26313B" />
+    ),
   );
   a.face(
     "y",
@@ -533,11 +595,13 @@ const deskComputer: Build = (a) => {
     { u: [1.07, 1.81], z: [0.93, 1.32] },
     <>
       <rect x={1.07} y={0.93} width={0.74} height={0.39} fill="#26313B" />
-      {[C.egg, C.straw, C.blush, C.sky, C.egg].map((c, i) => (
-        <rect key={i} x={1.12 + (i % 2) * 0.06} y={1.24 - i * 0.065} width={0.18 + ((i * 3) % 4) * 0.08} height={0.025} fill={c} />
-      ))}
+      {on &&
+        [C.egg, C.straw, C.blush, C.sky, C.egg].map((c, i) => (
+          <rect key={i} x={1.12 + (i % 2) * 0.06} y={1.24 - i * 0.065} width={0.18 + ((i * 3) % 4) * 0.08} height={0.025} fill={c} />
+        ))}
     </>,
   );
+  if (on) a.dot(1, 0.25, 1.12, (sx, sy) => halo(`${id}-screens`, sx, sy, 48, "#BFE6FF", 0.4, 0.7), 0.05, 0.05);
   a.box({ x: 0.62, y: 0.46, z: 0.76, w: 0.66, d: 0.2, h: 0.03, c: "#D8DCDF" });
   a.add([0.66, 0.5, 0.79, 1.24, 0.62, 0.79], (v) => (
     <g stroke="#AEB4B9" strokeWidth={0.5}>
@@ -550,7 +614,7 @@ const deskComputer: Build = (a) => {
   a.dot(1.55, 0.57, 0.766, (sx, sy) => <ellipse cx={sx} cy={sy - 1.2} rx={2.6} ry={1.9} fill={C.white} stroke="#AEB4B9" strokeWidth={0.6} />, 0.04, 0.03);
 };
 
-const vanity: Build = (a) => {
+const vanity: Build = (a, { on, id }) => {
   const body = "#F4EEE6";
   const trim = "#D8B46A";
   a.shadow({ x: 0.08, y: 0.18, w: 0.84, d: 0.72 });
@@ -563,8 +627,15 @@ const vanity: Build = (a) => {
     <>
       <ellipse cx={0.5} cy={1.14} rx={0.25} ry={0.4} fill={front ? "#CFE8F2" : shade(body, -0.06)} stroke={trim} strokeWidth={0.045} />
       {front && <path d="M 0.36 1.24 L 0.46 1.4 M 0.4 1.12 L 0.54 1.34" stroke="rgba(255,255,255,.85)" strokeWidth={0.025} strokeLinecap="round" />}
+      {/* 거울 조명: 켜면 테두리의 작은 전구가 밝다 */}
+      {front &&
+        Array.from({ length: 8 }, (_, i) => {
+          const t = (i / 8) * Math.PI * 2;
+          return <circle key={i} cx={0.5 + Math.cos(t) * 0.29} cy={1.14 + Math.sin(t) * 0.45} r={0.028} fill={on ? "#FFF4C2" : "#E4DCCB"} stroke={trim} strokeWidth={0.01} />;
+        })}
     </>
   ));
+  if (on) a.dot(0.5, 0.3, 1.14, (sx, sy) => halo(`${id}-mirror`, sx, sy, 30, "#FFE9A8", 0.45), 0.03, 0.03);
   a.cyl({ cx: 0.68, cy: 0.6, z: 0.66, r: 0.04, h: 0.12, c: C.blush });
   a.cyl({ cx: 0.68, cy: 0.6, z: 0.78, r: 0.018, h: 0.04, c: trim });
   a.cyl({ cx: 0.79, cy: 0.72, z: 0.66, r: 0.03, h: 0.08, c: C.straw });
@@ -761,7 +832,7 @@ const hangerRack: Build = (a) => {
     ));
 };
 
-const bookshelfLow: Build = (a) => {
+const bookshelfLow: Build = (a, { on }) => {
   const c = C.wood;
   a.shadow({ y: 0.16, d: 0.72 });
   a.box({ x: 0.04, y: 0.22, w: 1.92, d: 0.58, h: 0.86, c });
@@ -773,12 +844,14 @@ const bookshelfLow: Build = (a) => {
     <>
       {[0.06, 0.46].map((z) => [0.1, 1.03].map((x) => <rect key={`${x}-${z}`} x={x} y={z} width={0.87} height={0.34} fill={back} />))}
       {/* 만화책 전집: 같은 색 책등에 번호 띠 */}
-      {Array.from({ length: 10 }, (_, i) => (
-        <g key={i}>
-          <rect x={0.12 + i * 0.083} y={0.46} width={0.079} height={0.29} fill={i < 5 ? "#5B8FB0" : "#D9665B"} stroke="rgba(0,0,0,.25)" strokeWidth={0.01} />
-          <rect x={0.12 + i * 0.083} y={0.66} width={0.079} height={0.035} fill={C.white} />
-        </g>
-      ))}
+      {Array.from({ length: 10 }, (_, i) =>
+        on && (i === 2 || i === 7) ? null : (
+          <g key={i}>
+            <rect x={0.12 + i * 0.083} y={0.46} width={0.079} height={0.29} fill={i < 5 ? "#5B8FB0" : "#D9665B"} stroke="rgba(0,0,0,.25)" strokeWidth={0.01} />
+            <rect x={0.12 + i * 0.083} y={0.66} width={0.079} height={0.035} fill={C.white} />
+          </g>
+        ),
+      )}
       {spines(1.05, 1.7, 0.46, 0.34, 2)}
       <rect x={1.74} y={0.46} width={0.07} height={0.26} transform="rotate(-18 1.74 0.46)" fill={C.straw} stroke="rgba(0,0,0,.25)" strokeWidth={0.01} />
       {spines(0.12, 0.95, 0.06, 0.34, 5)}
@@ -787,6 +860,12 @@ const bookshelfLow: Build = (a) => {
       <rect x={1.58} y={0.14} width={0.28} height={0.07} fill={C.blush} stroke="rgba(0,0,0,.25)" strokeWidth={0.01} />
     </>,
   );
+  // 꺼낸 책: 만화책 두 권이 칸에서 반쯤 나오고, 아래 칸 책 하나도
+  if (on) {
+    pulledBook(a, 0.12 + 2 * 0.083, 0.8, 0.46, 0.079, 0.29, "#5B8FB0");
+    pulledBook(a, 0.12 + 7 * 0.083, 0.8, 0.46, 0.079, 0.29, "#D9665B");
+    pulledBook(a, 0.4, 0.8, 0.06, 0.07, 0.26, C.straw);
+  }
   sprig(a, 1.62, 0.5, 0.86, "#CF8A63");
   // 토끼 인형
   a.dot(
@@ -807,7 +886,7 @@ const bookshelfLow: Build = (a) => {
   );
 };
 
-const bookcaseWide: Build = (a) => {
+const bookcaseWide: Build = (a, { on }) => {
   const c = C.woodLight;
   const back = shade(c, -0.45);
   a.shadow({ y: 0.14, d: 0.74 });
@@ -845,6 +924,13 @@ const bookcaseWide: Build = (a) => {
       {spines(1.42, 1.88, 1.66, 0.46, 5)}
     </>,
   );
+  // 꺼낸 책: 여러 칸에서 한 권씩 반쯤 나온다
+  if (on) {
+    pulledBook(a, 0.3, 0.8, 0.1, 0.07, 0.34, SPINES[2]);
+    pulledBook(a, 1.2, 0.8, 0.62, 0.07, 0.32, SPINES[0]);
+    pulledBook(a, 0.66, 0.8, 1.14, 0.07, 0.36, SPINES[4]);
+    pulledBook(a, 0.4, 0.8, 1.66, 0.07, 0.3, SPINES[6]);
+  }
 };
 
 // ── 그 밖 ────────────────────────────────────────────────────────
@@ -870,7 +956,7 @@ function barStool(a: Art, cx: number, cy: number) {
   a.cyl({ cx, cy, z: top + 0.05, r: 0.14, h: 0.04, c: C.straw });
 }
 
-const islandBar: Build = (a) => {
+const islandBar: Build = (a, { on }) => {
   const body = "#EFE8DD";
   a.shadow({ x: 0.02, y: 0.02, w: 1.96, d: 0.96 });
   a.box({ x: 0.08, y: 0.06, w: 1.84, d: 0.42, h: 0.98, c: body });
@@ -890,6 +976,23 @@ const islandBar: Build = (a) => {
     [0.54, 0.38],
   ])
     a.cyl({ cx: x, cy: y, z: 1.05, r: 0.04, h: 0.11, c: "#CFE8F2", top: "#F3D27A" });
+  // 차린 상: 잔에 빨대, 가운데 과일 접시
+  if (on) {
+    for (const [x, y] of [
+      [0.36, 0.3],
+      [0.54, 0.38],
+    ])
+      a.line([x, y, 1.12], [x + 0.03, y - 0.02, 1.26], C.blush, 1);
+    a.dot(1.05, 0.3, 1.05, (sx, sy) => (
+      <>
+        <ellipse cx={sx} cy={sy} rx={7} ry={3.2} fill={C.white} stroke="#C9C6BE" strokeWidth={0.5} />
+        <circle cx={sx - 3} cy={sy - 1.2} r={1.8} fill="#E5484D" />
+        <circle cx={sx} cy={sy - 1.8} r={2} fill="#F29A3F" />
+        <circle cx={sx + 3} cy={sy - 1} r={1.6} fill="#7FB069" />
+        <circle cx={sx + 1.2} cy={sy - 3.2} r={1.3} fill="#9B6BC7" />
+      </>
+    ), 0.12, 0.1);
+  }
   sprig(a, 1.7, 0.26, 1.05);
   for (const cx of [0.55, 1.45]) barStool(a, cx, 0.8);
 };
