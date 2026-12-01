@@ -37,6 +37,8 @@ export interface ItemDef {
   prize?: boolean;
   /** 수납 가구: 이만큼 물건을 넣어 둔다(넣어 둔 물건은 이 가구 안에 든다, shared/storage.ts) */
   holds?: number;
+  /** 옷 가구: 방에 놓여 있으면 이만큼 옷을 걸어 둔다(둘의 옷을 함께 센다, shared/storage.ts) */
+  hangs?: number;
 }
 
 /** 바닥 물건의 상점 칸: 가구, 주방·가전, 조명, 장식·취미 */
@@ -87,7 +89,7 @@ export const ITEMS: ItemDef[] = [
   { key: "fridge_mini", name: "작은 냉장고", kind: "floor", group: "kitchen", price: 140, w: 1, d: 1, h: 1.42, blurb: "야식 보관용" },
   { key: "record_player", name: "레코드 플레이어", kind: "floor", group: "hobby", price: 130, w: 1, d: 1, h: 0.7, blurb: "판이 천천히 돈다" },
   { key: "tv_stand", name: "TV 장", kind: "floor", group: "kitchen", price: 200, w: 2, d: 1, h: 1.45, blurb: "주말 밤의 단골 자리" },
-  { key: "wardrobe", name: "옷장", kind: "floor", price: 220, w: 1, d: 2, h: 2.4, blurb: "둘의 옷이 반반" },
+  { key: "wardrobe", name: "옷장", kind: "floor", price: 220, w: 1, d: 2, h: 2.4, hangs: 12, blurb: "둘의 옷이 반반" },
   { key: "cat_tower", name: "캣타워", kind: "floor", group: "hobby", price: 150, w: 1, d: 1, h: 2.0, blurb: "고양이는 아직 없지만" },
   { key: "easel", name: "이젤", kind: "floor", group: "hobby", price: 90, w: 1, d: 1, h: 1.6, blurb: "그리다 만 그림 하나" },
   { key: "cushion", name: "방석 두 개", kind: "floor", group: "hobby", price: 30, w: 1, d: 1, h: 0.15, blurb: "바닥에 앉을 때" },
@@ -134,8 +136,8 @@ export const ITEMS: ItemDef[] = [
   { key: "drawer_tall", name: "높은 서랍장", kind: "floor", price: 130, w: 1, d: 1, h: 1.6, holds: 6, blurb: "칸칸이 정리 중" },
   { key: "cabinet_low", name: "낮은 수납장", kind: "floor", price: 110, w: 2, d: 1, h: 0.7, holds: 6, blurb: "위에는 작은 소품들" },
   { key: "shoe_rack", name: "신발장", kind: "floor", price: 75, w: 1, d: 1, h: 1.1, holds: 4, blurb: "운동화와 구두가 나란히" },
-  { key: "coat_rack", name: "옷걸이 스탠드", kind: "floor", price: 60, w: 1, d: 1, h: 1.8, blurb: "외투와 가방을 건다" },
-  { key: "hanger_rack", name: "행거", kind: "floor", price: 110, w: 2, d: 1, h: 1.6, blurb: "내일 입을 옷 미리 걸기" },
+  { key: "coat_rack", name: "옷걸이 스탠드", kind: "floor", price: 60, w: 1, d: 1, h: 1.8, hangs: 4, blurb: "외투와 가방을 건다" },
+  { key: "hanger_rack", name: "행거", kind: "floor", price: 110, w: 2, d: 1, h: 1.6, hangs: 8, blurb: "내일 입을 옷 미리 걸기" },
   { key: "bookshelf_low", name: "낮은 책장", kind: "floor", price: 95, w: 2, d: 1, h: 0.9, blurb: "만화책 전집" },
   { key: "bookcase_wide", name: "큰 책장", kind: "floor", price: 210, w: 2, d: 1, h: 2.2, blurb: "읽은 책, 읽을 책" },
   { key: "island_bar", name: "바 테이블", kind: "floor", price: 190, w: 2, d: 1, h: 1.05, blurb: "높은 의자에 나란히" },

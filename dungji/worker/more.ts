@@ -41,7 +41,7 @@ import { anniversaryOn, nextAnniversary, togetherDays } from "../shared/growth";
 import { charArt, readLook, wearDef } from "../shared/look";
 import { UNNAMED } from "../shared/news";
 import { dayKey, newPlant, type TankState } from "../shared/rules";
-import { boxesOf, holdsOf, insideOf } from "../shared/storage";
+import { boxesOf, closetFits, closetOf, holdsOf, insideOf, isGarment } from "../shared/storage";
 import { careOf, getCouple, landing, NO_SPACE, tick, type CareRow, type CoupleRow, type ItemRow, type Landing } from "./home";
 import { insideJarvis } from "./auth";
 import type { AppEnv, Env, Helpers } from "./index";
@@ -349,6 +349,11 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
       if (holdsOf(it.key) > 0 && insideOf(state.items, it.id).some((x) => !want.has(x.id)))
         fail(409, "not_empty", `${josa(itemDef(it.key)!.name, "이", "가")} 방에서 빠져요. 안에 든 물건을 먼저 꺼내 주세요.`);
     }
+    // 바뀐 방의 옷 가구가 지금 가진 옷을 다 걸 수 있어야 한다
+    const closet = await h.closetFor(db, couple.id);
+    const hangsAfter = closetOf(state.items.filter((i) => want.has(i.id)).map((i) => ({ key: i.key, place: "room" as const })));
+    if (closet.used > Math.max(hangsAfter, 0) && hangsAfter < closet.hangs)
+      fail(409, "closet_in_use", `바뀐 방에는 옷 ${closet.used}벌을 걸 자리가 모자라요(옷 가구 ${hangsAfter}벌). 옷장·행거·옷걸이 스탠드를 그 방에 두고 저장해 주세요.`);
     for (const it of state.items) {
       const w = want.get(it.id);
       if (w) stmts.push(db.prepare("UPDATE items SET place = 'room', x = ?, y = ?, flip = ?, wall = ?, stored_at = NULL, inside = NULL WHERE id = ?").bind(w.x, w.y, w.turn, w.wall, it.id));
@@ -435,6 +440,11 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
         const has = await db.prepare("SELECT 1 FROM wears WHERE user_id = ? AND key = ?").bind(user.id, key).first();
         if (has) feathers += 100;
         else {
+          // 옷 자리가 없으면 받지 않는다(칸은 그대로 남아 자리를 만든 뒤 받는다)
+          if (isGarment(key)) {
+            const closet = await h.closetFor(db, couple.id);
+            if (!closetFits(closet)) h.noCloset(closet);
+          }
           stmts.push(db.prepare("INSERT INTO wears (user_id, key, from_id, at) VALUES (?, ?, NULL, ?)").bind(user.id, key, t));
           lines.push({ delta: 0, reason: `${josa(wearDef(key)!.name, "을", "를")} 받았어요` });
         }

@@ -2510,7 +2510,7 @@ button.chip::after {
   font-size: 12.5px;
 }
 
-/* 방 안 상대의 머리 위 이름표(src/life/Actor.tsx): 흰 알약에 등불색 단추, 누르면 콕 찌르기 */
+/* 방 안 상대의 머리 위 이름표(src/life/Actor.tsx): 이름만 적은 흰 알약(누르지 않는다) */
 .actor-tag-pill {
   fill: var(--glass);
   stroke: var(--edge);
@@ -2519,12 +2519,6 @@ button.chip::after {
 }
 .actor-tag-name {
   fill: var(--foreground);
-}
-.actor-tag-go {
-  fill: var(--lamp);
-}
-.actor-tag-icon {
-  color: var(--lamp-ink);
 }
 
 /* 다른 칸(일기·방명록·이웃): 가운데 한 줄기 */

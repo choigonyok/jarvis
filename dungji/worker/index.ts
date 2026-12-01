@@ -84,7 +84,7 @@ import {
   type CareRow,
   type ItemRow,
 } from "./home";
-import { boxesOf, canDress, holdsOf, insideOf, roomiest } from "../shared/storage";
+import { boxesOf, canDress, closetFits, closetOf, hangsOf, holdsOf, insideOf, isDressing, isGarment, roomiest, type Closet } from "../shared/storage";
 import { mountMore, starStmts, tellWishes, settleContests } from "./more";
 import { mountPay } from "./pay";
 import { payMode } from "./paymode";
@@ -1061,6 +1061,12 @@ app.post("/items/:id/store", async (c) => {
   if (item.place === "storage" && item.inside === box.id) return respondHome(c, couple.id);
   if (box.used >= box.holds) fail(409, "box_full", `${josa(name, "이", "가")} 꽉 찼어요(${box.holds}칸).`);
   if (holdsOf(item.key) > 0 && insideOf(state.items, item.id).length) fail(409, "not_empty", "안에 든 물건을 먼저 꺼내 주세요.");
+  if (item.place === "room" && isDressing(item.key)) {
+    const closet = await closetFor(c.env.DB, couple.id);
+    const left = closet.hangs - hangsOf(item.key);
+    if (closet.used > left)
+      fail(409, "closet_in_use", `${josa(itemDef(item.key)!.name, "을", "를")} 치우면 옷 ${closet.used}벌을 걸 자리가 모자라요(남는 자리 ${left}벌). 다른 옷 가구를 먼저 들여 주세요.`);
+  }
   await write(c.env.DB, [
     c.env.DB.prepare("UPDATE items SET place = 'storage', inside = ?, stored_at = ? WHERE id = ?").bind(box.id, item.place === "storage" ? item.stored_at : now(), item.id),
   ]);
@@ -1748,6 +1754,37 @@ app.post("/home/grow", async (c) => {
 
 // ── 옷장 ────────────────────────────────────────────────────────
 
+/**
+ * 둥지의 옷 자리: 방에 놓인 옷 가구가 걸 수 있는 벌 수와 둘이 가진 옷(상대에게 가는 중인 상자 포함, 누구나 가진 것·캐릭터·색은 빼고).
+ * 가는 중인 상자를 미리 세어서, 상자를 풀 때는 자리를 다시 묻지 않는다.
+ */
+async function closetFor(db: D1Database, coupleId: string): Promise<Closet> {
+  const [room, worn] = await db.batch([
+    db.prepare("SELECT key FROM items WHERE couple_id = ? AND place = 'room'").bind(coupleId),
+    db
+      .prepare(
+        `SELECT w.key FROM wears w JOIN users u ON u.id = w.user_id WHERE u.couple_id = ?
+         UNION ALL SELECT p.key FROM presents p WHERE p.couple_id = ? AND p.kind = 'wear' AND p.opened_at IS NULL`,
+      )
+      .bind(coupleId, coupleId),
+  ]);
+  return {
+    hangs: closetOf((room.results as { key: string }[]).map((r) => ({ key: r.key, place: "room" as const }))),
+    used: (worn.results as { key: string }[]).filter((r) => isGarment(r.key)).length,
+  };
+}
+
+/** 옷을 걸 자리가 없다 */
+function noCloset(closet: Closet): never {
+  fail(
+    409,
+    "no_closet",
+    closet.hangs
+      ? `옷을 걸 자리가 없어요(옷 ${closet.used}벌, 걸 자리 ${closet.hangs}벌). 옷장·행거·옷걸이 스탠드를 더 들이면 걸 수 있어요.`
+      : "옷을 걸 가구가 없어요. 옷장·행거·옷걸이 스탠드를 들이면 옷을 가질 수 있어요.",
+  );
+}
+
 async function wardrobeOf(db: D1Database, user: UserRow): Promise<Wardrobe> {
   const rows = await db
     .prepare("SELECT w.key, w.from_id, u.name FROM wears w LEFT JOIN users u ON u.id = w.from_id WHERE w.user_id = ? ORDER BY w.at")
@@ -1768,6 +1805,7 @@ async function wardrobeOf(db: D1Database, user: UserRow): Promise<Wardrobe> {
     gifts,
     partnerHas: partner.results.map((r) => r.key).filter((k) => wearDef(k)),
     look: readLook(user.look, await memberIndex(db, user), user.id),
+    closet: await closetFor(db, user.couple_id),
   };
 }
 
@@ -1794,6 +1832,10 @@ app.post("/shop/wear", async (c) => {
     if (!partner) fail(409, "alone", "선물할 상대가 아직 블라썸에 없어요.");
     if (def.pair) fail(409, "pair", "짝 옷은 사면 둘이 한 벌씩 받아요.");
     if (await has(partner.id, def.key)) fail(409, "owned", "상대가 이미 가진 옷이에요.");
+    if (isGarment(def.key)) {
+      const closet = await closetFor(db, couple.id);
+      if (!closetFits(closet)) noCloset(closet);
+    }
     return giftItem(c, user, couple, { kind: "wear", key: def.key, name: def.name, ...price }, b.note);
   }
   if (await has(user.id, def.key)) fail(409, "owned", "이미 가진 옷이에요.");
@@ -1801,6 +1843,12 @@ app.post("/shop/wear", async (c) => {
   await mustAfford(db, user, couple, price.feathers, price.stars);
   const other = def.pair ? pairOther(def.key) : null;
   const giveOther = Boolean(other && partner && !(await has(partner.id, other)));
+  // 옷 자리: 내 한 벌과(짝 옷이면) 상대에게 가는 반쪽
+  const need = (isGarment(def.key) ? 1 : 0) + (giveOther && other && isGarment(other) ? 1 : 0);
+  if (need) {
+    const closet = await closetFor(db, couple.id);
+    if (!closetFits(closet, need)) noCloset(closet);
+  }
   const box = giveOther ? await presentSpot(db, couple, t) : null;
   await write(db, [
     ...(price.stars ? starStmts(db, user.id, -price.stars, `${def.name} 사기`, t) : coinStmts(db, couple.id, -price.feathers, `${def.name} 사기`, user.id, t)),
@@ -2259,6 +2307,8 @@ app.get("/call/ice", async (c) => {
 
 const H = {
   now,
+  closetFor,
+  noCloset,
   requireUser,
   body,
   myHome,

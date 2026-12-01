@@ -47,7 +47,7 @@ interface Props {
   /** 방 안의 사람들(src/life). 없으면 사람 없이 그린다(연대기의 지난 방). */
   stage?: Stage | null;
   /** 사람마다 화면 읽기 이름과 머리 위 이름표 */
-  people?: Record<string, { label: string; tag?: string; go?: { label: string; run: () => void } }>;
+  people?: Record<string, { label: string; tag?: string; light?: boolean }>;
   onActor?: (id: string, at: { x: number; y: number }) => void;
   /** 꾸미기 밖에서 빈 바닥(러그 포함)을 눌렀다: 방 좌표 */
   onFloor?: (x: number, y: number) => void;
@@ -84,6 +84,8 @@ interface Press {
   hold?: ReturnType<typeof setTimeout>;
   /** 길게 눌러 들어 올렸다 */
   lifted: boolean;
+  /** 꾸미기 중 겹친 물건 위를 눌렀다: 끌지 않고 떼면 이것(누른 자리의 다음 물건)을 고른다 */
+  cycle?: string;
   /** 지금 끌어 놓은 자리 */
   to?: MoveTo;
   valid: boolean;
@@ -302,9 +304,29 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
     }, HOLD_MS);
   }
 
+  /** 누른 자리 아래의 물건들(위에 그린 것부터, 겹친 것까지) */
+  function itemsAt(x: number, y: number) {
+    const out: string[] = [];
+    for (const el of document.elementsFromPoint(x, y)) {
+      const id = el.closest("[data-item]")?.getAttribute("data-item");
+      if (id && !out.includes(id) && room.some((i) => i.id === id)) out.push(id);
+    }
+    return out;
+  }
+
   function onItemDown(e: RPointerEvent, item: ItemView) {
     if (editing) {
       e.stopPropagation();
+      // 겹친 물건 위: 고른 것이 그 아래에 있으면 고른 것을 잡고(끌면 그것이 옮겨진다), 끌지 않고 떼면 다음 물건을 고른다.
+      // 그래서 같은 자리를 누를 때마다 겹친 물건이 돌아가며 골라진다.
+      const stack = itemsAt(e.clientX, e.clientY);
+      const at = selected ? stack.indexOf(selected) : -1;
+      const sel = at >= 0 && stack.length > 1 ? room.find((i) => i.id === selected) : undefined;
+      if (sel) {
+        begin(e, sel);
+        if (press.current) press.current.cycle = stack[(at + 1) % stack.length];
+        return;
+      }
       if (selected !== item.id) onSelect?.(item.id);
       begin(e, item);
     } else if (onLift) begin(e, item);
@@ -343,6 +365,11 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
     if (pr.hold) clearTimeout(pr.hold);
     press.current = null;
     setDrag(null);
+    // 겹친 물건 위를 끌지 않고 눌렀다 뗐다: 그 자리의 다음 물건을 고른다
+    if (editing && pr.cycle && !pr.live) {
+      onSelect?.(pr.cycle);
+      return;
+    }
     // 꾸미기 중 빈 곳을 눌렀다 떼면 고른 것을 놓는다(쓸어 넘긴 것은 아니다)
     if (!pr.id) {
       if (editing && !pr.live) onSelect?.(null);
@@ -422,7 +449,7 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
 
   const actorNode = (id: string, mode: "full" | "draw" | "hit" = "full") => {
     const who = people[id];
-    return stage ? <ActorNode key={`actor-${mode}-${id}`} stage={stage} id={id} label={who?.label ?? "사람"} tag={who?.tag} go={who?.go} onTap={onActor} mode={mode} /> : null;
+    return stage ? <ActorNode key={`actor-${mode}-${id}`} stage={stage} id={id} label={who?.label ?? "사람"} tag={who?.tag} light={who?.light} onTap={onActor} mode={mode} /> : null;
   };
 
   const itemNode = (e: FloorEntry, ghost = false): ReactNode => {

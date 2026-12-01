@@ -270,6 +270,8 @@ export interface Wardrobe {
   /** 상대가 가진 옷과 상대에게 가는 중인 옷(풀지 않은 상자): 선물할 수 없는 것. 상대가 없으면 빈 목록. */
   partnerHas: string[];
   look: Look;
+  /** 옷 자리: 방의 옷 가구가 걸 수 있는 벌 수와 둘이 가진 옷(가는 중인 상자 포함, shared/storage.ts) */
+  closet: { hangs: number; used: number };
 }
 
 export interface CollectionView {

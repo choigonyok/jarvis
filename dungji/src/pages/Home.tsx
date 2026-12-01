@@ -775,10 +775,10 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
   const dot = (t: Tab) => owner && tab !== t && (t === "guestbook" || t === "diary" ? fresh(t) : t === "events" ? passReady(home) > 0 : false);
   const openTool = (kind: "shop" | "more") => setSheet({ kind });
   const openToday = () => setSheet({ kind: "today" });
-  // 우리 블라썸의 상대: 머리 위 이름표를 누르면 콕 찌른다
+  // 우리 블라썸의 상대: 머리 위에 흰 알약 이름표(이름만 - 콕 찌르기는 상대를 눌러 뜨는 판에서)
   const people =
     owner && partner && life?.people
-      ? { ...life.people, [partner.id]: { label: life.people[partner.id]?.label ?? partner.name, tag: partner.name, go: { label: `${partner.name} 콕 찌르기`, run: () => void poke(partner.id) } } }
+      ? { ...life.people, [partner.id]: { label: life.people[partner.id]?.label ?? partner.name, tag: partner.name, light: true } }
       : life?.people;
   // 접힌 할 일 카드의 첫머리: 혼자면 초대, 할 일이 없고 처음 두 주면 처음 할 것
   const first = owner && !solo && !tasks.length ? nextFirst(home) : null;

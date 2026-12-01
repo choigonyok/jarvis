@@ -71,6 +71,23 @@ export function Portrait({
   );
 }
 
+/**
+ * 옷 자리 한 줄: 방의 옷 가구(옷장 12·행거 8·옷걸이 스탠드 4벌)가 걸 수 있는 만큼만 옷을 가진다(둘의 옷을 함께, shared/storage.ts).
+ * 다 차면 더 사거나 선물하거나 받지 못한다.
+ */
+function ClosetLine({ closet }: { closet: Wardrobe["closet"] }) {
+  const full = closet.used >= closet.hangs;
+  return (
+    <p className={`mt-1.5 text-aside ${full ? "text-caution" : "text-dim"}`}>
+      {closet.hangs === 0
+        ? "옷을 걸 가구가 없어요"
+        : full
+          ? `옷 ${closet.used}/${closet.hangs}벌 · 다 찼어요. 옷장·행거를 들이면 더 걸어요`
+          : `옷 ${closet.used}/${closet.hangs}벌 · 둘이 함께 걸어요`}
+    </p>
+  );
+}
+
 export function WardrobeSheet({ home, me, onClose, onSaved }: { home: HomeView; me: Me; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
   const [ward, setWard] = useState<Wardrobe | null>(null);
@@ -196,6 +213,7 @@ export function WardrobeSheet({ home, me, onClose, onSaved }: { home: HomeView; 
             <Petals n={coins} />
             {starsOk && <Stars n={stars} />}
           </p>
+          <ClosetLine closet={ward.closet} />
         </div>
       </div>
       <div className="scroll-row -mx-5 mt-4 flex gap-1.5 overflow-x-auto px-5 pb-1" role="tablist" aria-label="옷 종류">
