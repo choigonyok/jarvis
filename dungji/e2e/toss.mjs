@@ -3,9 +3,11 @@
 // 가짜로 바꿔 결제창 대신 successUrl·failUrl 로 바로 돌려보낸다. 그래서 주문 → 돌아오기 → 서버 승인 → 별, 그리고 jarvis 안(프레임)에서
 // 새 창으로 결제하고 돌아오는 길까지 본다.
 //
-// Worker 는 모든 시험 둥지에 토스 테스트 키를 켜고 가짜 토스로 보내게 띄운다(.dev.vars 의 TEST_PASSWORD_AUTH=1 과 함께):
+// Worker 는 모든 시험 둥지에 토스 테스트 키를 켜고 가짜 토스로 보내게 띄운다(.dev.vars 의 TEST_PASSWORD_AUTH=1 과 함께).
+// 결제창 키(ck)와 결제위젯 키(gck) 두 갈래를 따로 띄워 두 번 돌린다(어느 갈래인지는 주문의 kind 로 안다):
 //   npx wrangler dev --port 8815 --ip 127.0.0.1 --persist-to .wrangler-test --var 'PAY_TEST_COUPLES:*' \
 //     --var TOSS_CLIENT_KEY:test_ck_e2e_client --var TOSS_SECRET_KEY:test_sk_e2e_secret --var TOSS_TEST_ORIGIN:http://127.0.0.1:8819
+//   (결제위젯: --var TOSS_CLIENT_KEY:test_gck_e2e_client --var TOSS_SECRET_KEY:test_gsk_e2e_secret)
 //   node --experimental-sqlite e2e/toss.mjs [http://localhost:8815] [.wrangler-test] [chromium|webkit] [촬영 폴더]
 // 주소는 localhost 로 준다: 프레임 시험의 바깥 페이지(localhost:8820)와 같은 사이트여야 프레임 안에 로그인 쿠키가 간다.
 
@@ -20,8 +22,8 @@ const ENGINE = process.argv[4] ?? "chromium";
 const SHOTS = process.argv[5] ?? null;
 const FAKE_PORT = 8819;
 const HOST_PORT = 8820;
-const SECRET = "test_sk_e2e_secret";
-const CLIENT = "test_ck_e2e_client";
+const SECRETS = ["test_sk_e2e_secret", "test_gsk_e2e_secret"];
+const CLIENTS = ["test_ck_e2e_client", "test_gck_e2e_client"];
 
 const d1dir = join(PERSIST, "v3/d1/miniflare-D1DatabaseObject");
 const db = new DatabaseSync(join(d1dir, readdirSync(d1dir).find((f) => f.endsWith(".sqlite") && f !== "metadata.sqlite")));
@@ -50,7 +52,7 @@ const tossServer = createServer(async (req, res) => {
   const body = raw ? JSON.parse(raw) : null;
   const url = new URL(req.url, "http://fake");
   fake.calls.push({ method: req.method, path: url.pathname, body, auth: req.headers.authorization });
-  if (req.headers.authorization !== `Basic ${Buffer.from(`${SECRET}:`).toString("base64")}`)
+  if (!SECRETS.some((k) => req.headers.authorization === `Basic ${Buffer.from(`${k}:`).toString("base64")}`))
     return send(401, { code: "UNAUTHORIZED_KEY", message: "인증되지 않은 시크릿 키 혹은 클라이언트 키 입니다." });
   let m;
   if (req.method === "POST" && url.pathname === "/v1/payments/confirm") {
@@ -76,8 +78,12 @@ const tossServer = createServer(async (req, res) => {
     return send(404, { code: "NOT_FOUND_PAYMENT", message: "존재하지 않는 결제 정보 입니다." });
   }
   if (req.method === "GET" && (m = url.pathname.match(/^\/v1\/payments\/(.+)$/))) {
-    const p = fake.done.get(decodeURIComponent(m[1]));
-    return p ? send(200, p) : send(404, { code: "NOT_FOUND_PAYMENT", message: "존재하지 않는 결제 정보 입니다." });
+    const key = decodeURIComponent(m[1]);
+    const p = fake.done.get(key);
+    if (p) return send(200, p);
+    const authed = [...fake.authed.entries()].find(([, a]) => a.paymentKey === key);
+    if (authed) return send(200, tossPayment(key, authed[0], authed[1].amount, "IN_PROGRESS"));
+    return send(404, { code: "NOT_FOUND_PAYMENT", message: "존재하지 않는 결제 정보 입니다." });
   }
   send(404, { code: "NOT_FOUND", message: "없는 경로" });
 });
@@ -129,12 +135,15 @@ const back = (q) => anon.get(`/pay/toss/success?${new URLSearchParams(q)}`);
 let v = (await sky.get("/stars")).stars;
 check("시험 둥지에 토스 테스트 키: 충전할 수 있고 토스 결제창, 돈은 나가지 않는다", v.payments === true && v.test === true && v.via === "toss", v);
 const c1 = await charge();
-check("주문: 토스 결제창을 여는 클라이언트 키와 주문 이름", c1.via === "toss" && c1.test === true && c1.clientKey === CLIENT && c1.orderName === "블라썸 별 30개" && c1.won === 3300, c1);
+const KIND = c1.kind;
+const CLIENT = KIND === "widget" ? CLIENTS[1] : CLIENTS[0];
+console.log(`(토스 키: ${KIND === "widget" ? "결제위젯 gck" : "결제창 ck"})`);
+check("주문: 토스를 여는 클라이언트 키·갈래와 주문 이름", c1.via === "toss" && c1.test === true && (KIND === "window" || KIND === "widget") && c1.clientKey === CLIENT && c1.orderName === "블라썸 별 30개" && c1.won === 3300, c1);
 let r = await anon.get(`/pay/${c1.id}`);
-check("결제 페이지는 로그인 없이 주문 번호로 읽는다(돌아갈 곳은 주인에게만)", r.status === 200 && r.pay.status === "ready" && r.pay.clientKey === CLIENT && r.pay.back === null, r);
+check("결제 페이지는 로그인 없이 주문 번호로 읽는다(돌아갈 곳은 주인에게만)", r.status === 200 && r.pay.status === "ready" && r.pay.clientKey === CLIENT && r.pay.kind === KIND && r.pay.back === null, r);
 r = await sky.get(`/pay/${c1.id}`);
 check("주문한 사람이 보면 돌아갈 곳은 그 블라썸의 별 칸", r.pay.back === `/h/${encodeURIComponent(slug)}?tab=stars`, r.pay);
-check("시크릿 키는 어디에도 나가지 않는다", !JSON.stringify([c1, r]).includes("test_sk_"));
+check("시크릿 키는 어디에도 나가지 않는다", !/test_g?sk_/.test(JSON.stringify([c1, r])));
 
 // ── 돌아오기: 금액 대조 → 승인 → 별 ──
 r = await back({ paymentKey: `pk_ok_${c1.id}`, orderId: c1.id, amount: "3300" });
@@ -173,9 +182,20 @@ check("이미 승인된 결제(우리 쪽 기록만 못 했다)는 조회해서 
 
 const c5 = await charge();
 r = await back({ paymentKey: `pk_busy_${c5.id}`, orderId: c5.id, amount: "3300" });
-check("토스가 잠시 답하지 못하면 주문을 ready 로 두고 까닭을 알린다", r.location?.includes("code=FAILED_INTERNAL_SYSTEM_PROCESSING") && status(c5.id) === "ready" && (await starsOf()) === 60, r);
+check(
+  "토스가 잠시 답하지 못하면 주문을 ready 로 두고 거래 번호를 적어 둔다",
+  r.location?.includes("code=FAILED_INTERNAL_SYSTEM_PROCESSING") && status(c5.id) === "ready" && one("SELECT ref FROM charges WHERE id = ?", c5.id).ref === `pk_busy_${c5.id}` && (await starsOf()) === 60,
+  r,
+);
 r = await anon.post(`/pay/${c5.id}/check`);
-check("다시 확인하면 토스에 물어 인증된 결제를 마저 승인한다(로그인 없이)", r.status === 200 && r.pay.status === "paid" && (await starsOf()) === 90, r);
+check("다시 확인하면 적어 둔 거래 번호로 토스에 물어 인증된 결제를 마저 승인한다(로그인 없이)", r.status === 200 && r.pay.status === "paid" && (await starsOf()) === 90, r);
+if (KIND === "window") {
+  // 거래 번호를 모르는(돌아오는 길이 아예 끊긴) 주문: 결제창 키는 주문 번호로 물을 수 있다
+  const c7 = await charge();
+  fake.authed.set(c7.id, { paymentKey: `pk_lost_${c7.id}`, amount: 3300 });
+  r = await anon.post(`/pay/${c7.id}/check`);
+  check("돌아오는 길이 끊긴 결제도 주문 번호로 물어 마저 승인한다(결제창 키)", r.pay.status === "paid" && (await starsOf()) === 120, r.pay);
+}
 r = await anon.req("POST", `/pay/${c5.id}/check`, {}, {});
 check("확인하기도 화면의 머리글이 있어야", r.status === 403, r);
 
@@ -201,18 +221,45 @@ const SEEN_JOINED = () => {
     return typeof key === "string" && key.startsWith("dungji:joined:") ? "1" : get.call(this, key);
   };
 };
-/** 가짜 SDK: 결제창 대신 바로 돌려보낸다. 무엇을 할지는 localStorage 의 e2e:toss(ok·cancel) */
+/**
+ * 가짜 SDK: 결제창 대신 바로 돌려보낸다. 무엇을 할지는 localStorage 의 e2e:toss(ok·cancel). 결제창(payment)과
+ * 결제위젯(widgets: 금액을 먼저 정해야 결제 수단을 그린다)을 함께 흉내 내고, 부른 값은 e2e:tossReq 에 남긴다.
+ */
 const FAKE_SDK = `(function () {
+  function back(req, value) {
+    var mode = localStorage.getItem("e2e:toss") || "ok";
+    var u = new URL(mode === "cancel" ? req.failUrl : req.successUrl);
+    if (mode === "cancel") { u.searchParams.set("code", "PAY_PROCESS_CANCELED"); u.searchParams.set("message", "사용자가 결제를 취소하였습니다"); }
+    else { u.searchParams.set("paymentKey", "pk_ok_" + req.orderId); u.searchParams.set("orderId", req.orderId); u.searchParams.set("amount", String(value)); u.searchParams.set("paymentType", "NORMAL"); }
+    setTimeout(function () { location.href = u.toString(); }, 30);
+    return new Promise(function () {});
+  }
   function TossPayments(clientKey) {
-    return { payment: function (o) { return { requestPayment: function (req) {
-      localStorage.setItem("e2e:tossReq", JSON.stringify({ clientKey: clientKey, customerKey: o.customerKey, req: req }));
-      var mode = localStorage.getItem("e2e:toss") || "ok";
-      var u = new URL(mode === "cancel" ? req.failUrl : req.successUrl);
-      if (mode === "cancel") { u.searchParams.set("code", "PAY_PROCESS_CANCELED"); u.searchParams.set("message", "사용자가 결제를 취소하였습니다"); }
-      else { u.searchParams.set("paymentKey", "pk_ok_" + req.orderId); u.searchParams.set("orderId", req.orderId); u.searchParams.set("amount", String(req.amount.value)); u.searchParams.set("paymentType", "NORMAL"); }
-      setTimeout(function () { location.href = u.toString(); }, 30);
-      return new Promise(function () {});
-    } }; } };
+    return {
+      payment: function (o) { return { requestPayment: function (req) {
+        localStorage.setItem("e2e:tossReq", JSON.stringify({ via: "payment", clientKey: clientKey, customerKey: o.customerKey, req: req }));
+        return back(req, req.amount.value);
+      } }; },
+      widgets: function (o) {
+        var amount = null;
+        return {
+          setAmount: function (a) { amount = a; return Promise.resolve(); },
+          renderPaymentMethods: function (r) {
+            if (!amount) return Promise.reject(new Error("금액을 먼저 정해야 해요"));
+            document.querySelector(r.selector).innerHTML = '<p style="margin:0;padding:16px;color:#333">가짜 토스 · 카드</p>';
+            return Promise.resolve({ on: function () {} });
+          },
+          renderAgreement: function (r) {
+            document.querySelector(r.selector).innerHTML = '<p style="margin:0;padding:0 16px 16px;color:#333">가짜 토스 · 약관 동의</p>';
+            return Promise.resolve({ on: function () {} });
+          },
+          requestPayment: function (req) {
+            localStorage.setItem("e2e:tossReq", JSON.stringify({ via: "widgets", clientKey: clientKey, customerKey: o.customerKey, amount: amount, req: req }));
+            return back(req, amount.value);
+          },
+        };
+      },
+    };
   }
   TossPayments.ANONYMOUS = "@@ANONYMOUS";
   window.TossPayments = TossPayments;
@@ -236,6 +283,37 @@ async function newContext(size, dark, phone) {
 const settled = (loc) => loc.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
 const small = (loc) => loc.evaluate((el) => [...el.querySelectorAll("button, a")].filter((b) => b.getBoundingClientRect().height < 44).map((b) => b.textContent));
 
+/**
+ * 별 칸의 충전에서 결제를 요청하기까지: 결제창 키는 확인 창의 결제하기가 그 자리에서 결제창을, 결제위젯 키는 결제 페이지로 가서
+ * 결제 수단을 그린 뒤 결제하기. look 이면 그 화면을 살피고 찍는다.
+ */
+async function payFrom(page, label, look) {
+  await page.getByRole("button", { name: /별 30개 3,300원에 충전/ }).click();
+  if (KIND === "window") {
+    const dialog = page.getByRole("dialog", { name: "별 충전" });
+    await dialog.waitFor({ timeout: 5_000 });
+    await settled(dialog);
+    if (look) {
+      const text = await dialog.innerText();
+      check(`${label}: 결제 전 확인 - 무엇·얼마·테스트라는 것`, text.includes("3,300원") && text.includes("테스트 · 돈이 나가지 않아요") && text.includes("토스페이먼츠"), text);
+      check(`${label}: 확인 창 단추는 44px 이상`, (await small(dialog)).length === 0, await small(dialog));
+      if (SHOTS) await page.screenshot({ path: join(SHOTS, `toss-confirm-${label}-${ENGINE}.png`) });
+    }
+    await dialog.getByRole("button", { name: "3,300원 결제하기" }).click();
+  } else {
+    await page.waitForURL(/\/pay\/[a-z0-9]+$/, { timeout: 10_000 });
+    const pay = page.getByRole("button", { name: "3,300원 결제하기" });
+    await pay.waitFor({ timeout: 10_000 }); // 결제 수단을 다 그린 뒤에 이 이름이 된다
+    if (look) {
+      const text = await page.locator("main").innerText();
+      check(`${label}: 결제위젯 - 결제 페이지에 무엇·얼마·테스트, 토스가 그린 결제 수단·약관`, text.includes("3,300원") && text.includes("테스트 · 돈이 나가지 않아요") && text.includes("가짜 토스 · 카드") && text.includes("가짜 토스 · 약관 동의"), text);
+      check(`${label}: 결제 페이지 단추는 44px 이상(결제 전)`, (await small(page.locator("main"))).length === 0, await small(page.locator("main")));
+      if (SHOTS) await page.screenshot({ path: join(SHOTS, `toss-widget-${label}-${ENGINE}.png`) });
+    }
+    await pay.click();
+  }
+}
+
 for (const [label, size, dark, phone] of [
   ["phone", { width: 393, height: 852 }, false, true],
   ["wide", { width: 1400, height: 900 }, true, false],
@@ -250,58 +328,62 @@ for (const [label, size, dark, phone] of [
   check(`${label}: 별 칸에 토스 테스트 결제 안내`, await page.getByText("토스페이먼츠 결제창이 뜨고", { exact: false }).isVisible());
 
   // 결제하기 → 토스 → 돌아오기 → 별
-  await page.getByRole("button", { name: /별 30개 3,300원에 충전/ }).click();
-  const dialog = page.getByRole("dialog", { name: "별 충전" });
-  await dialog.waitFor({ timeout: 5_000 });
-  await settled(dialog);
-  const text = await dialog.innerText();
-  check(`${label}: 결제 전 확인 - 무엇·얼마·테스트라는 것`, text.includes("3,300원") && text.includes("테스트 · 돈이 나가지 않아요") && text.includes("토스페이먼츠"), text);
-  check(`${label}: 확인 창 단추는 44px 이상`, (await small(dialog)).length === 0, await small(dialog));
-  if (SHOTS) await page.screenshot({ path: join(SHOTS, `toss-confirm-${label}-${ENGINE}.png`) });
-  await dialog.getByRole("button", { name: "3,300원 결제하기" }).click();
-  await page.waitForURL(/\/pay\/[a-z0-9]+$/, { timeout: 10_000 });
+  await payFrom(page, label, true);
+  await page.getByRole("heading", { name: "별 30개를 받았어요" }).waitFor({ timeout: 10_000 });
   const paidId = page.url().split("/pay/")[1]?.split("?")[0];
   const req = await page.evaluate(() => JSON.parse(localStorage.getItem("e2e:tossReq") ?? "null"));
-  await page.getByRole("heading", { name: "별 30개를 받았어요" }).waitFor({ timeout: 10_000 });
   check(`${label}: 토스가 돌려보내면 서버가 승인하고 결제 페이지가 받은 별을 말한다`, (await starsOf()) === before + 30);
   check(`${label}: 결제 페이지 단추는 44px 이상`, (await small(page.locator("main"))).length === 0, await small(page.locator("main")));
   if (SHOTS) await page.screenshot({ path: join(SHOTS, `toss-paid-${label}-${ENGINE}.png`) });
+  const same =
+    req?.clientKey === CLIENT &&
+    req.customerKey === "@@ANONYMOUS" &&
+    req.req.orderId === paidId &&
+    req.req.orderName === "블라썸 별 30개" &&
+    req.req.successUrl === `${BASE}/api/pay/toss/success` &&
+    req.req.failUrl === `${BASE}/api/pay/toss/fail?charge=${paidId}`;
+  check(
+    `${label}: SDK 를 부른 값(클라이언트 키·익명 손님·주문 번호·돌아올 곳, ${KIND === "window" ? "결제창: 카드·원화 3,300" : "결제위젯: 금액 원화 3,300"})`,
+    same &&
+      (KIND === "window"
+        ? req.via === "payment" && req.req.method === "CARD" && req.req.amount.currency === "KRW" && req.req.amount.value === 3300
+        : req.via === "widgets" && req.amount.currency === "KRW" && req.amount.value === 3300),
+    req,
+  );
   await page.getByRole("button", { name: "블라썸으로 돌아가기" }).click();
   await page.waitForURL(/\/h\/.+\?tab=stars/, { timeout: 10_000 });
   await page.getByText("내 별", { exact: true }).waitFor({ timeout: 10_000 });
   check(`${label}: 블라썸의 별 칸으로 돌아가면 내 별이 늘어 있다`, await page.getByText(String(before + 30), { exact: true }).first().isVisible());
-  check(
-    `${label}: SDK 를 부른 값(클라이언트 키·익명 손님·카드·원화·주문 번호·돌아올 곳)`,
-    req?.clientKey === CLIENT &&
-      req.customerKey === "@@ANONYMOUS" &&
-      req.req.method === "CARD" &&
-      req.req.amount.currency === "KRW" &&
-      req.req.amount.value === 3300 &&
-      req.req.orderId === paidId &&
-      req.req.orderName === "블라썸 별 30개" &&
-      req.req.successUrl === `${BASE}/api/pay/toss/success` &&
-      req.req.failUrl === `${BASE}/api/pay/toss/fail?charge=${paidId}`,
-    req,
-  );
 
   // 결제창을 닫았다
   await page.evaluate(() => localStorage.setItem("e2e:toss", "cancel"));
-  await page.getByRole("button", { name: /별 30개 3,300원에 충전/ }).click();
-  await dialog.getByRole("button", { name: "3,300원 결제하기" }).click();
+  await payFrom(page, label, false);
   await page.getByRole("heading", { name: "결제하지 못했어요" }).waitFor({ timeout: 10_000 });
   check(`${label}: 결제창을 닫으면 그만뒀다고 하고 별은 그대로`, (await page.locator("main").innerText()).includes("결제를 그만뒀어요.") && (await starsOf()) === before + 30);
   if (SHOTS) await page.screenshot({ path: join(SHOTS, `toss-cancel-${label}-${ENGINE}.png`) });
   await page.evaluate(() => localStorage.removeItem("e2e:toss"));
-
-  // 그만두기는 주문을 거둔다
   await page.getByRole("button", { name: "블라썸으로 돌아가기" }).click();
-  await page.getByRole("button", { name: /별 30개 3,300원에 충전/ }).click();
-  await dialog.waitFor({ timeout: 5_000 });
-  await dialog.getByRole("button", { name: "그만두기" }).click();
-  await dialog.waitFor({ state: "detached", timeout: 5_000 });
-  let last;
-  for (let i = 0; i < 30 && (last = one("SELECT status FROM charges WHERE user_id = ? ORDER BY at DESC LIMIT 1", meSky.id)).status === "ready"; i++) await new Promise((res) => setTimeout(res, 100));
-  check(`${label}: 그만두기는 주문을 거둔다`, last.status === "failed", last);
+  await page.waitForURL(/\/h\/.+\?tab=stars/, { timeout: 10_000 });
+
+  if (KIND === "window") {
+    // 그만두기는 주문을 거둔다
+    const dialog = page.getByRole("dialog", { name: "별 충전" });
+    await page.getByRole("button", { name: /별 30개 3,300원에 충전/ }).click();
+    await dialog.waitFor({ timeout: 5_000 });
+    await dialog.getByRole("button", { name: "그만두기" }).click();
+    await dialog.waitFor({ state: "detached", timeout: 5_000 });
+    let last;
+    for (let i = 0; i < 30 && (last = one("SELECT status FROM charges WHERE user_id = ? ORDER BY at DESC LIMIT 1", meSky.id)).status === "ready"; i++) await new Promise((res) => setTimeout(res, 100));
+    check(`${label}: 그만두기는 주문을 거둔다`, last.status === "failed", last);
+  } else {
+    // 결제 페이지에서 결제하지 않고 돌아가도 별은 그대로
+    await page.getByRole("button", { name: /별 30개 3,300원에 충전/ }).click();
+    await page.waitForURL(/\/pay\/[a-z0-9]+$/, { timeout: 10_000 });
+    await page.getByRole("button", { name: "3,300원 결제하기" }).waitFor({ timeout: 10_000 });
+    await page.getByRole("button", { name: "블라썸으로 돌아가기" }).click();
+    await page.waitForURL(/\/h\/.+\?tab=stars/, { timeout: 10_000 });
+    check(`${label}: 결제위젯 - 결제하지 않고 블라썸으로 돌아가면 별은 그대로`, (await starsOf()) === before + 30);
+  }
   check(`${label}: 화면 오류 없음`, errors.length === 0, errors);
   await ctx.close();
 }

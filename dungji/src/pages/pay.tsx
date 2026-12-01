@@ -1,7 +1,8 @@
 // 별 충전 꾸러미와 결제창. 충전을 누르면 서버에 주문(무엇·얼마)을 남기고 결제창을 연다. 어느 결제창인지는 서버가 정한다
 // (worker/paymode.ts): 토스페이먼츠(테스트 키면 돈이 나가지 않는 가상 승인), 아니면 시험 둥지의 블라썸 안 시험 결제창.
 //
-// - 토스: 이 화면에서 바로 토스 결제창을 연다(폰은 페이지째로 가고, 넓은 화면은 위에 뜬다). jarvis 안(프레임)은 모바일에서
+// - 토스 결제창 키(ck): 이 화면에서 바로 토스 결제창을 연다(폰은 페이지째로 가고, 넓은 화면은 위에 뜬다).
+//   결제위젯 키(gck): 결제 페이지(/pay/:id)로 가서 결제 수단·약관을 그리고 결제한다. jarvis 안(프레임)은 모바일에서
 //   프레임 위 결제창을 쓸 수 없어서 결제 페이지(/pay/:id, src/pages/checkout.tsx)를 새 창으로 열고, 돌아오면 서버에 다시 물어
 //   (POST /pay/:id/check) 별이 들어왔는지 알린다.
 // - 블라썸 안의 시험 결제창: 결제하기(결제된 것으로 보고 별을 넣는다)·실패해 보기·그만두기.
@@ -12,6 +13,7 @@ import type { ChargeDone, ChargeView, PayView, StarsView } from "../../shared/ap
 import type { StarPack } from "../../shared/goods";
 import { ApiError, post } from "../lib/api";
 import { EMBEDDED } from "../lib/embed";
+import { go } from "../lib/router";
 import { starsChanged } from "../lib/stars";
 import { useToast } from "../lib/toast";
 import { requestCardPayment, tossError } from "../lib/toss";
@@ -32,6 +34,8 @@ export function ChargePacks({ view }: { view: StarsView }) {
     setBusy(p.key);
     try {
       const r = await post<{ charge: ChargeView }>("/stars/charge", { pack: p.key });
+      // 결제위젯은 결제 페이지에 결제 수단을 그린다: jarvis 밖이면 그 페이지로 바로 간다(jarvis 안은 확인 창이 새 창으로 연다)
+      if (r.charge.kind === "widget" && !EMBEDDED) return go(`/pay/${encodeURIComponent(r.charge.id)}`);
       setOpen(r.charge);
     } catch (e) {
       toast.show(e instanceof ApiError ? e.message : "충전하지 못했어요.");
@@ -77,7 +81,7 @@ export function ChargePacks({ view }: { view: StarsView }) {
       {view.test && (
         <p role="note" className="mt-3 rounded-xl border border-edge px-3.5 py-2.5 text-aside text-dim">
           {view.via === "toss"
-            ? "테스트 결제를 켠 블라썸이에요. 토스페이먼츠 결제창이 뜨고, 카드 정보를 넣어도 돈은 나가지 않아요."
+            ? "테스트 결제를 켠 블라썸이에요. 토스페이먼츠 결제창이 뜨고, 결제 정보를 넣어도 돈은 나가지 않아요."
             : "시험 결제를 켠 블라썸이에요. 충전하면 시험 결제창이 뜨고, 돈은 나가지 않아요."}
         </p>
       )}
@@ -221,8 +225,8 @@ function TossCheckout({ charge, away, onAway, onClose }: { charge: ChargeView; a
         {away
           ? "새 창에서 결제를 마치고 이 화면으로 돌아오면 별이 들어와요."
           : EMBEDDED
-            ? "결제는 새 창의 토스페이먼츠 결제창에서 해요. 카드 정보는 블라썸에 남지 않아요."
-            : "결제는 토스페이먼츠 결제창에서 해요. 카드 정보는 블라썸에 남지 않아요."}
+            ? "결제는 새 창의 토스페이먼츠 결제창에서 해요. 결제 정보는 블라썸에 남지 않아요."
+            : "결제는 토스페이먼츠 결제창에서 해요. 결제 정보는 블라썸에 남지 않아요."}
       </p>
       {error && (
         <p role="alert" className="mt-2 text-aside text-reject">

@@ -32,6 +32,7 @@ describe("payMode", () => {
   it("시험 둥지는 토스 테스트 키가 있으면 토스 결제창(돈 없음), 다른 둥지는 테스트 키로 충전하지 못한다", () => {
     const env = { PAY_TEST_COUPLES: "home1", ...TEST };
     expect(payMode(env, "home1")).toEqual({ via: "toss", test: true });
+    expect(payMode({ PAY_TEST_COUPLES: "home1", TOSS_CLIENT_KEY: "test_gck_x", TOSS_SECRET_KEY: "test_gsk_y" }, "home1")).toEqual({ via: "toss", test: true });
     expect(payMode(env, "home2")).toBeNull();
     expect(payMode({ ...env, PAY_PROVIDER: "toss" }, "home2")).toBeNull();
   });
@@ -45,11 +46,14 @@ describe("payMode", () => {
 });
 
 describe("tossKeys", () => {
-  it("클라이언트·시크릿이 같은 갈래일 때만", () => {
-    expect(tossKeys(TEST)).toEqual({ client: "test_ck_abc", secret: "test_sk_abc", live: false });
-    expect(tossKeys(LIVE)).toEqual({ client: "live_ck_abc", secret: "live_sk_abc", live: true });
+  it("클라이언트·시크릿이 같은 갈래일 때만: 결제창 키(ck·sk)는 window, 결제위젯 키(gck·gsk)는 widget", () => {
+    expect(tossKeys(TEST)).toEqual({ client: "test_ck_abc", secret: "test_sk_abc", live: false, kind: "window" });
+    expect(tossKeys(LIVE)).toEqual({ client: "live_ck_abc", secret: "live_sk_abc", live: true, kind: "window" });
+    expect(tossKeys({ TOSS_CLIENT_KEY: "test_gck_docs_x", TOSS_SECRET_KEY: "test_gsk_docs_y" })).toEqual({ client: "test_gck_docs_x", secret: "test_gsk_docs_y", live: false, kind: "widget" });
+    expect(tossKeys({ TOSS_CLIENT_KEY: "live_gck_x", TOSS_SECRET_KEY: "live_gsk_y" })?.kind).toBe("widget");
     expect(tossKeys({ TOSS_CLIENT_KEY: "test_ck_abc", TOSS_SECRET_KEY: "live_sk_abc" })).toBeNull();
-    expect(tossKeys({ TOSS_CLIENT_KEY: "test_gck_abc", TOSS_SECRET_KEY: "test_gsk_abc" })).toBeNull();
+    expect(tossKeys({ TOSS_CLIENT_KEY: "test_gck_abc", TOSS_SECRET_KEY: "test_sk_abc" })).toBeNull();
+    expect(tossKeys({ TOSS_CLIENT_KEY: "test_ck_abc", TOSS_SECRET_KEY: "test_gsk_abc" })).toBeNull();
     expect(tossKeys({ TOSS_CLIENT_KEY: " test_ck_abc ", TOSS_SECRET_KEY: "test_sk_abc\n" })?.client).toBe("test_ck_abc");
     expect(tossKeys({})).toBeNull();
   });

@@ -142,7 +142,7 @@ afconvert -f m4af -d aac -b 128000 -q 127 <원본.wav> public/bgm/jazz-classical
 # 토스페이먼츠 결제창: 시험이 가짜 토스 API(127.0.0.1:8819)를 띄우고 브라우저의 토스 SDK 를 가짜로 바꾼다. Worker 는 토스 테스트 키와 가짜 토스로
 #   npx wrangler dev --port 8815 --ip 127.0.0.1 --persist-to .wrangler-test --var 'PAY_TEST_COUPLES:*' \
 #     --var TOSS_CLIENT_KEY:test_ck_e2e_client --var TOSS_SECRET_KEY:test_sk_e2e_secret --var TOSS_TEST_ORIGIN:http://127.0.0.1:8819
-node --experimental-sqlite e2e/toss.mjs http://localhost:8815 [.wrangler-test] [chromium|webkit] [촬영 폴더]   # 50가지(돌아오기·금액 대조·승인·거절·이미 승인됨·잠시 실패 뒤 확인·닫기, 폰·넓은 화면, jarvis 안 새 창)
+node --experimental-sqlite e2e/toss.mjs http://localhost:8815 [.wrangler-test] [chromium|webkit] [촬영 폴더]   # 50~51가지(돌아오기·금액 대조·승인·거절·이미 승인됨·잠시 실패 뒤 확인·닫기, 폰·넓은 화면, jarvis 안 새 창). 결제창 키·결제위젯 키로 한 번씩
 # 사람 그림 점검: vite 개발 서버의 /chars.html?poses=stand,walk,sit&looks=0,1(몸짓마다 여덟 방향, &hat=hat_santa·&cape=·&glasses=glasses_alien 면 모두 그것을)
 # 잠든 사람 점검: /bedsheet.html(침대·싱글 침대·요를 네 방향으로, 자리마다 눕힌다. &hat=hat_santa, &glasses=glasses_alien, &night=1, &chars=classic, &sleepers=0 은 빈 침대·1 은 한 사람)
 # 테두리 진하기: 캐릭터·옷·누운 그림·모자 위 귀의 선은 몸(옷) 색을 48% 어둡게(LINE), 사용자가 칠한 테두리(모자·망토·안경·가구)는
@@ -205,17 +205,17 @@ npm run deploy      # vite build → wrangler deploy
 
 ### 별 충전·시험 결제
 
-충전은 토스페이먼츠 결제창(API 개별 연동, SDK v2)으로 받아요(`worker/pay.ts`, `worker/paymode.ts`, `src/lib/toss.ts`, `src/pages/pay.tsx`·`checkout.tsx`).
+충전은 토스페이먼츠(SDK v2)로 받아요(`worker/pay.ts`, `worker/paymode.ts`, `src/lib/toss.ts`, `src/pages/pay.tsx`·`checkout.tsx`). 키가 'API 개별 연동 키'(ck·sk)면 결제창(`payment()`)을 바로 열고, '결제위젯 연동 키'(gck·gsk)면 결제 페이지에 토스의 결제 수단·약관을 그린 뒤(`widgets()`: 금액 → 결제 수단·약관 → 결제 요청) 결제해요. 전자결제 신청 전에는 개발자센터가 문서용 결제위젯 테스트 키(`test_gck_docs_…`·`test_gsk_docs_…`)만 보여 줘요.
 
 1. 별 칸의 `충전`이 주문(`charges`, ready)을 남기고 확인 창을 띄워요.
-2. jarvis 밖에서는 확인 창의 `결제하기`가 그 자리에서 토스 결제창을 열어요(폰은 페이지째로 가고, 넓은 화면은 위에 떠요). jarvis 안(프레임)은 모바일에서 프레임 위에 결제창을 띄울 수 없어서 결제 페이지(`/pay/:id`)를 새 창으로 열고, 그 창에서 결제해요.
+2. jarvis 밖에서는 결제창 키면 확인 창의 `결제하기`가 그 자리에서 토스 결제창을 열고(폰은 페이지째로 가고, 넓은 화면은 위에 떠요), 결제위젯 키면 결제 페이지(`/pay/:id`)로 가서 결제 수단을 고르고 결제해요. jarvis 안(프레임)은 모바일에서 프레임 위에 결제창을 띄울 수 없어서 결제 페이지를 새 창으로 열고, 그 창에서 결제해요.
 3. 토스가 `successUrl`(`GET /api/pay/toss/success`)로 돌려보내면 서버가 주소의 금액을 주문과 대조하고 결제 승인 API(`POST /v1/payments/confirm`, 시크릿 키 Basic 인증)를 불러요. 승인된 결제(DONE)의 주문 번호·금액이 맞으면 paid 로 바꾸며 별을 넣고 결제 페이지로 보내요. 이미 승인된 결제(`ALREADY_PROCESSED_PAYMENT`)는 조회해서 같은 판단을 해요. 카드 거절은 주문을 거두고, 토스가 잠시 답하지 못하면 주문을 그대로 둬요.
 4. 결제창을 닫거나 실패하면 `failUrl`(`GET /api/pay/toss/fail`)이 주문을 거둬요.
-5. 돌아오는 길이 끊겼으면 결제 페이지와 jarvis 안의 별 칸(창으로 돌아오면)이 `POST /api/pay/:id/check` 로 토스에 이 주문의 결제를 물어 마저 끝내요(인증만 된 결제는 승인까지).
+5. 돌아오는 길이 끊겼으면 결제 페이지와 jarvis 안의 별 칸(창으로 돌아오면)이 `POST /api/pay/:id/check` 로 토스에 이 주문의 결제를 물어 마저 끝내요(인증만 된 결제는 승인까지). 토스가 잠시 답하지 못한 결제는 거래 번호(paymentKey)를 주문에 적어 두고 그것으로 묻고, 거래 번호를 모르면 주문 번호로 물어요(주문 번호로 묻기는 결제창 키만 돼요).
 
 결제 페이지와 돌아오는 길은 로그인을 묻지 않아요. jarvis 안에서 연 새 창(아이폰 홈 화면 앱이면 사파리)에는 블라썸 로그인이 없을 수 있어서예요. 주문 번호(무작위 16자)가 열쇠이고, 돈이 오갔는지는 토스가 시크릿 키로 확인해 줘요. 카드 정보는 토스의 창에만 적히고 블라썸에는 오지 않아요.
 
-키는 Worker 비밀 `TOSS_CLIENT_KEY`·`TOSS_SECRET_KEY` 예요. 토스페이먼츠 개발자센터의 'API 개별 연동 키'를 써요(결제위젯 키 `test_gck_`·`test_gsk_` 는 쓰지 않아요). 둘이 같은 갈래여야 켜져요. 테스트 키(`test_ck_`·`test_sk_`)는 시험 둥지만 쓰고, 라이브 키(`live_ck_`·`live_sk_`)는 `PAY_PROVIDER=toss` 일 때 모든 둥지가 써요. 라이브 키가 있어도 시험 둥지는 블라썸 안의 시험 결제창이에요(시험 둥지에서는 돈이 나가지 않게).
+키는 Worker 비밀 `TOSS_CLIENT_KEY`·`TOSS_SECRET_KEY` 예요. 'API 개별 연동 키'(`ck`·`sk`)든 '결제위젯 연동 키'(`gck`·`gsk`)든 둘이 같은 갈래여야 켜져요. 테스트 키(`test_…`)는 시험 둥지만 쓰고, 라이브 키(`live_…`)는 `PAY_PROVIDER=toss` 일 때 모든 둥지가 써요. 라이브 키가 있어도 시험 둥지는 블라썸 안의 시험 결제창이에요(시험 둥지에서는 돈이 나가지 않게).
 
 시험 둥지는 Worker 비밀 `PAY_TEST_COUPLES` 에 둥지 id 를 쉼표로 적어요. 그 둥지의 사람만 충전 판이 열리고, 다른 둥지는 그대로 '준비 중'이에요. `*`(모든 둥지)는 `TEST_PASSWORD_AUTH=1` 인 로컬에서만 받아서, 운영에 잘못 넣어도 아무에게나 별이 생기지 않아요.
 

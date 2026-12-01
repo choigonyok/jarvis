@@ -4,6 +4,7 @@
 // - 블라썸 안의 시험 결제창(mock): src/pages/pay.tsx 의 결제하기가 POST /stars/charge/:id/pay 로 끝낸다(돈 없음).
 // - 토스페이먼츠 결제창(toss): 화면이 토스 SDK 로 결제창을 열고, 토스가 successUrl(GET /pay/toss/success)로 돌려보내면
 //   서버가 주소의 금액을 주문과 대조한 뒤 결제 승인 API 를 부르고, 승인된 결제(DONE)의 주문 번호·금액이 맞으면 별을 넣는다.
+//   결제위젯 키(gck)면 결제 페이지(/pay/:id)가 결제 수단·약관을 그리고 같은 길로 돌아온다.
 //   실패·창 닫기는 failUrl(GET /pay/toss/fail). 둘 다 로그인을 묻지 않는다: jarvis 안(프레임)에서는 결제창을 새 창으로
 //   여는데, 그 창(아이폰 홈 화면 앱이면 사파리)에는 블라썸 로그인이 없을 수 있어서다. 주문 번호(16자 무작위)가 열쇠이고,
 //   돈이 오가는지는 토스가 시크릿 키로 확인해 준다. 돌아오는 길이 끊겼으면 POST /pay/:id/check 가 토스에 물어 마저 끝낸다.
@@ -132,6 +133,7 @@ export function mountPay(app: Hono<AppEnv>, h: Helpers) {
       via: toss ? "toss" : "mock",
       test: !toss || !keys?.live,
       clientKey: toss && row.status === "ready" && mode?.via === "toss" && keys ? keys.client : null,
+      kind: toss && row.status === "ready" && mode?.via === "toss" && keys ? keys.kind : null,
       back: home ? `/h/${encodeURIComponent(home.slug)}?tab=stars` : null,
     };
   }
@@ -158,6 +160,7 @@ export function mountPay(app: Hono<AppEnv>, h: Helpers) {
       test: mode.test,
       orderName: orderName(pack.stars),
       clientKey: mode.via === "toss" ? tossKeys(c.env)!.client : null,
+      kind: mode.via === "toss" ? tossKeys(c.env)!.kind : null,
     };
     return c.json({ charge });
   });
@@ -213,6 +216,8 @@ export function mountPay(app: Hono<AppEnv>, h: Helpers) {
     const r = await settleToss(c, h, row, paymentKey);
     if (r.done) return c.redirect(payPath(id, { w }), 302);
     if (!r.keep) await failCharge(db, row.id);
+    // 토스가 잠시 답하지 못했다: 거래 번호를 주문에 적어 두면 /pay/:id/check 가 그것으로 마저 끝낸다
+    else await db.prepare("UPDATE charges SET ref = ? WHERE id = ? AND status = 'ready'").bind(paymentKey, row.id).run();
     return c.redirect(payPath(id, { code: r.code, message: r.message, w }), 302);
   });
 
@@ -233,7 +238,8 @@ export function mountPay(app: Hono<AppEnv>, h: Helpers) {
 
   /**
    * 토스로 결제했는데 돌아오는 길이 끊겼을 때(창을 닫았다, 연결이 끊겼다, 토스가 잠시 답하지 못했다): 토스에 이 주문의 결제를
-   * 물어, 승인됐으면(DONE) 별을 넣고 인증만 된 채(IN_PROGRESS) 남았으면 마저 승인한다. 결제 페이지와 jarvis 안의 별 칸이 부른다.
+   * 물어, 승인됐으면(DONE) 별을 넣고 인증만 된 채(IN_PROGRESS) 남았으면 마저 승인한다. 거래 번호를 적어 둔 주문은 그것으로,
+   * 아니면 주문 번호로 묻는다(주문 번호로 묻기는 결제창 키만 된다). 결제 페이지와 jarvis 안의 별 칸이 부른다.
    */
   app.post("/pay/:id/check", async (c) => {
     const db = c.env.DB;
@@ -242,8 +248,12 @@ export function mountPay(app: Hono<AppEnv>, h: Helpers) {
     const keys = tossKeys(c.env);
     const mode = payMode(c.env, row.couple_id);
     if (row.provider === TOSS_PROVIDER && row.status === "ready" && keys && mode?.via === "toss") {
-      const r = await toss(c, keys, `/v1/payments/orders/${encodeURIComponent(row.id)}`);
-      if (r.ok && typeof r.body.paymentKey === "string") {
+      const r = row.ref
+        ? await toss(c, keys, `/v1/payments/${encodeURIComponent(row.ref)}`)
+        : keys.kind === "window"
+          ? await toss(c, keys, `/v1/payments/orders/${encodeURIComponent(row.id)}`)
+          : null;
+      if (r?.ok && typeof r.body.paymentKey === "string") {
         if (tossPaid(r.body, row)) await credit(h, db, row, r.body.paymentKey, chargeReason(mode));
         else if (r.body.status === "IN_PROGRESS") {
           const s = await settleToss(c, h, row, r.body.paymentKey);

@@ -2,12 +2,13 @@
 // 로그인 없이 주문 번호로 연다(worker/pay.ts 의 GET·POST /pay/:id). jarvis 안(프레임)에서는 모바일에서 프레임 위 결제창을
 // 쓸 수 없어서 별 칸이 이 페이지를 새 창으로 열고(?w=1), 그 창은 아이폰 홈 화면 앱이면 사파리라 블라썸 로그인이 없을 수 있다.
 // 열 때마다 서버에 다시 물어(POST /pay/:id/check) 돌아오는 길이 끊긴 결제도 마저 끝낸다.
+// 결제위젯 키(gck)면 이 판 안에 토스의 결제 수단·약관을 그리고, 그 아래 단추가 결제를 요청한다.
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { PayView } from "../../shared/api";
 import { ApiError, post } from "../lib/api";
 import { go, useLocation } from "../lib/router";
-import { requestCardPayment, tossError } from "../lib/toss";
+import { mountTossWidget, requestCardPayment, tossError } from "../lib/toss";
 import { Logo } from "../ui/logo";
 import { ChargeSummary } from "./pay";
 
@@ -35,6 +36,9 @@ export function PayPage({ id }: { id: string }) {
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState<"pay" | "check" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** 그려 둔 결제위젯(결제위젯 키일 때) */
+  const widget = useRef<Awaited<ReturnType<typeof mountTossWidget>> | null>(null);
+  const [widgetReady, setWidgetReady] = useState(false);
 
   useEffect(() => {
     document.title = "별 충전 · 블라썸";
@@ -44,12 +48,34 @@ export function PayPage({ id }: { id: string }) {
     );
   }, [id]);
 
+  // 결제위젯 키면 결제 수단·약관을 판 안의 두 자리에 그린다(주문이 바뀔 때만 다시)
+  const widgetFor = pay?.status === "ready" && pay.kind === "widget" && pay.clientKey ? `${pay.id}:${pay.clientKey}:${pay.won}` : null;
+  useEffect(() => {
+    if (!widgetFor || !pay?.clientKey) return;
+    let gone = false;
+    widget.current = null;
+    setWidgetReady(false);
+    mountTossWidget({ clientKey: pay.clientKey, won: pay.won, methods: "#toss-methods", agreement: "#toss-agreement" }).then(
+      (w) => {
+        if (gone) return;
+        widget.current = w;
+        setWidgetReady(true);
+      },
+      (err) => !gone && setError(tossError(err)),
+    );
+    return () => {
+      gone = true;
+    };
+  }, [widgetFor]); // widgetFor 가 주문·키·금액을 담는다: 같은 주문을 다시 읽어도 다시 그리지 않는다
+
   const open = async () => {
     if (!pay?.clientKey || busy) return;
+    if (pay.kind === "widget" && !widget.current) return;
     setBusy("pay");
     setError(null);
     try {
-      await requestCardPayment({ clientKey: pay.clientKey, id: pay.id, won: pay.won, orderName: pay.orderName, w });
+      if (pay.kind === "widget") await widget.current!.request({ id: pay.id, orderName: pay.orderName, w });
+      else await requestCardPayment({ clientKey: pay.clientKey, id: pay.id, won: pay.won, orderName: pay.orderName, w });
     } catch (err) {
       setError(tossError(err));
     } finally {
@@ -115,21 +141,35 @@ export function PayPage({ id }: { id: string }) {
       );
     else
       body = (
-        <Card title="별 충전" badge={badge}>
+        <Card title="별 충전" badge={badge} wide={pay.kind === "widget"}>
           <ChargeSummary stars={pay.stars} won={pay.won} id={pay.id} />
           {code && (
             <p role="alert" className="mt-3 text-aside text-reject">
               {reasonOf(code, message)}
             </p>
           )}
-          <p className="mt-3 text-aside text-dim">결제는 토스페이먼츠 결제창에서 해요. 카드 정보는 블라썸에 남지 않아요.</p>
+          {pay.kind === "widget" ? (
+            // 토스가 그리는 결제 수단·약관(흰 바탕): 낮·밤 어느 화면에서도 그 판 그대로 보이게 흰 판에 담는다
+            <div className="mt-4 overflow-hidden rounded-xl bg-white">
+              <div id="toss-methods" />
+              <div id="toss-agreement" />
+            </div>
+          ) : null}
+          <p className="mt-3 text-aside text-dim">
+            {pay.kind === "widget" ? "결제 정보는 토스페이먼츠 창에만 적고 블라썸에는 남지 않아요." : "결제는 토스페이먼츠 결제창에서 해요. 결제 정보는 블라썸에 남지 않아요."}
+          </p>
           {error && (
             <p role="alert" className="mt-2 text-aside text-reject">
               {error}
             </p>
           )}
-          <button type="button" className="btn btn-approve mt-4 h-12 w-full text-ui" disabled={busy !== null} onClick={() => void open()}>
-            {busy === "pay" ? "결제창을 여는 중" : `${won(pay.won)} 결제하기`}
+          <button
+            type="button"
+            className="btn btn-approve mt-4 h-12 w-full text-ui"
+            disabled={busy !== null || (pay.kind === "widget" && !widgetReady)}
+            onClick={() => void open()}
+          >
+            {busy === "pay" ? "결제창을 여는 중" : pay.kind === "widget" && !widgetReady ? "결제 수단을 불러오는 중" : `${won(pay.won)} 결제하기`}
           </button>
           {code && (
             <button type="button" className="btn btn-raised mt-2 h-11 w-full text-ui" disabled={busy !== null} onClick={() => void check()}>
@@ -153,9 +193,9 @@ export function PayPage({ id }: { id: string }) {
   );
 }
 
-function Card({ title, badge, children }: { title: string; badge: string | null; children: ReactNode }) {
+function Card({ title, badge, wide = false, children }: { title: string; badge: string | null; wide?: boolean; children: ReactNode }) {
   return (
-    <section aria-label={title} className="sheet is-small w-full px-5 pt-5 pb-5">
+    <section aria-label={title} className={`sheet ${wide ? "" : "is-small"} w-full px-5 pt-5 pb-5`}>
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-title font-semibold">{title}</h1>
         {badge && <span className="shrink-0 rounded-full border border-edge px-2.5 py-1 text-meta text-dim">{badge}</span>}

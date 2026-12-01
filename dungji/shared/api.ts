@@ -137,6 +137,8 @@ export interface ChargeView {
   orderName: string;
   /** 토스 결제창을 여는 클라이언트 키(공개 값). 블라썸 안의 시험 결제창이면 null */
   clientKey: string | null;
+  /** 토스를 어떻게 여나: 결제창(이 자리에서 바로), 결제위젯(결제 페이지에 결제 수단을 그린다). 블라썸 안의 시험 결제창이면 null */
+  kind: "window" | "widget" | null;
 }
 
 /** 결제 페이지(/pay/:id)가 읽는 주문(GET /pay/:id, POST /pay/:id/check). 로그인 없이 주문 번호로 읽는다. */
@@ -151,6 +153,8 @@ export interface PayView {
   test: boolean;
   /** 지금 토스 결제창을 열 수 있으면 그 클라이언트 키(공개 값) */
   clientKey: string | null;
+  /** 토스를 어떻게 여나(결제창·결제위젯). 열 수 없으면 null */
+  kind: "window" | "widget" | null;
   /** 주문한 사람이 보고 있으면 돌아갈 곳(그 블라썸의 별 칸) */
   back: string | null;
 }

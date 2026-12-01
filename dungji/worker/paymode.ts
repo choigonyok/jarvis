@@ -24,19 +24,30 @@ export interface PayEnv {
   TOSS_TEST_ORIGIN?: string;
 }
 
-/** 토스페이먼츠 결제창(API 개별 연동) 키: 클라이언트·시크릿이 같은 갈래(테스트 또는 라이브)일 때만 쓴다 */
+/**
+ * 토스페이먼츠 키: 클라이언트·시크릿이 같은 갈래일 때만 쓴다. 'API 개별 연동 키'(ck·sk)는 결제창(window: SDK 의 payment()),
+ * '결제위젯 연동 키'(gck·gsk)는 결제위젯(widget: SDK 의 widgets(), 결제 페이지에 결제 수단·약관을 그린다)으로 연다.
+ * 전자결제 신청 전에는 개발자센터가 문서용 결제위젯 테스트 키(test_gck_docs_·test_gsk_docs_)만 보여 준다.
+ */
 export interface TossKeys {
   client: string;
   secret: string;
   live: boolean;
+  kind: "window" | "widget";
 }
+
+const TOSS_PAIRS = [
+  { client: "test_ck_", secret: "test_sk_", live: false, kind: "window" },
+  { client: "live_ck_", secret: "live_sk_", live: true, kind: "window" },
+  { client: "test_gck_", secret: "test_gsk_", live: false, kind: "widget" },
+  { client: "live_gck_", secret: "live_gsk_", live: true, kind: "widget" },
+] as const;
 
 export function tossKeys(env: PayEnv): TossKeys | null {
   const client = (env.TOSS_CLIENT_KEY ?? "").trim();
   const secret = (env.TOSS_SECRET_KEY ?? "").trim();
-  if (client.startsWith("test_ck_") && secret.startsWith("test_sk_")) return { client, secret, live: false };
-  if (client.startsWith("live_ck_") && secret.startsWith("live_sk_")) return { client, secret, live: true };
-  return null;
+  const pair = TOSS_PAIRS.find((p) => client.startsWith(p.client) && secret.startsWith(p.secret));
+  return pair ? { client, secret, live: pair.live, kind: pair.kind } : null;
 }
 
 /**
