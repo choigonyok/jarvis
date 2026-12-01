@@ -4,6 +4,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { IceInit, LiveMessage } from "../../shared/api";
 import { get } from "./api";
+import { audioSession } from "./audio-session";
 import { tellParent } from "./embed";
 import { useLive } from "./live";
 import { useToast } from "./toast";
@@ -84,6 +85,8 @@ export function CallProvider({ partner, children }: { partner: { id: string; nam
   /** 마이크와 연결 하나를 준비한다. 실패하면 이유를 알리고 null. */
   const prepare = useCallback(async (): Promise<RTCPeerConnection | null> => {
     let stream: MediaStream;
+    // 배경 음악이 흐르면 소리 종류가 '음악 재생'이라 마이크를 열 수 없다: 기본으로 돌린다(음악은 통화 상태를 보고 멈춘다)
+    audioSession("auto");
     try {
       stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },

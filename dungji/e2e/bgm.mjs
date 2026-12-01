@@ -1,5 +1,6 @@
 // 배경 음악(src/lib/bgm.ts) 시험: 첫 손짓 전에는 소리 판을 만들지 않고, 손짓하면 곡을 되풀이로 틀고,
-// 설정의 켜고 끄기·크기가 바로 듣고 이 기기에 남는지, 화면이 안 보이거나 통화가 울리면 멈췄다가 이어지는지.
+// 설정의 켜고 끄기·크기가 바로 듣고 이 기기에 남는지, 화면이 안 보이거나 통화가 울리면 멈췄다가 이어지는지,
+// 흐르는 동안만 소리 종류(navigator.audioSession)가 '음악 재생'이고 통화는 기본으로 돌린 뒤 마이크를 여는지.
 // 브라우저의 자동 재생 막기를 그대로 둔다(flow.mjs 처럼 풀지 않는다).
 //
 //   node --experimental-sqlite e2e/bgm.mjs [http://127.0.0.1:8788] [.wrangler-test] [chromium|webkit] [촬영 폴더]
@@ -53,6 +54,15 @@ const SPY = () => {
   Storage.prototype.getItem = function (key) {
     return typeof key === "string" && key.startsWith("dungji:joined:") ? "1" : get.call(this, key);
   };
+  // 소리 종류: 사파리에만 있다. 크롬에는 같은 모양의 가짜를 두고, 마이크를 열 때의 종류를 적어 둔다
+  if (!("audioSession" in navigator)) Object.defineProperty(Navigator.prototype, "audioSession", { configurable: true, value: { type: "auto" } });
+  if (navigator.mediaDevices?.getUserMedia) {
+    const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = (c) => {
+      window.__micSession = navigator.audioSession.type;
+      return gum(c);
+    };
+  }
   const Real = window.AudioContext;
   window.__ctxs = [];
   window.AudioContext = class extends Real {
@@ -85,6 +95,8 @@ const probe = (page) =>
       seconds: s?.buffer?.duration ?? null,
       time: s ? s.context.currentTime : null,
       gain: window.__gain ? Math.round(window.__gain.gain.value * 1000) / 1000 : null,
+      session: navigator.audioSession?.type ?? null,
+      mic: window.__micSession ?? null,
     };
   });
 const near = (a, b, d = 0.03) => typeof a === "number" && Math.abs(a - b) <= d;
@@ -111,6 +123,7 @@ const a = await open(yun, { count: true });
 await a.waitForTimeout(3200);
 let p = await probe(a);
 check("손짓 전에는 소리 판을 만들지 않는다", p.ctxs === 0, p);
+check("손짓 전에는 소리 종류가 기본(auto)", p.session === "auto", p);
 check("곡 파일은 미리 받아 둔다(첫 손짓에 바로 흐르게)", songAsked.n === 1, songAsked);
 const head = await fetch(BASE + "/bgm/jazz-classical.m4a");
 check("곡 파일이 m4a 로 나간다", head.ok && /audio\/(mp4|x-m4a|m4a|aac)/.test(head.headers.get("content-type") ?? ""), { status: head.status, type: head.headers.get("content-type") });
@@ -122,6 +135,7 @@ await a.waitForTimeout(2200);
 p = await probe(a);
 check("첫 손짓에 곡이 흐른다", p.state === "running" && p.length > 0, p);
 check("곡을 되풀이로 튼다", p.loop === true, p);
+check("흐르는 동안 소리 종류는 음악 재생(무음 모드에서도 들린다)", p.session === "playback", p);
 check("곡 길이 그대로(60초)", near(p.seconds, 60, 0.12), p);
 check("처음 크기는 절반(소리는 제곱 0.25)", near(p.gain, 0.25), p);
 check("곡 파일은 한 번만 받는다", songAsked.n === 1, songAsked);
@@ -150,6 +164,7 @@ await sheet.getByRole("button", { name: "배경 음악 끄기" }).click();
 await a.waitForTimeout(700);
 p = await probe(a);
 check("끄면 서서히 줄이고 멈춘다", p.state === "suspended" && near(p.gain, 0, 0.01), p);
+check("끄면 소리 종류를 기본으로 돌린다", p.session === "auto", p);
 check("끄면 크기 막대가 숨는다", !(await slider.isVisible()));
 check("끈 것은 이 기기에 남는다", (await a.evaluate(() => localStorage.getItem("dungji:bgm"))) === "off");
 await a.waitForTimeout(600);
@@ -159,7 +174,7 @@ check("꺼진 동안 곡이 흐르지 않는다", Math.abs(frozen - p.time) < 0.
 await sheet.getByRole("button", { name: "배경 음악 켜기" }).click();
 await a.waitForTimeout(900);
 p = await probe(a);
-check("켜기를 누르면 그 손짓으로 바로 흐른다", p.state === "running" && near(p.gain, 0.64), p);
+check("켜기를 누르면 그 손짓으로 바로 흐른다", p.state === "running" && near(p.gain, 0.64) && p.session === "playback", p);
 check("다시 켜면 곡이 멈춘 자리에서 이어진다(처음부터 다시 받지 않는다)", p.time > before && songAsked.n === 1, { before, now: p.time, asked: songAsked.n });
 
 // ── 화면이 안 보일 때 ──
@@ -172,11 +187,11 @@ const setVisible = (page, v) =>
 await setVisible(a, false);
 await a.waitForTimeout(700);
 p = await probe(a);
-check("화면이 안 보이면 멈춘다", p.state === "suspended", p);
+check("화면이 안 보이면 멈추고 소리 종류도 기본으로", p.state === "suspended" && p.session === "auto", p);
 await setVisible(a, true);
 await a.waitForTimeout(900);
 p = await probe(a);
-check("다시 보이면 이어서 흐른다", p.state === "running" && near(p.gain, 0.64), p);
+check("다시 보이면 이어서 흐른다", p.state === "running" && near(p.gain, 0.64) && p.session === "playback", p);
 // 브라우저의 값으로 되돌린다(고정해 두면 다시 열 때도 보이는 것으로 읽혀 화면이 방을 새로 받다가 끊긴다)
 await a.evaluate(() => {
   delete document.visibilityState;
@@ -192,7 +207,7 @@ await a.waitForTimeout(3200);
 await gear.click();
 await a.waitForTimeout(1200);
 p = await probe(a);
-check("꺼 두었으면 다시 열어 눌러도 소리 판을 만들지 않는다", p.ctxs === 0, p);
+check("꺼 두었으면 다시 열어 눌러도 소리 판을 만들지 않는다(소리 종류도 그대로)", p.ctxs === 0 && p.session === "auto", p);
 check("꺼 두었으면 곡 파일도 받지 않는다", songAsked.n === 0, songAsked);
 await sheet.getByRole("button", { name: "배경 음악 켜기" }).click();
 await a.waitForTimeout(2600);
@@ -213,16 +228,20 @@ if (ENGINE === "chromium") {
   const ring = b.getByRole("alertdialog", { name: "하늘님의 전화" });
   check("상대에게 전화가 온다", await visible(ring, 8000));
   await a.waitForTimeout(500);
-  check("거는 동안 건 쪽 음악이 멈춘다", (await probe(a)).state === "suspended");
-  check("울리는 동안 받는 쪽 음악이 멈춘다", (await probe(b)).state === "suspended");
+  p = await probe(a);
+  check("거는 쪽은 소리 종류를 기본으로 돌린 뒤 마이크를 연다", p.mic === "auto", p);
+  check("거는 동안 건 쪽 음악이 멈춘다", p.state === "suspended" && p.session === "auto", p);
+  p = await probe(b);
+  check("울리는 동안 받는 쪽 음악이 멈춘다", p.state === "suspended" && p.session === "auto", p);
   await ring.getByRole("button", { name: "받기" }).click();
   await a.getByText(/바다님과 통화 중/).waitFor({ timeout: 15000 }).catch(() => undefined);
   check("통화 중에도 멈춰 있다", (await probe(a)).state === "suspended" && (await probe(b)).state === "suspended");
+  check("받는 쪽도 기본 종류에서 마이크를 연다", (await probe(b)).mic === "auto");
   await a.getByRole("button", { name: "끊기" }).click();
   await visible(b.getByText("통화가 끝났어요"), 5000);
   await a.waitForTimeout(1500);
   const [pa, pb] = [await probe(a), await probe(b)];
-  check("끊으면 둘 다 다시 흐른다", pa.state === "running" && pb.state === "running" && near(pa.gain, 0.64) && near(pb.gain, 0.25), { pa, pb });
+  check("끊으면 둘 다 다시 흐른다(음악 재생 종류로)", pa.state === "running" && pb.state === "running" && near(pa.gain, 0.64) && near(pb.gain, 0.25) && pa.session === "playback" && pb.session === "playback", { pa, pb });
 }
 
 // ── 낮 화면·넓은 화면의 설정 줄 ──

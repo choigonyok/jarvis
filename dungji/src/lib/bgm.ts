@@ -1,10 +1,12 @@
 // 블라썸의 배경 음악: 블라썸 안(로그인한 뒤)에서 재즈 한 곡(1분)을 되풀이해 조용히 튼다. 현관에서는 틀지 않는다.
 // 브라우저는 사람이 화면을 만지기 전에는 소리를 내지 못하게 하니, 첫 손짓(누르기·키)에 시작한다.
-// 웹 오디오로 튼다: 이음새 없이 되풀이되고, 아이폰에서도 크기를 바꿀 수 있고(오디오 태그의 volume 은 아이폰에서 늘 1),
-// 아이폰의 무음 스위치를 따른다. 화면이 안 보이거나(콘솔의 다른 칸에 가 있을 때도) 통화가 울리거나 이어져 있으면 멈춘다.
+// 웹 오디오로 튼다: 이음새 없이 되풀이되고, 아이폰에서도 크기를 바꿀 수 있다(오디오 태그의 volume 은 아이폰에서 늘 1).
+// 흐르는 동안만 아이폰의 소리 종류를 '음악 재생'으로 바꿔 무음 모드에서도 들린다(./audio-session).
+// 화면이 안 보이거나(콘솔의 다른 칸에 가 있을 때도) 통화가 울리거나 이어져 있으면 멈춘다.
 // 켜고 끄기와 크기는 이 기기에 남는다(설정의 '이 기기'). 처음에는 켜져 있다.
 
 import { useEffect, useSyncExternalStore } from "react";
+import { audioSession } from "./audio-session";
 import { useCall } from "./call";
 import { inSight, onSight } from "./embed";
 
@@ -124,6 +126,7 @@ function unlock(e: Event) {
 /** 손짓 안에서 소리 판을 만들고 깨운다(아이폰은 손짓 안에서 불러야 풀린다). */
 function wake() {
   if (!want()) return disarm();
+  audioSession("playback");
   try {
     if (!ctx || ctx.state === "closed") {
       ctx = new AudioContext();
@@ -148,6 +151,7 @@ function sync() {
   }
   if (!ctx || !gain || ctx.state === "closed") return arm();
   clearTimeout(quiet);
+  audioSession("playback");
   if (ctx.state !== "running") {
     // 다른 앱으로 갔다 오거나 전화가 끼어들면(아이폰의 interrupted) 다시 손짓이 있어야 깨어날 수 있다
     arm();
@@ -185,9 +189,9 @@ function sync() {
   );
 }
 
-/** 서서히 줄이고 소리 판을 재운다(재우면 곡의 자리가 그대로 남아 다시 켜면 이어서 흐른다). */
+/** 서서히 줄이고 소리 판을 재운다(재우면 곡의 자리가 그대로 남아 다시 켜면 이어서 흐른다). 소리 종류도 기본으로 돌린다. */
 function fadeOut() {
-  if (!ctx || !gain || ctx.state !== "running") return;
+  if (!ctx || !gain || ctx.state !== "running") return audioSession("auto");
   const c = ctx;
   const g = gain;
   const now = c.currentTime;
@@ -197,7 +201,11 @@ function fadeOut() {
   clearTimeout(quiet);
   quiet = setTimeout(
     () => {
-      if (!want() && ctx === c && c.state === "running") void c.suspend().catch(() => undefined);
+      if (!want() && ctx === c && c.state === "running")
+        void c.suspend().then(
+          () => !want() && audioSession("auto"),
+          () => undefined,
+        );
     },
     FADE_OUT * 1000 + 80,
   );
