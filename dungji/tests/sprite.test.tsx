@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { COLORS, DEFAULT_OUTFITS, lookProblem, OUTFIT_FILLS, wearDef, type Look } from "../shared/look";
 import type { CharView, Pose } from "../src/life/char";
-import { SpriteCharacter } from "../src/life/sprite";
+import { LIE_TILT, SpriteCharacter } from "../src/life/sprite";
 
 type Pt = [number, number];
 type CharMeta = {
@@ -105,6 +105,8 @@ describe("손으로 그린 사람: 누운 그림과 모자", () => {
         const body = image(svg, `/chars/${c}/lie-${side}-color_palesky.png`);
         expect(body, `${c} ${side}`).toEqual({ x: 0, y: 0, w: m.lie[side].w, h: m.lie[side].h });
         expect(svg.includes("scale(-"), `${c} ${face}`).toBe(flipped);
+        // 머리 가운데를 축으로 베개에 기대게 돌린다: 뒤집은 그림은 반대로 돌려 같은 자세
+        expect(svg, `${c} ${face}`).toContain(`rotate(${flipped ? -LIE_TILT : LIE_TILT})`);
         // 머리 가운데가 원점에 오게 옮긴다
         expect(svg).toContain(`translate(${-m.lie[side].head[0]} ${-m.lie[side].head[1]})`);
         const hat = image(svg, `/hats/santa/lie-${side}.png`);

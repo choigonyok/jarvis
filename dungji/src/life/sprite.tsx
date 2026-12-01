@@ -79,6 +79,11 @@ const WEAR_ART: Record<string, { dir: string; ears?: boolean } & Partial<Record<
 };
 /** 그림 1px 의 방 화면 길이: 모든 캐릭터가 한 비율로 줄어 있어 하나다(고양이 앞모습 881px 가 방에서 38) */
 const S = 38 / 881;
+/**
+ * 누운 그림을 머리 가운데를 축으로 돌리는 각도(도, 얼굴·뒤통수 그림 기준). 음수면 발 쪽이 내려가 상체가 서서
+ * 베개에 기대 앉은 듯 보인다. 뒤집어 쓰는 방향은 반대로 돌려 네 방향이 같은 자세다.
+ */
+export const LIE_TILT = -15;
 /** 누운 머리 가운데의 높이: 자리 높이(요 위)에서 베개 두께와 머리 반지름만큼 위, 베개에 조금 묻힌다(방 단위) */
 const HEAD_Z = 0.34;
 /** 누운 머리 가운데를 자리(베개 가운데)에서 머리맡 쪽으로 옮기는 거리(방 단위): 머리는 베개 안쪽에, 몸은 요 위에 */
@@ -232,7 +237,8 @@ export function SpriteCharacter({ v }: { v: CharView }) {
 }
 
 /**
- * 침대에서 자는 사람: 누운 그림의 머리 가운데를 베개 위(자리에서 머리맡 쪽, 베개 두께와 머리 반지름만큼 위)에 놓는다.
+ * 침대에서 자는 사람: 누운 그림의 머리 가운데를 베개 위(자리에서 머리맡 쪽, 베개 두께와 머리 반지름만큼 위)에 놓고,
+ * 그 점을 축으로 LIE_TILT 만큼 돌려 베개에 기댄 자세로 둔다(모자·안경도 같이 돈다).
  * 보는 쪽(발 쪽)이 왼쪽 아래면 얼굴 그림, 오른쪽 아래면 그것을 뒤집어, 오른쪽 위면 뒤통수 그림, 왼쪽 위면 그것을 뒤집어 쓴다.
  * 그림에 눈을 감은 얼굴이 들어 있다.
  */
@@ -243,7 +249,7 @@ function SleepingSprite({ v }: { v: CharView }) {
   const m = metaOf(v.look.char).lie[side];
   const color = COLORS[v.look.color] ? v.look.color : "color_cream";
   const [hx, hy] = proj(v.x - Math.cos(v.face) * HEAD_BACK, v.y - Math.sin(v.face) * HEAD_BACK, v.z + HEAD_Z);
-  const place = `translate(${hx.toFixed(2)} ${hy.toFixed(2)}) scale(${flip ? -S : S} ${S}) translate(${-m.head[0]} ${-m.head[1]})`;
+  const place = `translate(${hx.toFixed(2)} ${hy.toFixed(2)}) rotate(${flip ? -LIE_TILT : LIE_TILT}) scale(${flip ? -S : S} ${S}) translate(${-m.head[0]} ${-m.head[1]})`;
   return (
     <g opacity={v.fade ?? 1}>
       <g transform={place}>
