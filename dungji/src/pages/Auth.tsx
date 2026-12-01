@@ -19,18 +19,22 @@ import { EntryScene } from "./entry-scene";
 /** 처음 보는 계정이 돌아왔을 때 판의 제목 */
 const HI: Record<Provider, string> = { naver: "네이버로 확인했어요", google: "Google 계정으로 확인했어요" };
 
-/** 네이버·Google 에 다녀온 뒤 서버가 주소에 붙여 보내는 까닭(worker/oauth.ts 의 back). cancel 은 말없이 돌아온다. */
-function noteOf(why: string, via: Provider | null) {
-  if (!via) return "";
+/** 단추 위의 한 줄 알림. bad 면 잘못된 일(빨강 상자, 바로 읽힌다), 아니면 안내(옅은 상자). */
+type Note = { text: string; bad: boolean } | null;
+
+/** 네이버·Google 에 다녀온 뒤 서버가 주소에 붙여 보내는 까닭(worker/oauth.ts 의 back). cancel 은 말없이 돌아온다.
+ *  준비 중(off)과 쓰던 블라썸 없음(nobody)은 잘못이 아니라 안내다. */
+function noteOf(why: string, via: Provider | null): Note {
+  if (!via) return null;
   const t = PROVIDER_TEXT[via];
-  const notes: Record<string, string> = {
-    off: `${t.by} 들어오기는 아직 준비 중이에요.`,
-    expired: `${t.name}에 다녀오는 사이 시간이 지났어요. 한 번 더 눌러 주세요.`,
-    fail: `${t.name}에서 확인하지 못했어요. 잠시 뒤에 다시 해 주세요.`,
-    taken: `이 ${t.name} 계정은 이미 다른 블라썸 계정에 이어져 있어요.`,
-    nobody: `이 ${t.name} 계정으로 쓰던 블라썸은 없어요. 처음이라면 아래 단추로 새로 시작해 주세요.`,
+  const notes: Record<string, Note> = {
+    off: { text: `${t.by} 들어오기는 아직 준비 중이에요.`, bad: false },
+    expired: { text: `${t.name}에 다녀오는 사이 시간이 지났어요. 한 번 더 눌러 주세요.`, bad: true },
+    fail: { text: `${t.name}에서 확인하지 못했어요. 잠시 뒤에 다시 해 주세요.`, bad: true },
+    taken: { text: `이 ${t.name} 계정은 이미 다른 블라썸 계정에 이어져 있어요.`, bad: true },
+    nobody: { text: `이 ${t.name} 계정으로 쓰던 블라썸은 없어요. 처음이라면 아래 단추로 새로 시작해 주세요.`, bad: false },
   };
-  return notes[why] ?? "";
+  return notes[why] ?? null;
 }
 
 /** 로그인을 시작하는 주소: 들어간 뒤 볼 이웃 블라썸과 초대 코드를 들고 간다. */
@@ -133,7 +137,7 @@ export function AuthPage({
   const [mark] = useState(takeOauthMark);
   /** 네이버·Google 에서 방금 확인한 처음 보는 계정(별명). undefined 면 묻는 중. */
   const [pending, setPending] = useState<{ provider: Provider; nickname: string } | null | undefined>(mark.why === "new" ? undefined : null);
-  const [note, setNote] = useState(noteOf(mark.why, mark.via));
+  const [note, setNote] = useState<Note>(() => noteOf(mark.why, mark.via));
   /** 초대 코드 칸을 열었나(초대 링크로 온 사람은 이미 코드가 있다) */
   const [asking, setAsking] = useState(false);
   const [code, setCode] = useState("");
@@ -222,11 +226,11 @@ export function AuthPage({
         if (!on) return;
         setPending(null);
         if (err instanceof ApiError && err.code === "offline") {
-          setNote("인터넷에 연결되지 않았어요. 연결되면 이어서 할게요.");
+          setNote({ text: "인터넷에 연결되지 않았어요. 연결되면 이어서 할게요.", bad: true });
           window.addEventListener(
             "online",
             () => {
-              setNote("");
+              setNote(null);
               setPending(undefined);
             },
             { once: true },
@@ -241,12 +245,12 @@ export function AuthPage({
 
   function leavePending(why = "") {
     void del("/auth/pending").catch(() => undefined);
-    setNote(why);
+    setNote(why ? { text: why, bad: true } : null);
     setPending(null);
   }
 
   return (
-    <div className={`entry${pending !== null ? " is-form" : ""}${coding ? " is-code" : ""}`}>
+    <div className={`entry${pending !== null ? " is-form" : ""}${coding ? " is-code" : ""}${pending === null && note ? " has-note" : ""}`}>
       <div className="entry-side">
         <Logo className="entry-brand" />
         <EntryScene />
@@ -298,6 +302,13 @@ export function AuthPage({
               ) : fixing ? (
                 // 이미 함께 사는 사람이 쓴 링크를 다시 열어도 여기로 온다(짝이 되면 코드가 지워진다): 그대로 들어오면 된다고도 말한다
                 lookup.at !== "found" && <p className="entry-sub is-keep">코드를 고쳐 적거나, 상대에게 새 링크를 받아 주세요. 이미 함께 살고 있다면 아래 단추로 그대로 들어오면 돼요.</p>
+              ) : location.pathname.startsWith("/h/") ? (
+                // 블라썸 주소(이웃이 보낸 링크, 다른 기기에서 연 우리 블라썸)로 왔다: 들어오면 단추가 그 주소로 데려간다
+                <p className="entry-sub">
+                  이 블라썸을 보려면 먼저 들어와 주세요.
+                  <br />
+                  블라썸은 둘이 꾸미고 돌보는 작은 방이에요.
+                </p>
               ) : (
                 <p className="entry-sub">
                   둘이 꾸미고 돌보는 작은 방이에요.
@@ -308,8 +319,8 @@ export function AuthPage({
               <div className="entry-actions">
                 {inApp && shown.length > 0 && <InAppNote inApp={inApp} onOpen={openOutside} />}
                 {note && (
-                  <p className="entry-note is-bad" role="alert">
-                    {note}
+                  <p className={`entry-note${note.bad ? " is-bad" : ""}`} role={note.bad ? "alert" : "status"}>
+                    {note.text}
                   </p>
                 )}
                 {coding && (

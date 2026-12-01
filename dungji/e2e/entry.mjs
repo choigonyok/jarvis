@@ -176,12 +176,28 @@ check(
 );
 await entry(a, "/h/abc234");
 check("이웃 둥지 주소로 온 사람: 들어간 뒤 그 둥지로 가게 단추가 주소를 들고 간다", (await hrefOf(a, "네이버로 시작하기")).searchParams.get("next") === "/h/abc234");
+check("블라썸 주소로 온 사람에게는 그 블라썸을 보려면 들어오라고 한다", await visible(a.getByText("이 블라썸을 보려면 먼저 들어와 주세요.")));
 
 // ── 다녀온 까닭 ──
 await entry(a, "/?oauth=fail&via=naver");
 check("네이버에서 확인하지 못하면 카드에 까닭, 주소의 표시는 지운다", (await visible(a.getByRole("alert").filter({ hasText: "네이버에서 확인하지 못했어요." }))) && !new URL(a.url()).searchParams.has("oauth"), a.url());
 await entry(a, "/?oauth=cancel&via=google");
 check("그만두고 돌아오면 말없이", (await a.getByRole("alert").count()) === 0);
+await entry(a, "/?oauth=nobody&via=naver");
+const nobody = a.locator(".entry-note");
+check(
+  "쓰던 블라썸이 없다는 말은 잘못이 아니라 안내(빨강 상자가 아니다)",
+  (await visible(nobody.filter({ hasText: "쓰던 블라썸은 없어요." }))) && !(await nobody.evaluate((el) => el.classList.contains("is-bad"))) && (await nobody.getAttribute("role")) === "status",
+);
+
+// 낮은 폰에서 다녀온 까닭이 뜨면 그림을 줄이고 부제를 접어 두 단추가 첫 화면에 남는다
+for (const size of [{ width: 375, height: 553 }, { width: 320, height: 568 }]) {
+  const low = await fresh(size);
+  await entry(low, "/?oauth=fail&via=naver");
+  const m = await low.evaluate(() => ({ fold: Math.max(...[...document.querySelectorAll(".entry-oauth")].map((b) => b.getBoundingClientRect().bottom)) <= innerHeight, sub: document.querySelector(".entry-sub")?.getBoundingClientRect().height ?? 0 }));
+  check(`낮은 폰(${size.width}×${size.height})에 다녀온 까닭이 뜨면 두 단추가 첫 화면에, 부제는 접힌다`, m.fold && m.sub === 0, m);
+  await low.context().close();
+}
 
 // ── jarvis 안(프레임)에서 열린 현관 ──
 await a.route(`${BASE}/frame-test`, (route) => route.fulfill({ contentType: "text/html", body: `<!doctype html><iframe src="/" style="width:390px;height:844px;border:0"></iframe>` }));
@@ -378,11 +394,13 @@ for (const [name, size, split] of [
         stacked: scene.bottom <= panel.top + 1,
         // 해는 그림 뒤 가운데
         sun: ((s) => Math.abs(s.left + s.width / 2 - (scene.left + scene.width / 2)) < 2)(box(".entry-sun")),
+        // 포커스 링과 단추 사이의 띠는 단추가 놓인 바탕의 색(카드 위에서는 카드 색, 폰의 바탕 위에서는 바탕 색)
+        ring: ((cs) => cs.getPropertyValue("--ring-gap").trim() === cs.getPropertyValue("--glass").trim())(getComputedStyle(document.querySelector(".entry-oauth"))),
       };
     });
     check(
-      `${name} ${path}: 옆으로 넘치지 않고, 누르는 것은 44px, 두 단추는 같은 너비로 첫 화면에, ${split ? "카드가 그림의 오른쪽 아래를 덮는다" : "그림은 위"}`,
-      m.over <= 0 && m.small.length === 0 && m.wide && m.fold && m.sun && (split ? m.float : m.stacked),
+      `${name} ${path}: 옆으로 넘치지 않고, 누르는 것은 44px, 두 단추는 같은 너비로 첫 화면에, ${split ? "카드가 그림의 오른쪽 아래를 덮는다(포커스 띠는 카드 색)" : "그림은 위"}`,
+      m.over <= 0 && m.small.length === 0 && m.wide && m.fold && m.sun && (split ? m.float && m.ring : m.stacked && !m.ring),
       m,
     );
     await p.context().close();
