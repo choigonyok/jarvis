@@ -103,10 +103,13 @@ check("방침과 약관 링크", (await hrefOf(a, "개인정보처리방침")).p
 await a.getByRole("button", { name: "초대 코드로 들어가기" }).click();
 const codeBox = a.getByLabel("초대 코드");
 check("초대 코드 칸이 열리고 손이 간다", (await visible(codeBox)) && (await codeBox.evaluate((el) => el === document.activeElement)));
+await a.waitForTimeout(500);
+const coding = await a.evaluate(() => ({ sub: getComputedStyle(document.querySelector(".entry-sub")).display, scene: Math.round(document.querySelector(".entry-scene").getBoundingClientRect().width) }));
+check("폰에서 코드를 적는 동안 부제를 접고 그림을 줄인다(칸과 단추가 키보드 위로)", coding.sub === "none" && coding.scene <= 232, coding);
 await codeBox.fill("zzz999");
 check(
-  "없는 코드는 찾지 못했다고 하고, 단추는 코드를 들고 가지 않는다",
-  (await visible(a.getByText("이 코드로는 블라썸을 찾지 못했어요."))) && !(await hrefOf(a, "네이버로 시작하기")).searchParams.has("invite"),
+  "없는 코드는 찾지 못했다고 하고(칸도 잘못으로 표시), 단추는 코드를 들고 가지 않는다",
+  (await visible(a.getByText("이 코드로는 블라썸을 찾지 못했어요."))) && (await codeBox.getAttribute("aria-invalid")) === "true" && !(await hrefOf(a, "네이버로 시작하기")).searchParams.has("invite"),
 );
 await a.getByRole("button", { name: "초대 코드 없이 들어가기" }).click();
 check("칸을 닫으면 처음대로", (await a.locator(".entry-panel input").count()) === 0 && (await visible(a.getByRole("button", { name: "초대 코드로 들어가기" }))));
@@ -168,6 +171,24 @@ await o.waitForTimeout(700);
 await o.locator(".entry-scene.is-ready").waitFor({ timeout: 8000 });
 check("나가면 현관으로", (await visible(o.getByRole("link", { name: "네이버로 시작하기" }))) && (await o.request.get(`${BASE}/api/me`).then((r) => r.json())).me === null);
 await o.context().close();
+
+// ── 찾은 초대 코드: 칸 아래 초대장 한 장, 손은 첫 단추로(폰은 키보드가 내려간다), 단추가 그 코드를 들고 간다 ──
+const ownCode = db.prepare("SELECT invite_code FROM couples WHERE name = ?").get(`현관 둥지 ${tag}`)?.invite_code;
+const f = await fresh();
+await entry(f);
+await f.getByRole("button", { name: "초대 코드로 들어가기" }).click();
+await f.getByLabel("초대 코드").fill(String(ownCode).toLowerCase());
+const slip = f.locator(".entry-slip");
+const slipText = (await visible(slip)) ? await slip.innerText() : "";
+check("찾은 코드는 칸 아래 초대장 한 장(블라썸 이름, 누가 불렀는지)", slipText.includes(`현관 둥지 ${tag}`) && slipText.includes("불렀어요."), slipText);
+await f.waitForTimeout(300);
+check(
+  "찾으면 손이 첫 단추로 가고, 단추가 그 코드를 들고 간다",
+  (await f.evaluate(() => document.activeElement?.textContent?.trim())) === "네이버로 시작하기" && (await hrefOf(f, "네이버로 시작하기")).searchParams.get("invite") === ownCode,
+  ownCode,
+);
+check("찾은 코드 칸은 잘못으로 표시하지 않는다", (await f.getByLabel("초대 코드").getAttribute("aria-invalid")) === null);
+await f.context().close();
 
 // ── jarvis 사람의 설정: 네이버·Google 을 이으면 밖에서도 ──
 const j = await fresh();

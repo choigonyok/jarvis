@@ -783,6 +783,7 @@ body.sheet-open {
     width: min(372px, calc(100% + 30px), 46svh);
     margin-top: clamp(16px, 5.5svh, 50px);
     opacity: 0;
+    transition: width 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .entry-scene.is-ready {
     opacity: 1;
@@ -968,9 +969,72 @@ body.sheet-open {
     outline: none;
   }
 
-  /* 처음 보는 계정의 판: 어떻게 시작할지 고르고 이름을 적는다. 폰에서는 그림을 줄이고 판을 띄운다. */
-  .entry.is-form .entry-scene {
+  /* 처음 보는 계정의 판(어떻게 시작할지 고르고 이름을 적는다)과 초대 코드를 적는 동안: 폰에서는 그림을 줄여
+     칸과 단추를 위로 올린다. 코드를 적는 동안은 부제도 접는다(키보드가 올라와도 칸과 알림이 그 위에 남게). */
+  .entry.is-form .entry-scene,
+  .entry.is-code .entry-scene {
     width: min(232px, 60%, 30svh);
+  }
+  @media (width < 48rem) {
+    .entry.is-code .entry-sub {
+      display: none;
+    }
+    /* 칸 묶음은 제목 바로 아래부터: 알림(초대장·오류)이 자라도 칸은 제자리에 있고 단추가 아래로 밀린다 */
+    .entry.is-code .entry-actions {
+      margin-top: 0;
+    }
+  }
+  /* 찾은 초대장 한 장: 흰 카드에 표 아이콘. 누를 것이 아니라서 등불색을 쓰지 않는다. 흰 판 안에서는 옅은 바탕. */
+  .entry-slip {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    width: 100%;
+    margin-top: 8px;
+    padding: 12px 14px;
+    border: 1px solid var(--edge);
+    border-radius: 14px;
+    background: var(--glass);
+    text-align: left;
+  }
+  .entry-slip > svg {
+    flex: none;
+    margin-top: 2px;
+    color: var(--dim);
+  }
+  .entry-slip p {
+    min-width: 0;
+    margin: 0;
+  }
+  .entry-slip-home {
+    display: block;
+    color: var(--foreground);
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  .entry-slip-by {
+    display: block;
+    margin-top: 2px;
+    color: var(--dim);
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .entry-card .entry-slip {
+    border-color: transparent;
+    background: var(--well);
+  }
+  /* 초대 링크로 온 사람의 큰 제목 아래: 초대장이나 한 줄 */
+  .entry-invited {
+    width: 100%;
+  }
+  .entry-invited .entry-sub {
+    margin-inline: auto;
+  }
+  .entry-invited .entry-slip {
+    margin-top: 14px;
   }
   .entry-card {
     width: 100%;
@@ -1061,10 +1125,13 @@ body.sheet-open {
   .entry-input[aria-invalid="true"] {
     border-color: var(--reject);
   }
+  /* 여섯 글자는 칸 가운데. 글자 사이 간격은 마지막 글자 뒤에도 붙어서 그만큼 왼쪽을 더 띄운다. */
   .entry-input.is-code {
+    padding-left: calc(14px + 0.32em);
     font-size: 19px;
     font-weight: 700;
     letter-spacing: 0.32em;
+    text-align: center;
     text-transform: uppercase;
   }
   /* 브라우저가 채워 넣은 칸도 같은 바탕(브라우저의 노랑·파랑을 안쪽 그림자로 덮는다) */
@@ -1173,6 +1240,9 @@ body.sheet-open {
       width: min(372px, calc(100% + 30px), 36svh);
       margin-top: 18px;
     }
+    .entry.is-code .entry-scene {
+      width: min(232px, 60%, 22svh);
+    }
     .entry-title {
       margin-top: 16px;
       font-size: 28px;
@@ -1214,9 +1284,17 @@ body.sheet-open {
       height: 30px;
     }
     .entry-scene,
-    .entry.is-form .entry-scene {
+    .entry.is-form .entry-scene,
+    .entry.is-code .entry-scene {
       width: min(100%, 720px, 78svh);
       margin: 0;
+    }
+    .entry-slip {
+      border-color: transparent;
+      background: var(--well);
+    }
+    .entry-invited .entry-sub {
+      margin-inline: 0;
     }
     .entry-panel {
       position: relative;
