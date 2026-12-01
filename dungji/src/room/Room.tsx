@@ -12,8 +12,10 @@ import { isOn, toggleOf } from "../../shared/toggles";
 import { ActorNode } from "../life/Actor";
 import { DRAWN } from "../life/char";
 import { occupantBounds, type Spot } from "../life/spots";
+import { COLORS } from "../../shared/look";
 import type { Stage } from "../life/stage";
 import { PeddlerStall, PresentBox } from "./extras";
+import { actorBox, bodyBox, planGhosts, screenBox, screenHull, touches, type Ghost, type Layer, type Pt } from "./ghosts";
 import { HOLD_MS, holdSlop } from "./hold";
 import { Flat, FLOOR_FRAME, leftWallFrame, proj, pts, RIGHT_WALL_FRAME, roomBox, shade, unproj, WALL_H } from "./iso";
 import { asTurn, type Turn } from "./model";
@@ -184,6 +186,13 @@ const noLayout = () => () => undefined;
 /** 바닥에 선 사람의 자리 표(물건이 아니다) */
 const NOBODY: ItemView = { id: "", key: "", place: "room", x: 0, y: 0, turn: 0, wall: null };
 const emptyLayout: { id: string; x: number; y: number; seat: Spot | null }[] = [];
+
+/** 실루엣의 색: 사람은 옷장에서 고른 몸 색과 그 테두리 색, 동물은 크림 */
+function ghostTone(v: { look: { color: string }; pet?: unknown } | null) {
+  if (!v || v.pet) return { fill: "#F6ECDF", line: "#B3A089" };
+  const c = COLORS[v.look.color] ?? COLORS.color_cream;
+  return { fill: c.base, line: c.shade };
+}
 
 /** 뒤에 있는 것부터 그리는 순서(서로 가리는 순서). */
 function depthSort(list: FloorEntry[]) {
@@ -478,6 +487,10 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
   const cleanliness = home.cleanliness;
   const flies = home.dirt.length >= 10;
 
+  /** 물건 그림 묶음의 id(앉은 사람 사이로 나뉜 물건은 조각마다): 실루엣의 mask 가 <use> 로 그 모양을 빌린다 */
+  const arts = new Map<string, string[]>();
+  const artId = (key: string) => `${uid}-art-${key}`;
+
   const actorNode = (id: string, mode: "full" | "draw" | "hit" = "full") => {
     const who = people[id];
     return stage ? <ActorNode key={`actor-${mode}-${id}`} stage={stage} id={id} label={who?.label ?? "사람"} tag={who?.tag} light={who?.light} onTap={onActor} mode={mode} /> : null;
@@ -488,6 +501,7 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
     if (e.present) {
       const p = (home.presents ?? []).find((q) => q.id === e.present);
       if (!p) return null;
+      arts.set(`present-${p.id}`, [artId(`present-${p.id}`)]);
       const open = () => onPresent?.(p.id);
       return (
         <g
@@ -508,12 +522,15 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
             open();
           }}
         >
-          <PresentBox x={p.x} y={p.y} toMe={p.toMe} />
+          <g id={artId(`present-${p.id}`)}>
+            <PresentBox x={p.x} y={p.y} toMe={p.toMe} />
+          </g>
         </g>
       );
     }
     if (e.peddler && home.peddler) {
       const at = { x: Math.round(e.x - 0.1), y: Math.round(e.y - 0.1) };
+      arts.set("peddler", [artId("peddler")]);
       return (
         <g
           key="peddler"
@@ -533,7 +550,9 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
             onPeddler?.();
           }}
         >
-          <PeddlerStall x={at.x} y={at.y} sky={home.peddler.sky} />
+          <g id={artId("peddler")}>
+            <PeddlerStall x={at.x} y={at.y} sky={home.peddler.sky} />
+          </g>
         </g>
       );
     }
@@ -554,9 +573,10 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
     let art: ReactNode;
     if (sitters?.length) {
       const split = drawItemSplit(e.item.key, ctx, asTurn(e.turn), sitters.map((s) => ({ b: occupantBounds(s.spot), cover: TUCK ? s.spot.cover : undefined })));
+      arts.set(e.item.id, split.parts.map((_, k) => artId(`${e.item.id}-${k}`)));
       art = split.parts.map((part, k) => (
         <Fragment key={k}>
-          <g transform={`translate(${tx} ${ty})`}>{part}</g>
+          <g id={artId(`${e.item.id}-${k}`)} transform={`translate(${tx} ${ty})`}>{part}</g>
           {k < split.order.length && actorNode(sitters[split.order[k]].id, "draw")}
         </Fragment>
       ));
@@ -566,13 +586,15 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
           {TUCK && sitters.map((s) => (s.spot.lump ? <Lump key={`lump-${s.id}`} spot={s.spot} /> : null))}
         </>
       );
-    } else
+    } else {
+      if (!ghost) arts.set(e.item.id, [artId(e.item.id)]);
       art = (
-        <g transform={`translate(${tx} ${ty})`}>
+        <g id={ghost ? undefined : artId(e.item.id)} transform={`translate(${tx} ${ty})`}>
           {!ghost && <HitBox itemKey={e.item.key} />}
           <FloorArt itemKey={e.item.key} turn={asTurn(e.turn)} ctx={ctx} />
         </g>
       );
+    }
     return (
       <g
         key={(ghost ? "ghost-" : "") + e.item.id}
@@ -710,6 +732,44 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
   const sorted = depthSort(floorItems);
   const drawn = standing.length || extras.length ? depthSort([...floorItems, ...standing, ...extras]) : sorted;
   const hidden = useMemo(() => hiddenItems(placedList), [placedList]);
+
+  // 물건 뒤에 간 사람·동물(src/room/ghosts.ts): 그리는 차례에서 사람보다 뒤에 오는 물건이 몸을 가리면, 그 물건 바로 다음에
+  // 가려진 몸을 그 물건의 그림 모양 안에서만 옅은 실루엣으로 다시 그린다. 그 물건보다 앞에 선 것(다른 물건, 사람)은 그 뒤에
+  // 그리니 실루엣도 덮는다. 꾸미는 동안은 사람이 없다.
+  const itemNodes = drawn.map((e) => itemNode(e));
+  const layerOf = (e: FloorEntry): Layer => {
+    if (e.actor) return { ids: [], box: [0, 0, 0, 0], hull: [], actor: e.actor };
+    const h = e.present ? 0.8 : e.peddler ? 2 : (itemDef(e.item.key)?.h ?? 1);
+    const ids = arts.get(e.present ? `present-${e.present}` : e.peddler ? "peddler" : e.item.id) ?? [];
+    const sitters = e.present || e.peddler ? undefined : seated.get(e.item.id)?.map((s) => s.id);
+    return { ids, box: screenBox(e.x, e.y, e.w, e.d, h, 10), hull: screenHull(e.x, e.y, e.w, e.d, h), ...(sitters ? { sitters } : {}) };
+  };
+  const ghostsAfter: Ghost[][] =
+    stage && !editing
+      ? planGhosts(drawn.map(layerOf), (id) => {
+          const a = actors.find((x) => x.id === id);
+          return a ? actorBox(a.x, a.y) : null;
+        })
+      : [];
+  const ghostIds = [...new Set(ghostsAfter.flat().map((g) => g.id))];
+  const ghostKey = (id: string) => id.replace(/[^\w-]/g, "");
+  const ghostNode = (g: Ghost) => {
+    const key = `${ghostKey(g.id)}-${ghostKey(g.occ[0])}`;
+    return (
+      <GhostGate key={`ghost-${key}`} stage={stage!} id={g.id} hull={g.hull}>
+        <mask id={`${uid}-gm-${key}`}>
+          <g filter={`url(#${uid}-solid)`}>
+            {g.occ.map((o) => (
+              <use key={o} href={`#${o}`} />
+            ))}
+          </g>
+        </mask>
+        <g className="actor-ghost" filter={`url(#${uid}-gf-${ghostKey(g.id)})`} mask={`url(#${uid}-gm-${key})`} pointerEvents="none" aria-hidden>
+          {actorNode(g.id, "draw")}
+        </g>
+      </GhostGate>
+    );
+  };
 
   return (
     <svg
@@ -882,8 +942,42 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
           );
         })}
 
-      {/* 가구와 사람 */}
-      {drawn.map((e) => itemNode(e))}
+      {/* 가구와 사람, 물건에 가려진 사람·동물의 실루엣(가린 물건 바로 다음에) */}
+      {ghostIds.length > 0 && (
+        <defs>
+          {/* 가린 물건의 모양: 칠한 곳은 희게, 그림자·빛 번짐처럼 옅은 곳(알파 0.75 아래)은 가린 것으로 치지 않는다 */}
+          <filter id={`${uid}-solid`} x="-5%" y="-5%" width="110%" height="110%" colorInterpolationFilters="sRGB">
+            <feComponentTransfer>
+              <feFuncR type="linear" slope={0} intercept={1} />
+              <feFuncG type="linear" slope={0} intercept={1} />
+              <feFuncB type="linear" slope={0} intercept={1} />
+              <feFuncA type="discrete" tableValues="0 0 0 1" />
+            </feComponentTransfer>
+          </filter>
+          {ghostIds.map((id) => {
+            const tone = ghostTone(stage!.view(id));
+            return (
+              <filter key={id} id={`${uid}-gf-${ghostKey(id)}`} x="-10%" y="-10%" width="120%" height="120%" colorInterpolationFilters="sRGB">
+                {/* 몸의 모양(발밑 그림자처럼 옅은 곳은 빼고), 그 둘레의 진한 테두리 한 줄(몸 밖으로만)과 옅게 칠한 속 */}
+                <feComponentTransfer in="SourceAlpha" result="solid">
+                  <feFuncA type="discrete" tableValues="0 1 1" />
+                </feComponentTransfer>
+                <feMorphology in="solid" operator="dilate" radius={1} result="fat" />
+                <feComposite in="fat" in2="solid" operator="out" result="ring" />
+                <feFlood floodColor={tone.line} floodOpacity={0.95} result="lineColor" />
+                <feComposite in="lineColor" in2="ring" operator="in" result="edge" />
+                <feFlood floodColor={tone.fill} floodOpacity={0.5} result="fillColor" />
+                <feComposite in="fillColor" in2="solid" operator="in" result="body" />
+                <feMerge>
+                  <feMergeNode in="edge" />
+                  <feMergeNode in="body" />
+                </feMerge>
+              </filter>
+            );
+          })}
+        </defs>
+      )}
+      {drawn.flatMap((_, j) => [itemNodes[j], ...(ghostsAfter[j] ?? []).map(ghostNode)])}
       {/* 앉거나 누운 사람을 누르는 곳: 물건 단추 바깥에 둬야 눌리고 화면 읽기에도 따로 나온다 */}
       {[...seated.values()].flat().map((s) => actorNode(s.id, "hit"))}
       {sorted.map((e) => needs(e))}
@@ -1128,6 +1222,16 @@ function Flower({ kind, x, y }: { kind: string; x: number; y: number }) {
  * 한 칸짜리 작은 물건(방석·간식 상자·스탠드·화분)의 보이지 않는 누르는 영역: 그 칸의 상자 윤곽, 높이는 적어도 0.6.
  * 넓은 가구(침대·소파)에는 붙이지 않는다 - 그 윤곽은 그림보다 훨씬 커서 뒤의 물건을 누르는 손가락을 가로챈다.
  */
+/** 실루엣을 그릴지 프레임마다 본다: 그 사람의 지금 몸 범위가 가린 물건의 윤곽과 겹칠 때만 그린다(src/room/ghosts.ts 의 bodyBox) */
+const GhostGate = memo(function GhostGate({ stage, id, hull, children }: { stage: Stage; id: string; hull: Pt[]; children: ReactNode }) {
+  const sub = useCallback((cb: () => void) => stage.subscribe(id, cb), [stage, id]);
+  const get = useCallback(() => {
+    const v = stage.view(id);
+    return Boolean(v && touches(bodyBox(v), hull));
+  }, [stage, id, hull]);
+  return useSyncExternalStore(sub, get) ? <g>{children}</g> : null;
+});
+
 function HitBox({ itemKey }: { itemKey: string }) {
   const def = itemDef(itemKey);
   if (!def || def.kind === "wall" || def.under || def.w * def.d !== 1) return null;
