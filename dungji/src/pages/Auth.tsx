@@ -443,7 +443,7 @@ function InviteSlip({ invite, children }: { invite: Invite; children?: ReactNode
 
 /**
  * 다른 계정 로그인 단추들. 페이지를 통째로 그쪽 로그인 화면으로 옮긴다. 색과 표시는 두 회사의 단추 안내를 따른다:
- * 네이버는 초록 바탕에 흰 N, Google 은 흰 바탕(밤에는 크림색)에 네 색 G 와 가는 테두리.
+ * 네이버는 초록 바탕에 흰 N, Google 은 흰 바탕과 가는 테두리(밤에는 Google 안내의 중립 회색 #F2F2F2)에 네 색 G.
  */
 function OauthButtons({ providers, invite }: { providers: readonly Provider[]; invite: string }) {
   return (

@@ -108,7 +108,8 @@
   --lamp: #f2d58c;
   --lamp-hover: #f6e0a6;
   --lamp-ink: #3b2c25;
-  --link: #f2d58c;
+  /* 밤의 글자 링크는 '나' 색과 같은 밝은 데님(낮에도 링크와 '나'가 같은 데님): 등불색은 지금 누를 것 하나에만 */
+  --link: #9db8e0;
   --clean: #e0a84a;
   --feather: #e8c27a;
   --badge: #e5675b;
@@ -896,11 +897,14 @@ body.sheet-open {
     width: 18px;
     height: 18px;
   }
+  /* 글자 단추: 가운데 정렬된 폰의 처음 화면에서는 가운데, 왼쪽 정렬된 카드(가입 카드, 패드부터의 카드)에서는 글 줄의 왼쪽
+     끝에 선다(안쪽 여백 12px 만큼 당겨 글자를 맞춘다). 누르는 곳은 44px 그대로. */
   .entry-link {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
+    width: fit-content;
     min-height: 44px;
     margin: 0 auto;
     padding: 0 12px;
@@ -939,6 +943,7 @@ body.sheet-open {
     text-align: left;
   }
   .entry-note.is-bad {
+    border: 1px solid color-mix(in oklab, var(--reject) 35%, transparent);
     background: color-mix(in oklab, var(--reject) 12%, transparent);
   }
   .entry-wait {
@@ -1021,6 +1026,9 @@ body.sheet-open {
     color: var(--dim);
     font-size: 13px;
     line-height: 1.45;
+  }
+  .entry-card .entry-link {
+    margin: 0 auto 0 -12px;
   }
   .entry-card .entry-slip {
     border-color: transparent;
@@ -1351,7 +1359,7 @@ body.sheet-open {
       padding-top: 32px;
     }
     .entry-link {
-      margin: 0 auto;
+      margin: 0 auto 0 -12px;
     }
     .entry-legal {
       justify-content: flex-start;
