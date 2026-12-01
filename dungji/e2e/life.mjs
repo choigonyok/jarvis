@@ -296,7 +296,19 @@ const closed = new Promise((ok) => (guest.ws.onclose = (e) => ok(e.code)));
 await sky.post("/blocks", { slug: moonSlug });
 check("막으면 그 둥지의 손님 창이 닫힌다", (await Promise.race([closed, wait(3000).then(() => "timeout")])) === 4003);
 await sky.del(`/blocks/${moonSlug}`);
+// 마지막 창을 닫으면 그때가 그 사람이 마지막으로 있었던 때다(방의 캐릭터가 혼자 지내기 시작하고, 잠든 상대가 언제부터 자는지의 바닥)
+const second = await socket(sky, "/live");
+await wait(300);
+const anHourAgo = Date.now() - 3_600_000;
+sql("UPDATE users SET seen_at = ? WHERE id = ?", anHourAgo, meSky.id);
 host.ws.close();
+await wait(600);
+check("창 하나를 닫아도 다른 창이 열려 있으면 그대로", one("SELECT seen_at FROM users WHERE id = ?", meSky.id).seen_at === anHourAgo);
+const closedAt = Date.now();
+second.ws.close();
+await wait(800);
+const seen = one("SELECT seen_at FROM users WHERE id = ?", meSky.id).seen_at;
+check("마지막 창을 닫으면 그때를 남긴다", seen >= closedAt - 1000 && seen <= Date.now(), { seen, closedAt });
 
 // ── 둥지 떠나기 ──
 await sea.put("/diary/" + today, { mood: "sun", body: "오늘의 일기" });

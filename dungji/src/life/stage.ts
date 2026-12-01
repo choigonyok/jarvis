@@ -5,7 +5,7 @@
 //  - 손으로 시킨 계획(Plan): 사람이 바닥이나 물건을 눌렀다. 그 창이 실시간 통로로 보내고, 받은 창도 같은 길을 찾는다.
 //  - 스스로 지내기(Brain): 시킨 것이 없으면 SLOT 칸마다 할 일을 고른다(src/life/brain.ts).
 // 계획은 until 이 지난 다음 칸의 시작까지 이어지고, 그 뒤로는 계획이 끝난 자리에서 스스로 지내기가 이어 간다.
-// 몸짓(안기, 하이파이브, 콕 찌르기, 손 흔들기)은 그 위에 잠깐 겹친다.
+// 몸짓(안기, 하이파이브, 콕 찌르기, 손 흔들기, 동물 돌보기)은 그 위에 잠깐 겹친다.
 //
 // 화면은 한 프레임마다 view() 를 읽는다. 방(Room)은 사람이 앉은 물건이나 반 칸 자리가 바뀔 때만 다시 그린다(layout).
 
@@ -13,7 +13,7 @@ import type { Emote, Plan } from "../../shared/api";
 import { proj } from "../../shared/iso";
 import { coupleLook, outfitNow, pairDone, type Look } from "../../shared/look";
 import { Brain, SLOT, standOf, type Mind } from "./brain";
-import { DRAWN, type Bubble, type CharView, type Pose } from "./char";
+import { DRAWN, type Bubble, type CharView, type PetLook, type Pose } from "./char";
 import { along, lengthOf, route, type Pt } from "./path";
 import { spotKey, type Spot, type World } from "./spots";
 import { preloadSprites, situationNow } from "./sprite";
@@ -29,8 +29,8 @@ export interface ActorSpec {
   awake?: boolean;
   home?: string;
   slug?: string;
-  /** 함께 키우는 동물(사람이 아니다) */
-  pet?: { kind: "cat" | "dog"; wear: string | null };
+  /** 함께 키우는 동물(사람이 아니다): 종류·옷과 돌봄 상태 */
+  pet?: PetLook;
 }
 
 /** 걷는 빠르기(칸/초)와 자리에 들고 나는 시간(멀리서 들어가는 자리는 조금 더 걸린다) */
@@ -38,7 +38,13 @@ const SPEED = 1.5;
 const STEP = 450;
 const stepOf = (s: Spot) => Math.min(1100, Math.max(STEP, Math.hypot(s.at.x - s.from.x, s.at.y - s.from.y) * 520));
 /** 몸짓의 길이 */
-export const EMOTE_MS: Record<Emote, number> = { hug: 2400, five: 1300, poke: 1500, wave: 1800, heart: 2000, dance: 3200, hands: 7000, piggyback: 6500, lap: 8000 };
+export const EMOTE_MS: Record<Emote, number> = { hug: 2400, five: 1300, poke: 1500, wave: 1800, heart: 2000, dance: 3200, hands: 7000, piggyback: 6500, lap: 8000, feed: 2600, wash: 2600, play: 2800 };
+
+/** 동물 돌보기: 사람이 동물 곁에 가서 하고, 동물은 그 자리에서 밥을 먹거나 거품에 싸이거나 공을 쫓아 뛴다 */
+export const CARE_EMOTES = new Set<Emote>(["feed", "wash", "play"]);
+/** 잠의 처음·끝을 셀 때 잇는 깬 틈(밤에도 잠깐씩 뒤척이다 다시 잔다), 앞뒤로 훑는 길이 */
+const SLEEP_GAP = 5 * 60_000;
+const SLEEP_LOOK = 16 * 3_600_000;
 
 /** 둘이 하는 몸짓(산 둥지만): 시작한 때부터의 시각만으로 둘의 자리·자세가 정해진다 */
 const MOTIONS = new Set<Emote>(["hands", "piggyback", "lap"]);
@@ -163,7 +169,7 @@ export class Stage {
       } else this.actors.set(s.id, { spec: s, plan: null, leg: null, legs: new Map(), appear: s.guest ? t : 0, leave: null });
     }
     for (const [id, a] of this.actors) if (!ids.has(id) && a.leave === null) a.leave = t;
-    const who = specs.map((s) => ({ id: s.id, guest: s.guest, waiting: s.waiting, ...(s.awake ? { awake: true } : {}), ...(s.pet ? { pet: s.pet.kind } : {}) }));
+    const who = specs.map((s) => ({ id: s.id, guest: s.guest, waiting: s.waiting, ...(s.awake ? { awake: true } : {}), ...(s.pet ? { pet: s.pet.kind, ...(s.pet.sad ? { sad: true } : {}) } : {}) }));
     const same = JSON.stringify(who) === JSON.stringify(this.brain.who);
     if (!same) {
       this.brain = new Brain(this.homeId, this.world, who, this.brain.thirsty);
@@ -441,25 +447,37 @@ export class Stage {
     // 몸짓: 그 사람은 몸짓을 시작한 자리에 멈춰 서서 상대를 본다. 앉거나 누워 있었으면 말풍선만.
     const em = this.emoteOf(id, t);
     const motion = em && MOTIONS.has(em.e) ? this.motionView(id, em, t) : null;
+    let care: CharView["care"];
     if (motion) b = motion;
-    else if (em) {
+    else if (em && a.spec.pet && CARE_EMOTES.has(em.e)) {
+      // 돌봄을 받는 동물: 자고 있었어도 일어나 그 자리에서 사람을 본다. 밥은 '냠', 놀기는 끝에 하트.
+      const held = this.base(a, em.at);
+      const o = this.actors.get(em.from);
+      const theirs = o ? this.base(o, em.at) : null;
+      const el = t - em.at;
+      care = em.e as CharView["care"];
+      b = { ...held, pose: "stand", seated: false, since: el, bubble: em.e === "feed" && el > 700 ? "yum" : em.e === "play" && el > 1700 ? "heart" : null };
+      if (theirs) b.face = Math.atan2(theirs.y - b.y, theirs.x - b.x);
+    } else if (em) {
       const held = this.base(a, em.at);
       const other = em.from === id ? em.to : em.from;
       const o = other ? this.actors.get(other) : undefined;
       const theirs = o ? this.base(o, em.at) : null;
       const mine = em.from === id;
+      const caring = CARE_EMOTES.has(em.e);
       if (!held.seated) {
         b = { ...held, since: t - em.at, bubble: null };
         if (theirs) b.face = Math.atan2(theirs.y - b.y, theirs.x - b.x);
         b.pose = em.e === "hug" ? "hug" : em.e === "five" ? "five" : em.e === "poke" ? (mine ? "five" : "poked") : em.e === "wave" ? "wave" : em.e === "dance" ? "dance" : "happy";
         // 안기·하이파이브: 둘이 떨어져 있으면 처음 0.45초 동안 서로 다가간다(앉아 있는 쪽은 그대로, 다른 쪽이 다 간다).
-        if (theirs && (em.e === "hug" || em.e === "five")) {
+        // 동물을 돌볼 때는 사람만 동물 곁으로 간다.
+        if (theirs && (em.e === "hug" || em.e === "five" || (caring && mine))) {
           const dx = theirs.x - held.x;
           const dy = theirs.y - held.y;
           const d = Math.hypot(dx, dy);
-          const gap = em.e === "hug" ? 0.5 : 0.62;
+          const gap = em.e === "hug" ? 0.5 : caring ? 0.7 : 0.62;
           if (d > gap) {
-            const share = theirs.seated ? 1 : 0.5;
+            const share = caring || theirs.seated ? 1 : 0.5;
             const go = (d - gap) * share;
             const to = { x: held.x + (dx / d) * go, y: held.y + (dy / d) * go };
             if (this.world.walkable(Math.floor(to.x), Math.floor(to.y))) {
@@ -471,7 +489,7 @@ export class Stage {
           }
         }
       } else b = { ...held, since: b.since };
-      b.bubble = em.e === "poke" ? (mine ? null : "!") : em.e === "five" ? "star" : em.e === "wave" ? null : "heart";
+      b.bubble = em.e === "poke" ? (mine ? null : "!") : em.e === "five" ? "star" : em.e === "wave" || caring ? null : "heart";
     } else {
       // 몸짓이 막 끝났으면 멈췄던 자리에서 지금 자리로 이어 간다(순간 이동하지 않게).
       const done = this.endedEmote(id, t);
@@ -501,6 +519,13 @@ export class Stage {
         if (ov && ov.pose !== "walk" && Math.hypot(ov.x - b.x, ov.y - b.y) < 1.3) b.bubble = "heart";
       }
     }
+    // 동물이 바라는 것: 배가 고프면 밥그릇, 시무룩하면 '…' 말풍선(자거나 돌봄을 받는 동안은 말고)
+    const pet = a.spec.pet;
+    if (pet && !em && !b.bubble && b.pose !== "sleep") {
+      const k = (t + (hash(id) % 5000)) % (pet.hungry === 2 ? 5200 : 9000);
+      if (pet.hungry && k < 2400) b.bubble = "bowl";
+      else if (pet.sad && k < 2400) b.bubble = "…";
+    }
     const fadeIn = a.appear ? Math.min(1, (t - a.appear) / 600) : 1;
     const fadeOut = a.leave !== null ? Math.max(0, 1 - (t - a.leave) / 800) : 1;
     const blink = (t + (hash(id) % 4000)) % 4200 < 130;
@@ -519,7 +544,43 @@ export class Stage {
       ...(b.lie !== undefined ? { lie: b.lie } : {}),
       ...(b.tilt !== undefined ? { tilt: b.tilt } : {}),
       ...(a.spec.pet ? { pet: a.spec.pet } : {}),
+      ...(care ? { care } : {}),
     };
+  }
+
+  /**
+   * 그 사람이 지금 자고 있으면 이번 잠의 처음과 끝(서버 시각). 스스로 지내기의 칸을 앞뒤로 훑어 5분 안쪽의 깬 틈은
+   * 한 잠으로 잇는다(밤에도 잠깐씩 뒤척인다). awake 는 그 사람이 마지막으로 둥지에 있었던 때라 처음은 그보다 앞서지 않는다
+   * (들어와 있는 동안은 자러 가지 않는다). 끝은 스스로 지내기가 정한 때라 그 사람이 들어오면 그보다 일찍 깬다.
+   */
+  sleepSpan(id: string, awake = 0): { from: number; to: number } | null {
+    const a = this.actors.get(id);
+    if (!a || a.spec.pet) return null;
+    const t = this.now();
+    const v = this.views.get(id) ?? this.compute(id, t);
+    if (!v || v.pose !== "sleep") return null;
+    const asleep = (n: number) => this.brain.mind(id, n)?.act === "sleep";
+    const now = Math.floor(t / SLOT);
+    const gap = Math.ceil(SLEEP_GAP / SLOT);
+    const look = Math.ceil(SLEEP_LOOK / SLOT);
+    let first = now;
+    let last = now;
+    // 손으로 침대에 눕힌 잠(계획)이면 계획이 처음과 끝이다.
+    const plan = a.plan;
+    if (plan && t >= plan.at && t < plan.until && !asleep(now)) return { from: Math.max(plan.at, awake), to: plan.until };
+    for (let n = now - 1, miss = 0; n > now - look; n--) {
+      if (asleep(n)) {
+        first = n;
+        miss = 0;
+      } else if (++miss > gap) break;
+    }
+    for (let n = now + 1, miss = 0; n < now + look; n++) {
+      if (asleep(n)) {
+        last = n;
+        miss = 0;
+      } else if (++miss > gap) break;
+    }
+    return { from: Math.min(t, Math.max(first * SLOT, awake)), to: Math.max(t, (last + 1) * SLOT) };
   }
 
   /** 걸어 나갈 방향: 시작한 사람·때로 정한 차례대로 여덟 방향을 보고, 그 길(나란히 걷는 옆자리까지)이 비어 있는 첫 방향 */

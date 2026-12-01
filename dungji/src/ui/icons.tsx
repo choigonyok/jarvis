@@ -2,6 +2,10 @@
 
 import {
   Album,
+  Bath,
+  Moon,
+  Soup,
+  Volleyball,
   Ban,
   BookHeart,
   Camera,
@@ -167,6 +171,10 @@ const ICONS: Record<string, LucideIcon> = {
   more: LayoutGrid,
   dots: Ellipsis,
   invite: UserPlus,
+  bowl: Soup,
+  bath: Bath,
+  ball: Volleyball,
+  moon: Moon,
 };
 
 export function Icon({ name, className = "size-5", title, strong }: { name: string; className?: string; title?: string; strong?: boolean }) {

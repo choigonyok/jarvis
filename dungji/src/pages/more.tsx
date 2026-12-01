@@ -36,6 +36,7 @@ import { Sheet } from "../ui/sheet";
 import type { HomeActions } from "./Home";
 import { Portrait } from "./nest-sheets";
 import { ChargePacks } from "./pay";
+import { CareButtons, CareMeters, FoodRow } from "./pet-care";
 
 // ── 찜 ──────────────────────────────────────────────────────────
 
@@ -624,19 +625,28 @@ export function PetsSheet({ home, actions, onClose, focus }: { home: HomeView; a
   const toast = useToast();
   const [kind, setKind] = useState<"cat" | "dog">("cat");
   const [name, setName] = useState("");
-  const [renaming, setRenaming] = useState<string | null>(focus ?? null);
+  const [renaming, setRenaming] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
   const owned = new Set(home.unlocks ?? []);
   const pets = home.pets;
   const homes = useMemo(() => new Set(home.items.filter((i) => i.place === "room").map((i) => i.key)), [home.items]);
+  // 방에서 고른 동물로 열었으면 그 카드가 보이게
+  useEffect(() => {
+    if (focus) document.getElementById(`pet-card-${focus}`)?.scrollIntoView({ block: "nearest" });
+  }, [focus]);
   return (
     <Sheet open onClose={onClose} title={<span className="flex items-center justify-between gap-3">함께 키우는 동물 <Wallet home={home} /></span>}>
+      {pets.length > 0 && (
+        <div className="mb-2">
+          <FoodRow home={home} onBuy={() => void actions.act("/pet-food")} />
+        </div>
+      )}
       {pets.length > 0 && (
         <ul className="space-y-2">
           {pets.map((p) => {
             const def = PETS.find((d) => d.kind === p.kind)!;
             return (
-              <li key={p.id} className="rounded-xl bg-glass p-3">
+              <li key={p.id} id={`pet-card-${p.id}`} className="rounded-xl bg-glass p-3">
                 <div className="flex items-center justify-between gap-2">
                   {renaming === p.id ? (
                     <form
@@ -674,7 +684,11 @@ export function PetsSheet({ home, actions, onClose, focus }: { home: HomeView; a
                     </>
                   )}
                 </div>
-                <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label={`${p.name}의 옷`}>
+                <div className="mt-3">
+                  <CareMeters pet={p} />
+                </div>
+                <CareButtons pet={p} home={home} onCare={(what) => void actions.care(p.id, what)} onBuy={() => void actions.act("/pet-food")} />
+                <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label={`${p.name}의 옷`}>
                   <button type="button" aria-pressed={!p.wear} className={`h-11 rounded-full px-3 text-aside ${!p.wear ? "bg-glass-raised font-semibold ring-1 ring-foreground" : "bg-well"}`} onClick={() => void actions.act(`/pets/${p.id}`, { wear: null }, "PATCH")}>
                     안 입기
                   </button>
@@ -726,7 +740,9 @@ export function PetsSheet({ home, actions, onClose, focus }: { home: HomeView; a
       ) : (
         <p className="mt-3 text-aside text-dim">동물은 {MAX_PETS}마리까지 함께 살아요.</p>
       )}
-      <p className="mt-3 text-aside text-dim">방을 돌아다니다 사람 곁에 오고, 밤이면 캣타워·강아지 집 앞에서 자요. 누르면 쓰다듬어요.</p>
+      <p className="mt-3 text-aside text-dim">
+        방을 돌아다니다 사람 곁에 오고, 밤이면 캣타워·강아지 집 앞에서 자요. 배가 고프면 밥그릇을 띄우고, 꼬질꼬질하면 털에 얼룩이 져요. 오래 못 돌봐도 아프거나 떠나지 않아요.
+      </p>
     </Sheet>
   );
 }

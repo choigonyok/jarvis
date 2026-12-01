@@ -1,7 +1,7 @@
 // 방 안의 사람들과 둥지 살림에 붙은 작은 화면들: 사람을 누르면 뜨는 판(콕 찌르기, 안아 주기, 하이파이브, 손 흔들기),
 // 이웃 둥지에서의 하트·꽃, 우리 둥지의 예쁨·방 넓히기·다음 기념일.
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { HomeResponse, HomeView } from "../../shared/api";
 import { allowance } from "../../shared/beauty";
@@ -19,8 +19,12 @@ export interface MenuAction {
   primary?: boolean;
 }
 
-export function ActorMenu({ at, title, detail, actions, onClose }: { at: { x: number; y: number }; title: string; detail?: ReactNode; actions: MenuAction[]; onClose: () => void }) {
+export function ActorMenu({ at, title, detail, actions, wide, onClose }: { at: { x: number; y: number }; title: string; detail?: ReactNode; actions: MenuAction[]; wide?: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (ref.current) setHeight(ref.current.offsetHeight);
+  }, [detail, actions.length]);
   useEffect(() => {
     const away = (e: PointerEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) onClose();
@@ -31,7 +35,6 @@ export function ActorMenu({ at, title, detail, actions, onClose }: { at: { x: nu
     const t = setTimeout(() => document.addEventListener("pointerdown", away), 0);
     document.addEventListener("keydown", key);
     window.addEventListener("scroll", scroll, { passive: true });
-    ref.current?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
     return () => {
       clearTimeout(t);
       document.removeEventListener("pointerdown", away);
@@ -39,16 +42,23 @@ export function ActorMenu({ at, title, detail, actions, onClose }: { at: { x: nu
       window.removeEventListener("scroll", scroll);
     };
   }, [onClose]);
-  // 누른 자리 위에, 화면 밖으로 나가지 않게
-  const width = 232;
+  // 자리를 잡은 뒤(높이를 잰 뒤) 첫 단추로 손을 옮긴다
+  const placed = height !== null;
+  useEffect(() => {
+    if (placed) ref.current?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
+  }, [placed]);
+  // 누른 자리 위에(모자라면 아래에, 둘 다 모자라면 화면 안에 들게), 화면 밖으로 나가지 않게
+  const width = Math.min(wide ? 272 : 232, window.innerWidth - 24);
   const left = Math.max(12, Math.min(window.innerWidth - width - 12, at.x - width / 2));
-  const above = at.y > 260;
-  const style = above ? { left, bottom: window.innerHeight - at.y + 18, width } : { left, top: at.y + 18, width };
+  const h = height ?? 0;
+  const room = window.innerHeight;
+  const top = at.y - 18 - h >= 12 ? at.y - 18 - h : at.y + 18 + h <= room - 12 ? at.y + 18 : Math.max(12, room - 12 - h);
+  const style = { left, top, width, maxHeight: room - 24, visibility: height === null ? ("hidden" as const) : undefined };
   return createPortal(
-    <div ref={ref} role="dialog" aria-label={title} className="fixed z-40 rounded-xl border border-edge-soft bg-popover p-2 shadow-[var(--shadow-float)]" style={style}>
+    <div ref={ref} role="dialog" aria-label={title} className="fixed z-40 overflow-y-auto rounded-xl border border-edge-soft bg-popover p-2 shadow-[var(--shadow-float)]" style={style}>
       <div className="px-2 pt-1 pb-2">
         <p className="text-title font-semibold">{title}</p>
-        {detail && <p className="mt-0.5 text-aside text-dim">{detail}</p>}
+        {detail && <div className="mt-0.5 text-aside text-dim">{detail}</div>}
       </div>
       <div className="grid gap-1">
         {actions.map((a) => (

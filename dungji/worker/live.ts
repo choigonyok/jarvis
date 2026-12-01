@@ -38,7 +38,7 @@ interface Attachment {
   said?: number;
 }
 
-const EMOTES = new Set<Emote>(["wave", "hug", "five", "poke", "heart", "dance", "hands", "piggyback", "lap"]);
+const EMOTES = new Set<Emote>(["wave", "hug", "five", "poke", "heart", "dance", "hands", "piggyback", "lap", "feed", "wash", "play"]);
 /** 사야 쓰는 몸짓과 그 키(shared/goods.ts 의 MOTIONS) */
 const PAID_EMOTES: Partial<Record<Emote, string>> = { hands: "motion_hands", piggyback: "motion_piggyback", lap: "motion_lap" };
 /** 계획이 저절로 끝나는 때의 한도: 손으로 시킨 것은 길어야 10분 */
@@ -195,15 +195,29 @@ export class HomeLive extends DurableObject<Env> {
     } catch {
       // 이미 닫혔다.
     }
-    this.presence(ws);
-    const a = ws.deserializeAttachment() as Attachment;
-    if (a.role !== "guest") await this.moved(a.userId, ws);
+    await this.gone(ws);
   }
 
   async webSocketError(ws: WebSocket) {
+    await this.gone(ws);
+  }
+
+  /**
+   * 창 하나가 닫혔다. 둘 중 한 사람의 마지막 창이면 그때를 그 사람이 둥지에 마지막으로 있었던 때(users.seen_at)로 남긴다:
+   * 그때부터 방의 그 사람 캐릭터가 혼자 지내고(밤이면 잔다), 상대가 누르면 언제부터 자는지 그때 이후로 센다.
+   */
+  private async gone(ws: WebSocket) {
     this.presence(ws);
     const a = ws.deserializeAttachment() as Attachment;
-    if (a.role !== "guest") await this.moved(a.userId, ws);
+    if (a.role === "guest") return;
+    await this.moved(a.userId, ws);
+    if (this.online(ws, "member").includes(a.userId)) return;
+    const t = Date.now();
+    try {
+      await this.env.DB.prepare("UPDATE users SET seen_at = ? WHERE id = ? AND seen_at < ?").bind(t, a.userId, t).run();
+    } catch (err) {
+      console.warn("마지막으로 있었던 때를 남기지 못했습니다", { err: String(err) });
+    }
   }
 
   /** 상대에게 알릴 것을 보낼 때가 됐다. */

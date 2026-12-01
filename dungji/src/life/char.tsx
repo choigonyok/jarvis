@@ -40,7 +40,16 @@ export type Pose =
   /** 바닥에 누웠다(무릎베개): lie 가 발에서 머리로 가는 화면 각도 */
   | "lie";
 
-export type Bubble = "zz" | "heart" | "!" | "…" | "note" | "yum" | "star" | "?";
+export type Bubble = "zz" | "heart" | "!" | "…" | "note" | "yum" | "star" | "?" | "bowl";
+
+/** 함께 키우는 동물의 모습: 종류·옷과 돌봄 상태(hungry 1 출출·2 배고파, dirt 1 꼬질꼬질·2 아주, sad 시무룩) */
+export interface PetLook {
+  kind: "cat" | "dog";
+  wear: string | null;
+  hungry?: 0 | 1 | 2;
+  dirt?: 0 | 1 | 2;
+  sad?: boolean;
+}
 
 export interface CharView {
   /** 발이 닿은 자리(방 좌표, 칸)와 그 높이(바닥 0, 앉은 자리면 앉는 판의 높이) */
@@ -66,8 +75,10 @@ export interface CharView {
   lie?: number;
   /** 잠든 사람의 누운 그림 기울기(도, src/life/sprite.tsx 의 LIE_TILT 와 같은 뜻): 손으로 그린 침대가 그림대로 정한 자세. 없으면 LIE_TILT */
   tilt?: number;
-  /** 함께 키우는 동물이면 그 종류와 옷 */
-  pet?: { kind: "cat" | "dog"; wear: string | null };
+  /** 함께 키우는 동물이면 그 종류·옷·돌봄 상태 */
+  pet?: PetLook;
+  /** 동물이 지금 받는 돌봄(밥그릇, 비누 거품, 공) */
+  care?: "feed" | "wash" | "play";
 }
 
 type V3 = [number, number, number];
@@ -516,6 +527,17 @@ export function bubbleNode(kind: Bubble, x: number, y: number, t: number): React
           const sy = y + 6 + Math.sin(a) * rr * 0.5;
           return <path key={i} d={`M ${sx} ${sy - 2.6} L ${sx + 0.8} ${sy - 0.8} L ${sx + 2.6} ${sy} L ${sx + 0.8} ${sy + 0.8} L ${sx} ${sy + 2.6} L ${sx - 0.8} ${sy + 0.8} L ${sx - 2.6} ${sy} L ${sx - 0.8} ${sy - 0.8} Z`} />;
         })}
+      </g>
+    );
+  }
+  if (kind === "bowl") {
+    // 빈 밥그릇: 배고픈 동물이 바라는 것
+    return (
+      <g pointerEvents="none" transform={`translate(${r1(x)} ${r1(y + bob)})`}>
+        <rect x={-8} y={-9} width={16} height={12} rx={6} fill="rgba(255,255,255,.95)" stroke="rgba(0,0,0,.14)" strokeWidth={0.6} />
+        <path d="M -1.6 2.9 L 0 5.2 L 1.6 2.9 Z" fill="rgba(255,255,255,.95)" />
+        <path d="M -4.6 -4.2 h 9.2 a 4.6 3.6 0 0 1 -9.2 0 Z" fill="#E9A46A" stroke="#9A5B2E" strokeWidth={0.7} strokeLinejoin="round" />
+        <path d="M -4.6 -4.2 h 9.2" stroke="#9A5B2E" strokeWidth={0.9} strokeLinecap="round" />
       </g>
     );
   }

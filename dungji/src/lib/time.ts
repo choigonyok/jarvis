@@ -40,3 +40,22 @@ export function stamp(ms: number, now = Date.now()) {
   if (day === todayKey(now - 86_400_000)) return `어제 ${hm(ms)}`;
   return `${monthDay(ms)} ${hm(ms)}`;
 }
+
+/** 한국 시각을 말로: 밤 11시 40분, 밤 12시 10분, 새벽 2시, 아침 7시, 오후 3시 5분 */
+export function clockWord(ms: number) {
+  const d = new Date(ms + 9 * 3_600_000);
+  const h = d.getUTCHours();
+  const m = d.getUTCMinutes();
+  const part = h === 0 ? "밤" : h < 6 ? "새벽" : h < 9 ? "아침" : h < 12 ? "오전" : h < 13 ? "낮" : h < 18 ? "오후" : h < 21 ? "저녁" : "밤";
+  const hh = h === 0 ? 12 : h > 12 ? h - 12 : h;
+  return `${part} ${hh}시${m ? ` ${m}분` : ""}`;
+}
+
+/** 흐른 시간을 말로: 방금, 25분, 2시간, 7시간 40분 */
+export function spanWord(ms: number) {
+  const m = Math.floor(ms / 60_000);
+  if (m < 1) return "방금";
+  if (m < 60) return `${m}분`;
+  const h = Math.floor(m / 60);
+  return m % 60 ? `${h}시간 ${m % 60}분` : `${h}시간`;
+}

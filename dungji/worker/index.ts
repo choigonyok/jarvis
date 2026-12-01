@@ -75,12 +75,14 @@ import {
   loadState,
   NO_SPACE,
   parse,
+  petView,
   placed,
   readEngrave,
   tick,
   weatherOf,
   type CoupleRow,
   type ItemRow,
+  type PetRow,
 } from "./home";
 import { boxesOf, canDress, holdsOf, insideOf, roomiest } from "../shared/storage";
 import { mountMore, starStmts, tellWishes, settleContests } from "./more";
@@ -88,7 +90,7 @@ import { mountPay } from "./pay";
 import { payMode } from "./paymode";
 import { mountOauth, oauthOn } from "./oauth";
 import { mountPush, tellOne } from "./push";
-import type { HomeView, PassView, PeddlerView, PetView, PresentView } from "../shared/api";
+import type { HomeView, PassView, PeddlerView, PresentView } from "../shared/api";
 import { UNNAMED, UNSET_HOME_NAMES, type Act } from "../shared/news";
 import { HomeLive } from "./live";
 import type { JarvisDoor } from "./tell";
@@ -232,6 +234,7 @@ async function write(db: D1Database, stmts: D1PreparedStatement[]) {
     const m = String((e as Error)?.message ?? e);
     if (m.includes("home_full")) fail(409, "home_full", "이 블라썸에는 이미 둘이 살고 있어요.");
     if (m.includes("CHECK constraint failed") && m.includes("stars")) fail(409, "no_stars", "별이 모자라요.");
+    if (m.includes("CHECK constraint failed") && m.includes("pet_food")) fail(409, "no_food", "사료가 없어요. 사료를 사 주세요.");
     if (m.includes("CHECK constraint failed")) fail(409, "no_coins", "깃털이 모자라요.");
     throw e;
   }
@@ -418,7 +421,7 @@ async function respondHome(c: C, coupleId: string, rewards: Reward[] = [], added
          WHERE p.couple_id = ? AND p.opened_at IS NULL ORDER BY p.at`,
       )
       .bind(couple.id),
-    db.prepare("SELECT id, kind, name, wear FROM pets WHERE couple_id = ? ORDER BY at").bind(couple.id),
+    db.prepare("SELECT id, kind, name, wear, full, clean, mood, care_t, at FROM pets WHERE couple_id = ? ORDER BY at").bind(couple.id),
   ]);
   const presents: PresentView[] = (presentRows.results as { id: string; x: number; y: number; to_id: string; occasion: string | null; name: string }[]).map((p) => ({
     id: p.id,
@@ -428,7 +431,7 @@ async function respondHome(c: C, coupleId: string, rewards: Reward[] = [], added
     from: p.name,
     occasion: p.occasion,
   }));
-  const pets = petRows.results as unknown as PetView[];
+  const pets = (petRows.results as unknown as PetRow[]).map((p) => petView(p, t));
   // payments: 별을 충전할 수 있나(결제 대행사가 붙었거나 시험 결제를 켠 둥지). 아니면 별이 없는 사람에게 화면이 별 것을 감춘다.
   const ownerExtras = owner ? { ...(await ownerView(db, couple, user, t)), payments: payMode(c.env, couple.id) !== null } : {};
   const view = homeView(couple, state, t, {

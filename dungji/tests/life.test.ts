@@ -289,6 +289,20 @@ describe("스스로 지내기", () => {
     expect(seaSlept).toBeGreaterThan(40);
   });
 
+  it("둘이 쓰는 침대에서는 밤새 제 자리에 눕는다(먼저 들어온 사람이 첫 자리, 서로 자리를 바꾸지 않는다)", () => {
+    const brain = new Brain("home6", world, who, new Set());
+    const n0 = Math.floor(Date.parse("2026-11-29T15:00:00Z") / SLOT); // 한국 밤 12시
+    const sides = { sky: new Set<number>(), sea: new Set<number>() };
+    for (let n = n0; n < n0 + 6 * 180; n++)
+      for (const id of ["sky", "sea"] as const) {
+        const m = brain.mind(id, n);
+        if (m?.act === "sleep") sides[id].add(m.spot!.index);
+      }
+    expect(sides.sky.size).toBe(1);
+    expect(sides.sea.size).toBe(1);
+    expect([...sides.sky][0]).not.toBe([...sides.sea][0]);
+  });
+
   it("이웃은 침대에 눕지 않는다", () => {
     const brain = new Brain("home4", world, [...who, { id: "guest", guest: true, waiting: false }], new Set());
     const n0 = Math.floor(Date.parse("2026-11-29T16:00:00Z") / SLOT);

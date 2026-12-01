@@ -3,7 +3,7 @@
 // 봐도, 나중에 들어온 이웃이 봐도 같은 장면이다. 서버는 이 계산을 하지 않는다(움직임은 화면만의 것).
 //
 // 할 일은 시각(밤에는 잠, 끼니때는 밥), 이어 하기(자던 사람은 계속 잔다), 짝(상대가 소파 한쪽에 앉았으면 다른 쪽에),
-// 기다림(며칠째 둥지에 오지 않은 사람은 창가에서 기다린다)으로 무게를 준다.
+// 기다림(며칠째 둥지에 오지 않은 사람은 창가에서 기다린다)으로 무게를 준다. 둘이 쓰는 침대에서는 저마다 제 자리에 눕는다.
 
 import { seeded } from "../../shared/rules";
 import type { Pt } from "./path";
@@ -35,6 +35,8 @@ export interface Who {
   awake?: boolean;
   /** 함께 키우는 동물: 자리에 앉지 않고 빈칸을 돌아다니다 밤이면 제집(캣타워·강아지 집) 앞에서 잔다 */
   pet?: "cat" | "dog";
+  /** 시무룩한 동물: 사람 곁에 가지 않고 한자리에 오래 머문다(놀아 주면 풀린다) */
+  sad?: boolean;
 }
 
 const GUEST_SKIP = new Set<Activity>(["sleep", "dress", "water", "cook", "snack"]);
@@ -123,10 +125,21 @@ export class Brain {
     return out;
   }
 
+  /** 둘이 쓰는 침대의 제 자리: 먼저 들어온 사람이 첫 자리. 칸마다 자리를 새로 고르면 밤새 서로 자리를 바꾸며 일어난다. */
+  private ownBed(w: Who, s: Spot): "own" | "other" | null {
+    if (s.act !== "sleep") return null;
+    const beds = this.world.spots.filter((x) => x.item === s.item && x.act === "sleep");
+    if (beds.length < 2) return null;
+    const people = this.who.filter((x) => !x.guest && !x.pet);
+    const me = people.findIndex((x) => x.id === w.id);
+    if (me < 0) return null;
+    return beds[me % beds.length] === s ? "own" : "other";
+  }
+
   private choose(w: Who, n: number, prev: Mind | null, taken: Map<string, string>, others: Map<string, Mind>): Mind {
     const rnd = seeded(`${this.homeId}:${w.id}:${n}`);
     const h = hourOf(n * SLOT);
-    if (w.pet) return this.petMind(w.pet, rnd, h, prev, others);
+    if (w.pet) return this.petMind(w.pet, rnd, h, prev, others, Boolean(w.sad));
     const options: { w: number; v: Mind }[] = [];
     // 짝: 먼저 고른 둘 중 한 사람이 짝 자리가 있는 곳에 갔으면
     const partnerSpots = new Set<string>();
@@ -137,6 +150,14 @@ export class Brain {
       const key = spotKey(s);
       if (taken.has(key)) continue;
       let wt = weight(s.act, h, this.thirsty.has(s.item));
+      // 둘이 쓰는 침대: 제 자리가 비어 있으면 그 자리에만 눕는다(침대 하나에 자러 갈 무게는 그대로, 제 자리에 모은다)
+      const bed = this.ownBed(w, s);
+      if (bed) {
+        const mine = this.world.spots.filter((x) => x.item === s.item && x.act === "sleep").find((x) => this.ownBed(w, x) === "own");
+        const mineFree = mine && !taken.has(spotKey(mine));
+        if (bed === "other" && mineFree) continue;
+        if (bed === "own") wt *= this.world.spots.filter((x) => x.item === s.item && x.act === "sleep").length;
+      }
       if (prev?.spot && spotKey(prev.spot) === key) wt *= s.act === "sleep" && wt > 1 ? 10 : 1.8;
       if (partnerSpots.has(key)) wt *= 6;
       if (w.waiting) wt *= s.act === "look" && s.key.includes("window") ? 30 : 0.25;
@@ -151,8 +172,8 @@ export class Brain {
     return pick(rnd, options) ?? { spot: null, cell: cells[0] ?? { x: 0.5, y: 0.5 }, act: "idle" };
   }
 
-  /** 동물: 밤(밤 10시~아침 7시)과 낮잠 때는 제집 앞 칸에서 자고, 아니면 빈칸을 돌아다니거나 가끔 사람 곁에 간다 */
-  private petMind(kind: "cat" | "dog", rnd: () => number, h: number, prev: Mind | null, others: Map<string, Mind>): Mind {
+  /** 동물: 밤(밤 10시~아침 7시)과 낮잠 때는 제집 앞 칸에서 자고, 아니면 빈칸을 돌아다니거나 가끔 사람 곁에 간다(시무룩하면 안 간다) */
+  private petMind(kind: "cat" | "dog", rnd: () => number, h: number, prev: Mind | null, others: Map<string, Mind>, sad: boolean): Mind {
     const cells = this.freeCells();
     const fallback = cells[0] ?? { x: 0.5, y: 0.5 };
     const nest = this.world.items.find((i) => i.key === (kind === "cat" ? "cat_tower" : "dog_house"));
@@ -164,6 +185,11 @@ export class Brain {
     }
     if (night && prev?.act === "nap" && prev.cell) return prev;
     const r = rnd();
+    // 시무룩하면 사람 곁에 가지 않고 대개 그 자리에 머문다
+    if (sad) {
+      if (prev?.cell && r < 0.85) return { spot: null, cell: prev.cell, act: night ? "nap" : "idle" };
+      return { spot: null, cell: cells[Math.floor(rnd() * cells.length)] ?? fallback, act: night ? "nap" : "wander" };
+    }
     if (r < 0.25) {
       // 사람 곁: 누군가 서거나 앉으려는 자리 옆 빈칸
       const people = [...others.values()].map((m) => standOf(m)).filter(Boolean) as Pt[];

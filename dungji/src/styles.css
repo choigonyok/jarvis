@@ -2098,6 +2098,40 @@ button.chip::after {
   background: var(--foreground);
   box-shadow: none;
 }
+/* 동물의 세 수치: 이름, 다섯 칸(수납 가구의 칸과 같은 모양, 조금 작게), 말. 동물을 누른 판과 동물 시트가 같이 쓴다. */
+.care-meters {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 6px;
+}
+.care-meters > li {
+  display: contents;
+}
+.care-meter-name {
+  font-size: 13px;
+  color: var(--dim);
+}
+.care-meter-word {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.care-pips {
+  display: inline-flex;
+  gap: 3px;
+}
+.care-pips > span {
+  width: 8px;
+  height: 12px;
+  border-radius: 2.5px;
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--foreground) 35%, transparent);
+}
+.care-pips > .is-on {
+  background: var(--foreground);
+  box-shadow: none;
+}
 /* 넣을 수납 가구 고르기: 가구 그림, 이름, 칸 */
 .box-pick {
   display: flex;

@@ -5,15 +5,28 @@
 // 잇는다(worker/index.ts 의 /api/live?home=). 놀러 간 동안 내 사람은 그 방에 나타난다.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Emote, Guest, HomeView, LiveMessage, Me, Plan } from "../../shared/api";
+import type { Emote, Guest, HomeView, LiveMessage, Me, PetView, Plan } from "../../shared/api";
+import { PET_FEED_BELOW, PET_WASH_BELOW } from "../../shared/goods";
 import { useLive } from "../lib/live";
 import { DEFAULT_LOOKS, DEFAULT_OUTFITS } from "../../shared/look";
 import { buildWorld, type Spot } from "./spots";
-import { EMOTE_MS, Stage, type ActorSpec } from "./stage";
+import { CARE_EMOTES, EMOTE_MS, Stage, type ActorSpec } from "./stage";
+import type { PetLook } from "./char";
 import { route, lengthOf } from "./path";
 
 /** 이만큼 둥지에 오지 않은 사람은 창가에서 기다린다 */
 const WAIT_AFTER = 3 * 86_400_000;
+
+/** 방에 그릴 동물의 모습: 종류·옷과 돌봄 상태(배고픔·얼룩 두 단계, 시무룩) */
+export function petLook(p: PetView): PetLook {
+  return {
+    kind: p.kind,
+    wear: p.wear,
+    hungry: p.full < 30 ? 2 : p.full < PET_FEED_BELOW ? 1 : 0,
+    dirt: p.clean < 25 ? 2 : p.clean < PET_WASH_BELOW ? 1 : 0,
+    sad: p.mood < 30,
+  };
+}
 
 /** 이웃 둥지의 통로(손님으로) */
 function useVisit(slug: string, enabled: boolean, onMsg: (m: LiveMessage) => void) {
@@ -93,6 +106,8 @@ export interface Life {
   guests: Guest[];
   /** 둘 중 지금 둥지에 들어와 있는 사람 */
   online: string[];
+  /** 이 창이 열려 있는 동안 그 사람이 둥지를 나간 때(서버 시각). 보지 못했으면 null */
+  leftAt: (id: string) => number | null;
 }
 
 export function useLife(home: HomeView | null, me: Me): Life | null {
@@ -161,7 +176,7 @@ export function useLife(home: HomeView | null, me: Me): Life | null {
       if (list.some((a) => a.id === g.id)) continue;
       list.push({ id: g.id, name: g.name, look: g.look, guest: true, waiting: false, home: g.home, slug: g.slug });
     }
-    for (const p of home.pets ?? []) list.push({ id: `pet-${p.id}`, name: p.name, look: DEFAULT_LOOKS[0], guest: false, waiting: false, pet: { kind: p.kind, wear: p.wear } });
+    for (const p of home.pets ?? []) list.push({ id: `pet-${p.id}`, name: p.name, look: DEFAULT_LOOKS[0], guest: false, waiting: false, pet: petLook(p) });
     return list;
     // 날마다 한 번이면 충분한 waiting 계산: now 는 일부러 뺐다
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -223,8 +238,8 @@ export function useLife(home: HomeView | null, me: Me): Life | null {
         stage.applyEmote({ from: mine, e, to, at });
         send({ type: "emote", e, ...(to ? { to } : {}) });
       };
-      // 안기·하이파이브는 다가가서: 도착할 즈음 상대가 있을 자리 옆의 빈 곳으로
-      if (to && (e === "hug" || e === "five")) {
+      // 안기·하이파이브·동물 돌보기는 다가가서: 도착할 즈음 상대가 있을 자리 옆의 빈 곳으로
+      if (to && (e === "hug" || e === "five" || CARE_EMOTES.has(e))) {
         const here = stage.positionOf(mine);
         const now = stage.now();
         const first = stage.futureOf(to, now);
@@ -271,8 +286,19 @@ export function useLife(home: HomeView | null, me: Me): Life | null {
     return out;
   }, [specs, me.id]);
 
+  // 둘 중 한 사람이 둥지를 나가는 것을 이 창에서 봤으면 그때를 적어 둔다(잠든 상대가 언제부터 자는지의 바닥).
+  const leftRef = useRef(new Map<string, number>());
+  const wasOnline = useRef<string[]>([]);
+  useEffect(() => {
+    const t = stageRef.current?.now() ?? Date.now();
+    for (const id of wasOnline.current) if (!online.includes(id)) leftRef.current.set(id, t);
+    for (const id of online) leftRef.current.delete(id);
+    wasOnline.current = online;
+  }, [online]);
+  const leftAt = useCallback((id: string) => leftRef.current.get(id) ?? null, []);
+
   if (!stage) return null;
-  return { stage, people, mine, walk, use, emote, guests, online };
+  return { stage, people, mine, walk, use, emote, guests, online, leftAt };
 }
 
 export { EMOTE_MS };

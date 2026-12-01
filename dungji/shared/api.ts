@@ -72,12 +72,15 @@ export interface PresentView {
   occasion: string | null;
 }
 
-/** 함께 키우는 동물 */
+/** 함께 키우는 동물: 배부름·깨끗함·기분(0~100)은 답한 때의 값이다(shared/goods.ts 의 tickPet) */
 export interface PetView {
   id: string;
   kind: PetKind;
   name: string;
   wear: string | null;
+  full: number;
+  clean: number;
+  mood: number;
 }
 
 /** 오늘 찾아온 날씨 장수(비·눈 오는 날) */
@@ -206,7 +209,7 @@ export interface Member {
   online: boolean;
   /** 입은 모습(shared/look.ts) */
   look: Look;
-  /** 마지막으로 둥지에 들어온 때(며칠째 비웠는지: 캐릭터가 창가에서 기다린다) */
+  /** 마지막으로 둥지에 있었던 때: 들어온 때, 마지막 창을 닫았으면 닫은 때(며칠째 비웠는지 - 캐릭터가 창가에서 기다린다, 잠든 상대가 언제부터 자는지) */
   seenAt: number;
 }
 
@@ -332,6 +335,8 @@ export interface HomeView {
   presents: PresentView[];
   /** 함께 키우는 동물 */
   pets: PetView[];
+  /** 주인에게만: 남은 사료(끼니) */
+  petFood?: number;
   /** 주인에게만: 보는 사람의 별, 둥지가 가진 것(몸짓·네컷·동물 옷), 이달의 패스, 오늘의 날씨 장수, 둘의 생일 */
   stars?: number;
   unlocks?: string[];
@@ -458,7 +463,8 @@ export interface Plan {
   until: number;
 }
 
-export type Emote = "wave" | "hug" | "five" | "poke" | "heart" | "dance" | "hands" | "piggyback" | "lap";
+/** 몸짓: 사람끼리(손 흔들기·안기 …), 커플 몸짓(hands·piggyback·lap), 동물 돌보기(feed·wash·play - 받는 쪽이 동물) */
+export type Emote = "wave" | "hug" | "five" | "poke" | "heart" | "dance" | "hands" | "piggyback" | "lap" | "feed" | "wash" | "play";
 
 /** 실시간 통로(웹소켓)로 오가는 말 */
 export type LiveMessage =

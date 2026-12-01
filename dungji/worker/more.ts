@@ -12,8 +12,10 @@ import {
   elo,
   goodOf,
   isBirthday,
+  carePet,
   MAX_PETS,
   monthOf,
+  NEW_PET_CARE,
   motionDef,
   PASS_FREE,
   PASS_LEVELS,
@@ -22,8 +24,10 @@ import {
   PASS_XP,
   passLevel,
   passSlot,
+  PET_FOOD,
   petDef,
   petWearDef,
+  type PetCareAct,
   seasonGoods,
   seasonKey,
   STAR_PACKS,
@@ -38,7 +42,7 @@ import { anniversaryOn, nextAnniversary, togetherDays } from "../shared/growth";
 import { charArt, readLook, wearDef } from "../shared/look";
 import { dayKey, newPlant, type TankState } from "../shared/rules";
 import { boxesOf, holdsOf, insideOf } from "../shared/storage";
-import { getCouple, landing, NO_SPACE, tick, type CoupleRow, type ItemRow, type Landing } from "./home";
+import { getCouple, landing, NO_SPACE, petCare, tick, type CoupleRow, type ItemRow, type Landing, type PetRow } from "./home";
 import { insideJarvis } from "./auth";
 import type { AppEnv, Env, Helpers } from "./index";
 import { payMode } from "./paymode";
@@ -476,7 +480,9 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
     const t = h.now();
     await h.write(db, [
       ...h.coinStmts(db, couple.id, -def.price, `${def.name} 데려오기`, user.id, t),
-      db.prepare("INSERT INTO pets (id, couple_id, kind, name, wear, at) VALUES (?, ?, ?, ?, NULL, ?)").bind(newId(), couple.id, def.kind, name, t),
+      db
+        .prepare("INSERT INTO pets (id, couple_id, kind, name, wear, full, clean, mood, care_t, at) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)")
+        .bind(newId(), couple.id, def.kind, name, NEW_PET_CARE.full, NEW_PET_CARE.clean, NEW_PET_CARE.mood, t, t),
       h.chronicleStmt(db, couple.id, "pet", `${def.name} ${josa(name, "을", "를")} 데려왔어요`, null, t),
     ]);
     h.notify(c, couple.id, "home", [{ k: "pet", name: `${def.name} ${name}` }]);
@@ -500,6 +506,52 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
     }
     h.notify(c, couple.id, "home", [{ k: "decorate" }]);
     return h.respondHome(c, couple.id);
+  });
+
+  // 동물 돌보기: 밥(사료 한 끼를 쓴다)·씻기기·놀아 주기. 아직 할 때가 아니면 그렇다고 말한다. 깃털은 주지 않고 패스 점수만 오른다.
+  const CARE: Record<PetCareAct, { busy: [string, string]; xp: number; done: (name: string) => string }> = {
+    feed: { busy: ["full", "아직 배불러요."], xp: PASS_XP.petFeed, done: (n) => `${josa(n, "이", "가")} 밥을 먹었어요` },
+    wash: { busy: ["clean", "아직 깨끗해요."], xp: PASS_XP.petWash, done: (n) => `${josa(n, "을", "를")} 씻겼어요` },
+    play: { busy: ["happy", "지금은 신나 있어요. 조금 있다 놀아 주세요."], xp: PASS_XP.petPlay, done: (n) => `${josa(n, "과", "와")} 놀았어요` },
+  };
+  for (const act of ["feed", "wash", "play"] as const) {
+    app.post(`/pets/:id/${act}`, async (c) => {
+      const { couple } = await h.myHome(c);
+      const db = c.env.DB;
+      const pet = await db.prepare("SELECT * FROM pets WHERE id = ? AND couple_id = ?").bind(c.req.param("id"), couple.id).first<PetRow>();
+      if (!pet) fail(404, "no_pet", "그 동물이 없어요.");
+      const t = h.now();
+      const rule = CARE[act];
+      const next = carePet(petCare(pet), act, t);
+      if (!next) fail(409, rule.busy[0], rule.busy[1]);
+      if (act === "feed" && couple.pet_food <= 0) fail(409, "no_food", "사료가 없어요. 사료를 사 주세요.");
+      // 다른 요청이 먼저 이 동물을 돌봤으면(care_t 가 바뀌었으면) 다시 누르게 한다. 사료는 CHECK 가 0 아래로 내려가지 않게 막는다.
+      const r = await h.write(db, [
+        db.prepare("UPDATE pets SET full = ?, clean = ?, mood = ?, care_t = ? WHERE id = ? AND care_t = ?").bind(next.full, next.clean, next.mood, t, pet.id, pet.care_t),
+        ...(act === "feed" ? [db.prepare("UPDATE couples SET pet_food = pet_food - 1 WHERE id = ?").bind(couple.id)] : []),
+        h.passXp(db, couple.id, rule.xp, t),
+      ]);
+      h.mustChange(r[0]);
+      h.notify(c, couple.id, "home", [{ k: "petcare", what: act, name: pet.name }]);
+      return h.respondHome(c, couple.id, [{ delta: 0, reason: rule.done(pet.name) }]);
+    });
+  }
+
+  // 사료 사기: 한 봉지(몇 끼)를 깃털로. 둥지가 함께 쓴다.
+  app.post("/pet-food", async (c) => {
+    const { user, couple } = await h.myHome(c);
+    const db = c.env.DB;
+    const pets = await db.prepare("SELECT COUNT(*) AS n FROM pets WHERE couple_id = ?").bind(couple.id).first<{ n: number }>();
+    if (!pets?.n) fail(409, "no_pet", "함께 사는 동물이 없어요. 먼저 데려와 주세요.");
+    if (couple.pet_food + PET_FOOD.meals > PET_FOOD.max) fail(409, "too_much", `사료는 ${PET_FOOD.max}끼까지 둘 수 있어요. 지금 ${couple.pet_food}끼 있어요.`);
+    if (couple.coins < PET_FOOD.price) fail(409, "no_coins", `깃털이 ${PET_FOOD.price - couple.coins}개 모자라요.`);
+    const t = h.now();
+    await h.write(db, [
+      ...h.coinStmts(db, couple.id, -PET_FOOD.price, PET_FOOD.name, user.id, t),
+      db.prepare("UPDATE couples SET pet_food = pet_food + ? WHERE id = ?").bind(PET_FOOD.meals, couple.id),
+    ]);
+    h.notify(c, couple.id, "home", [{ k: "buy", name: PET_FOOD.name }]);
+    return h.respondHome(c, couple.id, [{ delta: -PET_FOOD.price, reason: `${PET_FOOD.name}(${PET_FOOD.meals}끼)` }]);
   });
 
   // ── 위젯 ────────────────────────────────────────────────────
