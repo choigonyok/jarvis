@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import type { Me } from "../shared/api";
 import { ApiError, get } from "./lib/api";
+import { Bgm } from "./lib/bgm";
 import { CallProvider } from "./lib/call";
 import { LiveProvider } from "./lib/live";
 import { setOauthReady, takeOauthMark } from "./lib/oauth";
@@ -124,6 +125,7 @@ export function App() {
       <ConfirmProvider>
         <LiveProvider enabled>
           <CallProvider partner={me.partner}>
+            <Bgm />
             <Suspense fallback={<Boot />}>
               <HomePage key={slug} slug={slug} me={me} onMe={setMe} />
             </Suspense>

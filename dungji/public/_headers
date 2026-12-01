@@ -16,3 +16,6 @@
   Cache-Control: public, max-age=3600, stale-while-revalidate=604800
 /furniture/*
   Cache-Control: public, max-age=3600, stale-while-revalidate=604800
+# 배경 음악: 이름이 그대로라 오래 두지 않되, 한 시간 안에는 다시 묻지 않고 그 뒤에는 쓰면서 새로 받아 둔다
+/bgm/*
+  Cache-Control: public, max-age=3600, stale-while-revalidate=604800

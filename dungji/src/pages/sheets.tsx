@@ -21,6 +21,7 @@ import { BirthdayInput, GiftNote, GoodThumb, WishButton, WishBody, buyGood } fro
 import { CollectionBody, GiftsBody } from "./nest-sheets";
 import { inviteHow, useInviteShare } from "./invite";
 import { OauthLinkRows } from "./oauth-link";
+import { BgmSetting } from "./bgm-setting";
 import { PushSetting } from "./push-setting";
 import { PROVIDERS, PROVIDER_TEXT } from "../../shared/oauth";
 import { useConfirm } from "../ui/confirm";
@@ -771,7 +772,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 
 /**
  * 블라썸 설정. 묶음은 함께 살 사람(혼자일 때), 우리 블라썸, 나, 이 기기, 더, 로그인, 떠나기 차례다.
- * '우리 블라썸'과 '나'는 아래 저장 단추 하나로 함께 저장하고, '이 기기'(테마·알림)는 고르는 대로 바로 바뀐다.
+ * '우리 블라썸'과 '나'는 아래 저장 단추 하나로 함께 저장하고, '이 기기'(테마·배경 음악·알림)는 고르는 대로 바로 바뀐다.
  */
 export function SettingsSheet({
   home,
@@ -959,8 +960,8 @@ export function SettingsSheet({
           <BirthdayInput initial={me.birthday ?? null} onChange={setBirthday} />
         </Group>
 
-        {!EMBEDDED && (
-          <Group title="이 기기">
+        <Group title="이 기기">
+          {!EMBEDDED && (
             <fieldset>
               <legend className="mb-1.5 block text-ui font-semibold">화면</legend>
               <div className="grid grid-cols-3 gap-1 rounded-xl bg-well p-1" role="radiogroup">
@@ -988,9 +989,10 @@ export function SettingsSheet({
               </div>
               <p className="mt-1.5 text-aside text-dim">고르는 대로 바로 바뀌고, 이 기기에만 남아요.</p>
             </fieldset>
-            <PushSetting />
-          </Group>
-        )}
+          )}
+          <BgmSetting />
+          <PushSetting />
+        </Group>
 
         <Group title="더">
           <ul className="divide-y divide-edge-soft overflow-hidden rounded-xl bg-glass">
