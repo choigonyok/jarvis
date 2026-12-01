@@ -23,7 +23,7 @@ export interface ItemDef {
   group?: ItemGroup;
   /** 밤이 되면 불빛이 번진다 */
   glow?: boolean;
-  /** 상점에 없다: 기념일에 둥지가 주는 한정 물건(팔아도 깃털이 없다) */
+  /** 상점에 없다: 기념일에 둥지가 주는 한정 물건(팔아도 꽃잎이 없다) */
   limited?: boolean;
   /** 별로 판다(값은 별, price 는 0). 시즌·날씨 장수·각인 물건 */
   stars?: number;
@@ -48,7 +48,7 @@ export interface PlantDef {
   waterHours: number;
   /** 단계마다 그 단계에 닿는 데 필요한 자란 시간(시간). 마지막 단계가 다 자란 것. */
   stages: number[];
-  /** 다 자랐을 때 거두면 받는 깃털 */
+  /** 다 자랐을 때 거두면 받는 꽃잎 */
   reward: number;
   /** 거두는 것의 이름: 꽃, 열매, 새 잎 */
   harvest: string;
@@ -99,7 +99,7 @@ export const ITEMS: ItemDef[] = [
   { key: "plant_sunflower", name: "해바라기 화분", kind: "plant", price: 90, w: 1, d: 1, h: 1.8, blurb: "물을 자주 마신다" },
   { key: "plant_monstera", name: "몬스테라", kind: "plant", price: 120, w: 1, d: 1, h: 1.5, blurb: "느긋하게 새 잎을 낸다" },
   { key: "plant_cactus", name: "선인장", kind: "plant", price: 40, w: 1, d: 1, h: 1.2, blurb: "닷새에 한 번 물을 줘도 된다" },
-  { key: "plant_tomato", name: "방울토마토", kind: "plant", price: 100, w: 1, d: 1, h: 1.6, blurb: "익으면 따서 깃털로 바꾼다" },
+  { key: "plant_tomato", name: "방울토마토", kind: "plant", price: 100, w: 1, d: 1, h: 1.6, blurb: "익으면 따서 꽃잎으로 바꾼다" },
   // 어항
   { key: "tank_small", name: "작은 어항", kind: "tank", price: 150, w: 1, d: 1, h: 1.3, blurb: "물고기 세 마리까지" },
   { key: "tank_big", name: "큰 수조", kind: "tank", price: 400, w: 2, d: 1, h: 1.3, blurb: "물고기 여섯 마리까지" },

@@ -476,7 +476,7 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
     const db = c.env.DB;
     const n = await db.prepare("SELECT COUNT(*) AS n FROM pets WHERE couple_id = ?").bind(couple.id).first<{ n: number }>();
     if ((n?.n ?? 0) >= MAX_PETS) fail(409, "too_many", `동물은 ${MAX_PETS}마리까지 함께 살 수 있어요.`);
-    if (couple.coins < def.price) fail(409, "no_coins", `깃털이 ${def.price - couple.coins}개 모자라요.`);
+    if (couple.coins < def.price) fail(409, "no_coins", `꽃잎이 ${def.price - couple.coins}개 모자라요.`);
     const t = h.now();
     await h.write(db, [
       ...h.coinStmts(db, couple.id, -def.price, `${def.name} 데려오기`, user.id, t),
@@ -827,7 +827,7 @@ export async function tellWishes(env: Env, t: number) {
 }
 
 /**
- * 지난주 집들이 정산: 점수 순으로 1·2·3등에 깃털과 트로피, 연대기 한 줄. 한 번만(정산한 주는 milestones 의 contest 칸).
+ * 지난주 집들이 정산: 점수 순으로 1·2·3등에 꽃잎과 트로피, 연대기 한 줄. 한 번만(정산한 주는 milestones 의 contest 칸).
  * 두 번 넘게 투표에 나온 방만 등수에 든다.
  */
 export async function settleContests(env: Env, t: number, h: Pick<Helpers, "coinStmts" | "chronicleStmt" | "write">) {

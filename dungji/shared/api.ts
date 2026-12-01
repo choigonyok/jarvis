@@ -194,7 +194,7 @@ export interface ContestView {
   top: ContestEntryView[];
   entries: number;
   last: { week: string; theme: string; top: ContestEntryView[] } | null;
-  /** 오늘 깃털을 받은 투표 수 */
+  /** 오늘 꽃잎을 받은 투표 수 */
   paidVotes: number;
 }
 

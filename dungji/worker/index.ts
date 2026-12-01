@@ -219,14 +219,14 @@ function coinStmts(db: D1Database, coupleId: string, delta: number, reason: stri
   ];
 }
 
-/** 이달의 시즌 패스에 둘이 함께 올리는 점수(깃털 보상과 같은 때) */
+/** 이달의 시즌 패스에 둘이 함께 올리는 점수(꽃잎 보상과 같은 때) */
 function passXp(db: D1Database, coupleId: string, xp: number, t: number) {
   return db
     .prepare("INSERT INTO passes (couple_id, season, xp) VALUES (?, ?, ?) ON CONFLICT (couple_id, season) DO UPDATE SET xp = xp + excluded.xp")
     .bind(coupleId, seasonKey(t), xp);
 }
 
-/** 여러 쓰기를 한 번에. 깃털·별이 모자라 막히면 무엇이 모자란지 알려 준다. */
+/** 여러 쓰기를 한 번에. 꽃잎·별이 모자라 막히면 무엇이 모자란지 알려 준다. */
 async function write(db: D1Database, stmts: D1PreparedStatement[]) {
   try {
     return await db.batch(stmts);
@@ -235,7 +235,7 @@ async function write(db: D1Database, stmts: D1PreparedStatement[]) {
     if (m.includes("home_full")) fail(409, "home_full", "이 블라썸에는 이미 둘이 살고 있어요.");
     if (m.includes("CHECK constraint failed") && m.includes("stars")) fail(409, "no_stars", "별이 모자라요.");
     if (m.includes("CHECK constraint failed") && m.includes("pet_food")) fail(409, "no_food", "사료가 없어요. 사료를 사 주세요.");
-    if (m.includes("CHECK constraint failed")) fail(409, "no_coins", "깃털이 모자라요.");
+    if (m.includes("CHECK constraint failed")) fail(409, "no_coins", "꽃잎이 모자라요.");
     throw e;
   }
 }
@@ -318,7 +318,7 @@ async function memberIndex(db: D1Database, user: UserRow) {
 const FIRST_WEEKS = 14 * 86_400_000;
 
 /**
- * 첫 주 안내의 칸들: 물건을 들였나(깃털을 한 번이라도 썼나), 일기를 썼나, 둘 중 누가 이웃에 놀러 갔나.
+ * 첫 주 안내의 칸들: 물건을 들였나(꽃잎을 한 번이라도 썼나), 일기를 썼나, 둘 중 누가 이웃에 놀러 갔나.
  * 상대를 불렀는지는 화면이 사람 수로 안다. 만든 지 오래된 블라썸에는 보내지 않는다.
  */
 async function firstsOf(db: D1Database, couple: CoupleRow, t: number): Promise<HomeView["firsts"]> {
@@ -486,7 +486,7 @@ function mustChange(result: D1Result | undefined) {
 
 // ── 로그인 ──────────────────────────────────────────────────────
 
-/** 새 둥지 한 채(처음 깃털, 먼지 시계, 초대 코드). 그 다음에 사람과 처음 물건을 넣는다. */
+/** 새 둥지 한 채(처음 꽃잎, 먼지 시계, 초대 코드). 그 다음에 사람과 처음 물건을 넣는다. */
 function newHome(db: D1Database, coupleId: string, name: string, t: number) {
   return db
     .prepare(
@@ -1109,7 +1109,7 @@ app.post("/items/:id/sell", async (c) => {
   if (item.place !== "storage") fail(409, "not_in_storage", "넣어 둔 물건만 팔 수 있어요.");
   const def = itemDef(item.key)!;
   const t = now();
-  // 받은 물건은 깃털 없이 보낸다: 선물로 깃털을 옮기지 못하게.
+  // 받은 물건은 꽃잎 없이 보낸다: 선물로 꽃잎을 옮기지 못하게.
   const price = item.gift ? 0 : sellPrice(def.price);
   await write(c.env.DB, [
     c.env.DB.prepare("DELETE FROM fish WHERE tank_id = ?").bind(item.id),
@@ -1181,12 +1181,12 @@ function firstEngrave(kind: "text" | "date", couple: CoupleRow, t: number) {
   return kind === "text" ? { text: "우리 둘" } : { date: couple.since ?? dayKey(t), label: couple.since ? "처음 만난 날" : "오늘" };
 }
 
-/** 깃털(둥지)이나 별(사는 사람)이 넉넉한가 */
+/** 꽃잎(둥지)이나 별(사는 사람)이 넉넉한가 */
 async function mustAfford(db: D1Database, user: UserRow, couple: CoupleRow, feathers: number, stars: number | undefined) {
   if (stars) {
     const mine = (await db.prepare("SELECT stars FROM users WHERE id = ?").bind(user.id).first<{ stars: number }>())?.stars ?? 0;
     if (mine < stars) fail(409, "no_stars", `별이 ${stars - mine}개 모자라요.`);
-  } else if (couple.coins < feathers) fail(409, "no_coins", `깃털이 ${feathers - couple.coins}개 모자라요.`);
+  } else if (couple.coins < feathers) fail(409, "no_coins", `꽃잎이 ${feathers - couple.coins}개 모자라요.`);
 }
 
 /**
@@ -1233,7 +1233,7 @@ app.post("/shop/fish", async (c) => {
   const b = await body<{ species: string; tankId: string }>(c);
   const fdef = fishDef(String(b.species ?? ""));
   if (!fdef) fail(404, "no_fish", "그런 물고기는 없어요.");
-  if (couple.coins < fdef.price) fail(409, "no_coins", `깃털이 ${fdef.price - couple.coins}개 모자라요.`);
+  if (couple.coins < fdef.price) fail(409, "no_coins", `꽃잎이 ${fdef.price - couple.coins}개 모자라요.`);
   const t = now();
   const state = await tick(c.env.DB, couple, t);
   const tank = state.items.find((i) => i.id === b.tankId && i.place === "room" && itemDef(i.key)?.kind === "tank");
@@ -1261,7 +1261,7 @@ app.post("/shop/theme", async (c) => {
   const rewards: Reward[] = [];
   const stmts: D1PreparedStatement[] = [];
   if (!owned.includes(def.key)) {
-    if (couple.coins < def.price) fail(409, "no_coins", `깃털이 ${def.price - couple.coins}개 모자라요.`);
+    if (couple.coins < def.price) fail(409, "no_coins", `꽃잎이 ${def.price - couple.coins}개 모자라요.`);
     stmts.push(
       ...coinStmts(c.env.DB, couple.id, -def.price, `${def.name} 사기`, user.id, t),
       c.env.DB.prepare("UPDATE couples SET themes = ? WHERE id = ?").bind(JSON.stringify([...owned, def.key]), couple.id),
@@ -1385,7 +1385,7 @@ app.post("/homes/:slug/dirt/:id/clean", async (c) => {
     notify(c, couple.id, "home", [{ k: "clean" }]);
     return respondHome(c, couple.id, [{ delta: REWARD.clean, reason: "청소" }]);
   }
-  // 이웃이 치워 주면: 하루에 그 방에서 세 개까지, 깃털은 치운 사람의 둥지로.
+  // 이웃이 치워 주면: 하루에 그 방에서 세 개까지, 꽃잎은 치운 사람의 둥지로.
   const day = dayKey(t);
   await db.prepare("INSERT OR IGNORE INTO visits (home_id, visitor_id, day, at) VALUES (?, ?, ?, ?)").bind(couple.id, user.id, day, t).run();
   const counted = await db
@@ -1720,7 +1720,7 @@ app.post("/home/grow", async (c) => {
   const days = togetherDays(couple.paired_at, t);
   if (days < step.days)
     fail(409, "too_soon", couple.paired_at ? `둘이 블라썸에서 함께 ${step.days}일째가 되면 넓힐 수 있어요(지금 ${days}일째).` : "둘이 함께 살기 시작하면 넓힐 수 있어요.");
-  if (couple.coins < step.price) fail(409, "no_coins", `깃털이 ${step.price - couple.coins}개 모자라요.`);
+  if (couple.coins < step.price) fail(409, "no_coins", `꽃잎이 ${step.price - couple.coins}개 모자라요.`);
   const db = c.env.DB;
   const state = await loadState(db, couple.id);
   const grown = { ...couple, size: step.size };
@@ -1730,7 +1730,7 @@ app.post("/home/grow", async (c) => {
     grown,
     state.items.map((i) => (i.wall === "left" && i.place === "room" ? { ...i, x: i.x + delta } : i)),
   );
-  // 한 줄씩 앞 줄이 바뀌었을 때만: 다른 요청이 먼저 넓혔으면 깃털도, 장식도, 연대기도 그대로다.
+  // 한 줄씩 앞 줄이 바뀌었을 때만: 다른 요청이 먼저 넓혔으면 꽃잎도, 장식도, 연대기도 그대로다.
   const r = await write(db, [
     db.prepare("UPDATE couples SET size = ?, coins = coins - ? WHERE id = ? AND size = ?").bind(step.size, step.price, couple.id, couple.size),
     db.prepare("INSERT INTO ledger (couple_id, delta, reason, by_id, at) SELECT ?, ?, ?, ?, ? WHERE changes() > 0").bind(couple.id, -step.price, reason, user.id, t),
@@ -1852,7 +1852,7 @@ app.post("/poke", async (c) => {
 
 // ── 이웃의 하트·꽃 ───────────────────────────────────────────────
 
-/** 하트 하나에 주인이 받는 깃털, 하루에 깃털로 바꿔 주는 하트 수 */
+/** 하트 하나에 주인이 받는 꽃잎, 하루에 꽃잎으로 바꿔 주는 하트 수 */
 const HEART_COINS = 3;
 const HEART_PAID = 20;
 
@@ -2140,7 +2140,7 @@ app.get("/photos/:id", async (c) => {
 // ── 둥지 떠나기 ──────────────────────────────────────────────────
 
 /**
- * 둘 중 한 사람이 둥지를 떠난다. 둥지(방, 물건, 깃털, 연대기)는 남는 사람에게 그대로 있고, 떠나는 사람은 새 둥지에서
+ * 둘 중 한 사람이 둥지를 떠난다. 둥지(방, 물건, 꽃잎, 연대기)는 남는 사람에게 그대로 있고, 떠나는 사람은 새 둥지에서
  * 다시 시작한다. 떠나는 사람이 쓴 일기는 고른 대로 남기거나 지운다. 남는 사람은 새 초대 코드로 다시 함께 살 수 있다.
  */
 app.post("/me/leave", async (c) => {

@@ -9,7 +9,7 @@ import { nextRoom } from "../../shared/growth";
 import { api, ApiError } from "../lib/api";
 import { useToast } from "../lib/toast";
 import type { Life } from "../life/useLife";
-import { Feathers, Icon } from "../ui/icons";
+import { Petals, Icon } from "../ui/icons";
 
 export interface MenuAction {
   label: string;
@@ -127,10 +127,10 @@ export function NestPanel({ home, onGrow }: { home: HomeView; onGrow: () => void
   const step = nextRoom(home.size);
   const coins = home.coins ?? 0;
   const rows: { key: string; icon: string; text: string; sub?: string; progress?: number; action?: { label: string; run: () => void; disabled?: boolean } }[] = [
-    { key: "beauty", icon: "sparkle", text: `예쁨 ${home.beauty}점 · 내일 용돈 깃털 ${allowance(home.beauty)}개`, sub: "물건 가짓수, 벽 장식, 싱싱한 화분, 다 모은 세트로 올라가요" },
+    { key: "beauty", icon: "sparkle", text: `예쁨 ${home.beauty}점 · 내일 용돈 꽃잎 ${allowance(home.beauty)}개`, sub: "물건 가짓수, 벽 장식, 싱싱한 화분, 다 모은 세트로 올라가요" },
   ];
   if (step) {
-    // 날이 모자라면 언제 넓힐 수 있는지와 남은 날, 날이 찼으면 깃털만 보면 된다
+    // 날이 모자라면 언제 넓힐 수 있는지와 남은 날, 날이 찼으면 꽃잎만 보면 된다
     const ready = home.together >= step.days;
     rows.push({
       key: "grow",
@@ -140,7 +140,7 @@ export function NestPanel({ home, onGrow }: { home: HomeView; onGrow: () => void
         ? `둘이 함께 살기 시작하고 ${step.days}일째부터 넓힐 수 있어요`
         : ready
           ? coins < step.price
-            ? `깃털이 ${(step.price - coins).toLocaleString("ko-KR")}개 더 있으면 넓힐 수 있어요`
+            ? `꽃잎이 ${(step.price - coins).toLocaleString("ko-KR")}개 더 있으면 넓힐 수 있어요`
             : "지금 넓힐 수 있어요"
           : `함께 ${step.days}일째에 넓힐 수 있어요 · 지금 ${home.together}일째`,
       progress: home.together && !ready ? home.together / step.days : undefined,
@@ -169,7 +169,7 @@ export function NestPanel({ home, onGrow }: { home: HomeView; onGrow: () => void
             </span>
             {r.action && (
               <button type="button" onClick={r.action.run} disabled={r.action.disabled} className="btn btn-pill h-11 shrink-0 px-3.5 text-ui">
-                <Feathers n={Number(r.action.label.replace(/,/g, ""))} />
+                <Petals n={Number(r.action.label.replace(/,/g, ""))} />
               </button>
             )}
           </li>

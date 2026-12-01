@@ -49,7 +49,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           >
             {toast.delta !== undefined && (
               <span className={`tnum flex shrink-0 items-center gap-1 font-medium ${toast.delta >= 0 ? "text-foreground" : "text-dim"}`}>
-                <Icon name="feather" className="size-4 text-dim" />
+                <Icon name="petal" className="size-4 text-dim" />
                 {toast.delta >= 0 ? `+${toast.delta}` : toast.delta}
               </span>
             )}

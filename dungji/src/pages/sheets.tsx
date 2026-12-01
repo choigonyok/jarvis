@@ -16,7 +16,7 @@ import { OUTSIDE_HOST } from "../lib/site";
 import { stamp, todayKey } from "../lib/time";
 import { useToast } from "../lib/toast";
 import { FishThumb, ItemThumb, ThemeThumb } from "../room/Thumb";
-import { Feathers, Icon, Price as Cost, Stars } from "../ui/icons";
+import { Petals, Icon, Price as Cost, Stars } from "../ui/icons";
 import { BirthdayInput, GiftNote, GoodThumb, WishButton, WishBody, buyGood } from "./more";
 import { CollectionBody, GiftsBody } from "./nest-sheets";
 import { inviteHow, useInviteShare } from "./invite";
@@ -55,7 +55,7 @@ function onShelf(d: ItemDef, tab: ShopTab) {
 }
 
 function Price({ n, coins }: { n: number; coins: number }) {
-  return <Feathers n={n} className={`text-ui font-semibold ${coins < n ? "text-dim" : ""}`} />;
+  return <Petals n={n} className={`text-ui font-semibold ${coins < n ? "text-dim" : ""}`} />;
 }
 
 // ── 상점 ─────────────────────────────────────────────────────────
@@ -190,7 +190,7 @@ export function ShopSheet({
         price={d.stars ? <Stars n={d.stars} className={`text-ui font-semibold ${ok ? "" : "text-dim"}`} /> : <Price n={d.price} coins={coins} />}
         owned={owned(d.key)}
         canBuy={ok}
-        buyLabel={ok ? "사기" : d.stars ? "별이 모자라요" : "깃털이 모자라요"}
+        buyLabel={ok ? "사기" : d.stars ? "별이 모자라요" : "꽃잎이 모자라요"}
         onBuy={() => void buyItem(d.key)}
         onTry={() => actions.tryItem(d.key)}
         onGift={partner ? () => setGift(d.key) : undefined}
@@ -208,7 +208,7 @@ export function ShopSheet({
         <p className="text-aside text-dim">{t.kind === "wallpaper" ? "벽지" : "바닥"}</p>
         {mine ? <p className="text-aside text-dim">가진 것</p> : <Price n={t.price} coins={coins} />}
         <button type="button" disabled={using || (!mine && coins < t.price)} onClick={() => void actions.act("/shop/theme", { key: t.key })} className="btn btn-approve mt-2 h-11 w-full text-ui">
-          {using ? "쓰는 중" : mine ? "바르기" : coins < t.price ? "깃털이 모자라요" : "사서 바르기"}
+          {using ? "쓰는 중" : mine ? "바르기" : coins < t.price ? "꽃잎이 모자라요" : "사서 바르기"}
         </button>
         {!using && (
           <button type="button" className="btn btn-pill mt-1.5 h-11 w-full text-aside" onClick={() => actions.previewTheme(t.key)}>
@@ -227,7 +227,7 @@ export function ShopSheet({
       drawer
       title={
         <span className="flex items-center gap-3">
-          상점 <Feathers n={coins} className="text-field font-semibold" /> {starsOk && <Stars n={stars} className="text-field font-semibold" />}
+          상점 <Petals n={coins} className="text-field font-semibold" /> {starsOk && <Stars n={stars} className="text-field font-semibold" />}
         </span>
       }
       label="상점"
@@ -341,7 +341,7 @@ export function ShopSheet({
                         price={<Cost feathers={g.feathers} stars={g.stars} className={`text-ui font-semibold ${ok ? "" : "text-dim"}`} />}
                         owned={isItem ? owned(k) : 0}
                         canBuy={ok}
-                        buyLabel={ok ? "사기" : g.stars ? "별이 모자라요" : "깃털이 모자라요"}
+                        buyLabel={ok ? "사기" : g.stars ? "별이 모자라요" : "꽃잎이 모자라요"}
                         onBuy={async () => {
                           if (isItem) await buyItem(k);
                           else if (await buyGood(actions, k)) actions.say(`${josa(g.name, "을", "를")} 샀어요. 방의 옷장이나 옷걸이를 눌러 입어요`);
@@ -382,7 +382,7 @@ export function ShopSheet({
                         <p className="mt-1 text-body font-semibold">{f.name}</p>
                         <Price n={f.price} coins={coins} />
                         <button type="button" disabled={coins < f.price || !roomy} onClick={() => void actions.act("/shop/fish", { species: f.key, tankId: target.id })} className="btn btn-approve mt-2 h-11 min-h-0 w-full text-ui">
-                          {!roomy ? "어항이 꽉 찼어요" : coins < f.price ? "깃털이 모자라요" : "들이기"}
+                          {!roomy ? "어항이 꽉 찼어요" : coins < f.price ? "꽃잎이 모자라요" : "들이기"}
                         </button>
                       </li>
                     );
@@ -395,7 +395,7 @@ export function ShopSheet({
           ) : list.length ? (
             <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">{list.map(itemCard)}</ul>
           ) : (
-            <p className="rounded-xl bg-glass px-4 py-6 text-center text-body text-dim">지금 깃털로 살 수 있는 것이 이 칸에 없어요.</p>
+            <p className="rounded-xl bg-glass px-4 py-6 text-center text-body text-dim">지금 꽃잎으로 살 수 있는 것이 이 칸에 없어요.</p>
           )}
         </>
       )}
@@ -455,14 +455,14 @@ function StoredCard({ item, actions, into }: { item: HomeView["items"][number]; 
         onClick={async () => {
           const ok = await confirm({
             title: `${josa(def.name, "을", "를")} 팔까요?`,
-            detail: `${refund ? `깃털 ${refund}개를 받고` : "깃털 없이"} 사라져요.${item.tag ? " 꼬리표도 함께 사라져요." : ""}${fish > 0 ? ` 안의 물고기 ${fish}마리도 보내요.` : ""} 되돌릴 수 없어요.`,
+            detail: `${refund ? `꽃잎 ${refund}개를 받고` : "꽃잎 없이"} 사라져요.${item.tag ? " 꼬리표도 함께 사라져요." : ""}${fish > 0 ? ` 안의 물고기 ${fish}마리도 보내요.` : ""} 되돌릴 수 없어요.`,
             verb: "팔기",
           });
           if (ok) void actions.act(`/items/${item.id}/sell`);
         }}
         className="btn btn-pill mt-1.5 h-11 w-full text-ui"
       >
-        팔기 <Feathers n={refund} />
+        팔기 <Petals n={refund} />
       </button>
     </li>
   );
@@ -593,7 +593,7 @@ export function CareSheet({ home, itemId, actions, onClose }: { home: HomeView; 
             <p className=" text-heading leading-snug">{p.wilted ? "시들었어요. 물을 주면 다시 살아나요." : stageName(item.key, p.stage)}</p>
             <p className="mt-1 text-ui text-dim">
               {p.ready
-                ? `${josa(pdef.harvest, "을", "를")} 거두면 깃털 ${pdef.reward}개를 받아요.`
+                ? `${josa(pdef.harvest, "을", "를")} 거두면 꽃잎 ${pdef.reward}개를 받아요.`
                 : p.nextHours !== null
                   ? `물이 있는 동안 ${Math.ceil(p.nextHours)}시간쯤 더 자라면 다음 단계예요.`
                   : ""}
@@ -677,7 +677,7 @@ export function CareSheet({ home, itemId, actions, onClose }: { home: HomeView; 
               <button
                 type="button"
                 onClick={async () => {
-                  const ok = await confirm({ title: `${josa(f.name, "을", "를")} 보내 줄까요?`, detail: "어항에서 사라지고 깃털은 돌아오지 않아요. 되돌릴 수 없어요.", verb: "보내 주기" });
+                  const ok = await confirm({ title: `${josa(f.name, "을", "를")} 보내 줄까요?`, detail: "어항에서 사라지고 꽃잎은 돌아오지 않아요. 되돌릴 수 없어요.", verb: "보내 주기" });
                   if (ok) void actions.act(`/fish/${f.id}`, undefined, "DELETE");
                 }}
                 className="focus-ring h-11 shrink-0 rounded-lg px-2.5 text-aside text-dim hover:text-reject"
@@ -1065,7 +1065,7 @@ export function SettingsSheet({
   );
 }
 
-// ── 깃털 내역 ────────────────────────────────────────────────────
+// ── 꽃잎 내역 ────────────────────────────────────────────────────
 
 export function LedgerSheet({ onClose }: { onClose: () => void }) {
   const [rows, setRows] = useState<LedgerRow[] | null>(null);
@@ -1075,8 +1075,8 @@ export function LedgerSheet({ onClose }: { onClose: () => void }) {
       .catch(() => setRows([]));
   }, []);
   return (
-    <Sheet open onClose={onClose} title="깃털 내역">
-      <p className="mb-3 text-ui text-dim">깃털은 둘이 함께 써요. 매일 들어오기, 일기, 청소, 물 주기, 이웃 방명록으로 모여요.</p>
+    <Sheet open onClose={onClose} title="꽃잎 내역">
+      <p className="mb-3 text-ui text-dim">꽃잎은 둘이 함께 써요. 매일 들어오기, 일기, 청소, 물 주기, 이웃 방명록으로 모여요.</p>
       {rows === null ? (
         <p className="py-6 text-center text-dim">불러오는 중</p>
       ) : rows.length === 0 ? (

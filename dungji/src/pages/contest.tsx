@@ -89,7 +89,7 @@ export function ContestSheet({ home, onClose }: { home: HomeView; onClose: () =>
       {view && (
         <p className="mb-3 text-ui text-dim">
           이번 주 주제는 <b className="font-semibold text-foreground">‘{view.theme}’</b>
-          {particle(view.theme, "이에요", "예요")}. {monthDay(view.until)}까지 둘 중 더 마음에 드는 방을 골라 주세요. 하루 {10}번까지 고를 때마다 깃털 1개. 다음 주 월요일 아침에 1·2·3등에게 깃털과 트로피가 가요.
+          {particle(view.theme, "이에요", "예요")}. {monthDay(view.until)}까지 둘 중 더 마음에 드는 방을 골라 주세요. 하루 {10}번까지 고를 때마다 꽃잎 1개. 다음 주 월요일 아침에 1·2·3등에게 꽃잎과 트로피가 가요.
         </p>
       )}
       <div className="mb-3 flex gap-1 rounded-xl bg-well p-1" role="tablist" aria-label="집들이 칸">

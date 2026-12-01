@@ -17,7 +17,7 @@ import { starsShown } from "../lib/stars";
 import { ItemThumb } from "../room/Thumb";
 import { Room } from "../room/Room";
 import { useConfirm } from "../ui/confirm";
-import { Feathers, Icon, Price, Stars } from "../ui/icons";
+import { Petals, Icon, Price, Stars } from "../ui/icons";
 import { Sheet } from "../ui/sheet";
 import type { HomeActions } from "./Home";
 import { GiftNote, WishButton } from "./more";
@@ -193,7 +193,7 @@ export function WardrobeSheet({ home, me, onClose, onSaved }: { home: HomeView; 
             </p>
           )}
           <p className="mt-2 flex items-center gap-3 text-ui">
-            <Feathers n={coins} />
+            <Petals n={coins} />
             {starsOk && <Stars n={stars} />}
           </p>
         </div>
@@ -399,7 +399,7 @@ export function SendGiftSheet({ itemId, home, actions, onClose }: { itemId: stri
         </button>
       }
     >
-      <p className="text-ui text-dim">넣어 둔 물건을 이웃 블라썸의 우편함으로 보내요. 받은 블라썸은 팔아도 깃털을 받지 않아요.</p>
+      <p className="text-ui text-dim">넣어 둔 물건을 이웃 블라썸의 우편함으로 보내요. 받은 블라썸은 팔아도 꽃잎을 받지 않아요.</p>
       <label className="mt-3 block">
         <span className="mb-1.5 block text-ui font-semibold">한마디</span>
         <input className="field" value={note} maxLength={40} onChange={(e) => setNote(e.target.value)} placeholder="놀러 와 줘서 고마워요" />
@@ -507,7 +507,7 @@ export function CollectionBody() {
             모은 물건 {have.size}/{shelf.length}개
           </p>
           <h3 className="mb-2 text-ui font-semibold">세트</h3>
-          <p className="mb-2 text-aside text-dim">한 세트를 방에 다 놓으면 처음 한 번 깃털을 받고, 놓아 두는 동안 예쁨이 올라가요.</p>
+          <p className="mb-2 text-aside text-dim">한 세트를 방에 다 놓으면 처음 한 번 꽃잎을 받고, 놓아 두는 동안 예쁨이 올라가요.</p>
           <ul className="space-y-2">
             {SETS.map((s) => {
               const st = col.sets.find((x) => x.key === s.key);
@@ -515,7 +515,7 @@ export function CollectionBody() {
                 <li key={s.key} className="rounded-xl bg-glass p-3">
                   <div className="flex items-center gap-2">
                     <p className="min-w-0 flex-1 text-body font-semibold">{s.name}</p>
-                    {st?.claimed ? <span className="text-aside text-dim">모았어요</span> : <Feathers n={s.reward} className="text-aside" />}
+                    {st?.claimed ? <span className="text-aside text-dim">모았어요</span> : <Petals n={s.reward} className="text-aside" />}
                   </div>
                   <ul className="mt-2 flex flex-wrap gap-1.5">
                     {s.items.map((k) => (
@@ -662,7 +662,7 @@ export function LeaveSheet({ home, me, onMe, onClose }: { home: HomeView; me: Me
     >
       <div className="space-y-3 text-body">
         <p>
-          블라썸(방, 물건, 깃털, 연대기)은 {partner ? `${partner.name}님에게` : "남는 사람에게"} 그대로 남아요. 나는 새 블라썸에서 다시 시작하고, 내 옷과 옷장은 가져가요.
+          블라썸(방, 물건, 꽃잎, 연대기)은 {partner ? `${partner.name}님에게` : "남는 사람에게"} 그대로 남아요. 나는 새 블라썸에서 다시 시작하고, 내 옷과 옷장은 가져가요.
         </p>
         <fieldset className="rounded-xl bg-glass p-3">
           <legend className="sr-only">내가 쓴 일기</legend>

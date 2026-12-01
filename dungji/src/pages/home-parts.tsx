@@ -8,7 +8,7 @@ import { SKY_NAME } from "../../shared/places";
 import { Portrait } from "../life/portrait";
 import { josa } from "../lib/josa";
 import { daysSince } from "../lib/time";
-import { Feathers, Icon, Stars as StarCount } from "../ui/icons";
+import { Petals, Icon, Stars as StarCount } from "../ui/icons";
 import { Sheet } from "../ui/sheet";
 import { FirstWeek, InviteCard, nextFirst, useInviteShare } from "./invite";
 import { NestPanel } from "./life";
@@ -133,7 +133,7 @@ export function ToolRail({ badge, onDecorate, onOpen }: { badge: number; onDecor
   );
 }
 
-/** 방 위 왼쪽의 칩 줄: 청결, 깃털(내역), 별, 오늘의 기념일, 날씨 장수 */
+/** 방 위 왼쪽의 칩 줄: 청결, 꽃잎(내역), 별, 오늘의 기념일, 날씨 장수 */
 export function StatChips({ home, owner, starsOn, onLedger, onStars, onPeddler }: { home: HomeView; owner: boolean; starsOn: boolean; onLedger: () => void; onStars: () => void; onPeddler?: () => void }) {
   const clean = home.cleanliness;
   const word = clean >= 85 ? "반짝반짝" : clean >= 60 ? "괜찮아요" : clean >= 35 ? "먼지가 보여요" : "치울 때가 됐어요";
@@ -146,8 +146,8 @@ export function StatChips({ home, owner, starsOn, onLedger, onStars, onPeddler }
         </span>
       </span>
       {owner && home.coins !== undefined && (
-        <button type="button" className="chip is-feather focus-ring" onClick={onLedger} aria-label={`깃털 ${home.coins}개, 내역 보기`}>
-          <Feathers n={home.coins} />
+        <button type="button" className="chip is-feather focus-ring" onClick={onLedger} aria-label={`꽃잎 ${home.coins}개, 내역 보기`}>
+          <Petals n={home.coins} />
         </button>
       )}
       {owner && home.stars !== undefined && starsOn && (

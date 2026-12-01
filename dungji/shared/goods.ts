@@ -1,7 +1,7 @@
 // 물건·옷 밖의 살 것과 그 규칙: 별(돈으로 사는 재화), 커플 몸짓, 네컷 꾸밈, 함께 키우는 동물, 달마다 바뀌는 시즌과 패스,
 // 날씨 장수, 주제 집들이, 선물 꼬리표에 붙는 날. 서버와 화면과 시험이 같은 계산을 쓴다.
 //
-// 값은 두 가지다: 깃털(둥지 공용, 지내면서 번다)과 별(사람마다, 돈으로 산다). 별로는 그때만·우리만 가질 수 있는 것
+// 값은 두 가지다: 꽃잎(둥지 공용, 지내면서 번다)과 별(사람마다, 돈으로 산다). 별로는 그때만·우리만 가질 수 있는 것
 // (시즌 물건, 날씨 장수의 물건, 짝 옷, 커플 몸짓, 각인 물건, 시즌 패스)만 판다. 확률로 뽑는 것은 팔지 않는다.
 
 import { ITEMS, itemDef } from "./catalog";
@@ -55,7 +55,7 @@ export interface BoothDef {
   key: string;
   kind: BoothKind;
   name: string;
-  /** 깃털. 0 이면 누구나 가진 것 */
+  /** 꽃잎. 0 이면 누구나 가진 것 */
   price: number;
 }
 
@@ -257,7 +257,7 @@ export const PASS_LEVEL_XP = 100;
 export const PASS_LEVELS = 10;
 export const PASS_STARS = 100;
 
-/** 둘이 지내면 쌓이는 패스 점수(깃털 보상과 같은 때) */
+/** 둘이 지내면 쌓이는 패스 점수(꽃잎 보상과 같은 때) */
 export const PASS_XP = {
   attend: 20,
   diary: 15,
@@ -274,7 +274,7 @@ export const PASS_XP = {
   petPlay: 2,
 } as const;
 
-/** 패스 칸의 보상. 별은 사서만 얻는다(별 칸에서 충전): 패스는 깃털과 시즌 물건·옷을 준다. */
+/** 패스 칸의 보상. 별은 사서만 얻는다(별 칸에서 충전): 패스는 꽃잎과 시즌 물건·옷을 준다. */
 export interface PassReward {
   feathers?: number;
   /** 그 달의 시즌 물건·옷 중 몇 번째(seasonGoods) */
@@ -398,7 +398,7 @@ export function elo(winner: number, loser: number, k = 24): [number, number] {
   return [Math.round((winner + d) * 10) / 10, Math.round((loser - d) * 10) / 10];
 }
 
-/** 주가 끝나면 1·2·3등이 받는 깃털, 투표 한 번에 받는 깃털과 하루 한도 */
+/** 주가 끝나면 1·2·3등이 받는 꽃잎, 투표 한 번에 받는 꽃잎과 하루 한도 */
 export const CONTEST_PRIZES = [300, 200, 100];
 export const VOTE_FEATHERS = 1;
 export const VOTE_PAID_PER_DAY = 10;
@@ -461,9 +461,9 @@ export interface Good {
   type: GoodType;
   name: string;
   blurb: string;
-  /** 깃털 값(별로 파는 것은 0) */
+  /** 꽃잎 값(별로 파는 것은 0) */
   feathers: number;
-  /** 별 값(깃털로 파는 것은 0) */
+  /** 별 값(꽃잎으로 파는 것은 0) */
   stars: number;
   /** 상점에서 늘 팔지 않는 까닭: 시즌(그 달), 날씨 장수, 기념일 선물, 집들이 상 */
   limited: "season" | "peddler" | "anniversary" | "prize" | null;
@@ -511,7 +511,7 @@ export function goodOf(key: string): Good | null {
   return null;
 }
 
-/** 값 한 줄: "깃털 120", "별 40" */
+/** 값 한 줄: "꽃잎 120", "별 40" */
 export function priceLine(g: Pick<Good, "feathers" | "stars">) {
-  return g.stars ? `별 ${g.stars}` : `깃털 ${g.feathers}`;
+  return g.stars ? `별 ${g.stars}` : `꽃잎 ${g.feathers}`;
 }

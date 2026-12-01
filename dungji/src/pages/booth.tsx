@@ -1,4 +1,4 @@
-// 네컷 사진: 둘의 캐릭터를 네 칸에 세워 한 장으로. 틀·배경·포즈 묶음을 고르고(누구나 가진 것 말고는 깃털로 들인다),
+// 네컷 사진: 둘의 캐릭터를 네 칸에 세워 한 장으로. 틀·배경·포즈 묶음을 고르고(누구나 가진 것 말고는 꽃잎으로 들인다),
 // 사진으로 저장하거나 보낸다. 앱 밖의 사람에게도 우리 옷이 보이는 길.
 
 import { useMemo, useRef, useState, type ReactNode } from "react";
@@ -9,7 +9,7 @@ import { Character, type CharView, type Pose } from "../life/char";
 import { situationNow } from "../life/sprite";
 import { svgToPng } from "../lib/snap";
 import { useToast } from "../lib/toast";
-import { Feathers, Icon } from "../ui/icons";
+import { Petals, Icon } from "../ui/icons";
 import { Sheet } from "../ui/sheet";
 import type { HomeActions } from "./Home";
 
@@ -235,9 +235,9 @@ export function BoothSheet({ home, me, actions, onClose }: { home: HomeView; me:
               {b.name}
             </button>
           ) : (
-            <button key={b.key} type="button" onClick={() => actions.openSheet({ kind: "unlock", key: b.key })} className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-well px-3.5 text-ui text-dim" aria-label={`${b.name}, 깃털 ${b.price}개로 들이기`}>
+            <button key={b.key} type="button" onClick={() => actions.openSheet({ kind: "unlock", key: b.key })} className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-well px-3.5 text-ui text-dim" aria-label={`${b.name}, 꽃잎 ${b.price}개로 들이기`}>
               <Icon name="lock" className="size-3.5" />
-              {b.name} <Feathers n={b.price} className="text-aside" />
+              {b.name} <Petals n={b.price} className="text-aside" />
             </button>
           ),
         )}

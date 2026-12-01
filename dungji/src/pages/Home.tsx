@@ -22,7 +22,7 @@ import { SKY_NAME } from "../../shared/places";
 import { ActorMenu, VisitActions, type MenuAction } from "./life";
 import { ChronicleSheet, LeaveSheet, PhotoSheet, SendGiftSheet, WardrobeSheet } from "./nest-sheets";
 import { EventsPanel, StarsPanel } from "./events";
-import { Feathers, Icon, Stars as StarCount } from "../ui/icons";
+import { Petals, Icon, Stars as StarCount } from "../ui/icons";
 import { setRoomSky, situationNow } from "../life/sprite";
 import { uploadRoomImage } from "../lib/snap";
 import { BoothSheet } from "./booth";
@@ -1162,7 +1162,7 @@ function EditBar({
               빼기
             </button>
             <button type="button" className="btn btn-approve h-11 px-2 text-ui" disabled={def.stars ? trial.stars < def.stars : trial.coins < def.price} onClick={onBuy}>
-              이 자리에 사기 · {def.stars ? <StarCount n={def.stars} /> : <Feathers n={def.price} />}
+              이 자리에 사기 · {def.stars ? <StarCount n={def.stars} /> : <Petals n={def.price} />}
             </button>
           </>
         ) : def ? (
@@ -1248,10 +1248,10 @@ function PreviewBar({ home, themeKey, onApply, onCancel }: { home: HomeView; the
           {mine ? (
             "바르기"
           ) : short ? (
-            "깃털이 모자라요"
+            "꽃잎이 모자라요"
           ) : (
             <>
-              사서 바르기 · <Feathers n={def.price} />
+              사서 바르기 · <Petals n={def.price} />
             </>
           )}
         </button>

@@ -8,7 +8,7 @@ export interface SetDef {
   key: string;
   name: string;
   items: string[];
-  /** 처음 다 모아 방에 놓았을 때 한 번 받는 깃털 */
+  /** 처음 다 모아 방에 놓았을 때 한 번 받는 꽃잎 */
   reward: number;
 }
 

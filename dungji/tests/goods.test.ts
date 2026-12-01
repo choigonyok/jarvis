@@ -45,7 +45,7 @@ describe("시즌", () => {
 
   it("값 한 줄: 별로 파는 것은 별", () => {
     expect(priceLine(goodOf("fireplace")!)).toBe("별 50");
-    expect(priceLine(goodOf("sofa_two")!)).toBe("깃털 180");
+    expect(priceLine(goodOf("sofa_two")!)).toBe("꽃잎 180");
     expect(goodOf("motion_lap")?.stars).toBe(60);
     expect(goodOf("nope")).toBeNull();
   });

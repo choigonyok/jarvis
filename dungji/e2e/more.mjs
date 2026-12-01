@@ -136,7 +136,7 @@ check("커플 몸짓을 별로 들인다(둥지에 하나)", r.status === 200 &&
 check("상대에게도 있다", (await home(sea)).unlocks.includes("motion_hands"));
 check("이미 있는 것은 다시 사지 않는다", (await sea.post("/shop/unlock", { key: "motion_hands" })).status === 409);
 r = await sky.post("/shop/unlock", { key: "booth_frame_film" });
-check("네컷 틀을 깃털로 들인다", r.status === 200 && r.home.unlocks.includes("booth_frame_film"), r);
+check("네컷 틀을 꽃잎으로 들인다", r.status === 200 && r.home.unlocks.includes("booth_frame_film"), r);
 check("누구나 가진 틀은 팔지 않는다", (await sky.post("/shop/unlock", { key: "booth_frame_white" })).status === 404);
 
 // ── 짝 옷 ──
@@ -160,7 +160,7 @@ const season = new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 7);
 sql("INSERT INTO passes (couple_id, season, xp) VALUES (?, ?, 320) ON CONFLICT (couple_id, season) DO UPDATE SET xp = 320", homeId, season);
 const coins0 = (await home()).coins;
 r = await sky.post("/pass/claim", { slot: "f1" });
-check("1단계(누구나 줄): 깃털 20", r.status === 200 && r.home.coins === coins0 + 20, r);
+check("1단계(누구나 줄): 꽃잎 20", r.status === 200 && r.home.coins === coins0 + 20, r);
 check("같은 칸은 두 번 받지 않는다", (await sea.post("/pass/claim", { slot: "f1" })).status === 409);
 check("패스를 열기 전에는 아래 줄을 받지 못한다", (await sky.post("/pass/claim", { slot: "p1" })).status === 409);
 r = await sea.post("/pass/premium");
@@ -169,7 +169,7 @@ check("둘 다 열린다", (await home()).pass.premium === true);
 check("두 번 열지 않는다", (await sky.post("/pass/premium")).status === 409);
 r = await sky.post("/pass/claim", { slot: "p1" });
 check(
-  "열면 이미 닿은 단계의 아래 줄도 받는다(깃털 50, 별은 사서만 얻는다)",
+  "열면 이미 닿은 단계의 아래 줄도 받는다(꽃잎 50, 별은 사서만 얻는다)",
   r.status === 200 && r.rewards.some((x) => x.delta === 50 && x.reason === "시즌 패스 1단계") && !r.rewards.some((x) => x.reason.includes("별")),
   r.rewards,
 );
@@ -203,7 +203,7 @@ check("맑으면 장수가 없다", (await home()).peddler === null);
 
 // ── 함께 키우는 동물 ──
 r = await sky.post("/pets", { kind: "cat", name: "나비" });
-check("고양이를 데려온다(깃털 300)", r.status === 200 && r.home.pets.length === 1 && r.home.pets[0].name === "나비", r.home?.pets);
+check("고양이를 데려온다(꽃잎 300)", r.status === 200 && r.home.pets.length === 1 && r.home.pets[0].name === "나비", r.home?.pets);
 const pet = r.home.pets[0];
 check("이웃에게도 보인다", (await moon.get(`/homes/${slug}`)).home.pets.length === 1);
 check("없는 옷은 입히지 못한다", (await sky.patch(`/pets/${pet.id}`, { wear: "petwear_ribbon" })).status === 409);
@@ -283,7 +283,7 @@ r = await sky.post("/contest/entry", { title: "숲속 방" });
 const pair = await sky.get("/contest/pair");
 check("고를 두 방: 우리 방은 나오지 않는다", pair.pair && !pair.pair.a.mine && !pair.pair.b.mine && pair.pair.a.id !== pair.pair.b.id, pair);
 r = await sky.post("/contest/vote", { a: pair.pair.a.id, b: pair.pair.b.id, winner: pair.pair.b.id });
-check("하나를 고르면 깃털 1", r.status === 200 && r.rewards[0]?.delta === 1, r);
+check("하나를 고르면 꽃잎 1", r.status === 200 && r.rewards[0]?.delta === 1, r);
 check("같은 짝은 다시 고르지 않는다", (await sky.post("/contest/vote", { a: pair.pair.a.id, b: pair.pair.b.id, winner: pair.pair.a.id })).status === 409);
 const winner = one("SELECT score, wins FROM contest_entries WHERE id = ?", pair.pair.b.id);
 check("고른 방의 점수가 오른다", winner.score > 1000 && winner.wins === 1, winner);
@@ -308,7 +308,7 @@ sql("INSERT INTO contest_entries (id, week, couple_id, title, room, score, wins,
 const moonCoins = one("SELECT coins FROM couples WHERE id = ?", moonId).coins;
 await fetch(`${BASE}/cdn-cgi/local/scheduled?cron=${encodeURIComponent("0 0 * * *")}`);
 await new Promise((ok) => setTimeout(ok, 1500));
-check("아침 9시: 지난주 1등에 깃털 300과 트로피", one("SELECT coins FROM couples WHERE id = ?", moonId).coins === moonCoins + 300 && one("SELECT 1 AS n FROM items WHERE couple_id = ? AND key = 'trophy'", moonId), one("SELECT coins FROM couples WHERE id = ?", moonId));
+check("아침 9시: 지난주 1등에 꽃잎 300과 트로피", one("SELECT coins FROM couples WHERE id = ?", moonId).coins === moonCoins + 300 && one("SELECT 1 AS n FROM items WHERE couple_id = ? AND key = 'trophy'", moonId), one("SELECT coins FROM couples WHERE id = ?", moonId));
 check("등수가 남는다", one("SELECT place FROM contest_entries WHERE id = ?", `w1-${stamp}`).place === 1 && one("SELECT place FROM contest_entries WHERE id = ?", `w2-${stamp}`).place === 2);
 check("지난주 결과가 보인다", (await sky.get("/contest")).contest.last?.top[0]?.title === "지난주 1등");
 

@@ -30,7 +30,7 @@ import { josa } from "../lib/josa";
 import { onStarsChanged, starsShown } from "../lib/stars";
 import { useToast } from "../lib/toast";
 import { ItemThumb } from "../room/Thumb";
-import { Feathers, Icon, Price, Stars } from "../ui/icons";
+import { Petals, Icon, Price, Stars } from "../ui/icons";
 import { useConfirm } from "../ui/confirm";
 import { Sheet } from "../ui/sheet";
 import type { HomeActions } from "./Home";
@@ -145,7 +145,7 @@ export async function buyGood(actions: HomeActions, key: string, forWho: "me" | 
 function Wallet({ home }: { home: HomeView }) {
   return (
     <span className="flex items-center gap-3 text-ui">
-      <Feathers n={home.coins ?? 0} className="font-semibold" />
+      <Petals n={home.coins ?? 0} className="font-semibold" />
       {starsShown(home) && <Stars n={home.stars ?? 0} className="font-semibold" />}
     </span>
   );
@@ -179,7 +179,7 @@ export function StarsBody() {
             <span className="text-body">내 별</span>
             <Stars n={view.stars} className="text-heading font-semibold" />
           </div>
-          <p className="mt-3 text-aside text-dim">별은 충전해서만 생겨요. 그때만·우리만 가질 수 있는 것에 써요: 시즌 물건과 옷, 날씨 장수의 물건, 짝 옷, 커플 몸짓, 각인 물건, 시즌 패스. 깃털로 사는 것은 별로 사지 않아요.</p>
+          <p className="mt-3 text-aside text-dim">별은 충전해서만 생겨요. 그때만·우리만 가질 수 있는 것에 써요: 시즌 물건과 옷, 날씨 장수의 물건, 짝 옷, 커플 몸짓, 각인 물건, 시즌 패스. 꽃잎으로 사는 것은 별로 사지 않아요.</p>
           <ChargePacks view={view} />
           {view.history.length > 0 && (
             <>
@@ -397,10 +397,10 @@ export function InspectSheet({ keys, title, tag, onClose }: { keys: string[]; ti
 // ── 시즌 패스 ───────────────────────────────────────────────────
 
 function rewardLine(r: PassReward, month: number): ReactNode {
-  if (r.feathers) return <Feathers n={r.feathers} />;
+  if (r.feathers) return <Petals n={r.feathers} />;
   if (r.good !== undefined) {
     const k = seasonGoods(month)[r.good];
-    return <span>{k ? (goodOf(k)?.name ?? "시즌 물건") : "깃털 100"}</span>;
+    return <span>{k ? (goodOf(k)?.name ?? "시즌 물건") : "꽃잎 100"}</span>;
   }
   return null;
 }
@@ -699,7 +699,7 @@ export function PetsSheet({ home, actions, onClose, focus }: { home: HomeView; a
                       </button>
                     ) : (
                       <button key={w.key} type="button" className="inline-flex h-11 items-center gap-1 rounded-full bg-well px-3 text-aside text-dim" onClick={() => actions.openSheet({ kind: "unlock", key: w.key })}>
-                        {w.name} <Feathers n={w.price} />
+                        {w.name} <Petals n={w.price} />
                       </button>
                     ),
                   )}
@@ -715,7 +715,7 @@ export function PetsSheet({ home, actions, onClose, focus }: { home: HomeView; a
           onSubmit={async (e) => {
             e.preventDefault();
             const def = PETS.find((d) => d.kind === kind)!;
-            if ((home.coins ?? 0) < def.price) return toast.show(`깃털이 ${def.price - (home.coins ?? 0)}개 모자라요.`);
+            if ((home.coins ?? 0) < def.price) return toast.show(`꽃잎이 ${def.price - (home.coins ?? 0)}개 모자라요.`);
             if (await actions.act("/pets", { kind, name })) setName("");
           }}
         >
@@ -724,7 +724,7 @@ export function PetsSheet({ home, actions, onClose, focus }: { home: HomeView; a
             {PETS.map((d) => (
               <button key={d.kind} type="button" role="radio" aria-checked={kind === d.kind} onClick={() => setKind(d.kind)} className={`flex h-14 flex-col items-center justify-center rounded-xl text-ui ${kind === d.kind ? "bg-glass-raised font-semibold ring-2 ring-foreground" : "bg-well"}`}>
                 {d.name}
-                <Feathers n={d.price} className="text-aside" />
+                <Petals n={d.price} className="text-aside" />
               </button>
             ))}
           </div>
@@ -778,7 +778,7 @@ export function UnlockSheet({ k, home, actions, onClose }: { k: string; home: Ho
               if (await buyGood(actions, k)) onClose();
             }}
           >
-            {canAfford(home, g) ? "우리 블라썸에 들이기" : g.stars ? "별이 모자라요" : "깃털이 모자라요"}
+            {canAfford(home, g) ? "우리 블라썸에 들이기" : g.stars ? "별이 모자라요" : "꽃잎이 모자라요"}
           </button>
           {partner && (
             <button type="button" className="btn btn-pill h-12" disabled={!canAfford(home, g)} onClick={() => setGift(true)}>

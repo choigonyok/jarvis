@@ -72,7 +72,7 @@ const homeId = one("SELECT id FROM couples WHERE slug = ?", slug).id;
 const moonId = one("SELECT id FROM couples WHERE slug = ?", moonSlug).id;
 
 // ── 처음 둥지 ──
-check("첫 방문에 하루 용돈(예쁨으로 정한 깃털)", first.rewards.some((r) => r.reason.startsWith("오늘의 용돈")), first.rewards);
+check("첫 방문에 하루 용돈(예쁨으로 정한 꽃잎)", first.rewards.some((r) => r.reason.startsWith("오늘의 용돈")), first.rewards);
 check("용돈은 둥지에 하루 한 번(둘째 사람에게는 없다)", !(await sea.get(`/homes/${slug}`)).rewards.some((r) => r.reason.startsWith("오늘의 용돈")));
 let home = (await sky.get(`/homes/${slug}`)).home;
 check("방은 7칸, 둘이 함께한 지 1일째", home.size === 7 && home.together === 1, [home.size, home.together]);
@@ -123,7 +123,7 @@ check("입은 모습이 둥지에 보인다", (await sea.get(`/homes/${slug}`)).
 const firstChars = (await sea.get(`/homes/${slug}`)).home.members.map((m) => [m.id === meSky.id, m.look.char]);
 check("처음 캐릭터: 먼저 온 사람은 곰, 나중에 온 사람은 토끼", firstChars.every(([isSky, ch]) => ch === (isSky ? "char_bear" : "char_rabbit")), firstChars);
 r = await sky.put("/me/look", { look: { char: "char_cat", hood: "hood_rabbit", color: "color_pink", hat: null, glasses: null } });
-check("캐릭터는 깃털 없이 바꾼다", r.status === 200 && r.wardrobe.look.char === "char_cat", r);
+check("캐릭터는 꽃잎 없이 바꾼다", r.status === 200 && r.wardrobe.look.char === "char_cat", r);
 r = await sky.put("/me/look", { look: { hood: "hood_rabbit", color: "color_palesky", hat: null, glasses: null } });
 check("캐릭터 없이 보낸 모습은 지금 캐릭터를 둔다", r.status === 200 && r.wardrobe.look.char === "char_cat" && r.wardrobe.look.color === "color_palesky", r);
 
@@ -138,7 +138,7 @@ const clock = (await sky.get(`/homes/${slug}`)).home.items.find((i) => i.key ===
 sql("UPDATE couples SET paired_at = paired_at - 10 * 86400000 WHERE id = ?", homeId);
 const coinsBefore = one("SELECT coins FROM couples WHERE id = ?", homeId).coins;
 r = await sky.post("/home/grow");
-check("함께 11일째: 8칸으로 넓힌다(깃털 200)", r.status === 200 && r.home.size === 8 && one("SELECT coins FROM couples WHERE id = ?", homeId).coins === coinsBefore - 200, r.home?.size);
+check("함께 11일째: 8칸으로 넓힌다(꽃잎 200)", r.status === 200 && r.home.size === 8 && one("SELECT coins FROM couples WHERE id = ?", homeId).coins === coinsBefore - 200, r.home?.size);
 check("왼쪽 벽 장식은 제자리(먼 끝에서 센 자리가 한 칸 밀린다)", r.home.items.find((i) => i.id === clock.id).x === clock.x + 1, [clock.x, r.home.items.find((i) => i.id === clock.id)?.x]);
 check("넓힌 날이 연대기에(그때의 방과 함께)", (await sky.get("/chronicle")).chronicle.some((e) => e.kind === "grow" && e.room?.size === 8));
 check("한 번에 한 칸: 9칸은 30일째부터", (await sky.post("/home/grow")).error === "too_soon");
@@ -149,7 +149,7 @@ check("8칸 방의 (7, 7)", (await sky.post(`/items/${stool.id}/move`, { x: 7, y
 // ── 세트 ──
 await sky.post("/shop/item", { key: "shelf_book" });
 r = await sky.get(`/homes/${slug}`);
-check("'원목 침실'을 다 놓으면 처음 한 번 깃털", r.rewards.some((x) => x.reason.includes("원목 침실") && x.delta === 80), r.rewards);
+check("'원목 침실'을 다 놓으면 처음 한 번 꽃잎", r.rewards.some((x) => x.reason.includes("원목 침실") && x.delta === 80), r.rewards);
 check("세트 보상은 한 번", !(await sky.get(`/homes/${slug}`)).rewards.some((x) => x.reason.includes("원목 침실")));
 check("도감의 세트: 다 놓였고 받았다", (await sky.get("/collection")).collection.sets.find((s) => s.key === "set_bedroom")?.claimed === true);
 
@@ -177,7 +177,7 @@ check("하루 한 번", (await sea.post("/chronicle", { title: "또" })).status 
 check("우리 둥지에는 하트를 줄 수 없다", (await sky.post(`/homes/${slug}/heart`)).status === 409);
 const coins1 = one("SELECT coins FROM couples WHERE id = ?", homeId).coins;
 r = await moon.post(`/homes/${slug}/heart`);
-check("이웃이 하트를 준다: 주인 둥지에 깃털 3", r.status === 200 && r.home.hearts.today === 1 && r.home.hearts.mine && one("SELECT coins FROM couples WHERE id = ?", homeId).coins === coins1 + 3, r.home?.hearts);
+check("이웃이 하트를 준다: 주인 둥지에 꽃잎 3", r.status === 200 && r.home.hearts.today === 1 && r.home.hearts.mine && one("SELECT coins FROM couples WHERE id = ?", homeId).coins === coins1 + 3, r.home?.hearts);
 check("하트는 하루 한 번", (await moon.post(`/homes/${slug}/heart`)).status === 409);
 const best = (await moon.get("/neighbors/best")).best;
 check("이번 주 하트를 많이 받은 둥지", best.some((b) => b.slug === slug && b.hearts >= 1), best);
@@ -231,7 +231,7 @@ check("다시 열 수 없다", (await moon.post(`/gifts/${gifts[0].id}/open`)).s
 await moon.post(`/items/${r.added.id}/store`);
 const moonCoins = one("SELECT coins FROM couples WHERE id = ?", moonId).coins;
 r = await moon.post(`/items/${r.added.id}/sell`);
-check("받은 물건은 팔아도 깃털이 없다", r.status === 200 && one("SELECT coins FROM couples WHERE id = ?", moonId).coins === moonCoins, [moonCoins, one("SELECT coins FROM couples WHERE id = ?", moonId).coins]);
+check("받은 물건은 팔아도 꽃잎이 없다", r.status === 200 && one("SELECT coins FROM couples WHERE id = ?", moonId).coins === moonCoins, [moonCoins, one("SELECT coins FROM couples WHERE id = ?", moonId).coins]);
 
 // ── 액자 사진 ──
 await sky.post("/shop/item", { key: "wall_photo" });

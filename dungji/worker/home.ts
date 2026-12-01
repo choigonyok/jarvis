@@ -92,7 +92,7 @@ export interface ItemRow {
   state: string | null;
   stored_at: number | null;
   created_at: number;
-  /** 받은 물건: 팔아도 깃털이 없다 */
+  /** 받은 물건: 팔아도 꽃잎이 없다 */
   gift: number;
   /** 꼬리표: 준 사람(우리 둥지의 상대), 그날 */
   from_id: string | null;

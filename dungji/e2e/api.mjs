@@ -72,14 +72,14 @@ const slugA = resA.me.home;
 const firstVisit = await a.get(`/homes/${slugA}`);
 let home = firstVisit.home;
 const allowanceA = firstVisit.rewards.find((r) => r.reason.startsWith("오늘의 용돈"))?.delta ?? 0;
-check("처음 둥지: 깃털 300 + 첫 방문 20 + 하루 용돈", home.coins === 320 + allowanceA && allowanceA >= 10, [home.coins, firstVisit.rewards]);
+check("처음 둥지: 꽃잎 300 + 첫 방문 20 + 하루 용돈", home.coins === 320 + allowanceA && allowanceA >= 10, [home.coins, firstVisit.rewards]);
 check(
   "처음 둥지: 물건 여덟 개가 방에(넣어 두는 서랍장과 옷을 갈아입는 옷걸이 스탠드도)",
   home.items.filter((i) => i.place === "room").length === 8 && ["dresser", "coat_rack"].every((k) => home.items.some((i) => i.key === k && i.place === "room")),
   home.items.map((i) => i.key),
 );
 check("둘째 사람을 기다리는 초대 코드", /^[A-Z2-9]{6}$/.test(home.invite ?? ""), home.invite);
-check("첫 방문 깃털은 하루 한 번", (await a.get(`/homes/${slugA}`)).rewards.length === 0);
+check("첫 방문 꽃잎은 하루 한 번", (await a.get(`/homes/${slugA}`)).rewards.length === 0);
 
 const bad = await b.post("/auth/signup", { login: `eun_${stamp}`, name: "은", pw: await pbkdf2(`eun_${stamp}`, "pw-b-123"), mode: "join", invite: "ZZZZZZ" });
 check("틀린 초대 코드는 거절", bad.status === 404, bad);
@@ -90,7 +90,7 @@ check("쓴 초대 코드는 다시 못 쓴다", third.status === 404, third);
 
 home = (await b.get(`/homes/${slugA}`)).home;
 check("둘이 사는 둥지(초대 코드 사라짐)", home.members.length === 2 && home.invite === null, home.members);
-check("상대도 첫 방문 깃털(용돈은 둥지에 하루 한 번이라 없다)", home.coins === 340 + allowanceA, home.coins);
+check("상대도 첫 방문 꽃잎(용돈은 둥지에 하루 한 번이라 없다)", home.coins === 340 + allowanceA, home.coins);
 
 const resC = await c.post("/auth/signup", { login: `moon_${stamp}`, name: "달", pw: await pbkdf2(`moon_${stamp}`, "pw-c-123"), mode: "create", homeName: "달빛 둥지" });
 const slugC = resC.me.home;
@@ -108,11 +108,11 @@ check("우리 머리글 없는 쓰기는 막는다", noHeader.status === 403);
 // ── 상점·넣어 두기 ──
 let r = await a.post("/shop/item", { key: "desk" });
 check("책상 사기 → 방의 빈자리에", r.status === 200 && r.home.items.some((i) => i.key === "desk" && i.place === "room") && r.added?.place === "room", r);
-check("깃털이 줄었다(340-160)", r.home.coins === 180 + allowanceA, r.home.coins);
+check("꽃잎이 줄었다(340-160)", r.home.coins === 180 + allowanceA, r.home.coins);
 const desk = r.home.items.find((i) => i.key === "desk");
 check("산 물건이 무엇인지 알려 준다(바로 꾸미기)", r.added?.id === desk.id, r.added);
 r = await a.post("/shop/item", { key: "bed_wood" });
-check("깃털이 모자라면 못 산다", r.status === 409 && r.error === "no_coins", r);
+check("꽃잎이 모자라면 못 산다", r.status === 409 && r.error === "no_coins", r);
 
 sql("UPDATE couples SET coins = 5000 WHERE slug = ?", slugA);
 const bought = [];
@@ -201,7 +201,7 @@ sql("UPDATE couples SET coins = 5000 WHERE id = ?", homeC);
 for (let x = 0; x < 7; x++)
   for (let y = 0; y < 7; y++) sql("INSERT INTO items (id, couple_id, key, place, x, y, flip, created_at) VALUES (?, ?, 'chair_wood', 'room', ?, ?, 0, 0)", `fill_${stamp}_${x}_${y}`, homeC, x, y);
 r = await c.post("/shop/item", { key: "bed_wood" });
-check("방에도 수납 가구에도 자리가 없으면 사지 못한다(깃털은 그대로)", r.status === 409 && r.error === "no_space" && one("SELECT coins FROM couples WHERE id = ?", homeC).coins === 5000, r);
+check("방에도 수납 가구에도 자리가 없으면 사지 못한다(꽃잎은 그대로)", r.status === 409 && r.error === "no_space" && one("SELECT coins FROM couples WHERE id = ?", homeC).coins === 5000, r);
 sql("DELETE FROM items WHERE id LIKE ?", `fill_${stamp}_%`);
 sql("UPDATE items SET place = 'room', stored_at = NULL WHERE couple_id = ? AND key = 'dresser'", homeC);
 r = await a.get(`/homes/${slugA}`);
@@ -261,7 +261,7 @@ check("이미 치운 먼지", r.status === 404, r);
 
 // ── 놀러 가기 ──
 let visit = await c.get(`/homes/${slugA}`);
-check("이웃이 놀러 오면 방은 보이지만 넣어 둔 것·깃털은 안 보인다", visit.status === 200 && visit.home.coins === undefined && visit.home.items.every((i) => i.place === "room"), visit.home);
+check("이웃이 놀러 오면 방은 보이지만 넣어 둔 것·꽃잎은 안 보인다", visit.status === 200 && visit.home.coins === undefined && visit.home.items.every((i) => i.place === "room"), visit.home);
 check("놀러 온 수", visit.home.visits.today === 1 && visit.home.visits.total === 1 && visit.home.visits.recent[0]?.slug === slugC, visit.home.visits);
 visit = await c.get(`/homes/${slugA}`);
 check("같은 날 다시 와도 한 번", visit.home.visits.total === 1);
@@ -271,7 +271,7 @@ for (const s of visit.home.dirt.slice(0, 3)) r = await c.post(`/homes/${slugA}/d
 check("이웃 청소 도와주기", r.status === 200 && r.home.dirt.length === 5 && r.home.helpLeft === 0, r);
 r = await c.post(`/homes/${slugA}/dirt/${visit.home.dirt[3].id}/clean`);
 check("넷째부터는 막힌다", r.status === 409 && r.error === "limit", r);
-check("치워 준 깃털은 이웃의 둥지로(+6)", (await c.get(`/homes/${slugC}`)).home.coins === cCoins + 6);
+check("치워 준 꽃잎은 이웃의 둥지로(+6)", (await c.get(`/homes/${slugC}`)).home.coins === cCoins + 6);
 r = await c.post(`/items/${tank.id}/feed`);
 check("이웃은 남의 물고기에게 먹이를 못 준다", r.status === 404, r);
 
@@ -298,7 +298,7 @@ const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
 r = await a.put(`/diary/${today}`, { mood: "heart", body: "오늘은 같이 떡볶이를 먹었다." });
 check("오늘 일기(+15)", r.status === 200 && r.entries.length === 1 && r.rewards[0]?.delta === 15, r);
 r = await a.put(`/diary/${today}`, { mood: "sun", body: "오늘은 같이 떡볶이를 먹었다. 맛있었다." });
-check("고쳐 써도 깃털은 한 번", r.rewards.length === 0 && r.entries[0].mood === "sun", r);
+check("고쳐 써도 꽃잎은 한 번", r.rewards.length === 0 && r.entries[0].mood === "sun", r);
 r = await b.put(`/diary/${today}`, { mood: "cloud", body: "조금 매웠다" });
 check("상대도 같은 날 일기", r.entries.length === 2, r);
 r = await b.post(`/diary/${today}/comments`, { body: "다음엔 덜 맵게!" });
@@ -326,9 +326,9 @@ await a.patch("/home", { listed: true, intro: "둘이 사는 작은 방", since:
 r = await a.get(`/neighbors/visitors`);
 check("우리 둥지에 다녀간 이웃", r.visitors.some((v) => v.slug === slugC), r);
 
-// ── 깃털 내역 ──
+// ── 꽃잎 내역 ──
 r = await a.get("/ledger");
-check("깃털 내역", r.rows.length > 5 && r.rows.some((x) => x.reason === "물 주기"), r.rows?.slice(0, 3));
+check("꽃잎 내역", r.rows.length > 5 && r.rows.some((x) => x.reason === "물 주기"), r.rows?.slice(0, 3));
 
 // ── 실시간: 들어와 있음, 통화 신호 ──
 function open(client) {

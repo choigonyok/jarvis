@@ -115,7 +115,7 @@ const a = await open(yun, `/h/${slug}`);
 await a.locator("[data-dirt]").first().waitFor();
 check("먼지 세 개가 보인다", (await dirtCount(a)) === 3, await dirtCount(a));
 await tapDirt(a);
-check("먼지를 누르면 깃털 +3", await toastHas(a, "청소"));
+check("먼지를 누르면 꽃잎 +3", await toastHas(a, "청소"));
 await a.waitForTimeout(300);
 check("먼지가 두 개로", (await dirtCount(a)) === 2, await dirtCount(a));
 

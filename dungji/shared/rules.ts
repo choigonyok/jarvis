@@ -1,4 +1,4 @@
-// 둥지의 규칙: 먼지가 쌓이는 속도, 화분과 물고기가 자라는 방식, 깃털을 주고받는 값.
+// 둥지의 규칙: 먼지가 쌓이는 속도, 화분과 물고기가 자라는 방식, 꽃잎을 주고받는 값.
 // 모두 순수 함수라 서버와 시험이 같은 계산을 쓴다.
 
 import { ITEMS, itemDef, type ItemDef, type PlantDef } from "./catalog";
@@ -29,7 +29,7 @@ export const REWARD = {
 
 export const LIMIT = {
   helpClean: 3, // 한 이웃 방에서 하루에 치울 수 있는 먼지
-  guestbook: 3, // 깃털을 받는 방명록, 하루에
+  guestbook: 3, // 꽃잎을 받는 방명록, 하루에
 } as const;
 
 /** 창고를 한 칸 넓히는 값: 다섯째 칸 80, 여섯째 칸 160 … */

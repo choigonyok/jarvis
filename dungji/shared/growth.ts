@@ -12,7 +12,7 @@ export interface RoomStep {
   size: number;
   /** 둥지에서 함께한 날이 이만큼 되면 */
   days: number;
-  /** 넓히는 값(깃털) */
+  /** 넓히는 값(꽃잎) */
   price: number;
 }
 
