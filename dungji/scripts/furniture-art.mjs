@@ -5,7 +5,7 @@
 //
 // PSD 는 캐릭터 그림과 같은 비율(PSD 1px = 캐릭터 그림 1px)로 그린다. 그래서 침대에 누운 사람의 크기가 그린 그대로다.
 // 그룹은 <앞>_front·<앞>_back(앞은 --group=, 없으면 물건 key 의 첫 마디: bed_wood → bed_front·bed_back). 그 안의 조각은 레이어 하나이거나
-// 칠·선 레이어를 담은 그룹이다(그룹이면 합친다, 숨김은 보지 않고 화면 전체를 덮는 도움 레이어는 뺀다). 조각 이름의 끝:
+// 칠·선 레이어를 담은 그룹이다(그룹이면 합친다, 숨김은 보지 않고 화면 전체를 덮는 도움 레이어는 빼되 클리핑 레이어는 바탕 모양 안에 겹친다). 조각 이름의 끝:
 //   bed_front: 앞모습. 머리판이 왼쪽 위(왼쪽 벽 쪽), 오른쪽 아래를 본다(방의 돌림 1). 돌림 0 은 화면이 좌우로 뒤집어 쓴다.
 //   bed_back:  뒷모습. 머리판이 오른쪽 아래, 왼쪽 위를 본다(돌림 3). 돌림 2 는 뒤집어 쓴다.
 //   _under·under_base   빈 침대 전체(아무도 없을 때 이것만 그린다). 그 밖의 under_<무엇>(under_right)은 그 위에 합친다.
@@ -276,6 +276,9 @@ const group = (view) => groups.find((g) => g.children && g.name === `${PREFIX}_$
 /**
  * 그림 조각 하나: 레이어면 그 레이어, 그룹이면 그 안의 레이어(칠·선)를 아래에서 위로 합친 것(레이어의 불투명도까지).
  * 숨김은 보지 않는다(PSD 는 그리던 중 숨긴 채 저장된다). 화면 거의 전체를 덮는 도움 레이어(반투명 바탕 등)는 뺀다.
+ * 클리핑 레이어(바로 아래 레이어의 모양 안에만 칠해지는 것)는 포토샵처럼 그 아래 레이어의 모양 안에만 겹친다: 선을 칠 색으로 그리고
+ * 화면 전체 크기의 검정 25% 를 클리핑해 어둡게 한 그룹이 있다(blossome_가구.psd 의 앞모습 왼쪽 이불). 클리핑의 바탕이 빠진
+ * 레이어면 클리핑도 함께 빠진다.
  */
 function piece(node) {
   const leaves = [];
@@ -283,14 +286,37 @@ function piece(node) {
     if (n.children) n.children.forEach(walk);
     else leaves.push(n);
   })(node);
-  const used = leaves.filter((l) => l.imageData?.width && l.imageData.width * l.imageData.height < 0.9 * psd.width * psd.height);
+  const big = (l) => l.imageData.width * l.imageData.height >= 0.9 * psd.width * psd.height;
+  /** 바탕 레이어와 그 위에 클리핑된 레이어들 */
+  const used = [];
+  let last = null;
+  for (const l of leaves) {
+    if (!l.imageData?.width) continue;
+    if (l.clipping) {
+      if (last) last.clips.push(l);
+      continue;
+    }
+    if (big(l)) {
+      last = null;
+      continue;
+    }
+    last = { l, clips: [] };
+    used.push(last);
+  }
   if (!used.length) return null;
-  const x0 = Math.min(...used.map((l) => l.left ?? 0));
-  const y0 = Math.min(...used.map((l) => l.top ?? 0));
-  const W = Math.max(...used.map((l) => (l.left ?? 0) + l.imageData.width)) - x0;
-  const H = Math.max(...used.map((l) => (l.top ?? 0) + l.imageData.height)) - y0;
+  const x0 = Math.min(...used.map(({ l }) => l.left ?? 0));
+  const y0 = Math.min(...used.map(({ l }) => l.top ?? 0));
+  const W = Math.max(...used.map(({ l }) => (l.left ?? 0) + l.imageData.width)) - x0;
+  const H = Math.max(...used.map(({ l }) => (l.top ?? 0) + l.imageData.height)) - y0;
   const data = Buffer.alloc(W * H * 4);
-  for (const l of used) {
+  /** (x, y) 에 색 rgb 를 덮개 a(0~1)로 겹친다(아래에서 위로) */
+  const over = (o, rgb, a) => {
+    const b = data[o + 3] / 255;
+    const out = a + b * (1 - a);
+    for (let c = 0; c < 3; c++) data[o + c] = Math.round((rgb[c] * a + data[o + c] * b * (1 - a)) / out);
+    data[o + 3] = Math.round(out * 255);
+  };
+  for (const { l, clips } of used) {
     const d = l.imageData;
     const op = l.opacity ?? 1;
     for (let y = 0; y < d.height; y++)
@@ -298,12 +324,25 @@ function piece(node) {
         const i = (y * d.width + x) * 4;
         const a = (d.data[i + 3] / 255) * op;
         if (!a) continue;
-        const o = ((y + (l.top ?? 0) - y0) * W + x + (l.left ?? 0) - x0) * 4;
-        const b = data[o + 3] / 255;
-        const out = a + b * (1 - a);
-        for (let c = 0; c < 3; c++) data[o + c] = Math.round((d.data[i + c] * a + data[o + c] * b * (1 - a)) / out);
-        data[o + 3] = Math.round(out * 255);
+        over(((y + (l.top ?? 0) - y0) * W + x + (l.left ?? 0) - x0) * 4, [d.data[i], d.data[i + 1], d.data[i + 2]], a);
       }
+    // 클리핑: 바탕 레이어의 모양(그 불투명도) 안에서만
+    for (const c of clips) {
+      const cd = c.imageData;
+      const cop = c.opacity ?? 1;
+      for (let y = 0; y < d.height; y++)
+        for (let x = 0; x < d.width; x++) {
+          const ab = (d.data[(y * d.width + x) * 4 + 3] / 255) * op;
+          if (!ab) continue;
+          const px = x + (l.left ?? 0) - (c.left ?? 0);
+          const py = y + (l.top ?? 0) - (c.top ?? 0);
+          if (px < 0 || py < 0 || px >= cd.width || py >= cd.height) continue;
+          const j = (py * cd.width + px) * 4;
+          const a = (cd.data[j + 3] / 255) * cop * ab;
+          if (!a) continue;
+          over(((y + (l.top ?? 0) - y0) * W + x + (l.left ?? 0) - x0) * 4, [cd.data[j], cd.data[j + 1], cd.data[j + 2]], a);
+        }
+    }
   }
   return crop({ width: W, height: H, data }, x0, y0);
 }
