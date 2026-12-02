@@ -85,9 +85,11 @@
 
 /* 밤: 에스프레소 바탕에 크림색 잉크. 고른 테마가 없을 때의 모습(콘솔 안에서 처음 열 때).
    우리 방 화면(.home.is-room)은 기기 테마와 따로 시각의 판을 쓴다: 밤(data-phase="night")은 이 밤 판, 새벽·낮·노을은 아래 낮 판
-   (src/lib/theme.ts 의 applyPhase). 그 위에 시각마다 바탕을 덮는다('우리 방의 하루 바탕'). */
+   (src/lib/theme.ts 의 applyPhase). 그 위에 시각마다 바탕을 덮는다('우리 방의 하루 바탕'). 방 위 오른쪽에 뜬 판(.home-panel,
+   패드부터 일기·이웃·이벤트)은 시트처럼 기기 테마의 판을 다시 쓴다. */
 :root,
-:root[data-phase="night"] .home.is-room {
+:root[data-phase="night"] .home.is-room,
+:root:not([data-theme="light"]) .home-panel {
   color-scheme: dark;
   --background: #1f1814;
   --foreground: #f6eee3;
@@ -139,7 +141,8 @@
 :root[data-theme="light"],
 :root[data-phase="dawn"] .home.is-room,
 :root[data-phase="day"] .home.is-room,
-:root[data-phase="dusk"] .home.is-room {
+:root[data-phase="dusk"] .home.is-room,
+:root[data-theme="light"] .home-panel {
   color-scheme: light;
   --background: #f6e6da;
   --foreground: #3b2c25;
@@ -2606,6 +2609,30 @@ button.chip::after {
   padding: 12px;
   border-radius: 22px;
 }
+/* 꾸미기 줄의 아래 단추: 고른 물건에 할 것(넣어 두기·새기기, 놓아 보는 것은 빼기·사기)과 꾸미기를 마치는 둘(돌아가기·다 꾸몄어요).
+   넓으면 한 줄, 좁으면(폰) 두 줄이고 마치는 둘은 늘 끝(오른쪽 아래)에 나란히. 물건에 할 것이 둘이면 그것만 한 줄. */
+.edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.edit-actions-item,
+.edit-actions-end {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 8px;
+}
+.edit-actions-item {
+  flex: 1 1 7rem;
+}
+.edit-actions-item[data-n="2"] {
+  flex-basis: 100%;
+}
+.edit-actions-end {
+  flex: 2 1 14rem;
+}
 /* 꾸미기 줄의 ⓘ: 고른 물건의 설명을 줄 안에 편다(켜면 아이콘 안을 등불색으로, 도구 줄 아이콘처럼 뒤에 원은 깔지 않는다) */
 .edit-info {
   display: grid;
@@ -2650,12 +2677,13 @@ button.chip::after {
   fill: var(--foreground);
 }
 
-/* 다른 칸(일기·방명록·이웃): 가운데 한 줄기 */
+/* 다른 칸(일기·방명록·이웃): 가운데 한 줄기. 칸 안의 여러 줄 배치는 이 너비를 본다(@container - 패드부터 오른쪽 판 안과 같다). */
 .home-page {
   width: 100%;
   max-width: 46rem;
   margin: 0 auto;
   padding: 16px 16px 0;
+  container-type: inline-size;
 }
 
 /* 칸 안의 작은 칸 전환(이웃: 이웃 글·놀러 가기·방명록). 상점의 칸 줄과 같은 오목한 홈에 고른 칸만 카드색으로 솟는다. */
@@ -3447,6 +3475,50 @@ button.chip::after {
   .home-page {
     padding: 32px 32px 0;
   }
+  /* 일기·이웃·이벤트(DESIGN.md '패드부터'): 방 위 오른쪽에 뜬 판. 상점 서랍과 같은 너비·모서리·그림자이고 판 색은 기기 테마
+     (위 토큰 블록). 시트가 아니라 바탕을 덮지 않아 방이 그대로 보이고 눌린다. 머리 줄 아래부터 탭 바 위까지. */
+  .home {
+    --panel-w: min(34rem, 62vw);
+    --panel-right: max(20px, env(safe-area-inset-right));
+  }
+  .home-panel {
+    position: absolute;
+    z-index: 20;
+    top: 16px;
+    right: var(--panel-right);
+    bottom: var(--tabbar-space);
+    display: flex;
+    flex-direction: column;
+    width: var(--panel-w);
+    overflow: hidden;
+    border: 1px solid var(--edge-soft);
+    border-radius: 28px;
+    background: var(--popover);
+    box-shadow:
+      0 24px 60px rgb(31 24 20 / 26%),
+      0 4px 14px rgb(31 24 20 / 12%);
+    color: var(--foreground);
+    outline: none;
+    transform-origin: 100% 0;
+    animation: pop 0.22s cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+  /* 판 안의 카드는 시트 안처럼 한 단 밝다. 칸 안의 여러 줄 배치는 판의 너비를 본다(@container). */
+  .home-panel-body {
+    --glass: var(--glass-in-sheet);
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 20px 20px;
+    container-type: inline-size;
+  }
+  .home-room.has-panel .guide-btn {
+    right: calc(var(--panel-right) + var(--panel-w) + 12px);
+  }
+  .home-room.has-panel .chips {
+    right: calc(var(--panel-right) + var(--panel-w) + 68px);
+  }
 }
 
 /* 넓은 화면(80rem 부터): 탭 알약이 머리 줄 가운데로 올라가고 아래 탭 바는 없다 */
@@ -3505,6 +3577,20 @@ button.chip::after {
     top: 20px;
     right: 32px;
     bottom: 20px;
+  }
+  .home {
+    --panel-w: 34rem;
+    --panel-right: 32px;
+  }
+  .home-panel {
+    top: 20px;
+    bottom: 20px;
+  }
+  .home-room.has-panel .guide-btn {
+    right: calc(var(--panel-right) + var(--panel-w) + 16px);
+  }
+  .home-room.has-panel .chips {
+    right: calc(var(--panel-right) + var(--panel-w) + 76px);
   }
   .home-zoom {
     left: 32px;

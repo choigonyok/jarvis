@@ -167,6 +167,19 @@ async function decorate(page) {
   await btn(page, "다 꾸몄어요").waitFor({ timeout: 5_000 });
   await page.waitForTimeout(300);
 }
+/** 꾸미는 동안 화면에 둔 자리(data-at, 저장은 '다 꾸몄어요'에서): want 가 될 때까지 기다린다 */
+async function waitDrawn(page, id, want) {
+  const read = async () => {
+    const [x, y, turn] = ((await page.locator(`.room-view [data-item="${id}"]`).first().getAttribute("data-at")) ?? "").split(",").map(Number);
+    return { x, y, turn };
+  };
+  for (let i = 0; i < 40; i++) {
+    const p = await read();
+    if (p.x === want.x && p.y === want.y) return p;
+    await page.waitForTimeout(150);
+  }
+  return read();
+}
 /** 꾸미는 중: 물건을 눌러 화면에서 (dx, dy) 만큼 끌어 놓는다 */
 async function drag(page, from, dx, dy) {
   await page.mouse.move(from.x, from.y);
@@ -211,7 +224,7 @@ for (const [label, opts] of [
     const a = await screenOf(page, 1.5, 5.5, 0);
     const b = await screenOf(page, 3.5, 5.5, 0.96);
     await drag(page, from, b.x - a.x, b.y - a.y);
-    const p = await waitPos(candles, { x: 3, y: 5 });
+    const p = await waitDrawn(page, candles, { x: 3, y: 5 });
     check(`${label}: 초를 책상 윗면으로 끌면 그 칸(3,5)에 올라간다`, p.x === 3 && p.y === 5, p);
     await page.waitForTimeout(400);
     const cb = await bottomOf(page, candles);
@@ -228,9 +241,9 @@ for (const [label, opts] of [
     const a = await screenOf(page, 3, 5, 0);
     const b = await screenOf(page, 3, 4, 0);
     await drag(page, deskAt, b.x - a.x, b.y - a.y);
-    const d = await waitPos(desk, { x: 3, y: 4 });
-    const c = await waitPos(candles, { x: 3, y: 4 });
-    const g = await waitPos(globe, { x: 4, y: 4 });
+    const d = await waitDrawn(page, desk, { x: 3, y: 4 });
+    const c = await waitDrawn(page, candles, { x: 3, y: 4 });
+    const g = await waitDrawn(page, globe, { x: 4, y: 4 });
     check(`${label}: 책상을 끌면 위의 초·지구본이 따라간다`, d.y === 4 && c.x === 3 && c.y === 4 && g.x === 4 && g.y === 4, { d, c, g });
     await page.waitForTimeout(500);
     if (SHOTS) await page.screenshot({ path: join(SHOTS, `ontop-${label}-desk-moved-${ENGINE}.png`) });
@@ -238,6 +251,10 @@ for (const [label, opts] of [
   const done = page.getByRole("button", { name: "다 꾸몄어요" });
   if (await done.isVisible().catch(() => false)) await done.click();
   await page.waitForTimeout(500);
+  if (deskAt) {
+    const [d, c, g] = [await waitPos(desk, { x: 3, y: 4 }), await waitPos(candles, { x: 3, y: 4 }), await waitPos(globe, { x: 4, y: 4 })];
+    check(`${label}: 다 꾸몄어요로 책상과 위의 초·지구본이 함께 저장된다`, d.y === 4 && c.x === 3 && c.y === 4 && g.x === 4 && g.y === 4, { d, c, g });
+  }
   if (SHOTS) await page.screenshot({ path: join(SHOTS, `ontop-${label}-end-${ENGINE}.png`) });
   check(`${label}: 화면 오류 없음`, errors.length === 0, errors);
   await ctx.close();

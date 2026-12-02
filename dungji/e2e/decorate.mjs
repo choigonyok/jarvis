@@ -148,25 +148,33 @@ for (const [label, opts] of [
   await page.waitForTimeout(250);
   check(`${label}: 또 누르면 러그`, await pressed(page, rugId));
 
-  // 고른 러그를 그 자리에서 끌면 러그가 옮겨진다(소파는 그대로)
+  // 고른 러그를 그 자리에서 끌면 러그가 옮겨진다(소파는 그대로). 꾸미는 동안은 화면에만 있으니 그려진 자리(data-at)로 보고,
+  // 다음 크기도 같은 자리에서 시작하게 '돌아가기'로 꾸미기 전으로 돌린다(저장하지 않는다).
   if (label === "desktop") {
-    const rugBefore = pos(rugId);
+    const drawnPos = async (id) => {
+      const [x, y] = ((await page.locator(`.room-view [data-item="${id}"]`).first().getAttribute("data-at")) ?? "").split(",").map(Number);
+      return { x, y };
+    };
+    const rugBefore = await drawnPos(rugId);
     await page.mouse.move(q.x, q.y);
     await page.mouse.down();
     for (let k = 1; k <= 10; k++) await page.mouse.move(q.x - k * 9, q.y + k * 5);
     await page.mouse.up();
-    let rugNow = pos(rugId);
+    let rugNow = await drawnPos(rugId);
     for (let i = 0; i < 20 && rugNow.x === rugBefore.x && rugNow.y === rugBefore.y; i++) {
       await page.waitForTimeout(150);
-      rugNow = pos(rugId);
+      rugNow = await drawnPos(rugId);
     }
-    const sofaNow = pos(sofaId);
+    const sofaNow = await drawnPos(sofaId);
     check(`${label}: 고른 러그를 겹친 자리에서 끌면 러그가 옮겨진다(소파는 그대로)`, (rugNow.x !== rugBefore.x || rugNow.y !== rugBefore.y) && sofaNow.x === sofaAt.x && sofaNow.y === sofaAt.y, { rugBefore, rugNow, sofaNow });
-    // 다음 크기를 위해 러그를 제자리로
-    await api(sky.cookie, "POST", `/items/${rugId}/move`, { x: rugBefore.x, y: rugBefore.y, turn: 0 });
+    await page.getByRole("button", { name: "저장하지 않고 돌아가기" }).click();
+    await page.waitForTimeout(400);
+    const rugBack = await drawnPos(rugId);
+    check(`${label}: 돌아가면 러그가 제자리(저장하지 않았다)`, rugBack.x === rugBefore.x && rugBack.y === rugBefore.y && pos(rugId).x === rugBefore.x && pos(rugId).y === rugBefore.y, { rugBack, saved: pos(rugId), rugBefore });
+  } else {
+    await page.getByRole("button", { name: "다 꾸몄어요" }).click();
+    await page.waitForTimeout(400);
   }
-  await page.getByRole("button", { name: "다 꾸몄어요" }).click();
-  await page.waitForTimeout(400);
 
   // 옷장 시트의 옷 자리 한 줄(옷걸이 스탠드 4벌)
   const rack = one("SELECT id FROM items WHERE couple_id = ? AND key = 'coat_rack'", homeId).id;

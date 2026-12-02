@@ -131,6 +131,8 @@ node --experimental-sqlite e2e/meals.mjs   # 끼니·행복도·필수 가구 55
 node --experimental-sqlite e2e/entry.mjs   # 현관 65가지(네이버·Google 단추만, 초대 코드 칸, 가입 주소·초대 링크, 다녀온 까닭, 프레임 안, 나가기, 크기마다 넘침·44px·두 단추가 첫 화면에). 끝에 webkit 을 주면 사파리 엔진으로
 node --experimental-sqlite e2e/flow.mjs    # 화면 조작 102가지(냉장고 시트, 오래 켜 둔 TV 위 끄기 아이콘, 사람 판은 동작 단추만, 화분 시트로 물 주기, 할 일 카드 없음·안내 시트의 규칙·상점 옷 칸·옷장 포함, 크롬·사파리 같음 - 물건·먼지·돌봄 아이콘은 내 사람이 걸어간 뒤라 넉넉히 기다린다). 끝에 webkit 을 주면 사파리 엔진으로
 node --experimental-sqlite e2e/hold.mjs    # 꾹 눌러 꾸미기(ⓘ 안내 시트 열기·Esc·초점 돌아오기·지금 꾸미기, 마우스·손가락으로 빈 바닥·사람 위 꾹, 톡·쓸기·두 손가락은 아니다) 35가지. [주소] [persist] [chromium|webkit] [촬영 폴더]
+node --experimental-sqlite e2e/arrange.mjs # 꾸미기 저장·돌아가기 44가지(꾸미는 동안 옮기기·돌리기·넣어 두기는 화면에만, 다 꾸몄어요는 /items/arrange 한 번, 돌아가기는 아무것도 안 씀, 칸 바꾸기·사기 전에 저장, 막히면 꾸미기에 남음, 상대가 바꾼 것 위에 화면의 자리 그대로, API 자리 바꾸기·겹치면 그대로·필수 가구, 폰 단추 배치). [주소] [persist] [chromium|webkit] [촬영 폴더]
+node --experimental-sqlite e2e/panels.mjs  # 패드부터 일기·이웃·이벤트 오른쪽 판 39가지(자리·너비·바탕 안 덮음·방 눌림, 탭으로 바꾸기, 닫기·Esc·판 위 시트의 Esc, 초점, 안내 단추 비킴, 꾸미는 동안 숨김, 기기 테마 판 색, 패드는 탭 바 위, 폰은 칸, 넓히면 판). [주소] [persist] [chromium|webkit] [촬영 폴더]
 node --experimental-sqlite e2e/camera.mjs  # 카메라 고정·자유(가운데·걸어도 따라감·손으로 안 넘어감·다시 열어도 이어짐·꾸미기 중엔 쉼·100%에서 켜면 200%), 이름표 폭, 꾸미기 ⓘ 설명, 고정이어도 넘김 칸은 overflow auto·손가락·휠·키는 막고 꾹 누르기는 그대로 58가지(webkit 54). [주소] [persist] [chromium|webkit] [촬영 폴더]
 node --experimental-sqlite e2e/seats.mjs   # 자리별 누르기·겹치지 않기 19가지(두 사람 창: 소파·침대의 왼쪽·오른쪽 자리, 상대가 앉은·누운 자리와 선 칸은 알리고 그대로, 더 보기에 방 저장 없음). [주소] [persist] [chromium|webkit] [촬영 폴더]
 node --experimental-sqlite e2e/ontop.mjs   # 가구 위 소품 29가지(책상 칸에 올리기·한 칸에 하나·소품만, 책상을 옮기고 돌리면 따라감, 위에 소품이 있으면 넣어 두기 막힘, 꾸미기에서 책상 윗면으로 끌기·윗면 높이에 그리기·책상을 끌면 따라감, 협탁·TV 장·낮은 책장). [주소] [persist] [chromium|webkit] [촬영 폴더]

@@ -2,7 +2,7 @@
 // 방 위의 칩, 오늘 할 일 카드(폰만, 접어서 한 장),
 // '오늘'·'우리 블라썸' 시트. 무엇을 할지는 Home.tsx 가 정하고, 여기서는 그리기만 한다.
 
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { HomeView, Me, Member } from "../../shared/api";
 import { SKY_NAME } from "../../shared/places";
 import { Portrait } from "../life/portrait";
@@ -77,6 +77,58 @@ export function TabNav({ tabs, tab, owner, dot, onTab, place }: { tabs: Tab[]; t
         );
       })}
     </nav>
+  );
+}
+
+/** 패드부터 방 위 오른쪽에 뜬 판으로 여는 칸(폰은 머리 줄 아래로 흐르는 칸 그대로) */
+export const PANEL_TABS: Tab[] = ["diary", "neighbors", "events"];
+
+/**
+ * 패드부터 일기·이웃·이벤트: 방 위 오른쪽에 뜬 판(상점 서랍과 같은 자리·모양, 판 색은 시트처럼 기기 테마). 시트가 아니라 방이
+ * 그대로 보이고 눌리며, 탭으로 다른 칸을 바로 연다. 닫기·Esc 면 우리 방으로. 칸을 열거나 바꾸면 판으로 초점이 가고 맨 위부터 보인다.
+ */
+export function TabPanel({ tab, title, onClose, children }: { tab: Tab; title: string; onClose: () => void; children: ReactNode }) {
+  const titleId = useId();
+  const ref = useRef<HTMLElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    bodyRef.current?.scrollTo({ top: 0 });
+    const raf = requestAnimationFrame(() => ref.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(raf);
+  }, [tab]);
+  // 닫힐 때 판 안에 초점이 있었으면 판을 열기 전 자리(누른 탭)로 돌려준다(판이 지워지기 전에 보도록 layout 효과로)
+  useLayoutEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    const panel = ref.current;
+    return () => {
+      if (panel?.contains(document.activeElement) && prev?.isConnected) prev.focus({ preventScroll: true });
+    };
+  }, []);
+  return (
+    <section
+      ref={ref}
+      className="home-panel"
+      aria-labelledby={titleId}
+      tabIndex={-1}
+      onKeyDown={(e) => {
+        // 판 위에 시트가 떠 있으면 Esc 는 그 시트 몫이다(시트가 초점을 가져가기 전에 눌러도)
+        if (e.key !== "Escape" || !ref.current?.contains(e.target as Node) || document.body.classList.contains("sheet-open")) return;
+        e.stopPropagation();
+        onClose();
+      }}
+    >
+      <header className="sheet-head">
+        <h2 id={titleId} className="min-w-0 flex-1 truncate text-heading font-bold tracking-[-0.02em]">
+          {title}
+        </h2>
+        <button type="button" onClick={onClose} className="icon-btn -mr-2" aria-label={`${title} 닫기`}>
+          <Icon name="x" />
+        </button>
+      </header>
+      <div ref={bodyRef} className="home-panel-body">
+        {children}
+      </div>
+    </section>
   );
 }
 

@@ -643,8 +643,8 @@ export function PutSheet({ home, itemId, actions, onClose }: { home: HomeView; i
                 disabled={full}
                 className="box-pick focus-ring"
                 onClick={async () => {
-                  const r = await actions.act(`/items/${item.id}/store`, { into: b.id });
-                  if (r) onClose();
+                  // 꾸미는 중이면 화면에만 넣어 둔다('다 꾸몄어요'에서 저장)
+                  if (await actions.store(item.id, b.id)) onClose();
                 }}
               >
                 <ItemThumb itemKey={b.key} className="h-12 w-14 shrink-0" />

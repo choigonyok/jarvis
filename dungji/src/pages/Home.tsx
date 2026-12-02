@@ -35,7 +35,7 @@ import { NeighborsTab, type NeighborsView } from "./Neighbors";
 import { BoxSheet, CareSheet, ItemSheet, LedgerSheet, NameSheet, PutSheet, SettingsSheet, ShopSheet, type ShopTab, type ShopView } from "./sheets";
 import { boxesOf, canDress, holdsOf, isDressing } from "../../shared/storage";
 import { JoinedSheet, joinedToCelebrate } from "./invite";
-import { Faces, GuideButton, InviteLead, InviteSheet, NestSheet, SHEET_TABS, StatChips, subLine, TAB_NAMES, TabNav, useLastSeen, useWidth, type Tab } from "./home-parts";
+import { Faces, GuideButton, InviteLead, InviteSheet, NestSheet, PANEL_TABS, SHEET_TABS, StatChips, subLine, TAB_NAMES, TabNav, TabPanel, useLastSeen, useWidth, type Tab } from "./home-parts";
 import { MoreSheet, passReady } from "./more-menu";
 import { careNeedy, carePinsOf, carePlace, fridgeNeedy, fridgePlace, nextMealText, plateToEat, type CarePinAct } from "./care";
 import { lastEssential, lastEssentialText, MEAL_TABLES } from "../../shared/essentials";
@@ -84,6 +84,11 @@ export interface HomeActions {
    * 수납 가구가 없거나 다 찼으면 그렇다고 말한다(false).
    */
   putAway: (itemId: string) => Promise<boolean | "pick">;
+  /**
+   * 넣어 두기(어느 수납 가구에 넣을지 정한 뒤): 꾸미는 중이면 화면에만 넣어 두고('다 꾸몄어요'에서 저장, '돌아가기'면 그대로),
+   * 아니면 바로 넣는다. 되면 true.
+   */
+  store: (itemId: string, into: string) => Promise<boolean>;
   /** 둥지를 서버에서 다시 읽는다 */
   reload: () => Promise<void>;
   /** 화면 아래 한 줄 알림 */
@@ -117,6 +122,40 @@ function placedIn(home: HomeView): Placed[] {
   return home.items.filter((i) => i.place === "room").map((i) => ({ id: i.id, key: i.key, x: i.x, y: i.y, turn: i.turn, wall: i.wall }));
 }
 
+/**
+ * 꾸미는 동안 화면에만 둔 것: 물건마다 놓을 자리나 넣어 둘 수납 가구. '다 꾸몄어요'에서 한 번에 저장하고(/items/arrange),
+ * '돌아가기'면 버린다. 다른 일을 서버에 쓰기 전에도 먼저 저장한다(act).
+ */
+type Edit = { x: number; y: number; turn: number; wall: "left" | "right" | null } | { into: string };
+type Edits = Record<string, Edit>;
+const NO_EDITS: Edits = {};
+const ARRANGE = "/items/arrange";
+
+/** 꾸민 것을 입힌 방: 옮긴 물건은 그 자리에, 넣어 둘 물건은 그 수납 가구 안에(지금 방에 있는 물건만) */
+function withEdits(home: HomeView, edits: Edits): HomeView {
+  if (edits === NO_EDITS) return home;
+  return {
+    ...home,
+    items: home.items.map((i): ItemView => {
+      const e = edits[i.id];
+      if (!e || i.place !== "room") return i;
+      return "into" in e ? { ...i, place: "storage", inside: e.into } : { ...i, x: e.x, y: e.y, turn: e.turn, wall: e.wall };
+    }),
+  };
+}
+
+/** 저장할 것: 지금 방에 있는 물건 가운데 자리가 바뀐 것과 넣어 둘 것. 비었으면 꾸민 것이 없다. */
+function editList(home: HomeView | null, edits: Edits) {
+  const out: ({ id: string } & Edit)[] = [];
+  if (!home || edits === NO_EDITS) return out;
+  for (const i of home.items) {
+    const e = edits[i.id];
+    if (!e || i.place !== "room") continue;
+    if ("into" in e || e.x !== i.x || e.y !== i.y || e.turn !== i.turn || e.wall !== (i.wall ?? null)) out.push({ id: i.id, ...e });
+  }
+  return out;
+}
+
 /** 이 기기에서 그 칸(방명록·일기)을 마지막으로 본 때 */
 function seenAt(homeId: string, what: string) {
   try {
@@ -140,6 +179,9 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
   const [home, setHome] = useState<HomeView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  /** 꾸미는 동안 화면에만 둔 것(Edits)과, 그것을 저장하는 중인지 */
+  const [edits, setEdits] = useState<Edits>(NO_EDITS);
+  const [saving, setSaving] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [sheet, setSheet] = useState<SheetState>(null);
   const [poofs, setPoofs] = useState<{ key: string; x: number; y: number }[]>([]);
@@ -150,17 +192,23 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
   /** 오늘 내 일기를 썼나(돌볼 것의 한 줄, 넓은 화면 독의 '돌볼 것' 수) */
   const [, setSeenTick] = useState(0);
   const busy = useRef(false);
-  // 옮기기는 화면에서 먼저 옮기고 서버에는 차례로 보낸다: 그 줄, 보낸 수, 마지막 것의 번호, 실패했는지
-  const moves = useRef<Promise<void>>(Promise.resolve());
-  const moving = useRef(0);
-  const moveSeq = useRef(0);
-  const moveFailed = useRef(false);
+  // 꾸미기의 지금 값(서버에 쓰는 콜백들이 그린 때가 아니라 지금 것을 읽게). 바꾸는 곳은 바로 고쳐 둔다.
+  const editsRef = useRef(edits);
+  editsRef.current = edits;
+  const editingRef = useRef(editing);
+  editingRef.current = editing;
+  const savingRef = useRef(false);
+  // 걸어간 뒤에 하는 일(돌봄)과 꾸미기가 그때의 둥지를 읽게
+  const homeRef = useRef(home);
+  homeRef.current = home;
   const told = useRef(false);
   const roomRef = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   /** 판을 연 때 센 잠든 상대의 잠(판이 열려 있는 동안 다시 세지 않는다) */
   const sleepMemo = useRef<{ menu: unknown; span: { from: number; to: number } | null } | null>(null);
   const [trial, setTrial] = useState<Trial | null>(null);
+  const trialRef = useRef(trial);
+  trialRef.current = trial;
   /** 배율 단추를 둘 자리(폰은 방 아래 카드 위, 패드는 오른쪽 아래, 넓은 화면은 방 판 왼쪽 아래) */
   const [zoomSlot, setZoomSlot] = useState<HTMLDivElement | null>(null);
   const width = useWidth();
@@ -172,6 +220,12 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
   // 우리 블라썸: 우리 방·일기·이웃(이웃 글·놀러 가기·방명록)·상점·이벤트·더 보기. 상점·더 보기는 칸이 아니라 시트를 연다.
   const tabs: Tab[] = owner ? ["room", "diary", "neighbors", "shop", "events", "more"] : ["room", "guestbook"];
   const tab: Tab = tabParam && tabParam !== "stars" && tabs.includes(tabParam) && !SHEET_TABS.includes(tabParam) ? tabParam : "room";
+  // 패드부터 일기·이웃·이벤트는 방 위 오른쪽에 뜬 판이다(상점 서랍처럼 방이 그대로 보이고 눌린다). 꾸미기·대 보기 동안은 숨는다.
+  const panelTab: Tab | null = owner && width !== "phone" && PANEL_TABS.includes(tab) ? tab : null;
+  const panelRef = useRef(panelTab);
+  panelRef.current = panelTab;
+  /** 방이 보이는 칸: 우리 방, 또는 패드부터 오른쪽 판을 띄운 칸(그 밖의 칸은 머리 줄 아래로 글이 흐른다) */
+  const roomShown = tab === "room" || panelTab !== null;
   /** 이웃 칸 안의 작은 칸(?view=), 알림으로 연 이웃 글(?post=) */
   const nview: NeighborsView = (["feed", "find", "guestbook"] as const).find((v) => v === loc.query.get("view")) ?? "feed";
   const postParam = loc.query.get("post");
@@ -231,8 +285,8 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
       const line = m.acts?.length ? liveLine(m.name ?? UNNAMED, m.acts, todayKey()) : null;
       if (line) toast.show(line);
       if (m.what === "home") {
-        // 내가 쓰는 중이면 끝난 뒤에 읽는다(그사이 화면에 먼저 옮긴 물건이 되돌아가 보이지 않게)
-        const reload = () => (busy.current || moving.current ? (timer = setTimeout(reload, 400)) : void load());
+        // 내가 쓰는 중이면 끝난 뒤에 읽는다. 꾸미는 중 화면에만 둔 것은 다시 읽어도 그 위에 그대로 입힌다(withEdits).
+        const reload = () => (busy.current ? (timer = setTimeout(reload, 400)) : void load());
         clearTimeout(timer);
         timer = setTimeout(reload, 250);
       } else {
@@ -274,8 +328,21 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
       if (busy.current) return null;
       busy.current = true;
       try {
-        await moves.current; // 먼저 놓은 물건이 서버에 닿은 뒤에
+        // 꾸미는 중 화면에만 둔 것이 있으면 먼저 저장한다: 산 물건·꺼낸 물건이 저장된 방의 빈자리에 놓이게(서버는 저장된 방으로
+        // 자리를 본다). 글자 새기기는 자리와 상관없어 그대로 둔다('돌아가기'로 되돌릴 수 있게).
+        const sent = editsRef.current;
+        const pending = path === ARRANGE || (method === "PATCH" && path.endsWith("/engrave")) ? [] : editList(homeRef.current, sent);
+        if (pending.length) {
+          const saved = await api<HomeResponse>("POST", ARRANGE, { items: pending });
+          homeRef.current = saved.home;
+          setHome(saved.home);
+          if (editsRef.current === sent) {
+            editsRef.current = NO_EDITS;
+            setEdits(NO_EDITS);
+          }
+        }
         const r = await api<HomeResponse>(method, path, method === "DELETE" ? undefined : (body ?? {}));
+        homeRef.current = r.home;
         setHome(r.home);
         showRewards(r.rewards);
         return r;
@@ -290,50 +357,63 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
     [load, showRewards, toast],
   );
 
-  /** 물건을 옮긴다: 화면은 바로 바뀌고(놓자마자 제자리로 튀지 않게), 서버에는 놓은 차례대로 간다. */
-  const move = useCallback(
-    (item: ItemView, to: MoveTo) => {
-      // 놓아 보는 물건은 화면에서만 옮긴다
-      if (item.id === "trial") {
-        setTrial((t) => t && { ...t, x: to.x, y: to.y, turn: to.turn, wall: to.wall });
-        return;
-      }
-      // 가구를 옮기면 그 위에 올린 소품도 같이 간다(shared/rules.ts 의 carried, 서버도 같은 계산)
-      setHome((h) => {
-        if (!h) return h;
-        const room = placedIn(h);
-        const from = room.find((p) => p.id === item.id);
-        const along = new Map((from && !to.wall ? carried(room, from, to) : []).map((c) => [c.id, c]));
-        return {
-          ...h,
-          items: h.items.map((i) => {
-            if (i.id === item.id) return { ...i, x: to.x, y: to.y, turn: to.turn, wall: to.wall };
-            const c = along.get(i.id);
-            return c ? { ...i, x: c.x, y: c.y, turn: c.turn } : i;
-          }),
-        };
-      });
-      const seq = ++moveSeq.current;
-      moving.current++;
-      moves.current = moves.current.then(async () => {
-        try {
-          const r = await api<HomeResponse>("POST", `/items/${item.id}/move`, to);
-          // 그사이 또 옮겼으면 마지막 답만 쓴다(중간 답으로 잠깐 되돌아가 보이지 않게)
-          if (seq === moveSeq.current) setHome(r.home);
-        } catch (e) {
-          moveFailed.current = true;
-          toast.show(e instanceof ApiError ? e.message : "옮기지 못했어요.");
-        } finally {
-          moving.current--;
-          if (!moving.current && moveFailed.current) {
-            moveFailed.current = false;
-            void load();
-          }
-        }
-      });
+  /** 오른쪽 판(패드부터 일기·이웃·이벤트)을 띄운 채 꾸미기·대 보기에 들어왔으면, 마친 뒤엔 판을 닫고 우리 방이다 */
+  const leavePanel = useCallback(() => {
+    if (panelRef.current) go(`/h/${slug}`, { replace: true });
+  }, [slug]);
+
+  /**
+   * 꾸미기를 마친다. save 면 화면에만 둔 것을 한 번에 저장하고(못 하면 꾸미기에 그대로 남아 false), 아니면 버리고 꾸미기 전으로.
+   * 놓아 보던 물건은 어느 쪽이든 사라진다.
+   */
+  const finish = useCallback(
+    async (save: boolean) => {
+      if (savingRef.current) return false;
+      const list = editList(homeRef.current, editsRef.current);
+      if (save && list.length) {
+        savingRef.current = true;
+        setSaving(true);
+        const r = await act(ARRANGE, { items: list });
+        savingRef.current = false;
+        setSaving(false);
+        if (!r) return false;
+        toast.show("꾸민 방을 저장했어요");
+      } else if (list.length) toast.show("꾸미기 전으로 되돌렸어요");
+      editsRef.current = NO_EDITS;
+      setEdits(NO_EDITS);
+      setEditing(false);
+      setSelected(null);
+      setTrial(null);
+      leavePanel();
+      return true;
     },
-    [load, toast],
+    [act, toast, leavePanel],
   );
+
+  /**
+   * 물건을 옮긴다. 꾸미는 동안은 화면에만 둔다('다 꾸몄어요'에서 한 번에 저장). 가구를 옮기면 그 위에 올린 소품(놓아 보는 것도)이
+   * 같은 칸에 붙어 따라간다(shared/rules.ts 의 carried - 서버는 따라간 자리까지 받아 같은 규칙으로 본다).
+   */
+  const move = useCallback((item: ItemView, to: MoveTo) => {
+    if (item.id === "trial") {
+      setTrial((t) => t && { ...t, x: to.x, y: to.y, turn: to.turn, wall: to.wall });
+      return;
+    }
+    const h = homeRef.current;
+    if (!h) return;
+    const cur = editsRef.current;
+    const t = trialRef.current;
+    const room = placedIn(withEdits(h, cur));
+    if (t) room.push({ id: "trial", key: t.key, x: t.x, y: t.y, turn: t.turn, wall: t.wall });
+    const from = room.find((p) => p.id === item.id);
+    const next: Edits = { ...cur, [item.id]: { x: to.x, y: to.y, turn: to.turn, wall: to.wall } };
+    for (const c of from && !to.wall ? carried(room, from, to) : []) {
+      if (c.id === "trial") setTrial((tr) => tr && { ...tr, x: c.x, y: c.y, turn: c.turn });
+      else next[c.id] = { x: c.x, y: c.y, turn: c.turn, wall: null };
+    }
+    editsRef.current = next;
+    setEdits(next);
+  }, []);
 
   const arrange = useCallback((itemId: string) => {
     setSheet(null);
@@ -341,20 +421,39 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
     setSelected(itemId);
   }, []);
 
+  const store = useCallback<HomeActions["store"]>(
+    async (itemId, into) => {
+      if (!editingRef.current) return Boolean(await act(`/items/${itemId}/store`, { into }));
+      const h = homeRef.current;
+      const item = h?.items.find((i) => i.id === itemId);
+      const box = h?.items.find((i) => i.id === into);
+      if (!item || !box) return false;
+      const next: Edits = { ...editsRef.current, [itemId]: { into } };
+      editsRef.current = next;
+      setEdits(next);
+      toast.show(`${josa(itemDef(item.key)?.name ?? "물건", "을", "를")} ${itemDef(box.key)?.name ?? "수납 가구"}에 넣었어요`);
+      return true;
+    },
+    [act, toast],
+  );
+
   const putAway = useCallback(
     async (itemId: string): Promise<boolean | "pick"> => {
+      // 꾸미는 중이면 화면에 둔 방으로 본다
+      const h = homeRef.current && withEdits(homeRef.current, editsRef.current);
+      if (!h) return false;
       // 필수 가구의 마지막 하나는 방에 남는다(shared/essentials.ts)
-      const last = home ? lastEssential(home.items, itemId) : null;
+      const last = lastEssential(h.items, itemId);
       if (last) {
         toast.show(lastEssentialText(last));
         return false;
       }
       // 위에 소품을 올린 가구는 소품을 먼저 내려야 넣어 둔다(서버도 같은 규칙)
-      if (home && [...perches(placedIn(home)).values()].some((p) => p.on === itemId)) {
+      if ([...perches(placedIn(h)).values()].some((p) => p.on === itemId)) {
         toast.show(ON_TOP_TEXT);
         return false;
       }
-      const boxes = home ? boxesOf(home.items).filter((b) => b.id !== itemId) : [];
+      const boxes = boxesOf(h.items).filter((b) => b.id !== itemId);
       if (!boxes.length) {
         toast.show("방에 수납 가구가 없어요. 서랍장 같은 수납 가구를 들이면 넣어 둘 수 있어요");
         return false;
@@ -364,18 +463,20 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
         toast.show("수납 가구가 모두 꽉 찼어요. 물건을 팔거나 수납 가구를 들여 주세요");
         return false;
       }
-      if (open.length === 1) return Boolean(await act(`/items/${itemId}/store`, { into: open[0].id }));
+      if (open.length === 1) return store(itemId, open[0].id);
       setSheet({ kind: "put", id: itemId });
       return "pick";
     },
-    [home, act, toast],
+    [store, toast],
   );
 
   const tryItem = useCallback(
     (key: string) => {
       const def = itemDef(key);
-      if (!home || !def) return;
-      const spot = findSpot(placedIn(home), home.size, def);
+      const h = homeRef.current;
+      if (!h || !def) return;
+      // 꾸미는 중이면 화면에 둔 방에서 빈자리를 찾는다
+      const spot = findSpot(placedIn(withEdits(h, editsRef.current)), h.size, def);
       if (!spot) {
         toast.show("방에 빈자리가 없어 놓아 볼 수 없어요");
         return;
@@ -386,21 +487,27 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
       setSelected("trial");
       toast.show(`${josa(def.name, "을", "를")} 놓아 봤어요. 옮겨 보고 마음에 들면 사요`);
     },
-    [home, toast],
+    [toast],
   );
 
-  const previewTheme = useCallback((key: string) => {
-    setSheet(null);
-    setEditing(false);
-    setSelected(null);
-    setPreview(key);
-  }, []);
+  const previewTheme = useCallback(
+    (key: string) => {
+      const show = () => {
+        setSheet(null);
+        setEditing(false);
+        setSelected(null);
+        setTrial(null);
+        setPreview(key);
+      };
+      // 꾸미는 중이었으면 꾸민 것을 먼저 저장한다(벽지·바닥을 대 보는 동안은 꾸미기가 아니다)
+      if (editingRef.current) void finish(true).then((ok) => ok && show());
+      else show();
+    },
+    [finish],
+  );
 
   const lifeRef = useRef(life);
   lifeRef.current = life;
-  // 걸어간 뒤에 하는 일(돌봄)이 그때의 둥지를 읽게
-  const homeRef = useRef(home);
-  homeRef.current = home;
   const care = useCallback<HomeActions["care"]>(
     async (personId, what, body) => {
       const r = await act(`/members/${personId}/${what}`, body);
@@ -411,23 +518,38 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
   );
 
   const actions: HomeActions = useMemo(
-    () => ({ act, openSheet: setSheet, arrange, putAway, reload: load, say: (m: string) => toast.show(m), tryItem, previewTheme, care }),
-    [act, arrange, putAway, load, toast, tryItem, previewTheme, care],
+    () => ({ act, openSheet: setSheet, arrange, putAway, store, reload: load, say: (m: string) => toast.show(m), tryItem, previewTheme, care }),
+    [act, arrange, putAway, store, load, toast, tryItem, previewTheme, care],
   );
 
+  /** 칸을 바꾼다. 꾸미는 중이면 꾸민 것을 먼저 저장하고 바꾼다(못 하면 꾸미기에 남는다) - 꾸민 것을 버리는 것은 '돌아가기'뿐이다. */
   const setTab = (t: Tab) => {
+    if (editingRef.current) {
+      void finish(true).then((ok) => ok && showTab(t));
+      return;
+    }
+    showTab(t);
+  };
+  const showTab = (t: Tab) => {
     setEditing(false);
     setSelected(null);
     setPreview(null);
+    setTrial(null);
     go(t === "room" ? `/h/${slug}` : `/h/${slug}?tab=${t}`, { replace: true });
     window.scrollTo({ top: 0 });
   };
   /** 이웃 칸 안의 작은 칸으로 */
   const setNView = (v: NeighborsView) => go(`/h/${slug}?tab=neighbors${v === "feed" ? "" : `&view=${v}`}`, { replace: true });
-  /** 탭 바: 상점은 방을 보며 고르는 시트라 우리 방 칸 위에 열고, 더 보기는 지금 칸 위에 연다 */
+  /**
+   * 탭 바: 상점은 방을 보며 고르는 시트라 우리 방 칸 위에 열고(꾸미는 중이면 꾸미기를 이어 간다 - 놓아 보고 사는 것도 꾸미기다),
+   * 더 보기는 지금 칸 위에 연다.
+   */
   const pickTab = (t: Tab) => {
     if (t === "shop") {
-      if (tab !== "room") setTab("room");
+      if (tab !== "room") {
+        if (editingRef.current) go(`/h/${slug}`, { replace: true });
+        else setTab("room");
+      }
       setSheet({ kind: "shop" });
     } else if (t === "more") setSheet({ kind: "more" });
     else setTab(t);
@@ -462,9 +584,8 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
     ro.observe(head);
     return () => ro.disconnect();
   }, [loaded]);
-  const roomNow = tab === "room";
   useEffect(() => {
-    if (roomNow) {
+    if (roomShown) {
       setStuck(false);
       return;
     }
@@ -472,7 +593,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
     on();
     window.addEventListener("scroll", on, { passive: true });
     return () => window.removeEventListener("scroll", on);
-  }, [roomNow]);
+  }, [roomShown]);
 
   // 위젯: 위젯 주소를 만든 둥지면 한 시간에 한 번 우리 방을 그려 올린다
   const homeId = home?.id;
@@ -482,7 +603,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
     return svg ? uploadRoomImage(svg, "#CFE6EF") : false;
   }, []);
   useEffect(() => {
-    if (!homeId || !isOwner || tab !== "room") return;
+    if (!homeId || !isOwner || !roomShown) return;
     const key = `dungji:widget-up:${homeId}`;
     let last = 0;
     try {
@@ -502,7 +623,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
         }
     }, 5000);
     return () => clearTimeout(timer);
-  }, [homeId, isOwner, tab, uploadRoom]);
+  }, [homeId, isOwner, roomShown, uploadRoom]);
 
   // 둘의 마지막 접속(머리 줄 얼굴의 작은 판): 보는 동안 나간 것도 바로 셈한다
   const lastSeen = useLastSeen(home?.members ?? NO_MEMBERS, live.online);
@@ -525,11 +646,14 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
   const partner = owner ? home.members.find((m) => m.id !== me.id) : undefined;
   // 별로만 파는 날씨 장수는 별을 얻을 길이 있는 사람에게만 찾아온다(수레와 알림)
   const starsOk = !owner || starsShown(home);
-  const base: HomeView = starsOk || !home.peddler ? home : { ...home, peddler: null };
+  // 꾸미는 중 화면에만 둔 것(옮긴 자리·넣어 둘 것)을 입힌 방: 방 그림과 꾸미기·넣어 두기 시트가 이것을 본다
+  const drafted: HomeView = withEdits(home, edits);
+  const base: HomeView = starsOk || !home.peddler ? drafted : { ...drafted, peddler: null };
   const shown: HomeView = preview ? withTheme(base, preview) : base;
   const view: HomeView = trial ? { ...shown, items: [...shown.items, { id: "trial", key: trial.key, place: "room", x: trial.x, y: trial.y, turn: trial.turn, wall: trial.wall }] } : shown;
   const solo = owner && home.members.length < 2;
-  const selectedItem = view.items.find((i) => i.id === selected);
+  // 고른 물건은 방에 있는 것만(꾸미는 중 넣어 둔 물건이 골라진 채로 남아 화살표로 다시 꺼내지지 않게)
+  const selectedItem = view.items.find((i) => i.id === selected && i.place === "room");
   const fresh = (what: "guestbook" | "diary") => Boolean(home.news?.[what] && home.news[what]! > seenAt(home.id, what));
 
   async function clean(id: string) {
@@ -859,16 +983,16 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
 
   const startEditing = () => setEditing(true);
 
-
   const visitorsLine =
     home.visits.today > 0 ? `오늘 이웃 ${home.visits.today}명이 다녀갔어요` : "오늘은 아직 다녀간 이웃이 없어요";
 
-  const roomTab = tab === "room";
   // 탭의 점: 일기·이웃(방명록)의 새 글, 이벤트에서 받을 것, 상점의 열지 않은 선물
   const dot = (t: Tab) =>
     owner && tab !== t && (t === "diary" ? fresh("diary") : t === "neighbors" ? fresh("guestbook") : t === "events" ? passReady(home) > 0 : t === "shop" ? (home.gifts ?? 0) > 0 : false);
-  /** 탭 바에서 켜 보일 칸: 상점·더 보기 시트가 떠 있으면 그 칸 */
-  const navTab: Tab = sheet?.kind === "shop" ? "shop" : sheet?.kind === "more" ? "more" : tab;
+  // 오른쪽 판은 꾸미기·대 보기 동안 숨는다(방을 다 보며 하고, 마치면 우리 방이다)
+  const panelShown = panelTab !== null && !editing && !preview;
+  /** 탭 바에서 켜 보일 칸: 상점·더 보기 시트가 떠 있으면 그 칸, 판을 숨기고 꾸미는 동안은 우리 방 */
+  const navTab: Tab = sheet?.kind === "shop" ? "shop" : sheet?.kind === "more" ? "more" : panelTab && !panelShown ? "room" : tab;
   // 우리 블라썸의 상대: 머리 위에 흰 알약 이름표(이름만 - 콕 찌르기는 상대를 눌러 뜨는 판에서)
   const people =
     owner && partner && life?.people
@@ -923,20 +1047,24 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
           setSelected(r.added?.place === "room" ? r.added.id : null);
         }
       }}
-      onDone={() => {
-        setEditing(false);
-        setSelected(null);
-        setTrial(null);
-      }}
+      saving={saving}
+      onDone={() => void finish(true)}
+      onCancel={() => void finish(false)}
     />
   ) : preview ? (
     <PreviewBar
       home={home}
       themeKey={preview}
-      onCancel={() => setPreview(null)}
+      onCancel={() => {
+        setPreview(null);
+        leavePanel();
+      }}
       onApply={async () => {
         const r = await act("/shop/theme", { key: preview });
-        if (r) setPreview(null);
+        if (r) {
+          setPreview(null);
+          leavePanel();
+        }
       }}
     />
   ) : null;
@@ -971,8 +1099,37 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
     goTo(place, () => void run());
   };
 
+  // 칸의 내용: 폰은 머리 줄 아래로 흐르고(.home-page), 패드부터 일기·이웃·이벤트는 방 위 오른쪽 판(TabPanel) 안에 든다
+  const tabBody = (
+    <>
+      {tab === "diary" && owner && <DiaryPanel me={me} home={home} stamp={stamps.diary} onRewards={showRewards} />}
+      {tab === "guestbook" && <GuestbookPanel home={home} me={me} stamp={stamps.guestbook} />}
+      {tab === "neighbors" && owner && (
+        <NeighborsTab
+          home={home}
+          me={me}
+          view={nview}
+          onView={setNView}
+          guestStamp={stamps.guestbook}
+          guestNew={fresh("guestbook")}
+          post={postParam}
+          onPostClosed={() => postParam && setNView("feed")}
+        />
+      )}
+      {tab === "events" && owner && (
+        <EventsPanel
+          home={home}
+          onPass={() => setSheet({ kind: "pass" })}
+          onSeason={() => setSheet({ kind: "shop", tab: "season" })}
+          onContest={() => setSheet({ kind: "contest" })}
+          onPeddler={() => setSheet({ kind: "peddler" })}
+        />
+      )}
+    </>
+  );
+
   return (
-    <div ref={rootRef} className={`home ${roomTab ? "is-room" : "is-page"}`} data-embedded={EMBEDDED ? "" : undefined}>
+    <div ref={rootRef} className={`home ${roomShown ? "is-room" : "is-page"}`} data-embedded={EMBEDDED ? "" : undefined}>
       {/* 머리 줄: 블라썸 이름(누르면 우리 블라썸 시트)과 둘의 이름·함께한 날, 둘의 얼굴, 설정. 놀러 간 방은 앞에 돌아가는 길.
           탭은 넓은 화면과 jarvis 안에서 이 줄에, 그 밖에는 화면 아래 유리 막대에 선다. 바탕은 투명하다. */}
       <header ref={headRef} className="home-head" data-stuck={stuck ? "" : undefined}>
@@ -1021,10 +1178,11 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
         </div>
       </header>
 
-      {roomTab ? (
+      {roomShown ? (
         <main className="home-stage">
-          {/* 방: 머리 줄 아래를 다 채운다. 칩·도구 줄·카드(폰)·오른쪽 칸(패드부터 놀러 간 방)은 그 위에 뜬다. */}
-          <section className={`home-room${owner ? "" : " has-side"}`} aria-label="방">
+          {/* 방: 머리 줄 아래를 다 채운다. 칩·안내 단추·카드(폰)·오른쪽 칸(패드부터 놀러 간 방)·오른쪽 판(패드부터 일기·이웃·이벤트)은
+              그 위에 뜬다. */}
+          <section className={`home-room${owner ? "" : " has-side"}${panelShown ? " has-panel" : ""}`} aria-label="방">
             <a href="#after-room" className="skip-link">
               방 건너뛰기
             </a>
@@ -1120,33 +1278,16 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
               </aside>
             )}
           </section>
+          {panelShown && panelTab && (
+            <TabPanel tab={panelTab} title={TAB_NAMES[panelTab](owner)} onClose={() => setTab("room")}>
+              {tabBody}
+            </TabPanel>
+          )}
         </main>
       ) : (
         <main className="home-page">
           <h2 className="sr-only">{TAB_NAMES[tab](owner)}</h2>
-          {tab === "diary" && owner && <DiaryPanel me={me} home={home} stamp={stamps.diary} onRewards={showRewards} />}
-          {tab === "guestbook" && <GuestbookPanel home={home} me={me} stamp={stamps.guestbook} />}
-          {tab === "neighbors" && owner && (
-            <NeighborsTab
-              home={home}
-              me={me}
-              view={nview}
-              onView={setNView}
-              guestStamp={stamps.guestbook}
-              guestNew={fresh("guestbook")}
-              post={postParam}
-              onPostClosed={() => postParam && setNView("feed")}
-            />
-          )}
-          {tab === "events" && owner && (
-            <EventsPanel
-              home={home}
-              onPass={() => setSheet({ kind: "pass" })}
-              onSeason={() => setSheet({ kind: "shop", tab: "season" })}
-              onContest={() => setSheet({ kind: "contest" })}
-              onPeddler={() => setSheet({ kind: "peddler" })}
-            />
-          )}
+          {tabBody}
         </main>
       )}
 
@@ -1181,9 +1322,9 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
           onClose={() => setSheet(null)}
         />
       )}
-      {sheet?.kind === "put" && <PutSheet home={home} itemId={sheet.id} actions={actions} onClose={() => setSheet(null)} />}
+      {sheet?.kind === "put" && <PutSheet home={drafted} itemId={sheet.id} actions={actions} onClose={() => setSheet(null)} />}
       {sheet?.kind === "care" && <CareSheet home={home} itemId={sheet.id} actions={actions} onClose={() => setSheet(null)} />}
-      {sheet?.kind === "item" && <ItemSheet home={home} itemId={sheet.id} actions={actions} onClose={() => setSheet(null)} />}
+      {sheet?.kind === "item" && <ItemSheet home={drafted} itemId={sheet.id} actions={actions} onClose={() => setSheet(null)} />}
       {sheet?.kind === "settings" && <SettingsSheet home={home} me={me} actions={actions} onHome={setHome} onMe={onMe} onClose={() => setSheet(null)} />}
       {sheet?.kind === "ledger" && <LedgerSheet onClose={() => setSheet(null)} />}
       {sheet?.kind === "wardrobe" && (
@@ -1258,9 +1399,14 @@ export function stageName(key: string, stage: number) {
   return ["씨앗에서 싹이 났어요", "새싹이 자라요", "잎이 무성해요", key === "plant_monstera" ? "잎이 커지고 있어요" : "봉오리가 맺혔어요", bloom][stage] ?? "";
 }
 
+/**
+ * 꾸미기 줄: 고른 물건을 옮기고 돌리는 단추, 그 물건에 할 것(넣어 두기·새기기, 놓아 보는 것은 빼기·사기), 꾸미기를 마치는 둘
+ * ('돌아가기'는 저장하지 않고 꾸미기 전으로, '다 꾸몄어요'는 꾸민 것을 한 번에 저장).
+ */
 function EditBar({
   item,
   trial,
+  saving,
   onNudge,
   onSwitchWall,
   onTurn,
@@ -1268,10 +1414,13 @@ function EditBar({
   onBuy,
   onEngrave,
   onDone,
+  onCancel,
 }: {
   item?: ItemView;
   /** 고른 것이 놓아 보는 물건이면: 지갑(사기 단추가 값과 함께) */
   trial?: { coins: number; stars: number };
+  /** 꾸민 것을 저장하는 중(마치는 단추 둘을 잠근다) */
+  saving: boolean;
   onNudge: (dx: number, dy: number) => void;
   onSwitchWall: () => void;
   onTurn: (dir: 1 | -1) => void;
@@ -1280,9 +1429,11 @@ function EditBar({
   /** 글자·날을 새기는 물건이면 새기는 시트(물건 시트)를 연다: 누르면 켜고 끄니 여기서 연다 */
   onEngrave: () => void;
   onDone: () => void;
+  onCancel: () => void;
 }) {
   const def = item ? itemDef(item.key) : undefined;
   const wall = def?.kind === "wall";
+  const engrave = Boolean(def?.engrave && !trial);
   // 고른 물건의 설명(ⓘ): 다른 물건을 고르면 접는다
   const [infoOf, setInfoOf] = useState<string | null>(null);
   const showInfo = Boolean(item && def && infoOf === item.id);
@@ -1341,17 +1492,9 @@ function EditBar({
             ))}
           </div>
           {wall ? (
-            <>
-              <button type="button" className="btn btn-raised h-11 flex-1 px-3 text-ui" onClick={onSwitchWall}>
-                다른 벽으로
-              </button>
-              {def.engrave && !trial && (
-                <button type="button" className="btn btn-raised h-11 px-3 text-ui" onClick={onEngrave}>
-                  <Icon name="pencil" className="size-[18px]" />
-                  새기기
-                </button>
-              )}
-            </>
+            <button type="button" className="btn btn-raised h-11 flex-1 px-3 text-ui" onClick={onSwitchWall}>
+              다른 벽으로
+            </button>
           ) : (
             <div className="ml-auto flex gap-1.5" role="group" aria-label="돌리기">
               <button type="button" className="btn btn-raised size-11 min-h-0 px-0" onClick={() => onTurn(1)} aria-label="시계 반대 방향으로 돌리기">
@@ -1364,32 +1507,46 @@ function EditBar({
           )}
         </div>
       )}
-      {trial && def && (
-        <p className="mt-2 px-1 text-aside text-dim">아직 사지 않은 물건이에요. 꾸미기를 마치면 사라져요.</p>
-      )}
-      <div className="mt-2 grid grid-cols-2 gap-2">
-        {trial && def ? (
-          <>
-            <button type="button" className="btn btn-raised h-11 px-2 text-ui" onClick={onStore}>
-              <Icon name="x" className="size-[18px]" />
-              빼기
-            </button>
-            <button type="button" className="btn btn-approve h-11 px-2 text-ui" disabled={def.stars ? trial.stars < def.stars : trial.coins < def.price} onClick={onBuy}>
-              이 자리에 사기 · {def.stars ? <StarCount n={def.stars} /> : <Petals n={def.price} />}
-            </button>
-          </>
-        ) : def ? (
-          <button type="button" className="btn btn-raised h-11 px-2 text-ui" onClick={onStore}>
-            <Icon name="box" className="size-[18px]" />
-            넣어 두기
-          </button>
-        ) : (
-          <span />
+      {trial && def && <p className="mt-2 px-1 text-aside text-dim">아직 사지 않은 물건이에요. 꾸미기를 마치면 사라져요.</p>}
+      <div className="edit-actions">
+        {def && (
+          <div className="edit-actions-item" data-n={trial || engrave ? 2 : 1}>
+            {trial ? (
+              <>
+                <button type="button" className="btn btn-raised h-11 px-2 text-ui" onClick={onStore}>
+                  <Icon name="x" className="size-[18px]" />
+                  빼기
+                </button>
+                <button type="button" className="btn btn-approve h-11 px-2 text-ui" disabled={def.stars ? trial.stars < def.stars : trial.coins < def.price} onClick={onBuy}>
+                  이 자리에 사기 · {def.stars ? <StarCount n={def.stars} /> : <Petals n={def.price} />}
+                </button>
+              </>
+            ) : (
+              <>
+                {engrave && (
+                  <button type="button" className="btn btn-raised h-11 px-2 text-ui" onClick={onEngrave}>
+                    <Icon name="pencil" className="size-[18px]" />
+                    새기기
+                  </button>
+                )}
+                <button type="button" className="btn btn-raised h-11 px-2 text-ui" onClick={onStore}>
+                  <Icon name="box" className="size-[18px]" />
+                  넣어 두기
+                </button>
+              </>
+            )}
+          </div>
         )}
-        <button type="button" className="btn btn-approve h-11 px-2 text-ui" onClick={onDone}>
-          <Icon name="check" className="size-[18px]" />
-          다 꾸몄어요
-        </button>
+        <div className="edit-actions-end" role="group" aria-label="꾸미기 마치기">
+          <button type="button" className="btn btn-raised h-11 px-2 text-ui" disabled={saving} onClick={onCancel} aria-label="저장하지 않고 돌아가기">
+            <Icon name="undo" className="size-[18px]" />
+            돌아가기
+          </button>
+          <button type="button" className="btn btn-approve h-11 px-2 text-ui" disabled={saving} onClick={onDone}>
+            <Icon name="check" className="size-[18px]" />
+            {saving ? "저장하는 중" : "다 꾸몄어요"}
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -38,6 +38,7 @@ import {
   Ticket,
   Images,
   Info,
+  Undo2,
   Locate,
   LocateFixed,
   Layers,
@@ -191,6 +192,7 @@ const ICONS: Record<string, LucideIcon> = {
   moon: Moon,
   fridge: Refrigerator,
   music: Music,
+  undo: Undo2,
 };
 
 export function Icon({ name, className = "size-5", title, strong }: { name: string; className?: string; title?: string; strong?: boolean }) {

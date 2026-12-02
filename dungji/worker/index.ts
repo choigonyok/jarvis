@@ -1156,6 +1156,80 @@ app.post("/items/:id/move", async (c) => {
 });
 
 /**
+ * 꾸민 것을 한 번에 저장한다: 화면은 꾸미는 동안 옮기기·돌리기·벽 바꾸기·넣어 두기를 모아 두었다가 '다 꾸몄어요'에서 보낸다
+ * ('돌아가기'면 보내지 않는다). items 는 바꾼 물건마다 놓을 자리 {id, x, y, turn, wall} 이나 넣어 둘 수납 가구 {id, into}.
+ * 다 맞아야 저장하고 하나라도 안 맞으면 아무것도 바꾸지 않는다. 넣어 두기는 /items/:id/store 와 같은 규칙을 차례로 보고,
+ * 자리는 다 옮기고 넣어 둔 뒤의 방에서 본다(서로 자리를 바꾼 둘도 저장된다). 가구 위의 소품은 화면이 함께 옮겨 보낸다.
+ */
+app.post("/items/arrange", async (c) => {
+  const { couple } = await myHome(c);
+  const b = await body<{ items: unknown }>(c);
+  if (!Array.isArray(b.items) || !b.items.length || b.items.length > 300) fail(400, "bad_input", "꾸민 것을 다시 저장해 주세요.");
+  const t = now();
+  const state = await tick(c.env.DB, couple, t);
+  const items = state.items.map((i) => ({ ...i }));
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const moved: ItemRow[] = [];
+  const stored: ItemRow[] = [];
+  const asks: { item: ItemRow; into: string }[] = [];
+  const seen = new Set<string>();
+  for (const raw of b.items as { id?: unknown; x?: unknown; y?: unknown; turn?: unknown; wall?: unknown; into?: unknown }[]) {
+    const item = byId.get(String(raw?.id ?? ""));
+    if (!item || seen.has(item.id)) fail(404, "no_item", "그 물건이 없어요. 다시 꾸며 주세요.");
+    seen.add(item.id);
+    if (item.place !== "room") fail(409, "not_in_room", "넣어 둔 물건은 먼저 방에 꺼내 주세요.");
+    if (raw.into !== undefined) {
+      asks.push({ item, into: String(raw.into) });
+      continue;
+    }
+    const x = Number(raw.x);
+    const y = Number(raw.y ?? 0);
+    if (!Number.isInteger(x) || !Number.isInteger(y)) fail(400, "bad_input", "놓을 자리를 다시 골라 주세요.");
+    if (itemDef(item.key)!.kind === "wall") Object.assign(item, { x, y: 0, flip: 0, wall: raw.wall === "left" ? "left" : "right" });
+    else Object.assign(item, { x, y, flip: turnOf(raw), wall: null });
+    moved.push(item);
+  }
+  // 넣어 두기: 하나씩 그때의 방(옮긴 자리, 앞서 넣은 것)으로 본다
+  let closet: Closet | null = null;
+  let freed = 0;
+  for (const { item, into } of asks) {
+    const last = lastEssential(items, item.id);
+    if (last) fail(409, "essential", lastEssentialText(last));
+    const box = boxesOf(items).find((x) => x.id === into);
+    if (!box) fail(409, "no_box", "그 수납 가구가 방에 없어요.");
+    const name = itemDef(box.key)!.name;
+    if (box.id === item.id) fail(409, "self", `${josa(name, "은", "는")} 자기 안에 넣을 수 없어요.`);
+    if (box.used >= box.holds) fail(409, "box_full", `${josa(name, "이", "가")} 꽉 찼어요(${box.holds}칸).`);
+    if (holdsOf(item.key) > 0 && insideOf(items, item.id).length) fail(409, "not_empty", "안에 든 물건을 먼저 꺼내 주세요.");
+    if ([...perches(placed(items)).values()].some((p) => p.on === item.id)) fail(409, "not_empty", ON_TOP_TEXT);
+    if (isDressing(item.key)) {
+      closet ??= await closetFor(c.env.DB, couple.id);
+      freed += hangsOf(item.key);
+      const left = closet.hangs - freed;
+      if (closet.used > left)
+        fail(409, "closet_in_use", `${josa(itemDef(item.key)!.name, "을", "를")} 치우면 옷 ${closet.used}벌을 걸 자리가 모자라요(남는 자리 ${left}벌). 다른 옷 가구를 먼저 들여 주세요.`);
+    }
+    Object.assign(item, { place: "storage", inside: box.id });
+    stored.push(item);
+  }
+  const room = placed(items);
+  for (const item of moved) {
+    const def = itemDef(item.key)!;
+    const fits = item.wall ? fitsWall(room, couple.size, def, item.wall, item.x, item.id) : fitsFloor(room, couple.size, def, item.x, item.y, item.flip, item.id);
+    if (!fits) fail(409, "no_room", `${josa(def.name, "을", "를")} 둔 자리에 다른 물건이 있어요. 자리를 바꿔 다시 저장해 주세요.`);
+  }
+  const db = c.env.DB;
+  await write(db, [
+    ...moved.map((i) => db.prepare("UPDATE items SET x = ?, y = ?, flip = ?, wall = ? WHERE id = ? AND couple_id = ? AND place = 'room'").bind(i.x, i.y, i.flip, i.wall, i.id, couple.id)),
+    ...stored.map((i) => db.prepare("UPDATE items SET place = 'storage', inside = ?, stored_at = ? WHERE id = ? AND couple_id = ? AND place = 'room'").bind(i.inside, t, i.id, couple.id)),
+  ]);
+  // 켜 둔 TV·음악을 넣어 두면 즐거움의 켜진 때도 맞춘다
+  if (stored.some((i) => funOf(i.key))) await syncFun(db, couple.id, now());
+  notify(c, couple.id, "home", [{ k: "decorate" }]);
+  return respondHome(c, couple.id);
+});
+
+/**
  * 넣어 두기: 방에 놓인 수납 가구 하나(into) 안에 넣는다. 넣어 둔 물건을 다른 수납 가구로 옮길 때도 쓴다.
  * into 가 없으면 빈 칸이 가장 많은 수납 가구에. 수납 가구 자체는 안이 비어 있어야 넣어 둔다.
  */

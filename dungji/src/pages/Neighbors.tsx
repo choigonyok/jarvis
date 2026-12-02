@@ -81,7 +81,7 @@ function RoomPeek({ base, room, label }: { base: HomeView; room: RoomSnapshot; l
     return () => io.disconnect();
   }, []);
   return (
-    <div ref={ref} className="pointer-events-none aspect-[5/4] w-28 shrink-0 overflow-hidden rounded-lg bg-[#CFE6EF] sm:w-32" inert aria-hidden>
+    <div ref={ref} className="pointer-events-none aspect-[5/4] w-28 shrink-0 overflow-hidden rounded-lg bg-[#CFE6EF] @sm:w-32" inert aria-hidden>
       {near && <SnapshotRoom base={base} room={room} label={label} />}
     </div>
   );
@@ -187,7 +187,7 @@ export function NeighborsPanel({ home }: { home: HomeView }) {
         ) : list.length === 0 ? (
           <p className="rounded-xl bg-glass px-4 py-4 text-body text-dim">{q ? "그런 이름의 블라썸이 없어요." : "아직 이웃이 없어요. 친구 커플에게 블라썸을 알려 주세요."}</p>
         ) : (
-          <ul className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+          <ul className="grid gap-2.5 @xl:grid-cols-2">
             {list.map((n) => (
               <li key={n.slug}>
                 <a className="focus-ring flex gap-3 rounded-xl bg-glass p-3 transition-colors mouse:hover:bg-glass-raised" {...linkTo(`/h/${n.slug}`)}>

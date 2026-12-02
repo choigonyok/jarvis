@@ -233,7 +233,7 @@ function DayView({ day, me, home, changed, onSaved, onRewards }: { day: string; 
 
   return (
     <article className="space-y-3" aria-label={`${label}의 일기`}>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+      <div className="grid gap-3 @xl:grid-cols-2">
         {/* 내 쪽 */}
         <section className="rounded-xl bg-glass p-4" aria-label="내 일기">
           <div className="mb-2 flex items-center gap-2">
@@ -286,7 +286,7 @@ function DayView({ day, me, home, changed, onSaved, onRewards }: { day: string; 
         </section>
 
         {/* 상대 쪽 */}
-        <section className={`rounded-xl bg-glass p-4 ${theirs ? "max-sm:order-first" : ""}`} aria-label={partner ? `${partner.name}의 일기` : "상대의 일기"}>
+        <section className={`rounded-xl bg-glass p-4 ${theirs ? "@max-xl:order-first" : ""}`} aria-label={partner ? `${partner.name}의 일기` : "상대의 일기"}>
           <div className="mb-2 flex items-center gap-2">
             <span className="size-2 rounded-full bg-partner" />
             <b className="text-body">{partner?.name ?? "아직 혼자예요"}</b>

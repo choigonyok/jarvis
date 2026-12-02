@@ -285,6 +285,9 @@ for (const [name, size, touch] of [
     const sx1 = (await state(page)).sl;
     await page.mouse.up();
     await page.waitForTimeout(700);
+    // 꾸미는 동안은 화면에만 둔다: 다 꾸몄어요로 저장한 뒤에 본다
+    await visBtn(page, "다 꾸몄어요").click();
+    await page.waitForTimeout(500);
     const moved = (await call(sky.cookie, "GET", `/homes/${slug}`)).json.home.items.find((i) => i.id === tulip.id);
     check(`${name}: 물건을 끌어 가장자리에 대면 방이 넘어간다`, sx1 < sx0 - 100, { sx0, sx1 });
     const roomAfter = (await call(sky.cookie, "GET", `/homes/${slug}`)).json.home.items;
@@ -295,8 +298,6 @@ for (const [name, size, touch] of [
       changed: roomAfter.filter((i) => { const b = items.find((x) => x.id === i.id); return b && (b.x !== i.x || b.y !== i.y); }).map((i) => [i.key, i.x, i.y]),
       room: roomAfter.filter((i) => i.place === "room" && !i.wall).map((i) => [i.key, i.x, i.y, i.turn]),
     });
-    await visBtn(page, "다 꾸몄어요").click();
-    await page.waitForTimeout(300);
   } else {
     // 두 손가락 벌리기(크롬 CDP 터치)
     if (ENGINE === "chromium") {

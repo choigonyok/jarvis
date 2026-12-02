@@ -770,13 +770,15 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
     onFloor(gx, gy);
   }
 
-  /** 물건마다 이름을 붙이고 키보드로도 고를 수 있게 한다. */
+  /** 물건마다 이름을 붙이고 키보드로도 고를 수 있게 한다. data-at 은 그려진 자리(x,y,돌린 정도[,벽]) - 꾸미는 동안 아직 저장하지 않은 자리도. */
   const itemA11y = (item: ItemView) => {
     const def = itemDef(item.key);
     const name = def?.name ?? "물건";
-    if (!editing && !onItem) return { "data-item": item.id };
+    const at = `${item.x},${item.y},${item.turn}${item.wall ? `,${item.wall}` : ""}`;
+    if (!editing && !onItem) return { "data-item": item.id, "data-at": at };
     return {
       "data-item": item.id,
+      "data-at": at,
       role: "button",
       tabIndex: 0,
       "aria-label": editing ? `${name} ${selected === item.id ? "고름, 화살표로 옮기기" : "고르기"}` : toggleOf(item.key) && isOn(item.key, item.on, lit) ? `${name}, 켜짐` : name,

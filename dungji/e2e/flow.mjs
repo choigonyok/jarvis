@@ -255,36 +255,40 @@ await a.mouse.down();
 for (let k = 1; k <= 8; k++) await a.mouse.move(from.x + ((to.x - from.x) * k) / 8, from.y + ((to.y - from.y) * k) / 8);
 await a.mouse.up();
 await a.waitForTimeout(600);
-state = (await call(yun.cookie, "GET", `/homes/${slug}`)).json.home;
-const moved = state.items.find((i) => i.id === table.id);
+// 꾸미는 동안은 화면에만 둔다('다 꾸몄어요'에서 한 번에 저장 - e2e/arrange.mjs): 자리는 그려진 자리(data-at)로 본다
+/** 방에 그려진 물건의 자리 {x, y, turn} */
+const drawnAt = async (id) => {
+  const v = await a.locator(`.room-view [data-item="${id}"]`).first().getAttribute("data-at");
+  const [x, y, turn] = (v ?? "").split(",").map(Number);
+  return { x, y, turn };
+};
+const moved = await drawnAt(table.id);
 check("끌어서 옮긴다", free && moved.x === target.x && moved.y === target.y, { moved, target });
 await a.getByRole("button", { name: "오른쪽 아래로" }).click();
-await a.waitForTimeout(600);
-state = (await call(yun.cookie, "GET", `/homes/${slug}`)).json.home;
-check("화살표 버튼으로 한 칸(오른쪽 아래 = x+1)", state.items.find((i) => i.id === table.id).x === target.x + 1, state.items.find((i) => i.id === table.id));
+await a.waitForTimeout(300);
+check("화살표 버튼으로 한 칸(오른쪽 아래 = x+1)", (await drawnAt(table.id)).x === target.x + 1, await drawnAt(table.id));
 await a.locator(`[data-item="${table.id}"]`).focus();
 await a.keyboard.press("ArrowLeft");
-await a.waitForTimeout(600);
-state = (await call(yun.cookie, "GET", `/homes/${slug}`)).json.home;
-check("키보드 화살표로 한 칸", state.items.find((i) => i.id === table.id).x === target.x, state.items.find((i) => i.id === table.id));
+await a.waitForTimeout(300);
+check("키보드 화살표로 한 칸", (await drawnAt(table.id)).x === target.x, await drawnAt(table.id));
 // 돌리기: ↺ 는 시계 반대로 90도씩, ↻ 는 반대로. 네 방향을 다 돈다(2·3 은 뒷모습).
 const turns = [];
 for (let k = 0; k < 4; k++) {
   await a.getByRole("button", { name: "시계 반대 방향으로 돌리기" }).click();
-  await a.waitForTimeout(500);
-  state = (await call(yun.cookie, "GET", `/homes/${slug}`)).json.home;
-  turns.push(state.items.find((i) => i.id === table.id).turn);
+  await a.waitForTimeout(250);
+  turns.push((await drawnAt(table.id)).turn);
 }
 check("돌리기 버튼으로 네 방향을 돈다", turns.join(",") === "1,2,3,0", turns);
 await a.getByRole("button", { name: "시계 방향으로 돌리기" }).click();
-await a.waitForTimeout(500);
-state = (await call(yun.cookie, "GET", `/homes/${slug}`)).json.home;
-check("반대로 돌리기", state.items.find((i) => i.id === table.id).turn === 3, state.items.find((i) => i.id === table.id));
+await a.waitForTimeout(250);
+check("반대로 돌리기", (await drawnAt(table.id)).turn === 3, await drawnAt(table.id));
 await a.locator(`[data-item="${table.id}"]`).focus();
 await a.keyboard.press("r");
-await a.waitForTimeout(500);
+await a.waitForTimeout(250);
+check("키보드 R 로 돌리기", (await drawnAt(table.id)).turn === 0, await drawnAt(table.id));
 state = (await call(yun.cookie, "GET", `/homes/${slug}`)).json.home;
-check("키보드 R 로 돌리기", state.items.find((i) => i.id === table.id).turn === 0, state.items.find((i) => i.id === table.id));
+const tableSaved = state.items.find((i) => i.id === table.id);
+check("꾸미는 동안 서버의 탁자는 산 자리 그대로", tableSaved.x === table.x && tableSaved.y === table.y && tableSaved.turn === table.turn, { tableSaved, table });
 
 // ── 넣어 두면 서랍장 안에, 서랍장을 눌러 꺼내면 다시 고른 채 꾸미기 ──
 await a.getByRole("button", { name: "넣어 두기" }).click();
@@ -331,31 +335,36 @@ state = (await call(yun.cookie, "GET", `/homes/${slug}`)).json.home;
 const lamp = state.items.find((i) => i.key === "lamp_floor");
 const lampTo = besideFree(lamp, state.items);
 await dragCell(lamp, lampTo, 700);
-state = (await call(yun.cookie, "GET", `/homes/${slug}`)).json.home;
-const lampNow = state.items.find((i) => i.id === lamp.id);
+const lampNow = await drawnAt(lamp.id);
 check("꾸미기 밖에서 길게 누르면 들어 올려 옮긴다", lampNow.x === lampTo.x && lampNow.y === lampTo.y, { lampNow, lampTo });
 check("길게 눌러 옮기면 그 물건을 고른 채 꾸미기", (await visible(a.getByRole("button", { name: "다 꾸몄어요" }), 2000)) && (await a.locator(`[data-item="${lamp.id}"]`).getAttribute("aria-pressed")) === "true");
+// 화면에 둔 램프 자리까지 본 방
+const drafted = state.items.map((i) => (i.id === lamp.id ? { ...i, x: lampTo.x, y: lampTo.y } : i));
 const tulip0 = state.items.find((i) => i.key === "plant_tulip");
-const tulipTo = besideFree(tulip0, state.items);
+const tulipTo = besideFree(tulip0, drafted);
 await dragCell(tulip0, tulipTo);
-state = (await call(yun.cookie, "GET", `/homes/${slug}`)).json.home;
-const tulipNow = state.items.find((i) => i.id === tulip0.id);
+const tulipNow = await drawnAt(tulip0.id);
 check("꾸미기 중 고르지 않은 물건도 처음 누른 채로 끌어 옮긴다", tulipNow.x === tulipTo.x && tulipNow.y === tulipTo.y, { tulipNow, tulipTo });
 // 빈 바닥을 눌렀다 떼면 고른 것을 놓을 뿐, 물건이 그리로 옮겨 가지 않는다
-const busyNow = taken(state.items);
+const busyNow = taken(drafted.map((i) => (i.id === tulip0.id ? { ...i, x: tulipTo.x, y: tulipTo.y } : i)));
 const empty = [...Array(49).keys()].map((n) => ({ x: n % 7, y: Math.floor(n / 7) })).reverse().find((c) => !busyNow.has(`${c.x},${c.y}`) && !(c.x >= 3 && c.x <= 4 && c.y >= 3 && c.y <= 4));
 const ep = await pt(empty.x + 0.5, empty.y + 0.5);
+/** 방에 그려진 물건 모두의 자리 */
+const allDrawn = () => a.evaluate(() => [...document.querySelectorAll(".room-view [data-item]")].map((e) => `${e.getAttribute("data-item")}@${e.getAttribute("data-at")}`).sort().join(" "));
+const beforeTap = await allDrawn();
 await a.mouse.click(ep.x, ep.y);
 await a.waitForTimeout(600);
-const afterTap = (await call(yun.cookie, "GET", `/homes/${slug}`)).json.home;
-check(
-  "빈 바닥을 누르면 고른 것만 놓는다(물건이 순간이동하지 않는다)",
-  afterTap.items.every((i) => {
-    const b4 = state.items.find((x) => x.id === i.id);
-    return b4.x === i.x && b4.y === i.y;
-  }) && (await a.locator('.room-svg [aria-pressed="true"]').count()) === 0,
-);
+check("빈 바닥을 누르면 고른 것만 놓는다(물건이 순간이동하지 않는다)", (await allDrawn()) === beforeTap && (await a.locator('.room-svg [aria-pressed="true"]').count()) === 0);
 await a.getByRole("button", { name: "다 꾸몄어요" }).click();
+await a.waitForTimeout(600);
+state = (await call(yun.cookie, "GET", `/homes/${slug}`)).json.home;
+const lampSaved = state.items.find((i) => i.id === lamp.id);
+const tulipSaved = state.items.find((i) => i.id === tulip0.id);
+check(
+  "다 꾸몄어요로 옮긴 램프·화분이 함께 저장된다",
+  lampSaved.x === lampTo.x && lampSaved.y === lampTo.y && tulipSaved.x === tulipTo.x && tulipSaved.y === tulipTo.y,
+  { lampSaved, lampTo, tulipSaved, tulipTo },
+);
 
 // ── 가구를 누르면 내 사람이 그 앞까지 걸어간 뒤에 켜고 끈다: 낮은 탁자는 찻잔을 차린다(shared/toggles.ts) ──
 await a.waitForTimeout(500);
