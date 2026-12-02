@@ -122,7 +122,7 @@ check("먼지를 누르면 꽃잎 +3", await toastHas(a, "청소"));
 await a.waitForTimeout(300);
 check("먼지가 두 개로", (await dirtCount(a)) === 2, await dirtCount(a));
 
-// ── 행복도: 내 것은 칩 줄에 늘, 상대 것은 상대를 누른 판에. 배부름과 깨끗함(몸·방 청결도)의 평균 ──
+// ── 행복도: 내 것만 칩 줄에. 배부름·깨끗함(씻은 정도·방 청결도)·즐거움의 평균. 사람을 누른 판에는 동작 단추만 ──
 const homeNow = (await call(yun.cookie, "GET", `/homes/${slug}`)).json.home;
 const happyMine = homeNow.members.find((m) => m.id === yun.me.id).happy;
 check("칩 줄에는 청결도 칩이 없다(행복도의 깨끗함에 든다)", (await a.locator(".chip", { hasText: "청결도" }).count()) === 0);
@@ -137,27 +137,35 @@ await graph.locator(".happy-bar").first().waitFor({ timeout: 8000 }).catch(() =>
 check("날짜별 평균 그래프: 한 쪽에 이레, 마지막 막대는 오늘", (await graph.locator(".happy-week").last().locator(".happy-bar").count()) === 7 && (await graph.locator(".happy-week").last().locator(".happy-bar").last().innerText()).includes("오늘"));
 await a.keyboard.press("Escape");
 check("Esc 로 닫으면 초점이 행복도 칩으로", !(await happyPanel.isVisible()) && (await a.evaluate(() => document.activeElement?.getAttribute("title"))) === "내 캐릭터 행복도");
-const partnerMenu = a.getByRole("dialog", { name: "바다" });
-for (let k = 0; k < 3 && !(await partnerMenu.isVisible().catch(() => false)); k++) {
-  await a.locator(`.room-view [data-actor="${eun.me.id}"]`).first().focus();
-  await a.keyboard.press("Enter");
-  await visible(partnerMenu, 3000);
-}
-const partnerHappy = partnerMenu.locator(".happy-line");
-const happyTheirs = homeNow.members.find((m) => m.id === eun.me.id).happy;
-check("상대를 누르면 그 판에 상대의 행복도", (await visible(partnerMenu)) && (await partnerHappy.innerText()).replace(/\s+/g, " ").includes(`행복도 ${happyTheirs}`), await partnerHappy.innerText().catch(() => ""));
-// 판은 창이 스크롤되면 닫힌다(앞에서 먼지를 찾느라 넘긴 화면을 누를 때 사파리가 넘기면): 닫혔으면 다시 열고 누른다
-for (let k = 0; k < 3; k++) {
-  if (!(await partnerMenu.isVisible().catch(() => false))) {
-    await a.evaluate(() => scrollTo(0, 0));
-    await a.locator(`.room-view [data-actor="${eun.me.id}"]`).first().focus();
-    await a.keyboard.press("Enter");
-    await visible(partnerMenu, 3000);
+/** 사람 판을 연다: 그 사람에게 초점을 주고 Enter(판은 창이 스크롤되면 닫히니 안 열렸으면 다시) */
+async function openActor(page, id, menu) {
+  for (let k = 0; k < 3 && !(await menu.isVisible().catch(() => false)); k++) {
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.locator(`.room-view [data-actor="${id}"]`).first().focus();
+    await page.keyboard.press("Enter");
+    await visible(menu, 3000);
   }
-  await partnerHappy.click({ timeout: 4000 }).catch(() => undefined);
-  if ((await partnerHappy.getAttribute("aria-expanded").catch(() => null)) === "true") break;
+  return menu.isVisible();
 }
-check("상대의 행복도를 누르면 배부름·깨끗함과 날짜별 평균이 펼쳐진다", (await partnerHappy.getAttribute("aria-expanded")) === "true" && (await partnerMenu.locator(".happy-box .happy-parts").innerText()).includes("깨끗함") && (await partnerMenu.locator(".happy-graph").count()) === 1);
+/** 판 안에 행복도·돌봄 수치·돌봄 안내가 있나: 줄 이름, 칸 눈금(meter), 안내 줄 */
+const careInMenu = async (menu) => ({
+  meters: await menu.locator('[role="meter"], .happy-line, .care-meters, .care-hint').count(),
+  words: ((await menu.innerText().catch(() => "")).match(/행복도|배부름|깨끗함|즐거움|눌러요/g) ?? []).join(","),
+});
+const partnerMenu = a.getByRole("dialog", { name: "바다" });
+check("상대를 누르면 사람 판이 뜬다", await openActor(a, eun.me.id, partnerMenu));
+const partnerCare = await careInMenu(partnerMenu);
+check("상대 판에는 행복도·돌봄 수치·돌봄 안내가 없다", partnerCare.meters === 0 && partnerCare.words === "", partnerCare);
+const partnerActs = await partnerMenu.getByRole("button").allInnerTexts();
+check("상대 판은 동작 단추(콕 찌르기·안아 주기·하이파이브)", ["콕 찌르기", "안아 주기", "하이파이브"].every((t) => partnerActs.some((x) => x.includes(t))), partnerActs);
+await a.keyboard.press("Escape");
+const myMenu = a.getByRole("dialog", { name: "하늘(나)" });
+check("나를 누르면 사람 판이 뜬다", await openActor(a, yun.me.id, myMenu));
+const myCare = await careInMenu(myMenu);
+check("내 판에도 행복도·돌봄 수치가 없다", myCare.meters === 0 && myCare.words === "", myCare);
+const myActs = await myMenu.getByRole("button").allInnerTexts();
+check("내 판은 동작 단추(손 흔들기·춤추기·옷 갈아입기)", ["손 흔들기", "춤추기", "옷 갈아입기"].every((t) => myActs.some((x) => x.includes(t))), myActs);
+check("내 판에는 제목과 단추만(한 줄 설명도 없다)", (await myMenu.locator(".text-dim").count()) === 0);
 await a.keyboard.press("Escape");
 
 // ── 상점에서 사면 방에 놓이고 바로 고른 채 꾸미기 ──
@@ -466,7 +474,7 @@ check("머리 줄에 통화 단추가 없다", (await a.getByRole("button", { na
   }
   check("상대에게 초점을 주고 Enter 를 누르면 사람 판이 뜬다", await menu.isVisible());
   check("사람 판에 돌봄 단추가 없다", (await menu.getByRole("button", { name: /밥 차려 주기|씻겨 주기|놀아 주기|밥 먹기/ }).count()) === 0);
-  check("사람 판이 어디를 누르면 되는지 말한다", (await menu.locator(".care-hint").innerText({ timeout: 5000 }).catch(() => "")).includes("냉장고 위 도시락을 눌러요"));
+  check("사람 판에는 돌봄 안내도 없다(돌봄은 가구 위 아이콘으로)", (await menu.locator(".care-hint").count()) === 0 && !(await menu.innerText()).includes("눌러요"));
   await c.keyboard.press("Escape");
   const fed = () => call(yun.cookie, "GET", `/homes/${slug}`).then((r) => r.json.home);
   let pressed = await press(fridgePin);

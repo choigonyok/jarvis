@@ -1,5 +1,6 @@
-// 방 보기 시험: 카메라 고정·자유(고정이면 내 캐릭터가 틀 가운데, 걸어도 따라가고 손으로는 넘어가지 않는다, 다시 열어도 이어진다,
-// 꾸미는 동안은 따라가지 않는다, 가장 작게 보다가 고정을 켜면 처음 배율로), 상대 이름표의 폭(글자 폭 + 양옆 6px),
+// 방 보기 시험: 카메라 고정·자유(고정이면 내 캐릭터가 틀 가운데, 걸어도 따라가고 손으로는 넘어가지 않는다 - 넘김 칸은 overflow auto
+// 그대로 두고 손가락·휠·키를 막는다, 다시 열어도 이어진다, 꾸미는 동안은 따라가지 않는다, 가장 작게 보다가 고정을 켜면 처음 배율로),
+// 상대 이름표의 폭(글자 폭 + 양옆 6px),
 // 꾸미기에서 고른 물건의 ⓘ 설명.
 //
 //   node --experimental-sqlite e2e/camera.mjs [http://127.0.0.1:8788] [.wrangler-test] [chromium|webkit] [촬영 폴더]
@@ -141,6 +142,40 @@ async function stillOff(page) {
   return offCenter(page);
 }
 
+/** fn(손짓) 동안 넘김 칸이 처음 자리에서 가장 멀리 간 거리(px). 손으로 넘겨지면 손짓만큼 튄다. */
+async function jolt(page, fn) {
+  await page.evaluate(() => {
+    const port = document.querySelector(".room-view");
+    const j = { x: port.scrollLeft, y: port.scrollTop, max: 0 };
+    window.__jolt = j;
+    window.__joltOn = () => (j.max = Math.max(j.max, Math.hypot(port.scrollLeft - j.x, port.scrollTop - j.y)));
+    port.addEventListener("scroll", window.__joltOn);
+  });
+  await fn();
+  await page.waitForTimeout(150);
+  return page.evaluate(() => {
+    document.querySelector(".room-view").removeEventListener("scroll", window.__joltOn);
+    return Math.round(window.__jolt.max);
+  });
+}
+
+/** 넘김 칸의 overflow·touch-action(카메라 고정이어도 overflow 는 auto 여야 iOS 사파리가 넘김을 합성해 걸을 때 끊기지 않는다) */
+const portStyle = (page) =>
+  page.evaluate(() => {
+    const cs = getComputedStyle(document.querySelector(".room-view"));
+    return { overflow: `${cs.overflowX}/${cs.overflowY}`, touch: cs.touchAction };
+  });
+
+/** 방 위에서 휠·키를 보냈을 때 브라우저의 넘기기를 막았나(window 에서 이벤트의 defaultPrevented 를 읽는다) */
+async function blocked(page, type, send) {
+  await page.evaluate((type) => {
+    window.__blocked = null;
+    window.addEventListener(type, (e) => (window.__blocked = e.defaultPrevented), { once: true });
+  }, type);
+  await send();
+  return page.evaluate(() => window.__blocked);
+}
+
 /** 방에서 다른 것에 가리지 않은 빈 바닥 한 점(화면 좌표): 내 캐릭터에서 먼 쪽부터 */
 const floorPoint = (page, far = true) =>
   page.evaluate(
@@ -217,6 +252,17 @@ const floorPoint = (page, far = true) =>
   const c1 = await stillOff(page);
   check("고정: 끌어도 방이 넘어가지 않는다(캐릭터가 그대로 가운데)", c1 !== null && c1 < 8, c1);
   check("고정: 끌어 넘기기 표시가 없다", (await page.evaluate(() => document.querySelector(".room-view")?.getAttribute("data-panning"))) === null);
+
+  // 넘김 칸은 고정이어도 overflow: auto(합성 스크롤 - overflow: hidden 이면 아이폰에서 따라가는 프레임마다 방 전체를 다시 그려 걷기가 끊긴다).
+  // 손 넘기기는 touch-action·휠·키로 막는다.
+  const ps = await portStyle(page);
+  check("고정: 넘김 칸은 overflow auto 그대로, 손가락 넘기기는 touch-action none", ps.overflow === "auto/auto" && ps.touch === "none", ps);
+  const mid = await floorPoint(page, false);
+  await page.mouse.move(mid.x, mid.y);
+  check("고정: 휠로 넘기지 않는다(휠을 막는다)", (await blocked(page, "wheel", () => page.mouse.wheel(0, 240))) === true);
+  await page.locator(`.room-view [data-actor="${ME}"]`).first().focus();
+  check("고정: 화살표 키로 넘기지 않는다(키를 막는다)", (await blocked(page, "keydown", () => page.keyboard.press("ArrowDown"))) === true);
+  await page.evaluate(() => document.activeElement?.blur());
 
   // 걸어가도 따라간다
   const far = await floorPoint(page, true);
@@ -306,6 +352,9 @@ const floorPoint = (page, far = true) =>
   check("다시 누르면 자유", !(await pressed(page)));
   check("풀었다고 알린다", await visible(page.getByText("카메라를 풀었어요")));
   check("자유면 따라가지 않는다(넘길 수 있다)", !(await follows(page)));
+  check("자유면 손가락 넘기기를 막지 않는다", (await portStyle(page)).touch !== "none");
+  await page.mouse.move(mid.x, mid.y);
+  check("자유면 휠을 막지 않는다", (await blocked(page, "wheel", () => page.mouse.wheel(0, 120))) === false);
   const out = btn(page, "방 작게 보기");
   for (let k = 0; k < 4 && (await out.isEnabled()); k++) {
     await out.click();
@@ -335,24 +384,42 @@ const floorPoint = (page, far = true) =>
   check("폰: 카메라 단추가 보인다", await cam.isVisible());
   const cb = await cam.boundingBox();
   check("폰: 카메라 단추가 44px 이상, 화면 안", cb && cb.width >= 44 && cb.height >= 44 && cb.x >= 0 && cb.x + cb.width <= 390, cb);
-  await cam.click();
-  await page.waitForTimeout(1200);
-  const c0 = await stillOff(page);
-  check("폰: 고정이면 내 캐릭터가 가운데", c0 !== null && c0 < 8, c0);
-  await shot(page, "phone-fixed");
-  if (ENGINE !== "webkit") {
-    const cdp = await ctx.newCDPSession(page);
-    const touch = (type, pts) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y]) => ({ x, y })) });
-    const fp = await floorPoint(page, false);
+  const cdp = ENGINE !== "webkit" ? await ctx.newCDPSession(page) : null;
+  const touch = (type, pts) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y]) => ({ x, y })) });
+  /** 한 손가락으로 왼쪽 위로 쓸기(120px, 60px) */
+  const swipe = async (fp) => {
     await touch("touchStart", [[fp.x, fp.y]]);
     for (let k = 1; k <= 10; k++) {
       await page.waitForTimeout(20);
       await touch("touchMove", [[fp.x - k * 12, fp.y - k * 6]]);
     }
     await touch("touchEnd", []);
+  };
+  if (cdp) {
+    const moved = await jolt(page, async () => swipe(await floorPoint(page, false)));
+    check("폰: 자유면 쓸면 넘어간다", moved > 40, moved);
+  }
+  await cam.click();
+  await page.waitForTimeout(1200);
+  const c0 = await stillOff(page);
+  check("폰: 고정이면 내 캐릭터가 가운데", c0 !== null && c0 < 8, c0);
+  const pps = await portStyle(page);
+  check("폰: 고정이어도 넘김 칸은 overflow auto(합성 스크롤), 손가락은 touch-action none", pps.overflow === "auto/auto" && pps.touch === "none", pps);
+  await shot(page, "phone-fixed");
+  if (cdp) {
+    const fp = await floorPoint(page, false);
+    const moved = await jolt(page, () => swipe(fp));
+    check("폰: 고정이면 쓸어도 넘김 칸이 손가락을 따라가지 않는다", moved < 20, moved);
     await page.waitForTimeout(900);
     const c1 = await stillOff(page);
     check("폰: 고정이면 쓸어도 넘어가지 않는다", c1 !== null && c1 < 8, c1);
+    // touch-action: none 이어도 꾹 누르기는 그대로(손가락이 움직였는지는 화면이 pointermove 로 본다)
+    const hp = await floorPoint(page, false);
+    await touch("touchStart", [[hp.x, hp.y]]);
+    await page.waitForTimeout(800);
+    await touch("touchEnd", []);
+    check("폰: 고정이어도 꾹 누르면 꾸미기가 열린다", await visible(btn(page, "다 꾸몄어요")));
+    await leave(page);
   }
   await ctx.close();
 }

@@ -3,7 +3,7 @@ import { itemDef, plantDef, themeDef } from "../../shared/catalog";
 import type { HomeResponse, HomeView, ItemView, Me, Member, Reward } from "../../shared/api";
 import { liveLine, UNNAMED } from "../../shared/news";
 import { findSpot, fitsFloor, fitsWall, nextTurn, type Placed } from "../../shared/rules";
-import { careLine, MOTIONS, PETS, tagLine, type CareAct } from "../../shared/goods";
+import { MOTIONS, PETS, tagLine, type CareAct } from "../../shared/goods";
 import { isOn, toggleOf } from "../../shared/toggles";
 import { outfitNow } from "../../shared/look";
 import type { Emote, WidgetView } from "../../shared/api";
@@ -36,11 +36,10 @@ import { boxesOf, canDress, holdsOf, isDressing } from "../../shared/storage";
 import { JoinedSheet, joinedToCelebrate } from "./invite";
 import { Faces, GuideButton, InviteLead, InviteSheet, NestSheet, SHEET_TABS, StatChips, subLine, TAB_NAMES, TabNav, useLastSeen, useWidth, type Tab } from "./home-parts";
 import { MoreSheet, passReady } from "./more-menu";
-import { CareHint, CareMeters, careNeedy, carePinsOf, carePlace, fridgeNeedy, fridgePlace, nextMealText, plateToEat, type CarePinAct } from "./care";
+import { careNeedy, carePinsOf, carePlace, fridgeNeedy, fridgePlace, nextMealText, plateToEat, type CarePinAct } from "./care";
 import { lastEssential, lastEssentialText, MEAL_TABLES } from "../../shared/essentials";
 import { foodOf, nextMeal, type Food } from "../../shared/meals";
 import { FridgeSheet } from "./fridge";
-import { HappyLine } from "./happy";
 import { onStarsChanged, starsShown } from "../lib/stars";
 
 type SheetState =
@@ -676,7 +675,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
   }
 
   /** 방 안 사람을 눌렀을 때의 판 */
-  function actorMenu(id: string): { title: string; detail?: ReactNode; actions: MenuAction[]; wide?: boolean } | null {
+  function actorMenu(id: string): { title: string; detail?: ReactNode; actions: MenuAction[] } | null {
     if (!home || !life) return null;
     if (id.startsWith("pet-")) {
       const pet = home.pets.find((p) => `pet-${p.id}` === id);
@@ -694,15 +693,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
     const member = home.members.find((m) => m.id === id);
     const guest = life.guests.find((g) => g.id === id);
     const mine = id === me.id;
-    /** 우리 블라썸의 둘: 세 수치와, 지금 필요한 돌봄을 어느 가구 위 아이콘으로 하는지(돌봄 단추는 없다 - 방의 가구 위 아이콘) */
-    const careDetail = (who: Member) => (
-      <>
-        <span className="mt-2.5 block">
-          <CareMeters who={who} fun={home.fun} />
-        </span>
-        <CareHint who={who} home={home} meId={me.id} />
-      </>
-    );
+    // 사람을 누른 판은 동작 단추만: 행복도와 돌봄 수치는 칩 줄의 행복도 칩에서, 돌봄은 방의 가구 위 아이콘으로 한다
     if (mine) {
       const acts: MenuAction[] = [
         { label: "손 흔들기", icon: "hand", onClick: () => life.emote("wave"), primary: true },
@@ -714,18 +705,6 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
           icon: "shirt",
           onClick: () => (canDress(home.items) ? setSheet({ kind: "wardrobe" }) : toast.show("옷장이나 옷걸이 스탠드가 방에 있어야 갈아입을 수 있어요. 상점의 가구 칸에 있어요")),
         });
-      if (owner && member)
-        return {
-          title: `${member.name}(나)`,
-          wide: true,
-          detail: (
-            <>
-              <span className="block">{careLine(member)}</span>
-              {careDetail(member)}
-            </>
-          ),
-          actions: acts,
-        };
       return { title: `${member?.name ?? guest?.name ?? "나"}(나)`, actions: acts };
     }
     if (member && owner) {
@@ -751,15 +730,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
       );
       return {
         title: member.name,
-        wide: true,
-        detail: (
-          <>
-            <span className="block">{detail}</span>
-            <span className="block">{careLine(member)}</span>
-            <HappyLine who={member} roomClean={home.cleanliness} fun={home.fun} />
-            {careDetail(member)}
-          </>
-        ),
+        detail,
         actions: [
           { label: "콕 찌르기", icon: "poke", onClick: () => void poke(id), primary: true },
           { label: "안아 주기", icon: "hug", onClick: () => life.emote("hug", id) },
@@ -1067,7 +1038,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
               {menu &&
                 (() => {
                   const m = actorMenu(menu.id);
-                  return m ? <ActorMenu at={menu} title={m.title} detail={m.detail} actions={m.actions} wide={m.wide} onClose={() => setMenu(null)} /> : null;
+                  return m ? <ActorMenu at={menu} title={m.title} detail={m.detail} actions={m.actions} onClose={() => setMenu(null)} /> : null;
                 })()}
             </div>
             <StatChips

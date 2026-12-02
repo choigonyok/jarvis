@@ -2294,7 +2294,7 @@ button.chip::after {
   background: var(--foreground);
   box-shadow: none;
 }
-/* 동물의 세 수치: 이름, 다섯 칸(수납 가구의 칸과 같은 모양, 조금 작게), 말. 동물을 누른 판과 동물 시트가 같이 쓴다. */
+/* 행복도를 이루는 세 줄(src/pages/happy.tsx 의 HappyParts): 이름, 다섯 칸(수납 가구의 칸과 같은 모양, 조금 작게), 말 */
 .care-meters {
   display: grid;
   grid-template-columns: auto auto 1fr;
@@ -2343,54 +2343,6 @@ button.chip::after {
 .care-pin:focus-visible .care-pin-bg {
   stroke: var(--ring);
   stroke-width: 3;
-}
-/* 사람 판의 돌봄 안내: 지금 필요한 돌봄을 어느 가구 위 아이콘으로 하는지 */
-.care-hint {
-  display: grid;
-  gap: 2px;
-  margin-top: 10px;
-  font-size: 13px;
-  color: var(--dim);
-}
-.care-hint > li::before {
-  content: "· ";
-}
-/* 상대를 누른 판의 행복도(src/pages/happy.tsx): 돌봄 눈금 위의 흰 판. 줄을 누르면 그 안에 행복도를 이루는 것이 펼쳐진다. */
-.happy-box {
-  margin-top: 10px;
-  border-radius: 12px;
-  background: var(--glass);
-}
-.happy-line {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  min-height: 44px;
-  padding: 8px 12px;
-  border-radius: 12px;
-  color: var(--foreground);
-  font-size: 13px;
-  font-weight: 600;
-  text-align: left;
-}
-.happy-value {
-  margin-left: auto;
-  font-size: 15px;
-  font-weight: 800;
-}
-.happy-chev {
-  color: var(--dim);
-  transition: rotate 0.2s ease;
-}
-.happy-line[aria-expanded="true"] .happy-chev {
-  rotate: 180deg;
-}
-.happy-box > .happy-parts {
-  padding: 0 12px 10px;
-}
-.happy-more {
-  padding: 0 12px 12px;
 }
 /* 칩 아래의 판: 행복도와 그것을 이루는 것, 날짜별 평균 */
 .happy-panel {
@@ -2587,9 +2539,11 @@ button.chip::after {
   margin: 0 2px;
   background: var(--edge);
 }
-/* 카메라 고정이면 손으로 넘기지 않는다(스크립트만 넘긴다) */
+/* 카메라 고정이면 손으로 넘기지 않는다(스크립트만 넘긴다). 넘김 칸은 overflow: auto 그대로 둔다 - overflow: hidden 이면 iOS
+   사파리가 넘김을 따로 합성하는 층을 만들지 않아, 캐릭터를 따라 넘기는 프레임마다 방 그림 전체를 다시 그려 걸을 때 끊긴다.
+   손가락은 touch-action 으로, 휠·키보드는 src/room/zoom.tsx 가 막는다(두 손가락 꼬집기는 zoom.tsx 가 터치로 받는다). */
 .room-view[data-follow="1"] {
-  overflow: hidden;
+  touch-action: none;
 }
 
 /* 폰의 방 아래 초대 카드(혼자인 블라썸) */

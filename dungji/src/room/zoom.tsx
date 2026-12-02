@@ -20,6 +20,8 @@ const SLOP = 6; // 마우스가 이만큼(px) 움직이면 끌어 넘기기
 const EDGE = 40; // 물건을 끌며 틀 가장자리에서 이만큼(px) 안으로 오면 방이 그쪽으로 넘어간다
 const EDGE_SPEED = 14; // 가장자리(또는 그 밖)에서 한 프레임에 넘어가는 px
 const FOLLOW_MS = 50; // 카메라 고정: 캐릭터를 따라가는 부드러움(남은 거리가 이 시간마다 1/e 로 준다 - 걸을 때 몇 px 뒤에 붙는다)
+/** 카메라 고정일 때 방 안에서 막는 키: 브라우저가 스크롤 칸을 넘기는 키 */
+const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End", " "]);
 
 type Frame = { W: number; H: number; pl: number; pr: number; pt: number; pb: number; fw: number; fh: number };
 /** 방 그림 위의 한 점(그림 너비·높이에 대한 비율)을 틀 안의 한 자리(px)에 둔다 */
@@ -287,7 +289,11 @@ export function RoomZoom({ box, focus, onMove, fill = false, controls, onHold, f
     };
     const wheel = (e: WheelEvent) => {
       touched.current = true;
-      if (!e.ctrlKey) return;
+      if (!e.ctrlKey) {
+        // 카메라 고정: 넘김 칸이 overflow: auto 그대로라(styles.css 의 .room-view[data-follow]) 휠·트랙패드로도 넘기지 않게
+        if (followingRef.current && e.cancelable) e.preventDefault();
+        return;
+      }
       e.preventDefault();
       const a = followAnchor() ?? anchorAt(...local(e.clientX, e.clientY));
       if (!a) return;
@@ -556,7 +562,16 @@ export function RoomZoom({ box, focus, onMove, fill = false, controls, onHold, f
       placed.current = [port.scrollLeft, port.scrollTop];
     };
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    // 키보드로도 넘기지 않게(손가락은 touch-action, 휠은 wheel 이 막는다): 방 안에 초점이 있을 때 화살표·쪽 넘김·스페이스.
+    // 사람·물건의 Enter·스페이스는 그 노드의 onKeyDown 이 따로 받는다.
+    const key = (e: KeyboardEvent) => {
+      if (SCROLL_KEYS.has(e.key) && !e.altKey && !e.metaKey && !e.ctrlKey) e.preventDefault();
+    };
+    port.addEventListener("keydown", key);
+    return () => {
+      cancelAnimationFrame(raf);
+      port.removeEventListener("keydown", key);
+    };
     // followAnchor·layout 은 ref 만 읽는다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [following]);

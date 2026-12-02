@@ -21,7 +21,7 @@ export interface MenuAction {
   primary?: boolean;
 }
 
-export function ActorMenu({ at, title, detail, actions, wide, onClose }: { at: { x: number; y: number }; title: string; detail?: ReactNode; actions: MenuAction[]; wide?: boolean; onClose: () => void }) {
+export function ActorMenu({ at, title, detail, actions, onClose }: { at: { x: number; y: number }; title: string; detail?: ReactNode; actions: MenuAction[]; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState<number | null>(null);
   useLayoutEffect(() => {
@@ -50,7 +50,7 @@ export function ActorMenu({ at, title, detail, actions, wide, onClose }: { at: {
     if (placed) ref.current?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
   }, [placed]);
   // 누른 자리 위에(모자라면 아래에, 둘 다 모자라면 화면 안에 들게), 화면 밖으로 나가지 않게
-  const width = Math.min(wide ? 272 : 232, window.innerWidth - 24);
+  const width = Math.min(232, window.innerWidth - 24);
   const left = Math.max(12, Math.min(window.innerWidth - width - 12, at.x - width / 2));
   const h = height ?? 0;
   const room = window.innerHeight;

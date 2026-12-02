@@ -1,5 +1,5 @@
-// 캐릭터의 행복도(0~100): 배부름·깨끗함(몸과 방 청결도의 평균)·즐거움의 평균(shared/goods.ts 의 happyOf). 내 것은 칩 줄의 칩
-// (HappyChip), 상대 것은 상대를 누른 판의 한 줄(HappyLine). 누르면 행복도를 이루는 것(배부름·깨끗함·즐거움)과 날짜별 평균 그래프
+// 캐릭터의 행복도(0~100): 배부름·깨끗함(씻은 정도와 방 청결도의 평균)·즐거움의 평균(shared/goods.ts 의 happyOf). 내 것만
+// 칩 줄의 칩(HappyChip)으로 보인다(사람을 누른 판에는 동작 단추만). 누르면 행복도를 이루는 것(배부름·깨끗함·즐거움)과 날짜별 평균 그래프
 // (HappyGraph - 한 쪽에 이레, 좌우로 넘겨 지난 날들)가 보인다. 서버가 매시간 적어 둔 값의 하루 평균이다(worker/happy.ts).
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
@@ -17,7 +17,7 @@ type Fun = HomeView["fun"];
 /** 지금 행복도: 칩·줄의 수와 그것을 이루는 줄이 같은 값을 쓰게 화면에서 다시 셈한다(방을 치우면 바로 오른다) */
 export const happyNow = (who: Who, roomClean: number) => happyOf(who.full, who.clean, roomClean, who.mood);
 
-/** 행복도를 이루는 것: 배부름(배가 찰수록 칸이 찬다), 깨끗함(몸과 방 청결도의 평균), 즐거움(TV·음악). 줄마다 이름, 다섯 칸, 말 */
+/** 행복도를 이루는 것: 배부름(배가 찰수록 칸이 찬다), 깨끗함(씻은 정도와 방 청결도의 평균), 즐거움(TV·음악). 줄마다 이름, 다섯 칸, 말 */
 function HappyParts({ who, roomClean, fun }: { who: Who; roomClean: number; fun?: Fun }) {
   const clean = cleanOf(who.clean, roomClean);
   return (
@@ -29,7 +29,7 @@ function HappyParts({ who, roomClean, fun }: { who: Who; roomClean: number; fun?
       </li>
       <li>
         <span className="care-meter-name">깨끗함</span>
-        <Pips v={clean} label={`${who.name}의 깨끗함(몸 ${Math.round(who.clean)}, 방 ${roomClean})`} />
+        <Pips v={clean} label={`${who.name}의 깨끗함(씻은 정도 ${Math.round(who.clean)}, 방 청결도 ${roomClean})`} />
         <span className="care-meter-word">{cleanWord(who.clean, roomClean)}</span>
       </li>
       <li>
@@ -38,27 +38,6 @@ function HappyParts({ who, roomClean, fun }: { who: Who; roomClean: number; fun?
         <span className="care-meter-word">{funWord(who.mood, fun, Date.now())}</span>
       </li>
     </ul>
-  );
-}
-
-/** 상대를 누른 판의 행복도 줄: 누르면 그 아래에 행복도를 이루는 것과 날짜별 평균이 펼쳐진다 */
-export function HappyLine({ who, roomClean, fun }: { who: Who; roomClean: number; fun?: Fun }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="happy-box">
-      <button type="button" className="happy-line focus-ring" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        <Icon name="happy" className="size-[18px]" />
-        행복도
-        <span className="tnum happy-value">{happyNow(who, roomClean)}</span>
-        <Icon name="down" className="happy-chev size-4" />
-      </button>
-      {open && (
-        <div className="happy-more">
-          <HappyParts who={who} roomClean={roomClean} fun={fun} />
-          <HappyGraph who={who} />
-        </div>
-      )}
-    </div>
   );
 }
 
