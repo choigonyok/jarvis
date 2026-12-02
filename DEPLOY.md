@@ -6,7 +6,6 @@
 | --- | --- | --- |
 | `web` (Next.js 콘솔) | Cloudflare Workers | `jarvis.choigonyok.com` |
 | `edge` (게이트웨이) | Cloudflare Workers | `jarvis-be.choigonyok.com` |
-| `dungji` (블라썸) | Cloudflare Workers + D1 + Durable Object | `blossome.choigonyok.com`(혼자 여는 문), `dungji.choigonyok.com`(콘솔의 프레임) |
 | 나머지 전부 (agent, browser, 각 서비스, postgres) | 맥미니의 docker compose | 공개 주소 없음 |
 
 ```
@@ -38,8 +37,8 @@
 타고 compose 이름(`agent` 등)으로 각 서비스에 닿는다.
 
 - VPC 서비스: `npx wrangler vpc service list` (jarvis-agent … jarvis-status, 터널 `5b824fd4…`)
-- 게이트웨이 배포: `cd web && npx wrangler deploy -c ../edge/wrangler.jsonc`. 문은 셋이다: 공개 주소(폰의 문),
-  콘솔의 `Internal`, 블라썸의 `Nest`('블라썸' 절).
+- 게이트웨이 배포: `cd web && npx wrangler deploy -c ../edge/wrangler.jsonc`. 문은 둘이다: 공개 주소(폰의 문),
+  콘솔의 `Internal`.
 - 게이트웨이 비밀: `JARVIS_API_TOKEN`(서비스가 확인하는 토큰, 게이트웨이에만),
   `JARVIS_EDGE_TOKEN`(콘솔이 운영자 요청에 내는 토큰, 콘솔과 게이트웨이 둘 다, 맥북 `~/.config/jarvis/edge-token`),
   `JARVIS_EDGE_GUEST_TOKEN`(콘솔이 손님 요청에 내는 토큰, 둘 다, 맥북 `~/.config/jarvis/edge-guest-token`),
@@ -189,58 +188,6 @@ memory 가 손님 쪽만 열어 준다), `JARVIS_MIND_CONSOLE_TOKEN`(mind 콘솔
 뜨지 않는다 - 공개하지 않아도 compose 네트워크의 모든 컨테이너가 서로의 포트에 닿기 때문이다. 토큰 비교는
 상수 시간이다. 로컬 시험만 `API_TOKEN_OPTIONAL=true`(agent 는 `JARVIS_ALLOW_OPEN=true`). agent 의 `/mcp/*` 는
 기동할 때 만든 내부 토큰을 CLI 의 MCP 설정에만 실어 보내므로, 다른 컨테이너에서는 401 이다.
-
-## 블라썸
-
-블라썸(`dungji/`, 코드 이름 둥지)은 콘솔과 따로 선 Worker 다. 다른 커플도 이 주소로 가입하므로 Access 뒤에 두지
-않는다. 콘솔은 일정 칸의 `블라썸` 화면에서 `DUNGJI_URL` 을 프레임으로 띄운다. 들어가는 입장권은
-두 Worker 가 나눠 가진 비밀 하나로 서명하고 확인한다(콘솔 `DUNGJI_SSO_SECRET` = 블라썸
-`JARVIS_SSO_SECRET`). 두 주소가 `choigonyok.com` 아래라서 프레임 안의 블라썸 로그인 쿠키가 남는다.
-
-블라썸의 주소는 둘이고 둘 다 같은 Worker 의 커스텀 도메인이다(dungji/wrangler.jsonc 의 `routes`, 배포하면
-DNS 와 인증서까지 함께 선다). `dungji.choigonyok.com` 은 콘솔의 프레임이 띄우는 문, `blossome.choigonyok.com`
-은 jarvis 없이 혼자 여는 문이다. 로그인 쿠키는 주소마다 따로라서 한쪽에서 나가도 다른 쪽은 그대로다.
-jarvis 로 들어온 두 사람은 콘솔 안의 둥지 설정 `jarvis 밖에서 들어오기`에서 아이디·비밀번호를 정하면
-혼자 여는 문으로도 같은 둥지에 들어온다. 주소를 더하거나 바꿀 때는 `routes` 와 dungji/src/lib/site.ts 의
-`PUBLIC`(초대 링크와 안내가 가리키는 주소), dungji/index.html 의 `og:image` 를 함께 바꾼다.
-
-처음 한 번(이미 했다 - D1 `dungji` 는 APAC, id 는 dungji/wrangler.jsonc):
-
-```sh
-cd dungji && npm ci
-npx wrangler d1 create dungji --location apac   # 받은 id 를 dungji/wrangler.jsonc 의 database_id 에
-npx wrangler d1 migrations apply dungji --remote
-SECRET=$(openssl rand -hex 32)
-printf %s "$SECRET" | npx wrangler secret put JARVIS_SSO_SECRET
-(cd ../web && printf %s "$SECRET" | npx wrangler secret put DUNGJI_SSO_SECRET)
-npm run deploy                             # vite build → wrangler deploy (dungji.choigonyok.com)
-```
-
-그 뒤 콘솔은 평소대로 `cf:build` 뒤 배포한다(`DUNGJI_URL` 은 web/wrangler.jsonc 의 vars).
-코드만 바뀌면 `cd dungji && npm run deploy`, 표가 바뀌면 그 전에 `npm run db:remote`.
-
-둘 중 한 사람이 블라썸에서 한 일은 상대의 jarvis 알림으로 간다: 블라썸 Worker 의 서비스 바인딩 `JARVIS` 가
-게이트웨이의 `Nest` 엔트리포인트(RPC `tell` 하나)를 부르고, 게이트웨이가 입구에 `nest.partner` 알림
-기록을 남긴다(손님 몫은 `JARVIS_GUEST_API_TOKEN` 으로). 같은 계정의 Worker 끼리만 닿는 바인딩이라
-공개 주소도 비밀도 없다. 처음 올릴 때 순서: output-svc(알림 분류 `nest` - 설정 화면에서 끄는 줄) →
-게이트웨이(`Nest` 문) → 블라썸 → 콘솔(블라썸 칸이 열려 있는지 프레임에 알린다 - 이게 늦으면 콘솔의 다른 칸에
-가 있는 사람도 블라썸을 보고 있는 것으로 셈해 jarvis 알림을 받지 못한다). mind 는 다음에 올릴 때 레지스트리에
-`nest.*` 가 들어간다(그 전에는 모르는 종류라는 경고 한 줄뿐, 알림은 간다).
-표 `0003_life.sql`(사람의 모습·옷, 방 크기, 기념일·연대기, 하트·꽃·선물, 방문 설정·막기·신고, 액자 사진, 날씨)은
-그 코드보다 먼저 `npm run db:remote` 로 올린다. 기념일 알림은 블라썸 Worker 의 cron(`0 0 * * *`, 한국 시각 9시)이
-`JARVIS` 바인딩의 `tell` 로 보낸다 - 배포하면 cron 도 같이 걸리고, 게이트웨이 쪽은 바꿀 것이 없다. 창밖 날씨는
-Open-Meteo(키 없음)에서 30분마다 받는다.
-네이버로 들어오기(현관의 `네이버로 로그인`)는 developers.naver.com 의 네이버 로그인 앱 하나로 돈다. 앱의
-서비스 URL 은 `https://blossome.choigonyok.com`, Callback URL 은 `https://blossome.choigonyok.com/api/auth/naver/callback`
-(dungji/wrangler.jsonc 의 vars `NAVER_CALLBACK` 과 글자까지 같게), 받는 정보는 별명 하나다. Client ID·Secret 은
-둥지 Worker 의 비밀로 넣고(`npx wrangler secret put NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`), 둘 다 있어야 현관에
-단추가 보인다. 앱이 '개발 중'인 동안은 앱의 멤버(관리자·테스터)로 등록한 네이버 아이디만 들어온다 - 다른 커플이
-쓰려면 네이버의 검수를 받아 '서비스 적용'으로 바꾼다. 표는 바뀌지 않는다(`sso_links` 에 `naver` 줄).
-Google 로 들어오기는 Google Cloud 프로젝트의 OAuth 클라이언트(웹 애플리케이션) 하나로 돈다. 승인된 리디렉션 URI 는
-`https://blossome.choigonyok.com/api/auth/google/callback`(vars `GOOGLE_CALLBACK` 과 같게), 범위는 `openid`·`profile`
-뿐이라 앱 게시(프로덕션)에 Google 의 검증이 필요 없다 - '테스트' 상태로 두면 테스트 사용자로 넣은 계정만 들어온다.
-비밀은 `GOOGLE_CLIENT_ID`·`GOOGLE_CLIENT_SECRET`. `wrangler secret put` 은 값을 묻는 칸이 있어야 하니, Claude Code 의
-`!` 셸이 아니라 터미널에서 치거나 클립보드·대화 창으로 파이프한다.
 
 ## 로컬에서 Worker 런타임 그대로 돌려보기
 

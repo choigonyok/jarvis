@@ -340,13 +340,12 @@ func TestGuestIsTheirOwnPerson(t *testing.T) {
 }
 
 func TestGuestSeesOnlyTheirCategories(t *testing.T) {
-	memory, nest := false, false
+	memory := false
 	for _, c := range CategoriesFor(store.Guest) {
 		if c.ID == "location" || c.ID == "assets" || c.ID == "spending" {
 			t.Fatalf("운영자 전용 분류가 손님에게 보입니다: %s", c.ID)
 		}
 		memory = memory || c.ID == "memory"
-		nest = nest || c.ID == "nest"
 	}
 	if !memory {
 		t.Fatal("손님 자비스의 기억 알림을 끌 수 있어야 합니다")
@@ -354,14 +353,42 @@ func TestGuestSeesOnlyTheirCategories(t *testing.T) {
 	if len(CategoriesFor(store.Owner)) != len(Categories) {
 		t.Fatal("운영자 분류가 줄었습니다")
 	}
-	// 둥지(edge 의 Nest 문)는 둘 중 한 사람이 한 일을 상대에게 알린다: 둘 다 끌 수 있어야 한다.
-	owner := false
-	for _, c := range CategoriesFor(store.Owner) {
-		owner = owner || c.ID == "nest"
+}
+
+// 'nest' 는 분류 목록에 없다.
+func TestNoNestCategory(t *testing.T) {
+	for _, aud := range []string{store.Owner, store.Guest} {
+		for _, c := range CategoriesFor(aud) {
+			if c.ID == "nest" {
+				t.Fatalf("%s 분류 목록에 nest 가 있습니다", aud)
+			}
+		}
 	}
-	if !nest || !owner {
-		t.Fatal("둥지 알림은 운영자와 손님 모두 끌 수 있어야 합니다")
+}
+
+// 저장된 설정(끈 분류)과 이미 쌓인 알림 줄에 nest 가 남아 있어도 읽기·보내기는 오류 없이 넘어간다.
+func TestStoredNestIsHarmless(t *testing.T) {
+	svc, st, snd, _ := setup("2026-10-10 14:00")
+	ctx := context.Background()
+	for _, aud := range []string{store.Owner, store.Guest} {
+		if _, err := svc.SaveSettings(ctx, aud, Settings{Muted: []string{"nest"}, QuietStart: "00:00", QuietEnd: "00:00", DigestAt: "21:00"}); err != nil {
+			t.Fatalf("끈 분류에 nest 가 있는 설정을 저장하지 못했습니다: %v", err)
+		}
+		if got := svc.Settings(ctx, aud); len(got.Muted) != 1 || got.Muted[0] != "nest" {
+			t.Fatalf("저장된 nest 를 읽지 못했습니다: %v", got.Muted)
+		}
 	}
+	// 끈 분류라서 알림함에는 남고 푸시는 나가지 않는다.
+	if _, _, err := svc.Accept(ctx, ev("nest.diary", "now", "일기", "")); err != nil {
+		t.Fatalf("nest 알림 줄을 받지 못했습니다: %v", err)
+	}
+	if err := svc.Tick(ctx); err != nil {
+		t.Fatalf("nest 가 남은 채 보내기가 오류를 냈습니다: %v", err)
+	}
+	if len(snd.sent) != 0 || len(snd.guest) != 0 {
+		t.Fatalf("끈 nest 알림이 푸시로 나갔습니다")
+	}
+	_ = st
 }
 
 // What went out is told once it did, and what stayed quiet is not.
