@@ -1,18 +1,18 @@
 // 냉장고 시트: 냉장고를 누르면 내 사람이 그 앞까지 가서 문을 열고(시트가 떠 있는 동안 그 냉장고 문이 열려 있다) 안에 든 음식을
-// 하나하나 보여 준다 - 남은 끼니(무슨 끼니였나)와 꽃잎으로 산 도시락, 언제 넣었나(shared/meals.ts 의 Food). 배가 덜 찬 사람이
-// 있으면 음식마다 '먹기'·'○○에게 주기'로 꺼내고(worker/more.ts 의 feed), 아래에서 도시락을 산다. 수납 가구 시트(sheets.tsx 의
-// BoxSheet)와 같은 칸 눈금과 카드다. 방에 냉장고가 여럿이면 칸을 합해 함께 쓴다.
+// 하나하나 보여 준다 - 남은 끼니(무슨 끼니였나)와 꽃잎으로 산 도시락, 언제 넣었나(shared/meals.ts 의 Food). 음식마다 '내 접시에'·
+// '○○ 접시에'로 식탁의 빈 접시에 차리고(worker/more.ts 의 /meals/serve), 차린 음식은 식탁 위 밥그릇을 눌러 먹는다. 아래에서
+// 도시락을 산다. 수납 가구 시트(sheets.tsx 의 BoxSheet)와 같은 칸 눈금과 카드다. 방에 냉장고가 여럿이면 칸을 합해 함께 쓴다.
 
 import { useState } from "react";
-import type { HomeView, Member } from "../../shared/api";
+import type { HomeView } from "../../shared/api";
 import { itemDef } from "../../shared/catalog";
-import { careNeeds, careWord, MEALS } from "../../shared/goods";
-import { foodName, foodOf, MEAL_NAMES, type Food, type Meal } from "../../shared/meals";
+import { careWord, MEALS } from "../../shared/goods";
+import { foodName, foodOf, plateName, type Food, type Meal } from "../../shared/meals";
 import { josa } from "../lib/josa";
 import { todayKey } from "../lib/time";
 import { Icon, Petals } from "../ui/icons";
 import { Sheet } from "../ui/sheet";
-import { nextMealText, platesOn } from "./care";
+import { carePlace, nextMealText, plateOf } from "./care";
 import { Slots } from "./sheets";
 
 const DAY = 86_400_000;
@@ -69,7 +69,7 @@ export function FridgeSheet({
   home,
   fridgeId,
   meId,
-  onEat,
+  onServe,
   onBuy,
   onArrange,
   onClose,
@@ -77,8 +77,8 @@ export function FridgeSheet({
   home: HomeView;
   fridgeId: string;
   meId: string;
-  /** 그 사람에게 이 음식을 꺼내 준다(나면 먹는다). 되면 true */
-  onEat: (personId: string, food: Food) => Promise<boolean>;
+  /** 이 음식을 그 사람의 빈 접시에 차린다(식탁으로). 되면 true */
+  onServe: (personId: string, food: Food) => Promise<boolean>;
   onBuy: () => Promise<unknown>;
   onArrange: (itemId: string) => void;
   onClose: () => void;
@@ -94,24 +94,33 @@ export function FridgeSheet({
   const now = Date.now();
   const me = home.members.find((m) => m.id === meId);
   const partner = home.members.find((m) => m.id !== meId);
-  const hungry = (m?: Member) => Boolean(m && careNeeds(m).hungry);
-  // 꺼낼 수 있는 사람: 배가 덜 찬 사람(나 먼저). 내가 배부르면 상대에게 주기가 지금 누를 것(등불색)이다.
-  const eaters = [
-    ...(hungry(me) ? [{ id: meId, label: "먹기", now: true }] : []),
-    ...(partner && hungry(partner) ? [{ id: partner.id, label: `${partner.name}에게 주기`, now: !hungry(me) }] : []),
-  ];
+  const table = carePlace(home, "feed");
+  const mine = plateOf(home, meId, now);
+  const theirs = partner ? plateOf(home, partner.id, now) : undefined;
+  // 차릴 접시: 비어 있는 접시(내 것 먼저). 내 접시가 비었으면 '내 접시에'가 지금 누를 것(등불색)이다.
+  const targets = table
+    ? [
+        ...(!mine ? [{ id: meId, label: "내 접시에", whose: "내", now: true }] : []),
+        ...(partner && !theirs ? [{ id: partner.id, label: `${partner.name} 접시에`, whose: partner.name, now: Boolean(mine) }] : []),
+      ]
+    : [];
   const how = [me && `나는 ${careWord("full", me.full)}`, partner && `${josa(partner.name, "은", "는")} ${careWord("full", partner.full)}`].filter(Boolean).join(", ");
-  const plate = platesOn(home, now);
-  const myPlate = hungry(me) && plate?.who.includes(meId) ? plate.meal : null;
+  // 식탁의 접시: 무엇이 올라 있나(다 찼으면 먼저 먹으라고)
+  const onTable = [mine && `내 접시에 ${josa(plateName(mine), "이", "가")}`, theirs && partner && `${partner.name} 접시에 ${josa(plateName(theirs), "이", "가")}`].filter(Boolean);
+  const tableLine = !table
+    ? "방에 식탁이 있어야 접시에 차려요."
+    : onTable.length
+      ? `${onTable.join(", ")} 있어요.${targets.length ? "" : " 식탁 위 밥그릇을 눌러 먼저 먹어요."}`
+      : "음식을 고르면 식탁의 빈 접시에 차려요.";
   const coins = home.coins ?? 0;
   const full = food.length + MEALS.count > cap;
   const short = coins < MEALS.price;
   const next = nextMealText(home.mealTimes, now);
 
-  async function eat(personId: string, f: Food) {
+  async function serve(personId: string, f: Food) {
     setBusy(true);
     try {
-      await onEat(personId, f);
+      await onServe(personId, f);
     } finally {
       setBusy(false);
     }
@@ -134,7 +143,7 @@ export function FridgeSheet({
       {fridges > 1 && <p className="-mt-1.5 mb-3 text-aside text-dim">방의 냉장고 {fridges}대를 함께 써요.</p>}
       {food.length > 0 && (
         <p className="mb-3 text-ui">
-          {how}.{myPlate !== null && <span className="text-dim"> 식탁에 내 {josa(MEAL_NAMES[myPlate], "이", "가")} 차려져 있어요.</span>}
+          {how}. <span className="text-dim">{tableLine}</span>
         </p>
       )}
       {food.length === 0 ? (
@@ -151,13 +160,13 @@ export function FridgeSheet({
                 <FoodArt food={f} className="h-14 w-20" />
                 <p className="mt-1 text-body leading-tight font-semibold">{name}</p>
                 <p className="text-meta text-dim">{foodWhen(f, now)}</p>
-                {eaters.map((e, i) => (
+                {targets.map((e, i) => (
                   <button
                     key={e.id}
                     type="button"
                     disabled={busy}
-                    onClick={() => void eat(e.id, f)}
-                    aria-label={`${name} ${e.label}`}
+                    onClick={() => void serve(e.id, f)}
+                    aria-label={`${josa(name, "을", "를")} ${e.whose} 접시에 차리기`}
                     className={`btn ${e.now ? "btn-approve" : "btn-pill"} ${i ? "mt-1.5" : "mt-2"} h-11 w-full text-ui`}
                   >
                     {e.label}
@@ -169,7 +178,7 @@ export function FridgeSheet({
         </ul>
       )}
       <p className="mt-3 text-aside text-dim">
-        끼니를 한 시간 안에 먹지 않으면 남은 밥이 여기에 들어와요. 칸이 다 차 있으면 그 밥은 상해요.{food.length > 0 && !eaters.length ? " 배가 덜 차면 꺼내 먹어요." : ""}
+        끼니나 차린 음식을 한 시간 안에 먹지 않으면 여기로 들어와요. 칸이 다 차 있으면 그 밥은 상해요.
       </p>
       <div className="mt-4 flex min-h-[60px] items-center gap-3 rounded-xl bg-glass px-4 py-2.5">
         <FoodArt food={{ kind: "box" }} className="h-8 w-11 shrink-0" />

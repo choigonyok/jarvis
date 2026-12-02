@@ -8,7 +8,7 @@ import { anniversaryOn, nextAnniversary, togetherDays } from "../shared/growth";
 import { isOutlook } from "../shared/outlook";
 import { placeDef, type Weather } from "../shared/places";
 import { MEAL_TABLES } from "../shared/essentials";
-import { fridgeOf, mealEventLine, PLATE_MS, platesNow, readFood, readMealTimes, settleMeals, type Plates } from "../shared/meals";
+import { fridgeOf, mealEventLine, PLATE_MS, platesNow, readFood, readMealTimes, readPlates, settleMeals } from "../shared/meals";
 import { boxesOf, roomiest } from "../shared/storage";
 import {
   cleanliness,
@@ -65,7 +65,7 @@ export interface CoupleRow {
   meal_times: string | null;
   /** 끼니를 어디까지 셌나(0 이면 처음 읽는 때부터) */
   meal_t: number;
-  /** 식탁에 차려 둔 접시(JSON Plates) */
+  /** 식탁에 차려 둔 접시(JSON Plate[], 사람마다 하나. 예전 모양도 읽는다 - shared/meals.ts 의 readPlates) */
   plates: string | null;
   /** 창밖 풍경(shared/outlook.ts, NULL 이면 하늘만) */
   outlook: string | null;
@@ -269,17 +269,6 @@ export async function tick(db: D1Database, couple: CoupleRow, now: number): Prom
   return state;
 }
 
-/** 식탁에 차려 둔 접시(JSON) */
-export function readPlates(raw: string | null): Plates | null {
-  if (!raw) return null;
-  try {
-    const p = JSON.parse(raw) as Plates;
-    return typeof p.at === "number" && Array.isArray(p.who) ? p : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * 끼니를 now 까지 흘리는 쓰기(shared/meals.ts 의 settleMeals): 차릴 때가 된 끼니마다 사는 사람 수만큼 접시를 놓고(방에 식탁이
  * 없으면 차리지 않는다), 한 시간이 지난 접시는 냉장고로 넣거나 버린다. 치운 것은 연대기 한 줄로 남긴다.
@@ -292,7 +281,7 @@ function mealStmts(db: D1Database, couple: CoupleRow, state: HomeState, now: num
   const before = readPlates(couple.plates);
   const food0 = readFood(couple.food, couple.meals);
   const { state: next, events } = settleMeals({ t: from, plates: before, food: food0 }, readMealTimes(couple.meal_times), table ? state.people : [], fridgeOf(state.items), now);
-  const plates = next.plates ? JSON.stringify(next.plates) : null;
+  const plates = next.plates.length ? JSON.stringify(next.plates) : null;
   const food = JSON.stringify(next.food);
   if (next.t === couple.meal_t && plates === couple.plates && food === couple.food) return [];
   const stmts = [
@@ -316,10 +305,9 @@ function mealStmts(db: D1Database, couple: CoupleRow, state: HomeState, now: num
   return stmts;
 }
 
-/** 지금 식탁에 남은 접시(화면에 보낼 모양) */
+/** 지금 식탁에 남은 접시(화면에 보낼 모양): 사람마다 무엇이 올랐고 언제 치우나 */
 export function platesView(couple: CoupleRow, now: number): HomeView["plates"] {
-  const p = platesNow(readPlates(couple.plates), now);
-  return p ? { at: p.at, until: p.at + PLATE_MS, meal: p.meal, who: p.who } : null;
+  return platesNow(readPlates(couple.plates), now).map((p) => ({ who: p.who, food: p.food, at: p.at, until: p.at + PLATE_MS, ...(p.set ? { set: true } : {}) }));
 }
 
 export const fishState = (f: FishRow): FishState => ({

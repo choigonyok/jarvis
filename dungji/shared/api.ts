@@ -2,7 +2,7 @@
 
 import type { PetKind, StarPack } from "./goods";
 import type { Look } from "./look";
-import type { Food, Meal, MealTimes } from "./meals";
+import type { Food, MealTimes } from "./meals";
 import type { Act } from "./news";
 import type { Outlook } from "./outlook";
 import type { Sky } from "./places";
@@ -360,8 +360,8 @@ export interface HomeView {
   fridge?: number;
   /** 주인에게만: 아침·점심·저녁을 차리는 시각(한국 시각 자정부터 분) */
   mealTimes?: MealTimes;
-  /** 식탁에 차려 둔 접시: 차린 때, 치우는 때(차린 지 한 시간), 무슨 끼니, 아직 먹지 않은 사람. 차린 것이 없으면 null */
-  plates?: { at: number; until: number; meal: Meal; who: string[] } | null;
+  /** 식탁의 접시(사람마다 하나): 누구 몫, 무엇이 올랐나, 올린 때, 치우는 때(올린 지 한 시간), 냉장고에서 꺼내 차렸나. 비었으면 빈 목록 */
+  plates?: PlateView[];
   /** 주인에게만: 내가 꽃잎 내역을 본 뒤로 행복도로 받은 꽃잎(꽃잎 칩의 새 표시) */
   petalNew?: number;
   /** 주인에게만: 보는 사람의 별, 둥지가 가진 것(몸짓·네컷·동물 옷), 이달의 패스, 오늘의 날씨 장수, 둘의 생일 */
@@ -374,6 +374,15 @@ export interface HomeView {
   payments?: boolean;
   /** 주인에게만, 만든 지 두 주 안의 블라썸: 첫 주 안내의 칸(물건 들이기, 첫 일기, 이웃 놀러 가기)을 했나 */
   firsts?: { bought: boolean; diary: boolean; visited: boolean };
+}
+
+/** 식탁 접시 하나(화면에 보내는 모양, shared/meals.ts 의 Plate 에 치우는 때를 더했다) */
+export interface PlateView {
+  who: string;
+  food: Food;
+  at: number;
+  until: number;
+  set?: boolean;
 }
 
 export interface Reward {

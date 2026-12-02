@@ -36,9 +36,9 @@ import { boxesOf, canDress, holdsOf, isDressing } from "../../shared/storage";
 import { JoinedSheet, joinedToCelebrate } from "./invite";
 import { Faces, GuideButton, InviteLead, InviteSheet, NestSheet, SHEET_TABS, StatChips, subLine, TAB_NAMES, TabNav, useLastSeen, useWidth, type Tab } from "./home-parts";
 import { MoreSheet, passReady } from "./more-menu";
-import { CareHint, CareMeters, careNeedy, carePinsOf, carePlace, fridgeNeedy, fridgePlace, nextMealText, platesOn, type CarePinAct } from "./care";
+import { CareHint, CareMeters, careNeedy, carePinsOf, carePlace, fridgeNeedy, fridgePlace, nextMealText, plateToEat, type CarePinAct } from "./care";
 import { lastEssential, lastEssentialText, MEAL_TABLES } from "../../shared/essentials";
-import { foodOf, MEAL_BELOW, MEAL_NAMES, nextMeal, type Food } from "../../shared/meals";
+import { foodOf, nextMeal, type Food } from "../../shared/meals";
 import { FridgeSheet } from "./fridge";
 import { HappyLine } from "./happy";
 import { onStarsChanged, starsShown } from "../lib/stars";
@@ -210,9 +210,9 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
     return () => clearInterval(t);
   }, []);
 
-  // 끼니(shared/meals.ts): 차릴 때와 접시를 치울 때(차린 지 한 시간) 다시 읽는다 - 서버는 읽을 때 끼니를 흘린다
+  // 끼니(shared/meals.ts): 차릴 때와 접시를 치울 때(올린 지 한 시간) 다시 읽는다 - 서버는 읽을 때 끼니를 흘린다
   const mealTimes = home?.mealTimes;
-  const platesUntil = home?.plates?.until;
+  const platesUntil = Array.isArray(home?.plates) && home.plates.length ? Math.min(...home.plates.map((p) => p.until)) : undefined;
   useEffect(() => {
     if (!mealTimes) return;
     const t = Date.now();
@@ -539,25 +539,23 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
     if (!life.go(item.id, then, use)) toast.show(`${josa(itemDef(item.key)?.name ?? "물건", "이", "가")} 있는 곳까지 갈 길이 없어요`);
   }
 
-  /** 식탁에 차려진 내 접시를 먹는다(먹는 몸짓) */
-  async function eatPlate() {
-    const r = await act("/meals/eat");
-    if (r) lifeRef.current?.emote("feed");
+  /** 식탁의 그 사람 접시를 먹는다(나면 먹고, 상대면 먹인다 - 내 사람이 상대 곁에 간다) */
+  async function eatPlate(who: string) {
+    const r = await act("/meals/eat", { who });
+    if (r) lifeRef.current?.emote("feed", who === me.id ? undefined : who);
   }
 
-  /** 식탁에 닿았다: 내 접시가 차려져 있고 배가 덜 찼으면 먹고, 아니면 지금 식탁이 어떤지 말한다 */
+  /** 식탁에 닿았다: 접시에 음식이 있으면 먹는다(내 접시가 먼저, 없으면 상대 접시를 상대에게 먹인다 - 배가 불러도). 없으면 다음 끼니를 말한다. */
   function atTable() {
     const h = homeRef.current ?? home;
     if (!h) return;
-    const plates = platesOn(h);
-    const mine = h.members.find((m) => m.id === me.id);
-    if (plates?.who.includes(me.id)) {
-      if (mine && mine.full >= MEAL_BELOW) toast.show(`아직 배불러요. ${MEAL_NAMES[plates.meal]}은 한 시간 동안 식탁에 있다가 냉장고로 들어가요`);
-      else void eatPlate();
+    const plate = plateToEat(h, me.id);
+    if (plate) {
+      void eatPlate(plate.who);
       return;
     }
     const next = nextMealText(h.mealTimes);
-    toast.show(plates ? `내 ${MEAL_NAMES[plates.meal]}은 이미 먹었어요${next ? `. 다음 끼니는 ${next}` : ""}` : next ? `다음 끼니는 ${next}에 차려져요` : "식탁이에요");
+    toast.show(next ? `접시가 비어 있어요. 다음 끼니는 ${next}에 차려져요. 냉장고의 음식도 접시에 차릴 수 있어요` : "접시가 비어 있어요");
   }
 
   /** 켜고 끄기(shared/toggles.ts): 바로 그림을 바꾸고 서버에 적는다. 다른 일을 서버에 쓰는 중이면 기다린다. */
@@ -936,7 +934,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
     if (!place) return;
     const run = async () => {
       const h = homeRef.current ?? home;
-      if (what === "feed") return void eatPlate();
+      if (what === "feed") return void atTable();
       if (what === "fridge") {
         for (const m of fridgeNeedy(h)) await care(m.id, "feed");
         return;
@@ -1142,11 +1140,11 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
           home={home}
           fridgeId={sheet.id}
           meId={me.id}
-          onEat={async (personId, food) => {
-            // 꺼내면 시트를 닫아 먹는 몸짓(상대면 곁에 가서)을 보인다
-            const ok = await care(personId, "feed", { food });
-            if (ok) setSheet(null);
-            return ok;
+          onServe={async (personId, food) => {
+            // 차리면 시트를 닫아 식탁의 접시와 그 위 밥그릇을 보인다
+            const r = await act("/meals/serve", { who: personId, food });
+            if (r) setSheet(null);
+            return Boolean(r);
           }}
           onBuy={() => act("/meals")}
           onArrange={arrange}

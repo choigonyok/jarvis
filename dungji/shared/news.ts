@@ -31,6 +31,8 @@ export type Act =
   | { k: "unwrap"; name: string }
   | { k: "pet"; name: string }
   | { k: "care"; what: "feed" | "wash" | "play"; self: boolean }
+  /** 냉장고의 음식을 식탁 접시에 차렸다(self: 내 접시, 아니면 상대 접시 - 알림을 받는 사람이 그 상대다) */
+  | { k: "serve"; name: string; self: boolean }
   | { k: "pass" }
   | { k: "roomset"; name: string }
   | { k: "unlock"; name: string };
@@ -134,6 +136,9 @@ export function phrases(acts: Act[], today: string): string[] {
     if (mine.some((a) => !a.self)) said.push(careSaid[what][1]);
     else if (mine.length) said.push(careSaid[what][0]);
   }
+  const served = only(acts, "serve");
+  if (served.some((a) => !a.self)) said.push(`${object(served.find((a) => !a.self)!.name)} 차려 줬어요`);
+  else if (served.length) said.push(`${object(served[0].name)} 차렸어요`);
   if (only(acts, "scrub").length) said.push("어항 물을 갈았어요");
   const cleaned = only(acts, "clean").length;
   if (cleaned) said.push(cleaned === 1 ? "먼지를 치웠어요" : `먼지 ${cleaned}개를 치웠어요`);

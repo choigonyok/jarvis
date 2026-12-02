@@ -42,10 +42,10 @@ import { anniversaryOn, nextAnniversary, togetherDays } from "../shared/growth";
 import { charArt, readLook, wearDef } from "../shared/look";
 import { UNNAMED } from "../shared/news";
 import { dayKey, fitsFloor, fitsWall, newPlant, type Placed, type TankState } from "../shared/rules";
-import { ESSENTIALS, lastEssentialText } from "../shared/essentials";
+import { ESSENTIALS, lastEssentialText, MEAL_TABLES } from "../shared/essentials";
 import { boxesOf, closetFits, closetOf, holdsOf, insideOf, isGarment } from "../shared/storage";
-import { foodName, fridgeOf, MEAL_BELOW, MEAL_NAMES, pickFood, platesNow, readFood, type Food } from "../shared/meals";
-import { careOf, getCouple, landing, NO_SPACE, readPlates, tick, type CareRow, type CoupleRow, type ItemRow, type Landing } from "./home";
+import { foodName, fridgeOf, pickFood, plateName, platesNow, readFood, readPlates, type Food, type Plate } from "../shared/meals";
+import { careOf, getCouple, landing, NO_SPACE, tick, type CareRow, type CoupleRow, type ItemRow, type Landing } from "./home";
 import { insideJarvis } from "./auth";
 import type { AppEnv, Env, Helpers } from "./index";
 import { payMode } from "./paymode";
@@ -583,27 +583,71 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
     });
   }
 
-  // 끼니 먹기: 식탁에 차려진 내 접시를 먹는다(배가 다 찼으면 남겨 둔다 - 한 시간이 지나면 냉장고로 간다, shared/meals.ts).
+  // 접시 먹기: 식탁에 차려진 그 사람의 접시(끼니나 냉장고에서 꺼내 차린 것)를 먹는다. 배가 불러도 먹는다 - 접시에 음식이
+  // 있으면 늘 먹기 아이콘이 뜬다(shared/meals.ts). 상대 접시면 상대에게 먹인다(상대 배가 찬다).
   app.post("/meals/eat", async (c) => {
     const { user, couple } = await h.myHome(c);
+    const b = await h.body<{ who: string }>(c);
     const db = c.env.DB;
     const t = h.now();
     await tick(db, couple, t);
+    const whoId = typeof b.who === "string" && b.who ? b.who : user.id;
+    const self = whoId === user.id;
     const plates = platesNow(readPlates(couple.plates), t);
-    if (!plates) fail(409, "no_plate", "지금은 차려진 밥이 없어요. 다음 끼니에 차려져요.");
-    if (!plates.who.includes(user.id)) fail(409, "eaten", "내 접시는 이미 먹었어요.");
-    const me = await db.prepare("SELECT full, clean, mood, care_t, created_at FROM users WHERE id = ?").bind(user.id).first<CareRow>();
-    const care = tickCare(careOf(me!), t);
-    if (care.full >= MEAL_BELOW) fail(409, "full", "아직 배불러요. 접시는 한 시간 동안 식탁에 있다가 냉장고로 들어가요.");
-    const left = JSON.stringify({ ...plates, who: plates.who.filter((id) => id !== user.id) });
+    const plate = plates.find((p) => p.who === whoId);
+    if (!plate) fail(409, "no_plate", self ? "내 접시에 차려진 음식이 없어요." : "그 접시에 차려진 음식이 없어요.");
+    const who = await db
+      .prepare("SELECT id, name, named, full, clean, mood, care_t, created_at FROM users WHERE id = ? AND couple_id = ?")
+      .bind(whoId, couple.id)
+      .first<{ id: string; name: string; named: number } & CareRow>();
+    if (!who) fail(404, "no_member", "그 사람은 이 블라썸에 없어요.");
+    const care = tickCare(careOf(who), t);
+    const left = plates.filter((p) => p !== plate);
+    // 다른 요청이 먼저 돌봤으면(care_t 가 바뀌었으면) 다시 누르게 한다. 접시는 먹인 때에만, 그새 식탁이 바뀌지 않았을 때 치운다.
     const r = await h.write(db, [
-      db.prepare("UPDATE couples SET plates = ? WHERE id = ? AND plates = ?").bind(left, couple.id, couple.plates),
-      db.prepare("UPDATE users SET full = 100, clean = ?, mood = ?, care_t = ? WHERE id = ? AND care_t = ?").bind(care.clean, care.mood, t, user.id, me!.care_t),
+      db.prepare("UPDATE users SET full = 100, clean = ?, mood = ?, care_t = ? WHERE id = ? AND care_t = ?").bind(care.clean, care.mood, t, who.id, who.care_t),
+      db.prepare("UPDATE couples SET plates = ? WHERE id = ? AND plates IS ? AND changes() > 0").bind(left.length ? JSON.stringify(left) : null, couple.id, couple.plates),
       h.passXp(db, couple.id, PASS_XP.careFeed, t),
     ]);
     h.mustChange(r[0]);
-    h.notify(c, couple.id, "home", [{ k: "care", what: "feed", self: true }]);
-    return h.respondHome(c, couple.id, [{ delta: 0, reason: `${MEAL_NAMES[plates.meal]}을 먹었어요` }]);
+    h.notify(c, couple.id, "home", [{ k: "care", what: "feed", self }]);
+    const name = plateName(plate);
+    return h.respondHome(c, couple.id, [{ delta: 0, reason: self ? `${josa(name, "을", "를")} 먹었어요` : `${who.named ? who.name : UNNAMED}에게 ${josa(name, "을", "를")} 먹였어요` }]);
+  });
+
+  // 접시에 차리기(냉장고 시트): 냉장고에서 고른 음식을 그 사람의 빈 접시에 올린다. 한 시간 안에 먹지 않으면 그 음식 그대로
+  // 냉장고로 돌아간다(냉장고가 꽉 찼으면 상한다). 냉장고와 식탁을 한 줄에서 바꾼다(그새 바뀌었으면 다시 누르게 한다).
+  app.post("/meals/serve", async (c) => {
+    const { user, couple } = await h.myHome(c);
+    const b = await h.body<{ who: string; food: Food }>(c);
+    const db = c.env.DB;
+    const t = h.now();
+    const state = await tick(db, couple, t);
+    if (!state.items.some((i) => i.place === "room" && MEAL_TABLES.includes(i.key))) fail(409, "no_table", "방에 식탁이 있어야 차려요.");
+    const whoId = typeof b.who === "string" && b.who ? b.who : user.id;
+    const self = whoId === user.id;
+    if (!state.people.includes(whoId)) fail(404, "no_member", "그 사람은 이 블라썸에 없어요.");
+    const plates = platesNow(readPlates(couple.plates), t);
+    if (plates.some((p) => p.who === whoId)) fail(409, "plate_full", self ? "내 접시에 이미 음식이 있어요. 먼저 먹어요." : "그 접시에 이미 음식이 있어요.");
+    const food = readFood(couple.food, couple.meals);
+    const k = pickFood(food, b.food && typeof b.food === "object" ? b.food : null);
+    if (k < 0) fail(409, "no_food", "그 음식은 벌써 꺼냈어요.");
+    const left = food.filter((_, i) => i !== k);
+    const next: Plate[] = [...plates, { who: whoId, food: food[k], at: t, set: true }];
+    const r = await h.write(db, [
+      db
+        .prepare("UPDATE couples SET plates = ?, food = ?, meals = ? WHERE id = ? AND plates IS ? AND food IS ?")
+        .bind(JSON.stringify(next), JSON.stringify(left), left.length, couple.id, couple.plates, couple.food),
+    ]);
+    h.mustChange(r[0]);
+    const name = foodName(food[k]);
+    h.notify(c, couple.id, "home", [{ k: "serve", name, self }]);
+    let whose = "내";
+    if (!self) {
+      const row = await db.prepare("SELECT name, named FROM users WHERE id = ?").bind(whoId).first<{ name: string; named: number }>();
+      whose = row?.named ? row.name : UNNAMED;
+    }
+    return h.respondHome(c, couple.id, [{ delta: 0, reason: `${josa(name, "을", "를")} ${whose} 접시에 차렸어요` }]);
   });
 
   // 도시락 사기: 하나씩 꽃잎으로 사서 냉장고에 넣는다(냉장고 칸만큼만). 둥지가 함께 쓴다.

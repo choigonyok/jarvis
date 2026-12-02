@@ -38,19 +38,19 @@ export function guideRules(home: Pick<HomeView, "mealTimes">) {
       key: "meals",
       icon: "bowl",
       title: "하루 세 끼",
-      body: `${MEAL_NAMES.map((n, i) => `${n} ${mealClock(times[i])}`).join(", ")}에 식탁에 한 사람 한 접시씩 밥이 차려져요. 끼니 시각은 설정에서 바꿔요.`,
+      body: `${MEAL_NAMES.map((n, i) => `${n} ${mealClock(times[i])}`).join(", ")}에 식탁에 한 사람 한 접시씩 밥이 차려져요. 접시에 음식이 있으면 식탁 위에 늘 밥그릇 아이콘이 떠서, 배가 불러도 눌러 먹어요. 끼니 시각은 설정에서 바꿔요.`,
     },
     {
       key: "fridge",
       icon: "fridge",
       title: "냉장고",
-      body: `차린 지 ${span(PLATE_MS / HOUR)} 안에 먹지 않은 접시는 냉장고로 들어가요. 냉장고가 꽉 차 있으면 그 밥은 상해서 버려요. ${fridges.join(", ")}이고, 도시락은 꽃잎 ${MEALS.price}개에 하나씩 사서 넣어요. 냉장고를 누르면 든 음식을 보고 꺼내 먹어요.`,
+      body: `차린 지 ${span(PLATE_MS / HOUR)} 안에 먹지 않은 접시는 냉장고로 들어가요. 냉장고가 꽉 차 있으면 그 밥은 상해서 버려요. ${fridges.join(", ")}이고, 도시락은 꽃잎 ${MEALS.price}개에 하나씩 사서 넣어요. 냉장고를 누르면 든 음식을 보고 골라 빈 접시에 차려요(차린 음식도 ${span(PLATE_MS / HOUR)} 안에 안 먹으면 냉장고로 돌아가요).`,
     },
     {
       key: "care",
       icon: "heart",
       title: "배부름·몸·기분",
-      body: `배부름과 기분은 ${span(CARE_EMPTY_HOURS.full)}, 몸은 ${span(CARE_EMPTY_HOURS.clean)}이면 다 비어요. 배부름이 ${FEED_BELOW} 아래면 밥을 먹고, 몸이 ${WASH_BELOW} 아래면 욕조에서 씻고, 기분이 ${PLAY_BELOW} 아래면 놀 수 있어요. 그때가 되면 그 가구 위에 아이콘이 떠요.`,
+      body: `배부름과 기분은 ${span(CARE_EMPTY_HOURS.full)}, 몸은 ${span(CARE_EMPTY_HOURS.clean)}이면 다 비어요. 접시가 비었는데 배부름이 ${FEED_BELOW} 아래면 냉장고 위 도시락으로 바로 꺼내 먹고, 몸이 ${WASH_BELOW} 아래면 욕조에서 씻고, 기분이 ${PLAY_BELOW} 아래면 놀 수 있어요. 그때가 되면 그 가구 위에 아이콘이 떠요.`,
     },
     {
       key: "happy",

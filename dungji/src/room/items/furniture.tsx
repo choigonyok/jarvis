@@ -3,7 +3,7 @@
 
 import type { ReactNode } from "react";
 import { C, legs, mixHex, shade, type Art, type Build, type P3 } from "../kit";
-import { halo, led, steam } from "./fx";
+import { halo, led, lunchbox, steam } from "./fx";
 import { EDGE } from "../iso";
 
 type B6 = [number, number, number, number, number, number];
@@ -398,15 +398,18 @@ const gamingChair: Build = (a) => {
 
 // ── 탁자 ─────────────────────────────────────────────────────────
 
-const tableRound: Build = (a, { meal = 0 }) => {
+const tableRound: Build = (a, { meal = 0, box = 0 }) => {
   const on = meal !== 0;
+  // 오른 것이 다 도시락이면 케이크 대신 도시락
+  const boxed = on && (meal & ~box) === 0;
   roundShadow(a, 0.5, 0.5, 0.42);
   a.cyl({ cx: 0.5, cy: 0.5, r: 0.2, h: 0.04, c: IRON });
   a.cyl({ cx: 0.5, cy: 0.5, z: 0.04, r: 0.035, h: 0.64, c: IRON });
   a.cyl({ cx: 0.5, cy: 0.5, z: 0.68, r: 0.4, h: 0.05, c: C.woodLight });
   mug(a, 0.37, 0.6, 0.73, C.white, 1.3);
-  // 끼니를 차린 상: 김 나는 머그와 접시 위 케이크 한 조각
-  if (on) {
+  // 끼니를 차린 상: 김 나는 머그와 접시 위 케이크 한 조각(도시락이면 도시락)
+  if (boxed) a.dot(0.62, 0.66, 0.73, (sx, sy) => lunchbox(sx, sy + 0.4, 0.75), 0.08, 0.06);
+  if (on && !boxed) {
     mugSteam(a, 0.37, 0.6, 0.73, 1.3);
     a.dot(0.62, 0.66, 0.73, (sx, sy) => (
       <>
@@ -481,7 +484,7 @@ const tableSide: Build = (a) => {
   mug(a, 0.6, 0.62, 0.52, C.blush);
 };
 
-const tableFloor: Build = (a, { meal = 0 }) => {
+const tableFloor: Build = (a, { meal = 0, box = 0 }) => {
   a.shadow({ x: 0.06, y: 0.1, w: 1.88, d: 0.82 });
   legs(a, 0.16, 0.2, 1.77, 0.73, 0.25, C.woodDark, 0.07);
   a.box({ x: 0.08, y: 0.12, z: 0.25, w: 1.84, d: 0.76, h: 0.07, c: "#B97A4E" });
@@ -490,6 +493,9 @@ const tableFloor: Build = (a, { meal = 0 }) => {
     [1, 1.36, 0.48],
   ]) {
     const on = (meal & (1 << k)) !== 0;
+    const boxed = on && (box & (1 << k)) !== 0;
+    // 냉장고에서 꺼낸 도시락: 밥공기 앞에 도시락을 놓는다
+    if (boxed) a.dot(x - 0.12, y + 0.12, 0.32, (sx, sy) => lunchbox(sx, sy, 0.6), 0.05, 0.04);
     a.cyl({ cx: x, cy: y, z: 0.32, r: 0.08, h: 0.06, c: "#DCE6EA", top: C.white, taper: -0.02 });
     a.dot(
       x,
@@ -499,7 +505,7 @@ const tableFloor: Build = (a, { meal = 0 }) => {
         <>
           <ellipse cx={sx} cy={sy - 0.8} rx={3.4} ry={2.2} fill={C.white} stroke="#D6D2CA" strokeWidth={0.4} />
           {/* 끼니: 그 사람 밥공기에 소복한 밥과 김 */}
-          {on && (
+          {on && !boxed && (
             <>
               <path d={`M ${sx - 3} ${sy - 0.9} q 3 -4 6 0 Z`} fill="#FFFFFF" stroke="#E3DDD0" strokeWidth={0.4} />
               {steam(sx, sy - 4, 2, "rgba(255,255,255,.85)", 2.4)}

@@ -24,6 +24,17 @@ export const halo = (gid: string, cx: number, cy: number, r: number, color: stri
 const delay = (s: number) => ({ "--fx-delay": `${s}s` }) as CSSProperties;
 
 /** (cx, cy) 에서 피어오르는 김 n 줄기(찻잔, 냄비, 가습기) */
+/** 접시에 차린 도시락(화면 좌표, 바닥 가운데가 cx, cy): 띠를 두른 뚜껑 덮은 도시락. 냉장고 시트의 도시락 그림과 같은 색이다. */
+export function lunchbox(cx: number, cy: number, s = 1): ReactNode {
+  return (
+    <g pointerEvents="none">
+      <rect x={cx - 4.4 * s} y={cy - 4 * s} width={8.8 * s} height={4.4 * s} rx={1 * s} fill="#FBE3C0" stroke="#C98A4B" strokeWidth={0.42} />
+      <rect x={cx - 4.8 * s} y={cy - 5.8 * s} width={9.6 * s} height={2.2 * s} rx={0.9 * s} fill="#E58A6B" stroke="#B65E43" strokeWidth={0.42} />
+      <path d={`M ${cx - 1 * s} ${cy - 5.8 * s} V ${cy + 0.4 * s}`} stroke="#F6D3A8" strokeWidth={0.9 * s} />
+    </g>
+  );
+}
+
 export function steam(cx: number, cy: number, n = 3, color = "rgba(255,255,255,.9)", spread = 4): ReactNode {
   return (
     <g pointerEvents="none">

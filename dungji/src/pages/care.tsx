@@ -3,9 +3,9 @@
 // 음식), 욕조 위 거품, 놀 거리(TV·악기) 위 공(src/room/Room.tsx 의 돌봄 아이콘). 아이콘은 그 돌봄이 필요한 사람이 있을 때만
 // 뜨고, 누르면 내 사람이 그 가구 앞까지 걸어가서 돌본다.
 
-import type { HomeView, ItemView, Member } from "../../shared/api";
+import type { HomeView, ItemView, Member, PlateView } from "../../shared/api";
 import { careNeeds, careWord, type CareAct } from "../../shared/goods";
-import { foodOf, MEAL_BELOW, MEAL_NAMES, mealClock, nextMeal, type MealTimes } from "../../shared/meals";
+import { foodOf, MEAL_NAMES, mealClock, nextMeal, plateName, type MealTimes } from "../../shared/meals";
 import { josa } from "../lib/josa";
 
 /** 돌봄 아이콘의 일: 세 돌봄에 냉장고에서 꺼내 먹기(fridge)를 더한다. feed 는 식탁에 차려진 내 접시를 먹는다. */
@@ -28,13 +28,22 @@ const CARE_MARK: Record<CareAct, string> = { feed: "밥그릇", wash: "거품", 
 /** 방에 놓인 냉장고(없으면 null) */
 export const fridgePlace = (home: Pick<HomeView, "items">): ItemView | null => home.items.find((i) => i.place === "room" && foodOf(i.key) > 0) ?? null;
 
-/** 지금 식탁에 남은 접시(치울 때가 지났으면 없다) */
-export const platesOn = (home: Pick<HomeView, "plates">, now = Date.now()) => (home.plates && now < home.plates.until && home.plates.who.length ? home.plates : null);
+/** 지금 식탁에 남은 접시(치울 때가 지난 것은 뺀다), 사람마다 하나 */
+export const platesOn = (home: Pick<HomeView, "plates">, now = Date.now()): PlateView[] => (Array.isArray(home.plates) ? home.plates.filter((p) => now < p.until) : []);
+
+/** 그 사람의 접시(없으면 undefined) */
+export const plateOf = (home: Pick<HomeView, "plates">, who: string, now = Date.now()) => platesOn(home, now).find((p) => p.who === who);
+
+/**
+ * 식탁 위 밥그릇을 누르면 먹을 접시: 내 접시가 먼저, 없으면 상대 접시(상대에게 먹인다). 접시에 음식이 있으면 배가 불러도 늘
+ * 먹을 수 있다.
+ */
+export const plateToEat = (home: Pick<HomeView, "plates">, meId: string, now = Date.now()) => plateOf(home, meId, now) ?? platesOn(home, now)[0];
 
 /** 냉장고에서 꺼내 먹일 사람: 배고픈데 식탁에 자기 접시가 없는 사람(급한 차례) */
 export const fridgeNeedy = (home: Pick<HomeView, "members" | "plates">, now = Date.now()) => {
-  const p = platesOn(home, now);
-  return careNeedy(home.members, "feed").filter((m) => !p?.who.includes(m.id));
+  const on = platesOn(home, now);
+  return careNeedy(home.members, "feed").filter((m) => !on.some((p) => p.who === m.id));
 };
 
 /** 다음 끼니 한 줄: '점심 오후 12시 30분' */
@@ -45,15 +54,18 @@ export function nextMealText(times: MealTimes | undefined, now = Date.now()) {
 }
 
 /**
- * 방에 띄울 돌봄 아이콘들: 식탁 위 밥그릇(차려진 내 접시가 있고 배가 덜 찼을 때), 냉장고 위 도시락(냉장고에 음식이 있고 접시 없이
- * 배고픈 사람이 있을 때), 욕조 위 거품, 놀 거리 위 공(그 돌봄이 필요한 사람이 있을 때).
+ * 방에 띄울 돌봄 아이콘들: 식탁 위 밥그릇(접시에 음식이 있으면 늘 - 내 접시면 먹기, 상대 접시뿐이면 상대에게 먹이기), 냉장고 위
+ * 도시락(냉장고에 음식이 있고 접시 없이 배고픈 사람이 있을 때), 욕조 위 거품, 놀 거리 위 공(그 돌봄이 필요한 사람이 있을 때).
  */
 export function carePinsOf(home: HomeView, meId: string, now = Date.now()): CarePin[] {
   const pins: CarePin[] = [];
-  const me = home.members.find((m) => m.id === meId);
   const table = carePlace(home, "feed");
-  const plates = platesOn(home, now);
-  if (table && me && plates?.who.includes(meId) && me.full < MEAL_BELOW) pins.push({ item: table.id, act: "feed", label: `식탁 위 밥그릇: ${MEAL_NAMES[plates.meal]} 먹기` });
+  const plate = plateToEat(home, meId, now);
+  if (table && plate) {
+    const name = plateName(plate);
+    const who = home.members.find((m) => m.id === plate.who);
+    pins.push({ item: table.id, act: "feed", label: plate.who === meId ? `식탁 위 밥그릇: ${name} 먹기` : `식탁 위 밥그릇: ${who?.name ?? "상대"}에게 ${name} 먹이기` });
+  }
   const fridge = fridgePlace(home);
   const hungry = fridgeNeedy(home, now);
   if (fridge && (home.meals ?? 0) > 0 && hungry.length) pins.push({ item: fridge.id, act: "fridge", label: careLabel("feed", hungry, meId, "냉장고 위 도시락") });
@@ -97,7 +109,7 @@ export function careLabel(act: CareAct, needy: Member[], meId: string, where?: s
 
 /**
  * 사람 판의 안내: 지금 필요한 돌봄마다 어디를 누르면 되는지(그 가구가 없으면 있어야 한다고). 밥은 식탁에 그 사람 접시가 있으면
- * 식탁, 없으면 냉장고(비었으면 다음 끼니를 기다리거나 도시락을 산다).
+ * 식탁 위 밥그릇, 없으면 냉장고(비었으면 다음 끼니를 기다리거나 도시락을 산다).
  */
 export function CareHint({ who, home, meId }: { who: Pick<Member, "id" | "full" | "clean" | "mood">; home: Pick<HomeView, "items" | "plates" | "meals" | "mealTimes">; meId: string }) {
   const n = careNeeds(who);
@@ -106,9 +118,9 @@ export function CareHint({ who, home, meId }: { who: Pick<Member, "id" | "full" 
     if (!n[act === "feed" ? "hungry" : act === "wash" ? "dirty" : "bored"]) continue;
     const { place } = CARE_PLACES[act];
     if (act === "feed") {
-      const plate = platesOn(home)?.who.includes(who.id);
-      // 접시는 그 사람이 먹는다: 내 접시면 밥그릇을 누르고, 상대 접시면 차려져 있다고만
-      if (plate && carePlace(home, "feed")) lines.push(who.id === meId ? "식탁 위 밥그릇을 눌러요" : "식탁에 밥이 차려져 있어요");
+      // 그 사람 접시에 음식이 있으면 밥그릇을 누른다(상대 접시면 상대에게 먹인다 - 내 접시가 비었을 때)
+      const plate = plateOf(home, who.id);
+      if (plate && carePlace(home, "feed")) lines.push(who.id === meId || !plateOf(home, meId) ? "식탁 위 밥그릇을 눌러요" : `식탁에 ${josa(plateName(plate), "이", "가")} 차려져 있어요`);
       else if (!fridgePlace(home)) lines.push("냉장고가 있어야 해요(상점 주방 칸)");
       else if ((home.meals ?? 0) > 0) lines.push("냉장고 위 도시락을 눌러요");
       else {

@@ -491,10 +491,10 @@ check("머리 줄에 통화 단추가 없다", (await a.getByRole("button", { na
   pressed = await press(feedPin);
   const ate = await wait(async () => {
     const h = await fed();
-    return h.members.find((m) => m.id === yun.me.id).full === 100 && h.plates?.who.length === 1;
+    return h.members.find((m) => m.id === yun.me.id).full === 100 && h.plates?.length === 1 && h.plates[0].who === eun.me.id;
   });
   check("밥그릇을 누르면 식탁까지 걸어가 내 접시를 먹는다", ate, ate ? undefined : { ...pressed, room: await roomNow() });
-  check("먹으면 밥그릇 아이콘이 사라진다", await wait(async () => (await feedPin.count()) === 0, 4000));
+  check("상대 접시에 음식이 남아 있으면 아이콘은 상대에게 먹이기로", await wait(async () => ((await feedPin.getAttribute("aria-label").catch(() => "")) ?? "").includes("바다에게 점심 먹이기"), 4000));
 
   // ── 냉장고를 누르면 그 앞까지 가서 안에 든 음식을 하나하나 본다(src/pages/fridge.tsx) ──
   const leftAt = Date.now() - 5 * 60_000;
@@ -524,14 +524,24 @@ check("머리 줄에 통화 단추가 없다", (await a.getByRole("button", { na
   check("넣은 차례로 음식 하나하나: 남은 점심(들어온 날), 도시락(산 날)", foodText.length === 2 && foodText[0].includes("남은 점심") && foodText[0].includes("오늘 들어왔어요") && foodText[1].includes("도시락") && foodText[1].includes("오늘 샀어요"), foodText);
   check("칸 눈금: 4칸 중 2칸이 비어 있다", (await fridgeSheet.innerText()).includes("4칸 중 2칸이 비어 있어요"));
   check("둘의 배를 말한다(나는 출출해요, 바다는 배고파요)", (await fridgeSheet.innerText()).includes("나는 출출해요, 바다는 배고파요"));
-  check("음식마다 먹기와 상대에게 주기", (await fridgeSheet.getByRole("button", { name: "남은 점심 먹기" }).count()) === 1 && (await fridgeSheet.getByRole("button", { name: "도시락 바다에게 주기" }).count()) === 1);
-  await fridgeSheet.getByRole("button", { name: "남은 점심 바다에게 주기" }).click();
-  const given = await wait(async () => {
+  check("음식마다 내 접시·상대 접시에 차리기", (await fridgeSheet.getByRole("button", { name: "남은 점심을 내 접시에 차리기" }).count()) === 1 && (await fridgeSheet.getByRole("button", { name: "도시락을 바다 접시에 차리기" }).count()) === 1);
+  // 배부른 나도 차린 음식은 먹는다(접시에 음식이 있으면 늘 밥그릇 아이콘)
+  db.prepare("UPDATE users SET full = 95, care_t = ? WHERE id = ?").run(Date.now(), yun.me.id);
+  await fridgeSheet.getByRole("button", { name: "남은 점심을 내 접시에 차리기" }).click();
+  const set = await wait(async () => {
     const h = await fed();
-    return h.members.find((m) => m.id === eun.me.id).full === 100 && h.food.length === 1 && h.food[0].kind === "box";
+    return h.food.length === 1 && h.food[0].kind === "box" && h.plates?.length === 1 && h.plates[0].who === yun.me.id && h.plates[0].set;
   });
-  check("고른 음식(남은 점심)을 상대에게 꺼내 준다", given && (await toastHas(c, "바다에게 남은 점심을 꺼내 줬어요", 5000)));
-  check("꺼내면 시트가 닫힌다", await wait(async () => !(await fridgeSheet.isVisible().catch(() => false)), 4000));
+  check("고른 음식(남은 점심)을 내 접시에 차린다", set && (await toastHas(c, "남은 점심을 내 접시에 차렸어요", 5000)));
+  check("차리면 시트가 닫힌다", await wait(async () => !(await fridgeSheet.isVisible().catch(() => false)), 4000));
+  check("차린 접시 위에 늘 밥그릇 아이콘(배가 불러도)", await wait(async () => ((await feedPin.getAttribute("aria-label").catch(() => "")) ?? "").includes("남은 점심 먹기"), 5000));
+  pressed = await press(feedPin);
+  const eaten = await wait(async () => {
+    const h = await fed();
+    return (h.plates?.length ?? 0) === 0 && h.members.find((m) => m.id === yun.me.id).full === 100;
+  });
+  check("밥그릇을 누르면 걸어가 차린 음식을 먹는다", eaten && (await toastHas(c, "남은 점심을 먹었어요", 8000)), eaten ? undefined : { ...pressed, room: await roomNow() });
+  check("다 먹으면 밥그릇 아이콘이 사라진다", await wait(async () => (await feedPin.count()) === 0, 4000));
   await tapFridge();
   check("다시 열면 도시락 하나", (await visible(fridgeSheet, 15_000)) && (await foods.count()) === 1);
   await fridgeSheet.getByRole("button", { name: /도시락 사기/ }).click();

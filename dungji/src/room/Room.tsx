@@ -188,7 +188,7 @@ const FloorArt = memo(function FloorArt({ itemKey, turn, ctx }: { itemKey: strin
 function useCtxCache() {
   const cache = useRef(new Map<string, { sig: string; ctx: DrawCtx }>());
   return useCallback((key: string, ctx: DrawCtx) => {
-    const sig = JSON.stringify([ctx.night, ctx.lit, ctx.sky, ctx.view, ctx.phase, ctx.plant, ctx.tank, ctx.weather, ctx.flag, ctx.photo, ctx.blur, ctx.party, ctx.id, ctx.engrave, ctx.on, ctx.meal]);
+    const sig = JSON.stringify([ctx.night, ctx.lit, ctx.sky, ctx.view, ctx.phase, ctx.plant, ctx.tank, ctx.weather, ctx.flag, ctx.photo, ctx.blur, ctx.party, ctx.id, ctx.engrave, ctx.on, ctx.meal, ctx.box]);
     const had = cache.current.get(key);
     if (had && had.sig === sig) return had.ctx;
     cache.current.set(key, { sig, ctx });
@@ -248,10 +248,12 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
   const fl = FLOORS[home.floor] ?? FLOORS.floor_wood;
 
   const room = useMemo(() => home.items.filter((i) => i.place === "room"), [home.items]);
-  // 끼니를 차린 식탁(돌봄의 밥그릇과 같은 식탁, src/pages/care.tsx 의 carePlace)과 밥이 있는 접시들
-  const plates = home.plates && now.getTime() < home.plates.until ? home.plates : null;
-  const mealTable = plates ? MEAL_TABLES.map((k) => room.find((i) => i.key === k)).find(Boolean)?.id : undefined;
-  const mealBits = plates ? home.members.slice(0, 2).reduce((b, m, k) => b | (plates.who.includes(m.id) ? 1 << k : 0), 0) : 0;
+  // 끼니를 차린 식탁(돌봄의 밥그릇과 같은 식탁, src/pages/care.tsx 의 carePlace)과 음식이 오른 접시들(사람마다 하나), 그 가운데 도시락
+  const plates = Array.isArray(home.plates) ? home.plates.filter((p) => now.getTime() < p.until) : [];
+  const mealTable = plates.length ? MEAL_TABLES.map((k) => room.find((i) => i.key === k)).find(Boolean)?.id : undefined;
+  const plateBits = (pick: (p: (typeof plates)[number]) => boolean) => home.members.slice(0, 2).reduce((b, m, k) => b | (plates.some((p) => p.who === m.id && pick(p)) ? 1 << k : 0), 0);
+  const mealBits = plateBits(() => true);
+  const boxBits = plateBits((p) => p.food.kind === "box");
   const placedList: Placed[] = useMemo(
     () => room.map((i) => ({ id: i.id, key: i.key, x: i.x, y: i.y, turn: i.turn, wall: i.wall })),
     [room],
@@ -586,6 +588,7 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
       engrave: e.item.engrave,
       on: !ghost && (isOn(e.item.key, e.item.on, lit) || e.item.id === open),
       meal: !ghost && e.item.id === mealTable ? mealBits : undefined,
+      box: !ghost && e.item.id === mealTable && boxBits ? boxBits : undefined,
     });
     const sitters = ghost ? undefined : seated.get(e.item.id);
     const rug = Boolean(def?.under) && !editing && Boolean(onFloor);

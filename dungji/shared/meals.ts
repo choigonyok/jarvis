@@ -1,7 +1,8 @@
-// 하루 세 끼: 둥지를 만들 때 정한 아침·점심·저녁 시각마다 식탁 접시에 한 사람 한 접시씩 밥이 차려진다. 차린 지 한 시간 안에
-// 먹지 않은 접시는 냉장고로 들어가고, 냉장고가 꽉 찼으면 그 접시는 상해서 버린다. 냉장고의 음식(남은 끼니와 꽃잎으로 산 도시락)은
-// 하나하나 무엇이고 언제 넣었는지 적어 두고(Food), 배고플 때 골라 꺼내 먹는다. 서버는 읽을 때마다 지금까지 흐른 만큼 끼니를 흘려
-// 적는다(worker/home.ts 의 tick). 화면과 시험도 같은 계산을 쓴다.
+// 하루 세 끼: 둥지를 만들 때 정한 아침·점심·저녁 시각마다 식탁에 한 사람 한 접시씩 밥이 차려진다. 냉장고의 음식(남은 끼니와 꽃잎으로
+// 산 도시락)은 하나하나 무엇이고 언제 넣었는지 적어 두고(Food), 냉장고 시트에서 골라 비어 있는 접시에 차린다. 접시에 오른 음식은
+// 언제든 먹는다(배가 불러도). 차린 지 한 시간 안에 먹지 않은 접시는 냉장고로 들어가고(냉장고에서 꺼내 차린 것은 그 음식 그대로),
+// 냉장고가 꽉 찼으면 상해서 버린다. 새 끼니를 차릴 때 접시에 남아 있던 것도 그렇게 치운다. 서버는 읽을 때마다 지금까지 흐른 만큼
+// 끼니를 흘려 적는다(worker/home.ts 의 tick). 화면과 시험도 같은 계산을 쓴다.
 
 import { itemDef } from "./catalog";
 
@@ -23,8 +24,6 @@ export const MEAL_GAPS = { lunch: [240, 420], dinner: [240, 540] } as const;
 export const DEFAULT_MEALS: MealTimes = [480, 750, 1110];
 /** 차린 접시를 식탁에 두는 시간: 이 안에 먹지 않으면 냉장고로 */
 export const PLATE_MS = HOUR;
-/** 이만큼 배가 덜 찼으면 끼니를 먹는다(바로 앞 끼니를 먹었어도 다음 끼니에는 먹을 수 있게: 끼니 사이는 4시간 이상이다) */
-export const MEAL_BELOW = 90;
 /** 이만큼 오래 들르지 않은 둥지는 그 앞의 끼니를 세지 않는다(냉장고는 이미 찼다) */
 const LOOK_BACK = 7 * DAY;
 
@@ -97,13 +96,6 @@ export function nextMeal(times: MealTimes, t: number): { at: number; meal: Meal 
   return best!;
 }
 
-/** 식탁의 접시: 언제 차린 무슨 끼니이고, 아직 먹지 않은 사람(그 사람 접시가 남아 있다) */
-export interface Plates {
-  at: number;
-  meal: Meal;
-  who: string[];
-}
-
 /** 냉장고의 음식 하나: 남은 끼니(무슨 끼니였나) 또는 꽃잎으로 산 도시락, 넣은 때(음식을 하나하나 적기 전에 산 도시락은 0) */
 export interface Food {
   kind: "meal" | "box";
@@ -111,58 +103,103 @@ export interface Food {
   at: number;
 }
 
+/** 식탁의 접시 하나(한 사람에 하나): 누구 몫인가, 무엇이 올랐나, 언제 올렸나(이때부터 한 시간), 냉장고에서 꺼내 차렸나 */
+export interface Plate {
+  who: string;
+  food: Food;
+  at: number;
+  /** 냉장고에서 꺼내 차린 음식: 치우면 그 음식 그대로 냉장고로 돌아간다(끼니로 차린 것은 그 끼니의 남은 밥으로) */
+  set?: boolean;
+}
+
 /** 끼니의 흐름: 어디까지 셌나(t), 식탁의 접시, 냉장고의 음식(넣은 차례) */
 export interface MealState {
   t: number;
-  plates: Plates | null;
+  plates: Plate[];
   food: Food[];
 }
 
-/** 식탁에서 치운 접시: 냉장고로 들어간 수와 상해서 버린 수 */
+/** 식탁에서 치운 접시: 그때, 무엇(끼니 이름이나 음식 이름), 냉장고로 들어간 수와 상해서 버린 수 */
 export interface MealEvent {
   at: number;
-  meal: Meal;
+  name: string;
   fridge: number;
   spoiled: number;
 }
 
+/** 접시에 오른 것의 이름: 끼니로 차린 것은 '점심', 냉장고에서 꺼내 차린 것은 '남은 점심'·'도시락' */
+export const plateName = (p: Pick<Plate, "food" | "set">) => (p.set ? foodName(p.food) : MEAL_NAMES[p.food.meal ?? 0]);
+
 /**
- * now 까지 끼니를 흘린다. 차릴 때가 된 끼니마다 그때 둥지에 사는 사람 수만큼 접시를 놓고(식탁이 없으면 people 을 비워
- * 차리지 않는다), 차린 지 한 시간이 지난 접시는 냉장고 칸만큼 냉장고에 넣고 남는 것은 버린다.
+ * now 까지 끼니를 흘린다. 차릴 때가 된 끼니마다 그때 둥지에 사는 사람마다 접시를 놓고(식탁이 없으면 people 을 비워 차리지
+ * 않는다), 차린 지 한 시간이 지났거나 새 끼니에 자리를 내줄 접시는 치운다: 냉장고에 자리가 있으면 넣고(끼니는 그 끼니의 남은
+ * 밥으로, 냉장고에서 꺼내 차린 것은 그 음식 그대로) 없으면 상해서 버린다.
  */
 export function settleMeals(s: MealState, times: MealTimes, people: readonly string[], cap: number, now: number): { state: MealState; events: MealEvent[] } {
   let t = Math.max(s.t, now - LOOK_BACK);
-  let plates = s.plates;
+  let plates = [...s.plates];
   const food = [...s.food];
   const events: MealEvent[] = [];
-  const clear = (p: Plates) => {
-    if (!p.who.length) return;
-    const into = Math.min(Math.max(0, cap - food.length), p.who.length);
-    const at = p.at + PLATE_MS;
-    for (let k = 0; k < into; k++) food.push({ kind: "meal", meal: p.meal, at });
-    events.push({ at, meal: p.meal, fridge: into, spoiled: p.who.length - into });
+  const clear = (p: Plate, at: number) => {
+    const into = food.length < cap;
+    if (into) food.push(p.set ? p.food : { kind: "meal", meal: p.food.meal ?? 0, at });
+    const name = plateName(p);
+    const e = events.find((x) => x.at === at && x.name === name);
+    if (e) {
+      if (into) e.fridge++;
+      else e.spoiled++;
+    } else events.push({ at, name, fridge: into ? 1 : 0, spoiled: into ? 0 : 1 });
   };
+  const byTime = (a: Plate, b: Plate) => a.at - b.at;
   for (let next = nextMeal(times, t); next.at <= now; next = nextMeal(times, next.at)) {
-    if (plates) clear(plates);
-    plates = people.length ? { at: next.at, meal: next.meal, who: [...people] } : null;
+    // 그 끼니 전에 한 시간이 지난 접시는 그때, 아직이면 새 끼니를 차릴 때 치운다
+    for (const p of [...plates].sort(byTime)) clear(p, Math.min(p.at + PLATE_MS, next.at));
+    plates = people.map((who) => ({ who, food: { kind: "meal" as const, meal: next.meal, at: next.at }, at: next.at }));
     t = next.at;
   }
-  if (plates && plates.at + PLATE_MS <= now) {
-    clear(plates);
-    plates = null;
+  const keep: Plate[] = [];
+  for (const p of [...plates].sort(byTime)) {
+    if (p.at + PLATE_MS <= now) clear(p, p.at + PLATE_MS);
+    else keep.push(p);
   }
-  return { state: { t, plates, food }, events };
+  return { state: { t, plates: keep, food }, events };
 }
 
-/** 지금 식탁에 남은 접시(차린 지 한 시간이 지났으면 없다) */
-export const platesNow = (p: Plates | null, now: number) => (p && p.who.length && now < p.at + PLATE_MS ? p : null);
+/** 지금 식탁에 남은 접시(차린 지 한 시간이 지난 것은 뺀다) */
+export const platesNow = (plates: readonly Plate[], now: number) => plates.filter((p) => now < p.at + PLATE_MS);
+
+/**
+ * 적어 둔 접시(JSON). 사람마다 한 접시인 목록이고, 예전 모양({at, meal, who: 아직 먹지 않은 사람})이면 그 사람들마다 그 끼니의
+ * 접시로 읽는다. 모양이 틀린 것은 버린다.
+ */
+export function readPlates(raw: string | null | undefined): Plate[] {
+  if (!raw) return [];
+  try {
+    const v = JSON.parse(raw) as unknown;
+    if (Array.isArray(v))
+      return v.flatMap((p): Plate[] => {
+        const food = p && typeof p === "object" ? readFood(JSON.stringify([(p as Plate).food]))[0] : undefined;
+        if (!food || typeof (p as Plate).who !== "string" || typeof (p as Plate).at !== "number") return [];
+        return [{ who: (p as Plate).who, food, at: (p as Plate).at, ...((p as Plate).set ? { set: true } : {}) }];
+      });
+    const old = v as { at?: unknown; meal?: unknown; who?: unknown };
+    if (old && typeof old.at === "number" && Array.isArray(old.who) && (old.meal === 0 || old.meal === 1 || old.meal === 2)) {
+      const at = old.at;
+      const meal = old.meal;
+      return old.who.filter((w): w is string => typeof w === "string").map((who) => ({ who, food: { kind: "meal" as const, meal, at }, at }));
+    }
+    return [];
+  } catch {
+    return [];
+  }
+}
 
 /** 치운 접시들을 한 줄로: 점심 2접시는 냉장고에 넣었어요, 저녁 1접시는 냉장고가 꽉 차서 버렸어요 */
 export function mealEventLine(events: readonly MealEvent[]) {
   const into = events.reduce((n, e) => n + e.fridge, 0);
   const lost = events.reduce((n, e) => n + e.spoiled, 0);
   if (!into && !lost) return null;
-  const name = events.length === 1 ? MEAL_NAMES[events[0].meal] : "남은 밥";
+  const name = events.length === 1 ? events[0].name : "남은 밥";
   if (into && lost) return `${name} ${into}접시는 냉장고에 넣고, ${lost}접시는 냉장고가 꽉 차서 상했어요`;
   if (into) return `${name} ${into}접시를 냉장고에 넣었어요`;
   return `냉장고가 꽉 차서 ${name} ${lost}접시가 상했어요`;

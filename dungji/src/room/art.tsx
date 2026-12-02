@@ -19,7 +19,7 @@ import { BUILDS as RUGS } from "./items/rugs";
 import { WALLS as MORE_WALLS } from "./items/walls";
 import { BUILDS as SEASONAL, WALLS as SEASONAL_WALLS } from "./items/seasonal";
 import { C, legs, type Build, type DrawCtx } from "./kit";
-import { halo, led, notes, steam } from "./items/fx";
+import { halo, led, lunchbox, notes, steam } from "./items/fx";
 import { Art, paint, paintSplit, type Bounds, type Turn } from "./model";
 
 export { C, type DrawCtx };
@@ -57,7 +57,7 @@ const tableLow: Build = (a, { on }) => {
   orange(0.62, 0.55, false);
 };
 
-const tableDining: Build = (a, { meal = 0 }) => {
+const tableDining: Build = (a, { meal = 0, box = 0 }) => {
   a.shadow();
   legs(a, 0.1, 0.1, 1.83, 0.83, 0.72, C.woodDark);
   a.box({ x: 0.04, y: 0.04, z: 0.72, w: 1.92, d: 0.92, h: 0.06, c: C.woodLight });
@@ -69,8 +69,9 @@ const tableDining: Build = (a, { meal = 0 }) => {
       (x, y) => (
         <>
           <ellipse cx={x} cy={y} rx={9} ry={4.5} fill={C.white} stroke="#C9C6BE" strokeWidth={EDGE} />
-          {/* 끼니: 그 사람 접시 위 밥공기와 반찬, 김(먹으면 빈 접시) */}
-          {(meal & (1 << k)) !== 0 && (
+          {/* 끼니: 그 사람 접시 위 밥공기와 반찬, 김(먹으면 빈 접시). 냉장고에서 꺼낸 도시락이면 도시락 */}
+          {(meal & (1 << k)) !== 0 && (box & (1 << k)) !== 0 && lunchbox(x, y + 1, 0.95)}
+          {(meal & (1 << k)) !== 0 && (box & (1 << k)) === 0 && (
             <>
               <path d={`M ${x - 4.6} ${y - 1.4} a 4.6 2.6 0 0 0 9.2 0 Z`} fill="#F6F1E6" stroke="#C9C6BE" strokeWidth={0.5} />
               <ellipse cx={x} cy={y - 1.6} rx={4} ry={1.5} fill="#FFFFFF" />

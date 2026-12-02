@@ -16,12 +16,15 @@ import {
   nightGap,
   pickFood,
   PLATE_MS,
+  plateName,
   platesNow,
   readFood,
+  readPlates,
   readMealTimes,
   settleMeals,
   type Food,
   type MealTimes,
+  type Plate,
 } from "../shared/meals";
 import { buildWorld } from "../src/life/spots";
 
@@ -77,36 +80,60 @@ describe("끼니 시각", () => {
 
 describe("끼니 흘리기", () => {
   const people = ["a", "b"];
-  const start = { t: kst(7), plates: null, food: [] as Food[] };
+  const start = { t: kst(7), plates: [] as Plate[], food: [] as Food[] };
   const boxes = (n: number): Food[] => Array.from({ length: n }, (_, k) => ({ kind: "box", at: kst(7) - k }));
+  /** 끼니로 차린 접시(그 끼니의 밥) */
+  const served = (who: string, meal: 0 | 1 | 2, at: number): Plate => ({ who, food: { kind: "meal", meal, at }, at });
 
   it("끼니 때가 되면 한 사람 한 접시, 한 시간 안에는 식탁에 그대로", () => {
     const { state, events } = settleMeals(start, DEFAULT_MEALS, people, 4, kst(8, 30));
-    expect(state.plates).toEqual({ at: kst(8), meal: 0, who: ["a", "b"] });
+    expect(state.plates).toEqual([served("a", 0, kst(8)), served("b", 0, kst(8))]);
     expect(events).toEqual([]);
-    expect(platesNow(state.plates, kst(8, 30))).not.toBeNull();
-    expect(platesNow(state.plates, kst(8) + PLATE_MS)).toBeNull();
+    expect(platesNow(state.plates, kst(8, 30))).toHaveLength(2);
+    expect(platesNow(state.plates, kst(8) + PLATE_MS)).toEqual([]);
+    expect(plateName(state.plates[0])).toBe("아침");
   });
 
   it("한 시간 안에 안 먹은 접시는 냉장고로, 냉장고가 꽉 차면 상해서 버린다", () => {
-    const ate = { t: kst(8), plates: { at: kst(8), meal: 0 as const, who: ["b"] }, food: [] };
+    const ate = { t: kst(8), plates: [served("b", 0, kst(8))], food: [] };
     let r = settleMeals(ate, DEFAULT_MEALS, people, 4, kst(9, 1));
-    expect(r.state.plates).toBeNull();
+    expect(r.state.plates).toEqual([]);
     expect(r.state.food).toEqual([{ kind: "meal", meal: 0, at: kst(9) }]);
-    expect(r.events).toEqual([{ at: kst(9), meal: 0, fridge: 1, spoiled: 0 }]);
+    expect(r.events).toEqual([{ at: kst(9), name: "아침", fridge: 1, spoiled: 0 }]);
     expect(mealEventLine(r.events)).toBe("아침 1접시를 냉장고에 넣었어요");
     // 냉장고에 한 칸만 남았다: 한 접시는 넣고 한 접시는 버린다
-    r = settleMeals({ t: kst(8), plates: { at: kst(8), meal: 0, who: ["a", "b"] }, food: boxes(3) }, DEFAULT_MEALS, people, 4, kst(10));
+    r = settleMeals({ t: kst(8), plates: [served("a", 0, kst(8)), served("b", 0, kst(8))], food: boxes(3) }, DEFAULT_MEALS, people, 4, kst(10));
     expect(r.state.food).toHaveLength(4);
     expect(r.state.food[3]).toEqual({ kind: "meal", meal: 0, at: kst(9) });
     expect(r.events[0]).toMatchObject({ fridge: 1, spoiled: 1 });
     expect(mealEventLine(r.events)).toMatch(/1접시는 냉장고에 넣고, 1접시는/);
   });
 
+  it("냉장고에서 꺼내 차린 음식은 한 시간 뒤 그 음식 그대로 냉장고로 돌아간다", () => {
+    const box: Food = { kind: "box", at: kst(7) };
+    const set: Plate = { who: "a", food: box, at: kst(9), set: true };
+    expect(plateName(set)).toBe("도시락");
+    let r = settleMeals({ t: kst(8), plates: [set], food: [] }, DEFAULT_MEALS, people, 4, kst(9, 30));
+    expect(r.state.plates).toEqual([set]);
+    r = settleMeals({ t: kst(8), plates: [set], food: [] }, DEFAULT_MEALS, people, 4, kst(10, 1));
+    expect(r.state.plates).toEqual([]);
+    expect(r.state.food).toEqual([box]);
+    expect(mealEventLine(r.events)).toBe("도시락 1접시를 냉장고에 넣었어요");
+  });
+
+  it("새 끼니를 차릴 때 접시에 남은 것(차린 음식)은 치우고 끼니를 올린다", () => {
+    // 12시에 남은 아침을 차렸는데 12시 30분에 점심이 온다: 남은 아침은 냉장고로, 둘의 접시에 점심
+    const left: Food = { kind: "meal", meal: 0, at: kst(9) };
+    const r = settleMeals({ t: kst(8), plates: [{ who: "a", food: left, at: kst(12), set: true }], food: [] }, DEFAULT_MEALS, people, 4, kst(12, 40));
+    expect(r.state.plates).toEqual([served("a", 1, kst(12, 30)), served("b", 1, kst(12, 30))]);
+    expect(r.state.food).toEqual([left]);
+    expect(r.events).toEqual([{ at: kst(12, 30), name: "남은 아침", fridge: 1, spoiled: 0 }]);
+  });
+
   it("오래 비웠으면 끼니마다 차리고 치운다(냉장고가 차면 나머지는 상한다)", () => {
     const r = settleMeals(start, DEFAULT_MEALS, people, 4, kst(8, 30, 3));
     // 2일 아침·점심·저녁, 3일 아침: 3일 아침은 아직 한 시간 안이라 식탁에
-    expect(r.state.plates).toEqual({ at: kst(8, 0, 3), meal: 0, who: ["a", "b"] });
+    expect(r.state.plates).toEqual([served("a", 0, kst(8, 0, 3)), served("b", 0, kst(8, 0, 3))]);
     expect(r.events).toHaveLength(3);
     // 넣은 차례대로: 아침 둘, 점심 둘(저녁은 자리가 없어 상했다)
     expect(r.state.food.map(foodName)).toEqual(["남은 아침", "남은 아침", "남은 점심", "남은 점심"]);
@@ -116,9 +143,18 @@ describe("끼니 흘리기", () => {
 
   it("식탁이 없으면(사는 사람이 없는 것처럼) 차리지 않는다", () => {
     const r = settleMeals(start, DEFAULT_MEALS, [], 4, kst(13));
-    expect(r.state.plates).toBeNull();
+    expect(r.state.plates).toEqual([]);
     expect(r.state.food).toEqual([]);
     expect(r.state.t).toBe(kst(12, 30));
+  });
+
+  it("적어 둔 접시: 예전 모양(끼니 하나와 아직 안 먹은 사람)도 사람마다 접시로 읽는다, 틀린 것은 버린다", () => {
+    expect(readPlates(JSON.stringify({ at: 5, meal: 1, who: ["a", "b"] }))).toEqual([served("a", 1, 5), served("b", 1, 5)]);
+    expect(readPlates(JSON.stringify([{ who: "a", food: { kind: "box", at: 3 }, at: 9, set: true }, { who: "b", food: { kind: "cake" }, at: 1 }, { food: { kind: "box", at: 1 }, at: 1 }]))).toEqual([
+      { who: "a", food: { kind: "box", at: 3 }, at: 9, set: true },
+    ]);
+    expect(readPlates(null)).toEqual([]);
+    expect(readPlates("nope")).toEqual([]);
   });
 
   it("냉장고 음식: 적기 전이면 세어 온 수만큼 도시락, 틀린 것은 버린다", () => {
