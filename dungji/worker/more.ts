@@ -1,10 +1,10 @@
 // 볼 사람·갖고 싶은 것·사는 길·남는 것의 API: 별, 생일, 찜, 포장 선물 풀기, 둥지가 가진 것(몸짓·네컷·동물 옷),
-// 각인, 방 통째로 저장, 시즌 패스, 날씨 장수, 함께 키우는 동물, 위젯, 주제 집들이. 그리고 아침 9시에 도는 찜 알림과
+// 각인, 시즌 패스, 날씨 장수, 함께 키우는 동물, 위젯, 주제 집들이. 그리고 아침 9시에 도는 찜 알림과
 // 지난주 집들이 정산. index.ts 의 공통 도우미(Helpers)를 받아 같은 규칙으로 쓴다.
 
 import type { Context, Hono } from "hono";
 import { itemDef, plantDef } from "../shared/catalog";
-import type { ContestEntryView, ContestView, Engrave, RoomSet, RoomSnapshot, StarsView, WidgetView, Wishes } from "../shared/api";
+import type { ContestEntryView, ContestView, Engrave, RoomSnapshot, StarsView, WidgetView, Wishes } from "../shared/api";
 import {
   boothDef,
   CONTEST_PRIZES,
@@ -41,11 +41,11 @@ import {
 import { anniversaryOn, nextAnniversary, togetherDays } from "../shared/growth";
 import { charArt, readLook, wearDef } from "../shared/look";
 import { UNNAMED } from "../shared/news";
-import { dayKey, fitsFloor, fitsWall, newPlant, type Placed, type TankState } from "../shared/rules";
-import { ESSENTIALS, lastEssentialText, MEAL_TABLES } from "../shared/essentials";
-import { boxesOf, closetFits, closetOf, holdsOf, insideOf, isGarment } from "../shared/storage";
+import { dayKey, newPlant, type TankState } from "../shared/rules";
+import { MEAL_TABLES } from "../shared/essentials";
+import { closetFits, isGarment } from "../shared/storage";
 import { foodName, fridgeOf, pickFood, plateName, platesNow, readFood, readPlates, type Food, type Plate } from "../shared/meals";
-import { careOf, funNow, getCouple, landing, NO_SPACE, syncFun, tick, type CareRow, type CoupleRow, type ItemRow, type Landing } from "./home";
+import { careOf, funNow, getCouple, landing, NO_SPACE, tick, type CareRow, type CoupleRow, type ItemRow, type Landing } from "./home";
 import { insideJarvis } from "./auth";
 import type { AppEnv, Env, Helpers } from "./index";
 import { payMode } from "./paymode";
@@ -286,114 +286,6 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
     await c.env.DB.prepare("UPDATE items SET engrave = ? WHERE id = ? AND couple_id = ?").bind(JSON.stringify(engrave), item.id, couple.id).run();
     h.notify(c, couple.id, "home", [{ k: "decorate" }]);
     return h.respondHome(c, couple.id);
-  });
-
-  // ── 방 통째로 저장하기 ──────────────────────────────────────
-
-  type SetData = { wallpaper: string; floor: string; items: { id: string; key: string; x: number; y: number; turn: number; wall: "left" | "right" | null }[] };
-
-  async function roomSets(db: D1Database, couple: CoupleRow): Promise<RoomSet[]> {
-    const [rows, items] = await db.batch([
-      db.prepare("SELECT id, name, data, at FROM room_sets WHERE couple_id = ? ORDER BY at DESC").bind(couple.id),
-      db.prepare("SELECT id FROM items WHERE couple_id = ?").bind(couple.id),
-    ]);
-    const have = new Set((items.results as { id: string }[]).map((r) => r.id));
-    return (rows.results as { id: string; name: string; data: string; at: number }[]).map((r) => {
-      const d = JSON.parse(r.data) as SetData;
-      const kept = d.items.filter((i) => have.has(i.id));
-      const room: RoomSnapshot = { size: couple.size, wallpaper: d.wallpaper, floor: d.floor, items: kept.map(({ key, x, y, turn, wall }) => ({ key, x, y, turn, wall })) };
-      return { id: r.id, name: r.name, at: r.at, room, missing: d.items.length - kept.length };
-    });
-  }
-
-  app.get("/rooms/sets", async (c) => {
-    const { couple } = await h.myHome(c);
-    return c.json({ sets: await roomSets(c.env.DB, couple) });
-  });
-
-  app.post("/rooms/sets", async (c) => {
-    const { couple } = await h.myHome(c);
-    const b = await h.body<{ name: string }>(c);
-    const name = text(b.name, "이름", 1, 12);
-    const db = c.env.DB;
-    const n = await db.prepare("SELECT COUNT(*) AS n FROM room_sets WHERE couple_id = ?").bind(couple.id).first<{ n: number }>();
-    if ((n?.n ?? 0) >= 12) fail(409, "too_many", "방은 열두 벌까지 저장해요. 하나를 지우고 저장해 주세요.");
-    const t = h.now();
-    const state = await tick(db, couple, t);
-    const data: SetData = {
-      wallpaper: couple.wallpaper,
-      floor: couple.floor,
-      items: state.items.filter((i) => i.place === "room").map((i) => ({ id: i.id, key: i.key, x: i.x, y: i.y, turn: i.flip, wall: i.wall })),
-    };
-    await db.prepare("INSERT INTO room_sets (id, couple_id, name, data, at) VALUES (?, ?, ?, ?, ?)").bind(newId(), couple.id, name, JSON.stringify(data), t).run();
-    return c.json({ sets: await roomSets(db, couple) });
-  });
-
-  /**
-   * 저장한 방으로 바꾼다: 그 방에 있던 물건은 그 자리로, 나머지는 바뀐 방에 남는 수납 가구 안으로(빈 칸만큼).
-   * 칸이 모자라거나, 물건이 든 수납 가구가 방에서 빠지게 되면 바꾸지 않고 그렇다고 말한다.
-   */
-  app.post("/rooms/sets/:id/apply", async (c) => {
-    const { couple } = await h.myHome(c);
-    const db = c.env.DB;
-    const row = await db.prepare("SELECT name, data FROM room_sets WHERE id = ? AND couple_id = ?").bind(c.req.param("id"), couple.id).first<{ name: string; data: string }>();
-    if (!row) fail(404, "no_set", "저장한 방이 없어요.");
-    const d = JSON.parse(row.data) as SetData;
-    const t = h.now();
-    const state = await tick(db, couple, t);
-    const want = new Map(d.items.filter((i) => state.items.some((x) => x.id === i.id)).map((i) => [i.id, i]));
-    // 필수 가구(shared/essentials.ts): 저장한 방에 그 종류가 없으면 지금 방의 것을 그 자리에 그대로 둔다. 저장한 방의 물건과
-    // 겹치면 맞추지 못한다(그 종류가 방에서 빠지니).
-    const setRoom: Placed[] = [...want.values()].map((i) => ({ id: i.id, key: i.key, x: i.x, y: i.y, turn: i.turn, wall: i.wall }));
-    for (const e of ESSENTIALS) {
-      if (setRoom.some((p) => e.is(p.key))) continue;
-      const cur = state.items.find((i) => i.place === "room" && e.is(i.key));
-      if (!cur) continue;
-      const def = itemDef(cur.key)!;
-      const fits = cur.wall ? fitsWall(setRoom, couple.size, def, cur.wall, cur.x) : fitsFloor(setRoom, couple.size, def, cur.x, cur.y, cur.flip);
-      if (!fits) fail(409, "essential", `'${row.name}'에는 ${josa(e.name, "이", "가")} 없고, 지금 ${e.name} 자리에 다른 물건이 와요. ${lastEssentialText(e)}`);
-      const keep = { id: cur.id, key: cur.key, x: cur.x, y: cur.y, turn: cur.flip, wall: cur.wall };
-      setRoom.push(keep);
-      want.set(cur.id, keep);
-    }
-    const themes = JSON.parse(couple.themes) as string[];
-    const stmts: D1PreparedStatement[] = [];
-    // 바뀐 방에 남는 수납 가구와 그 빈 칸(안에 든 물건 중 방으로 나오는 것은 칸을 비운다)
-    const after = state.items.map((i) => (want.has(i.id) ? { ...i, place: "room" as const, inside: null } : i));
-    const boxes = boxesOf(after.filter((i) => want.has(i.id) || i.place === "storage")).map((b) => ({ ...b, free: b.holds - b.used }));
-    for (const it of state.items) {
-      if (want.has(it.id) || it.place !== "room") continue;
-      if (holdsOf(it.key) > 0 && insideOf(state.items, it.id).some((x) => !want.has(x.id)))
-        fail(409, "not_empty", `${josa(itemDef(it.key)!.name, "이", "가")} 방에서 빠져요. 안에 든 물건을 먼저 꺼내 주세요.`);
-    }
-    // 바뀐 방의 옷 가구가 지금 가진 옷을 다 걸 수 있어야 한다
-    const closet = await h.closetFor(db, couple.id);
-    const hangsAfter = closetOf(state.items.filter((i) => want.has(i.id)).map((i) => ({ key: i.key, place: "room" as const })));
-    if (closet.used > Math.max(hangsAfter, 0) && hangsAfter < closet.hangs)
-      fail(409, "closet_in_use", `바뀐 방에는 옷 ${closet.used}벌을 걸 자리가 모자라요(옷 가구 ${hangsAfter}벌). 옷장·행거·옷걸이 스탠드를 그 방에 두고 저장해 주세요.`);
-    for (const it of state.items) {
-      const w = want.get(it.id);
-      if (w) stmts.push(db.prepare("UPDATE items SET place = 'room', x = ?, y = ?, flip = ?, wall = ?, stored_at = NULL, inside = NULL WHERE id = ?").bind(w.x, w.y, w.turn, w.wall, it.id));
-      else if (it.place === "room") {
-        const box = boxes.find((b) => b.free > 0 && b.id !== it.id);
-        if (!box) fail(409, "no_space", "바뀐 방에 넣어 둘 칸이 모자라요. 수납 가구를 더 두거나 물건을 팔아 주세요.");
-        box.free--;
-        stmts.push(db.prepare("UPDATE items SET place = 'storage', inside = ?, stored_at = ? WHERE id = ?").bind(box.id, t, it.id));
-      }
-    }
-    if (themes.includes(d.wallpaper) && themes.includes(d.floor))
-      stmts.push(db.prepare("UPDATE couples SET wallpaper = ?, floor = ? WHERE id = ?").bind(d.wallpaper, d.floor, couple.id));
-    if (stmts.length) await h.write(db, stmts);
-    // 방이 바뀌며 켜 둔 TV·음악이 빠지거나 들어오면 즐거움의 켜진 때도 맞춘다
-    await syncFun(db, couple.id, t);
-    h.notify(c, couple.id, "home", [{ k: "roomset", name: row.name }]);
-    return h.respondHome(c, couple.id, [{ delta: 0, reason: `방을 '${row.name}'에 맞췄어요` }]);
-  });
-
-  app.delete("/rooms/sets/:id", async (c) => {
-    const { couple } = await h.myHome(c);
-    await c.env.DB.prepare("DELETE FROM room_sets WHERE id = ? AND couple_id = ?").bind(c.req.param("id"), couple.id).run();
-    return c.json({ sets: await roomSets(c.env.DB, couple) });
   });
 
   // ── 시즌 패스 ───────────────────────────────────────────────

@@ -18,6 +18,35 @@ export function unproj(sx: number, sy: number): [number, number] {
   return [(a + b) / 2, (b - a) / 2];
 }
 
+/** 바닥에 선 상자 하나(방 좌표의 바닥 넓이 x0~x1·y0~y1, 높이 0~h): 누른 곳을 셈할 때의 물건 모양 */
+export interface Solid {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  h: number;
+}
+
+/**
+ * 화면의 점 (sx, sy) 로 누른 것이 물건의 어디인가(바닥 좌표): 그 점을 지나는 시선이 물건의 모양(상자 몇 개)에 처음 닿는 곳.
+ * 화면의 한 점에는 깊이가 다른 점들이 겹치니, 보는 사람 쪽에서 가장 먼저 닿는 면이 누른 면이다. 어느 상자에도 닿지 않으면
+ * 높이 z 에서 바닥 넓이 안으로. 둘이 쓰는 소파·침대에서 누른 쪽 자리를 고를 때 쓴다(src/life/spots.ts 의 spotsNear).
+ */
+export function tapPoint(sx: number, sy: number, solids: Solid[], floor: { x0: number; y0: number; x1: number; y1: number; z: number }): { x: number; y: number } {
+  // 시선 위의 점: s = x + y 를 따라 x = (a + s) / 2, y = (s − a) / 2, 높이 z = (s·TH/2 − sy) / UH. s 가 클수록 보는 사람 쪽.
+  const a = sx / (TW / 2);
+  const k = TH / 2;
+  let s = -Infinity;
+  for (const b of solids) {
+    const lo = Math.max(2 * b.x0 - a, 2 * b.y0 + a, sy / k);
+    const hi = Math.min(2 * b.x1 - a, 2 * b.y1 + a, (b.h * UH + sy) / k);
+    if (lo <= hi) s = Math.max(s, hi);
+  }
+  if (s === -Infinity) s = (floor.z * UH + sy) / k;
+  const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+  return { x: clamp((a + s) / 2, floor.x0, floor.x1), y: clamp((s - a) / 2, floor.y0, floor.y1) };
+}
+
 export const pts = (list: [number, number, number][]) => list.map(([x, y, z]) => proj(x, y, z).join(",")).join(" ");
 
 /** 바닥 평면에 그릴 때: 안에서는 (gx, gy) 단위로 그린다. */

@@ -9,10 +9,10 @@ import type { Emote, Guest, HomeView, LiveMessage, Me, Member, Plan } from "../.
 import { FEED_BELOW, WASH_BELOW } from "../../shared/goods";
 import { useLive } from "../lib/live";
 import { DEFAULT_LOOKS, DEFAULT_OUTFITS } from "../../shared/look";
-import { approachCells, buildWorld, type Spot } from "./spots";
+import { approachCells, buildWorld, spotsNear, type Spot } from "./spots";
 import { CARE_EMOTES, EMOTE_MS, Stage, type ActorSpec } from "./stage";
 import type { CareCond } from "./char";
-import { route, lengthOf } from "./path";
+import { route, lengthOf, type Pt } from "./path";
 
 /** 이만큼 둥지에 오지 않은 사람은 창가에서 기다린다 */
 const WAIT_AFTER = 3 * 86_400_000;
@@ -88,21 +88,39 @@ function useVisit(slug: string, enabled: boolean, onMsg: (m: LiveMessage) => voi
   return { guests, online, send };
 }
 
+/** 이웃(손님)은 남의 방에서 잠·옷장·물 주기·요리·간식을 하지 않는다(brain.ts 의 GUEST_SKIP) */
+const GUEST_SKIP = ["sleep", "dress", "water", "cook", "snack"];
+
+/** 다른 사람이 쓰거나 가는 곳이라 못 간다: 그 사람과, 자리면 그 자리(바닥이면 null), 그 사람이 벌써 닿았나 */
+export interface Busy {
+  busy: string;
+  spot: Spot | null;
+  arrived: boolean;
+}
+
 export interface Life {
   stage: Stage;
   /** 방이 그리는 사람들의 이름 */
   people: Record<string, { label: string; tag?: string }>;
   /** 지금 방에 있는 이 창의 사람(우리 둥지면 나, 이웃 둥지면 손님인 나) */
   mine: string | null;
-  /** 바닥의 점이 든 칸 가운데로(then 이 있으면 닿은 뒤에 한다) */
-  walk: (x: number, y: number, then?: () => void) => boolean;
-  /** 물건의 빈자리로 가서 그 일을(자리가 없으면 false) */
-  use: (itemId: string) => Spot | null;
   /**
-   * 물건 앞까지 걸어가서, 닿으면 then(켜고 끄기, 돌보기, 시트 열기). use 면 그 물건에 쓰는 빈자리가 있을 때 그 자리로 간다.
-   * 이미 앞에 있으면 바로 한다. 그 사이에 다른 곳을 누르면(계획이 바뀌면) then 은 하지 않는다. 갈 수 없으면 false.
+   * 바닥의 점이 든 칸 가운데로(then 이 있으면 닿은 뒤에 한다). 갈 수 없으면 false, 다른 사람이 서 있거나 그리 가는 칸이면 Busy.
    */
-  go: (itemId: string, then?: () => void, use?: boolean) => boolean;
+  walk: (x: number, y: number, then?: () => void) => true | false | Busy;
+  /**
+   * 물건의 자리로 가서 그 일을(앉기, 눕기 …). at(누른 곳, 방 좌표)이 있으면 그 곳에 가장 가까운 자리 - 둘이 쓰는 소파·침대는
+   * 누른 쪽 자리. 그 자리를 다른 사람이 쓰거나 그리 가고 있으면 Busy(다른 자리로 바꾸지 않는다), 자리가 없거나 갈 수 없으면 null.
+   * at 이 없으면(키보드) 빈자리부터.
+   */
+  use: (itemId: string, at?: Pt) => Spot | Busy | null;
+  /**
+   * 물건 앞까지 걸어가서, 닿으면 then(켜고 끄기, 돌보기, 시트 열기). use 면 그 물건에 쓰는 자리 가운데 누른 곳(at)에 가까운 빈자리로
+   * 간다(다른 사람이 쓰는 자리는 건너뛴다). 자리가 없으면 물건에 닿은 빈 칸으로: 앞쪽 칸을 먼저, 그다음 누른 곳에 가까운 칸,
+   * 그다음 가까운 길. 다른 사람이 선 칸은 빼고, 그런 칸밖에 없으면 Busy. 이미 앞에 있으면 바로 한다. 그 사이에 다른 곳을 누르면
+   * (계획이 바뀌면) then 은 하지 않는다. 갈 수 없으면 false.
+   */
+  go: (itemId: string, then?: () => void, use?: boolean, at?: Pt) => true | false | Busy;
   /** 몸짓: to 가 있으면 그 사람에게 다가가서 */
   emote: (e: Emote, to?: string) => void;
   /** 놀러 온 이웃들(우리 둥지) 또는 함께 놀러 와 있는 사람들(이웃 둥지) */
@@ -224,8 +242,18 @@ export function useLife(home: HomeView | null, me: Me): Life | null {
     [stage, mine],
   );
 
+  /** 그 자리나 바닥 점을 다른 사람이 쓰거나 그리 가고 있으면 Busy */
+  const busyAt = useCallback(
+    (to: Spot | Pt): Busy | null => {
+      if (!stage || !mine) return null;
+      const who = stage.holder(to, mine);
+      return who ? { busy: who, spot: "item" in to ? to : null, arrived: stage.arrived(who) } : null;
+    },
+    [stage, mine],
+  );
+
   const walk = useCallback(
-    (x: number, y: number, then?: () => void) => {
+    (x: number, y: number, then?: () => void): true | false | Busy => {
       clearTimeout(pending.current);
       if (!stage || !mine) return false;
       // 바닥 칸(마름모)의 가운데로: 걷는 길도 칸을 따라서만 간다(src/life/path.ts)
@@ -233,33 +261,51 @@ export function useLife(home: HomeView | null, me: Me): Life | null {
       const gx = Math.min(n - 1, Math.max(0, Math.floor(x)));
       const gy = Math.min(n - 1, Math.max(0, Math.floor(y)));
       if (!stage.world.walkable(gx, gy)) return false;
-      const plan = stage.command(mine, { x: gx + 0.5, y: gy + 0.5 });
+      const to = { x: gx + 0.5, y: gy + 0.5 };
+      const busy = busyAt(to);
+      if (busy) return busy;
+      const plan = stage.command(mine, to);
       if (!plan) return false;
       sendPlan(plan);
       after(plan, then);
       return true;
     },
-    [stage, mine, sendPlan, after],
+    [stage, mine, sendPlan, after, busyAt],
+  );
+
+  /** 그 물건에서 이 창의 사람이 쓸 수 있는 자리들(누른 곳이 있으면 가까운 차례) */
+  const spotsOf = useCallback(
+    (itemId: string, at?: Pt) => {
+      if (!stage) return [];
+      const spots = stage.world.spots.filter((s) => s.item === itemId && (owner || !GUEST_SKIP.includes(s.act)));
+      return at ? spotsNear(spots, at) : spots;
+    },
+    [stage, owner],
   );
 
   const use = useCallback(
-    (itemId: string) => {
+    (itemId: string, at?: Pt): Spot | Busy | null => {
       clearTimeout(pending.current);
       if (!stage || !mine) return null;
-      const guest = !owner;
-      const spots = stage.world.spots.filter((s) => s.item === itemId && (!guest || !["sleep", "dress", "water", "cook", "snack"].includes(s.act)));
-      // 지금 앉아 있는 자리면 그대로, 아니면 빈자리
+      const spots = spotsOf(itemId, at);
+      if (!spots.length) return null;
+      // 누른 곳의 자리(누른 곳을 모르면 빈자리부터). 이미 그 자리에 있으면 그대로.
+      const spot = at ? spots[0] : (spots.find((s) => !stage.holder(s, mine)) ?? spots[0]);
+      // 이미 그 자리에 있으면 그대로 - 스스로 앉은 자리라도 이제 손으로 시킨 것으로(곧 다른 데로 가지 않게)
       const seat = stage.seatOf(mine);
-      if (seat && spots.some((s) => s.item === seat.item && s.index === seat.index)) return seat;
-      const spot = spots.find((s) => stage.free(s, mine));
-      if (!spot) return null;
+      if (seat && seat.item === spot.item && seat.index === spot.index) {
+        sendPlan(stage.command(mine, seat));
+        return seat;
+      }
+      const busy = busyAt(spot);
+      if (busy) return busy;
       return sendPlan(stage.command(mine, spot)) ? spot : null;
     },
-    [stage, mine, owner, sendPlan],
+    [stage, mine, sendPlan, spotsOf, busyAt],
   );
 
   const go = useCallback(
-    (itemId: string, then?: () => void, useSpot = false) => {
+    (itemId: string, then?: () => void, useSpot = false, at?: Pt): true | false | Busy => {
       clearTimeout(pending.current);
       if (!stage || !mine) {
         then?.();
@@ -267,22 +313,27 @@ export function useLife(home: HomeView | null, me: Me): Life | null {
       }
       let plan: Plan | null = null;
       if (useSpot) {
+        const spots = spotsOf(itemId, at);
+        // 이미 그 물건의 자리(누른 곳이 있으면 누른 쪽 자리)에 있으면 바로 한다
         const seat = stage.seatOf(mine);
-        if (seat && seat.item === itemId) {
+        if (seat && seat.item === itemId && (!at || (spots[0] && spots[0].index === seat.index))) {
           then?.();
           return true;
         }
-        const spots = stage.world.spots.filter((s) => s.item === itemId && (owner || !["sleep", "dress", "water", "cook", "snack"].includes(s.act)));
-        const spot = spots.find((s) => stage.free(s, mine));
+        const spot = spots.find((s) => !stage.holder(s, mine));
         if (spot) plan = stage.command(mine, spot);
       }
       if (!plan) {
-        // 물건에 한 변이 닿은 빈 칸 가운데 앞쪽 칸을 먼저, 그 가운데 가장 가까운 곳
+        // 물건에 한 변이 닿은 빈 칸: 다른 사람이 선 칸은 빼고, 앞쪽 칸을 먼저, 그다음 누른 곳에 가까운 칸, 그다음 가까운 길
         const start = stage.walkStart(mine);
-        const best = approachCells(stage.world, itemId)
+        const cells = approachCells(stage.world, itemId);
+        const open = cells.filter((c) => !stage.holder(c.at, mine));
+        if (cells.length && !open.length) return busyAt(cells[0].at) ?? false;
+        const near = (c: { at: Pt }) => (at ? Math.round(Math.hypot(c.at.x - at.x, c.at.y - at.y) * 4) : 0);
+        const best = open
           .map((c) => ({ c, path: route(stage.world, start, c.at) }))
           .filter((x): x is { c: (typeof x)["c"]; path: NonNullable<(typeof x)["path"]> } => x.path !== null)
-          .sort((a, b) => Number(b.c.front) - Number(a.c.front) || lengthOf(a.path) - lengthOf(b.path))[0];
+          .sort((a, b) => Number(b.c.front) - Number(a.c.front) || near(a.c) - near(b.c) || lengthOf(a.path) - lengthOf(b.path))[0];
         if (!best) return false;
         plan = stage.command(mine, { x: best.c.at.x, y: best.c.at.y, face: best.c.face });
       }
@@ -291,7 +342,7 @@ export function useLife(home: HomeView | null, me: Me): Life | null {
       after(plan, then);
       return true;
     },
-    [stage, mine, owner, sendPlan, after],
+    [stage, mine, sendPlan, after, spotsOf, busyAt],
   );
 
   const emote = useCallback(

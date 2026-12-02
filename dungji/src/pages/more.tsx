@@ -1,9 +1,9 @@
-// 볼 사람·갖고 싶은 것·사는 길·남는 것의 판들: 찜, 별, 포장 선물 풀기, 살펴보기, 시즌 패스, 방 저장, 날씨 장수,
+// 볼 사람·갖고 싶은 것·사는 길·남는 것의 판들: 찜, 별, 포장 선물 풀기, 살펴보기, 시즌 패스, 날씨 장수,
 // 함께 키우는 동물, 몸짓·네컷 꾸밈 사기, 위젯, 생일. 둥지(Home.tsx)가 연다.
 
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { itemDef } from "../../shared/catalog";
-import type { HomeView, RoomSet, StarsView, WidgetView, Wishes } from "../../shared/api";
+import type { HomeView, StarsView, WidgetView, Wishes } from "../../shared/api";
 import {
   goodOf,
   MAX_PETS,
@@ -488,90 +488,6 @@ export function PassSheet({ home, actions, onClose }: { home: HomeView; actions:
         })}
       </ol>
       <p className="mt-3 text-aside text-dim">{paid ? "오른쪽 줄은 패스를 연 블라썸이 받아요. " : ""}달이 바뀌면 새 패스가 시작돼요.</p>
-    </Sheet>
-  );
-}
-
-// ── 방 통째로 저장하기 ──────────────────────────────────────────
-
-export function RoomSetsSheet({ home, actions, onClose }: { home: HomeView; actions: HomeActions; onClose: () => void }) {
-  const toast = useToast();
-  const confirm = useConfirm();
-  const [sets, setSets] = useState<RoomSet[] | null>(null);
-  const [name, setName] = useState("");
-  useEffect(() => {
-    get<{ sets: RoomSet[] }>("/rooms/sets")
-      .then((r) => setSets(r.sets))
-      .catch(() => setSets([]));
-  }, []);
-  return (
-    <Sheet open onClose={onClose} title="방 저장">
-      <p className="mb-3 text-ui text-dim">지금 방을 통째로 저장해 두고, 계절마다 갈아 끼워요. 저장한 방으로 바꾸면 그 방에 없던 물건은 바뀐 방의 수납 가구에 들어가요(칸이 모자라면 바꾸지 않아요).</p>
-      <form
-        className="flex gap-2"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          try {
-            const r = await post<{ sets: RoomSet[] }>("/rooms/sets", { name });
-            setSets(r.sets);
-            setName("");
-            toast.show("지금 방을 저장했어요");
-          } catch (err) {
-            toast.show(err instanceof ApiError ? err.message : "저장하지 못했어요.");
-          }
-        }}
-      >
-        <input className="field h-11" value={name} onChange={(e) => setName(e.target.value)} maxLength={12} placeholder="이름(예: 겨울 방)" aria-label="저장할 방 이름" />
-        <button type="submit" className="btn btn-approve h-11 shrink-0 px-4 text-ui" disabled={!name.trim()}>
-          저장
-        </button>
-      </form>
-      {!sets ? (
-        <p className="py-8 text-center text-body text-dim">불러오는 중</p>
-      ) : sets.length === 0 ? (
-        <p className="mt-4 rounded-xl bg-glass px-4 py-6 text-center text-body text-dim">저장한 방이 아직 없어요.</p>
-      ) : (
-        <ul className="mt-4 space-y-2">
-          {sets.map((s) => (
-            <li key={s.id} className="rounded-xl bg-glass p-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-body font-semibold">{s.name}</p>
-                  <p className="text-aside text-dim">
-                    물건 {s.room.items.length}개{s.missing ? ` · 이제 없는 물건 ${s.missing}개는 빠져요` : ""}
-                  </p>
-                </div>
-                <div className="flex shrink-0 gap-1.5">
-                  <button
-                    type="button"
-                    className="btn btn-approve h-11 min-h-0 px-3 text-ui"
-                    onClick={async () => {
-                      const ok = await confirm({ title: `'${s.name}'으로 바꿀까요?`, detail: "지금 방에서 그 방에 없던 물건은 수납 가구에 들어가요. 지금 방도 남기려면 먼저 저장해 두세요.", verb: "바꾸기" });
-                      if (ok && (await actions.act(`/rooms/sets/${s.id}/apply`))) onClose();
-                    }}
-                  >
-                    이 방으로
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-pill h-11 min-h-0 px-3 text-ui"
-                    aria-label={`${s.name} 지우기`}
-                    onClick={async () => {
-                      const ok = await confirm({ title: `'${s.name}'을 지울까요?`, detail: "저장해 둔 배치만 사라지고, 물건은 그대로예요.", verb: "지우기" });
-                      if (!ok) return;
-                      const r = await del<{ sets: RoomSet[] }>(`/rooms/sets/${s.id}`).catch(() => null);
-                      if (r) setSets(r.sets);
-                    }}
-                  >
-                    <Icon name="trash" className="size-4" />
-                  </button>
-                </div>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className="mt-3 text-aside text-dim">벽지·바닥도 함께 돌아가요(가진 것일 때). 지금 방 {home.items.filter((i) => i.place === "room").length}개 물건.</p>
     </Sheet>
   );
 }

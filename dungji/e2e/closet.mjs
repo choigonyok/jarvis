@@ -1,6 +1,6 @@
 // 옷 자리(shared/storage.ts 의 hangs·closetOf, worker 의 closetFor) API 시험: 방에 놓인 옷 가구(옷장 12·행거 8·옷걸이 스탠드 4벌)
 // 만큼만 둘이 옷을 가진다. 다 차면 사기·선물·짝 옷·패스의 옷을 받지 못하고, 색은 옷이 아니라 상관없고, 가는 중인 상자도 세며,
-// 옷이 걸려 있는 옷 가구는 넣어 두거나 그 가구가 없는 방으로 바꾸지 못한다.
+// 옷이 걸려 있는 옷 가구는 넣어 두지 못한다.
 //
 //   node --experimental-sqlite e2e/closet.mjs [http://127.0.0.1:8788] [.wrangler-test]
 
@@ -65,8 +65,6 @@ const home = async () => (await sky.get(`/homes/${slug}`)).home;
 // ── 처음: 옷걸이 스탠드 하나(4벌) ──
 let cl = await closet();
 check("처음 블라썸의 옷 자리: 옷걸이 스탠드 4벌, 옷 0벌", cl.hangs === 4 && cl.used === 0, cl);
-const setSmall = (await sky.post("/rooms/sets", { name: "옷걸이만" })).set ?? (await sky.get("/rooms/sets")).sets?.[0];
-check("옷걸이만 있는 방을 저장해 둔다", Boolean(setSmall?.id), setSmall);
 
 // ── 다 차면 못 산다(색은 옷이 아니다) ──
 for (const key of ["hat_cap", "hat_ribbon", "hat_beret", "hat_beanie"]) {
@@ -123,8 +121,6 @@ check("자리가 하나 남으면 짝 옷(두 벌)은 사지 못한다", r.statu
 // ── 옷이 걸린 옷 가구는 치우지 못한다 ──
 r = await sky.post(`/items/${rack.id}/store`, {});
 check("행거를 치우면 남는 자리(4벌)가 옷(11벌)보다 적어 넣어 두지 못한다", r.status === 409 && r.error === "closet_in_use" && r.message.includes("11벌"), r);
-r = await sky.post(`/rooms/sets/${setSmall.id}/apply`);
-check("옷걸이만 있던 방으로는 바꾸지 못한다(옷 11벌 > 4벌)", r.status === 409 && r.error === "closet_in_use", r);
 
 // ── 패스의 시즌 옷(12·1·2월 프리미엄 10단계): 자리가 없으면 받지 못하고 칸은 남는다 ──
 const month = Number(new Date(Date.now() + 9 * 3_600_000).toISOString().slice(5, 7));

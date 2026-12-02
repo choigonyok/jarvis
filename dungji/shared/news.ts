@@ -34,7 +34,6 @@ export type Act =
   /** 냉장고의 음식을 식탁 접시에 차렸다(self: 내 접시, 아니면 상대 접시 - 알림을 받는 사람이 그 상대다) */
   | { k: "serve"; name: string; self: boolean }
   | { k: "pass" }
-  | { k: "roomset"; name: string }
   | { k: "unlock"; name: string };
 
 /** 눈앞에서 보이는 일: 상대가 둥지를 보고 있을 때는 한 줄로 띄우지 않는다(옮기는 대로 방이 바뀐다). */
@@ -90,8 +89,6 @@ export function phrases(acts: Act[], today: string): string[] {
   const pets = only(acts, "pet").map((a) => a.name);
   if (pets.length) said.push(`${object(pets[0])} 데려왔어요`);
   if (only(acts, "pass").length) said.push("이달의 시즌 패스를 열었어요");
-  const sets = only(acts, "roomset").map((a) => a.name);
-  if (sets.length) said.push(`방을 ${toward(sets.at(-1)!)} 바꿨어요`);
   const unlocked = only(acts, "unlock").map((a) => a.name);
   if (unlocked.length) said.push(things(unlocked, "샀어요"));
   const diaries = only(acts, "diary");

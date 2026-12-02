@@ -13,13 +13,13 @@ import { drawDirt, drawItem, drawItemSplit, drawWall, type DrawCtx } from "./art
 import { isOn, toggleOf } from "../../shared/toggles";
 import { ActorNode } from "../life/Actor";
 import { DRAWN } from "../life/char";
-import { occupantBounds, type Spot } from "../life/spots";
+import { occupantBounds, tapShape, type Spot } from "../life/spots";
 import { COLORS } from "../../shared/look";
 import type { Stage } from "../life/stage";
 import { PeddlerStall, PresentBox } from "./extras";
 import { actorBox, bodyBox, planGhosts, screenBox, screenHull, touches, type Ghost, type Layer, type Paint, type Pt } from "./ghosts";
 import { HOLD_MS, holdSlop } from "./hold";
-import { Flat, FLOOR_FRAME, leftWallFrame, proj, pts, RIGHT_WALL_FRAME, roomBox, shade, unproj, WALL_H } from "./iso";
+import { Flat, FLOOR_FRAME, leftWallFrame, proj, pts, RIGHT_WALL_FRAME, roomBox, shade, tapPoint, TW, unproj, WALL_H } from "./iso";
 import { asTurn, type Turn } from "./model";
 import type { Phase } from "../lib/time";
 
@@ -40,7 +40,8 @@ interface Props {
   onSelect?: (id: string | null) => void;
   onMove?: (item: ItemView, to: MoveTo) => void;
   onDirt?: (id: string) => void;
-  onItem?: (item: ItemView) => void;
+  /** 꾸미기 밖에서 물건을 눌렀다. at: 누른 곳의 방 좌표(tapPoint - 둘이 쓰는 가구의 누른 쪽 자리), 키보드로 고르면 없다 */
+  onItem?: (item: ItemView, at?: { x: number; y: number }) => void;
   /** 꾸미기 밖에서 물건을 길게 눌렀다: 그 물건을 고른 채 꾸미기로(손가락은 계속 그 물건을 끈다) */
   onLift?: (id: string) => void;
   /** 다른 물건과 겹치는 자리에 놓으려 했다(물건은 제자리로) */
@@ -643,13 +644,36 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
         key={(ghost ? "ghost-" : "") + e.item.id}
         className={`${ghost ? "room-ghost" : isSel ? "room-selected" : editing ? "room-editable" : onItem || rug ? "room-tappable" : ""}${e.item.id === "trial" ? " room-trial" : ""}` || undefined}
         onPointerDown={ghost ? undefined : (ev) => onItemDown(ev, e.item)}
-        onClick={ghost || editing ? undefined : rug ? (ev) => floorTap(ev) : () => onItem?.(e.item)}
+        onClick={ghost || editing ? undefined : rug ? (ev) => floorTap(ev) : (ev) => onItem?.(e.item, itemTap(ev, e.item, e))}
         {...(ghost ? {} : itemA11y(e.item))}
       >
         {art}
       </g>
     );
   };
+
+  /**
+   * 물건을 누른 곳(방 좌표): 바닥 물건은 그 모양(tapShape)에 시선이 처음 닿는 곳(tapPoint), 벽 장식은 그 벽을 따라 어디
+   * (오른쪽 벽은 x, 왼쪽 벽은 y).
+   * 키보드가 낸 누르기(detail 0)는 누른 곳이 없다.
+   */
+  function itemTap(ev: React.MouseEvent, item: ItemView, e?: FloorEntry): { x: number; y: number } | undefined {
+    const svg = svgRef.current;
+    const ctm = svg?.getScreenCTM();
+    const def = itemDef(item.key);
+    if (!svg || !ctm || !def || ev.detail === 0) return undefined;
+    const pt = svg.createSVGPoint();
+    pt.x = ev.clientX;
+    pt.y = ev.clientY;
+    const q = pt.matrixTransform(ctm.inverse());
+    if (def.kind === "wall") {
+      // 오른쪽 벽(y = 0)의 점은 화면 x 가 x·TW/2, 왼쪽 벽(x = 0)의 점은 −y·TW/2
+      const u = q.x / (TW / 2);
+      return item.wall === "left" ? { x: 0, y: clamp(-u, 0, size) } : { x: clamp(u, 0, size), y: 0 };
+    }
+    const shape = tapShape(item.key, e?.x ?? item.x, e?.y ?? item.y, e?.turn ?? item.turn, def.h);
+    return shape ? tapPoint(q.x, q.y, shape.solids, shape.floor) : undefined;
+  }
 
   /** 꾸미기 밖에서 바닥을 눌렀다: 그 자리(방 좌표)로 */
   function floorTap(ev: React.MouseEvent) {
@@ -879,7 +903,7 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
             key={i.id}
             className={editing ? "room-editable" : onItem ? "room-tappable" : undefined}
             onPointerDown={(ev) => onItemDown(ev, i)}
-            onClick={editing ? undefined : () => onItem?.(i)}
+            onClick={editing ? undefined : (ev) => onItem?.(i, itemTap(ev, i))}
             {...itemA11y(i)}
           >
             {/* 벽 면의 좌표는 안쪽 g 에: 누르는 g 에 걸면 그 위의 포커스 표시가 벽 면의 배율만큼 커진다 */}

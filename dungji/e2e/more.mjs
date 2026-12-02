@@ -1,5 +1,5 @@
 // 볼 사람·갖고 싶은 것·사는 길·남는 것의 API 시험: 별, 생일, 찜, 시즌 물건, 포장 선물과 꼬리표, 둥지가 가진 것(몸짓·네컷),
-// 각인, 시즌 패스, 방 통째로 저장, 날씨 장수, 함께 키우는 동물, 캐릭터 돌보기(밥·씻기기, 도시락), 즐거움(TV·음악), 물건 켜고 끄기, 위젯, 주제 집들이(투표·정산).
+// 각인, 시즌 패스, 날씨 장수, 함께 키우는 동물, 캐릭터 돌보기(밥·씻기기, 도시락), 즐거움(TV·음악), 물건 켜고 끄기, 위젯, 주제 집들이(투표·정산).
 // 별 충전은 결제가 붙기 전이라 로컬 D1 파일에 별을 넣어 시험한다. 날씨·패스 점수·지난주 출품작도 파일을 고쳐 앞당긴다.
 //
 //   node --experimental-sqlite e2e/more.mjs [http://127.0.0.1:8788] [.wrangler-test]
@@ -176,20 +176,11 @@ check(
 r = await sky.post("/pass/claim", { slot: "p3" });
 check("3단계 아래 줄: 이달의 시즌 물건", r.status === 200 && r.rewards.some((x) => x.reason.includes("받았어요")), r.rewards);
 
-// ── 방 통째로 저장하기 ──
-r = await sky.post("/rooms/sets", { name: "겨울 방" });
-check("지금 방을 저장한다", r.status === 200 && r.sets[0].name === "겨울 방" && r.sets[0].room.items.length > 3, r);
-const setId = r.sets[0].id;
+// ── 필수 가구, 방 저장은 없다 ──
 const bed = (await home()).items.find((i) => i.key === "bed_wood");
 check("방의 하나뿐인 침대는 넣어 두지 못한다(필수 가구)", (await sky.post(`/items/${bed.id}/store`)).error === "essential");
-// 침대를 치운 옛 방처럼(필수 가구 전): 저장한 방으로 바꾸면 돌아오는지 본다
-sql("UPDATE items SET place = 'storage', stored_at = ?, inside = NULL WHERE id = ?", Date.now(), bed.id);
-check("(준비) 침대를 넣어 두기", (await home()).items.find((i) => i.id === bed.id).place === "storage");
-r = await sky.post(`/rooms/sets/${setId}/apply`);
-const bedBack = r.home?.items.find((i) => i.id === bed.id);
-check("저장한 방으로 바꾸면 그 자리로 돌아온다", r.status === 200 && bedBack.place === "room" && bedBack.x === bed.x && bedBack.y === bed.y, bedBack);
-r = await sky.del(`/rooms/sets/${setId}`);
-check("저장한 방을 지운다", r.status === 200 && r.sets.length === 0, r);
+r = await sky.post("/rooms/sets", { name: "겨울 방" });
+check("방 저장은 없앴다(그런 주소가 없다)", r.status === 404 && r.error === "not_found", r);
 
 // ── 날씨 장수 ──
 await sky.patch("/home", { place: "seoul" });

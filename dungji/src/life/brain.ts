@@ -4,11 +4,13 @@
 //
 // 할 일은 시각(밤에는 잠, 끼니때는 밥), 이어 하기(자던 사람은 계속 잔다), 짝(상대가 소파 한쪽에 앉았으면 다른 쪽에),
 // 기다림(며칠째 둥지에 오지 않은 사람은 창가에서 기다린다)으로 무게를 준다. 둘이 쓰는 침대에서는 저마다 제 자리에 눕는다.
+// 한 칸 안에서 사람들은 서로 다른 곳에 있다: 앞사람이 고른 자리와 선 칸(그 둘레, spots.ts 의 Place), 그리고 손으로 시킨
+// 계획(held - 그 칸이 시작할 때 이어지고 있던 계획)이 차지한 곳은 고르지 않는다.
 
 import { seeded } from "../../shared/rules";
 import type { Pt } from "./path";
 import { route } from "./path";
-import { spotKey, type Activity, type Spot, type World } from "./spots";
+import { cellsAround, placeOfPoint, placeOfSpot, spotKey, type Activity, type Place, type Spot, type World } from "./spots";
 
 /** 할 일 하나의 길이 */
 export const SLOT = 20_000;
@@ -94,6 +96,9 @@ function pick<T>(rnd: () => number, list: { w: number; v: T }[]): T | null {
   return list[list.length - 1].v;
 }
 
+/** 고른 일이 차지하는 곳: 물건 위 자리면 그 자리만, 서는 일이면 선 칸들도(spots.ts 의 Place) */
+export const placeOfMind = (m: Mind): Place => (m.spot ? placeOfSpot(m.spot) : m.cell ? placeOfPoint(m.cell) : { spots: [], cells: [] });
+
 export class Brain {
   private memo = new Map<number, Map<string, Mind>>();
 
@@ -103,7 +108,17 @@ export class Brain {
     readonly who: Who[],
     /** 물이 모자란 화분(물건 id) */
     readonly thirsty: Set<string>,
+    /**
+     * 그 칸이 시작할 때 손으로 시킨 계획이 이어지고 있는 사람들과 그 계획의 자리(src/life/stage.ts 의 heldAt): 그 사람은
+     * 스스로 고르지 않고 그 자리에 있는 것으로 치고, 다른 사람은 그 곳을 피한다. 어느 창이든 받은 계획이 같으면 답이 같다.
+     */
+    readonly held: (n: number) => Map<string, Mind> = () => new Map(),
   ) {}
+
+  /** 칸 n 부터의 답을 잊는다(새 계획이 그 칸부터 자리를 차지한다) */
+  forget(from: number) {
+    for (const n of [...this.memo.keys()]) if (n >= from) this.memo.delete(n);
+  }
 
   /** 그 칸에서 그 사람이 고른 일 */
   mind(id: string, slot: number): Mind | null {
@@ -117,10 +132,25 @@ export class Brain {
     const prev = ((n % BLOCK) + BLOCK) % BLOCK === 0 ? null : this.slot(n - 1);
     const out = new Map<string, Mind>();
     const taken = new Map<string, string>();
+    const cells = new Set<string>();
+    const hold = (id: string, m: Mind) => {
+      const c = placeOfMind(m);
+      for (const k of c.spots) taken.set(k, id);
+      for (const k of c.cells) cells.add(k);
+    };
+    // 손으로 시킨 계획이 이어지는 사람이 먼저 그 자리를 차지한다(동물은 칸을 나누지 않는다)
+    const held = this.held(n);
     for (const w of this.who) {
-      const m = this.choose(w, n, prev?.get(w.id) ?? null, taken, out);
+      const m = w.pet ? undefined : held.get(w.id);
+      if (!m) continue;
       out.set(w.id, m);
-      if (m.spot) taken.set(spotKey(m.spot), w.id);
+      hold(w.id, m);
+    }
+    for (const w of this.who) {
+      if (out.has(w.id)) continue;
+      const m = this.choose(w, n, prev?.get(w.id) ?? null, taken, out, cells);
+      out.set(w.id, m);
+      if (!w.pet) hold(w.id, m);
     }
     this.memo.set(n, out);
     if (this.memo.size > 64) this.memo.delete(this.memo.keys().next().value!);
@@ -138,7 +168,7 @@ export class Brain {
     return beds[me % beds.length] === s ? "own" : "other";
   }
 
-  private choose(w: Who, n: number, prev: Mind | null, taken: Map<string, string>, others: Map<string, Mind>): Mind {
+  private choose(w: Who, n: number, prev: Mind | null, taken: Map<string, string>, others: Map<string, Mind>, cells: Set<string>): Mind {
     const rnd = seeded(`${this.homeId}:${w.id}:${n}`);
     const h = hourOf(n * SLOT);
     if (w.pet) return this.petMind(w.pet, rnd, h, prev, others);
@@ -151,6 +181,8 @@ export class Brain {
       if (w.awake && s.act === "sleep") continue;
       const key = spotKey(s);
       if (taken.has(key)) continue;
+      // 물건 앞에 서서 하는 일은 그 칸에 다른 사람이 서 있으면 못 한다
+      if (!s.inside && cellsAround(s.at).some((c) => cells.has(c))) continue;
       let wt = weight(s.act, h, this.thirsty.has(s.item));
       // 둘이 쓰는 침대: 제 자리가 비어 있으면 그 자리에만 눕는다(침대 하나에 자러 갈 무게는 그대로, 제 자리에 모은다)
       const bed = this.ownBed(w, s);
@@ -165,13 +197,16 @@ export class Brain {
       if (w.waiting) wt *= s.act === "look" && s.key.includes("window") ? 30 : 0.25;
       if (wt > 0) options.push({ w: wt, v: { spot: s, cell: null, act: s.act } });
     }
-    const cells = this.freeCells();
-    if (cells.length) {
-      const cell = cells[Math.floor(rnd() * cells.length)];
+    // 빈칸 거닐기: 다른 사람이 선 칸은 빼고
+    const all = this.freeCells();
+    const open = all.filter((c) => !cells.has(`${Math.floor(c.x)},${Math.floor(c.y)}`));
+    if (open.length) {
+      const cell = open[Math.floor(rnd() * open.length)];
       options.push({ w: w.waiting ? 0.6 : 1.6, v: { spot: null, cell, act: w.waiting ? "wait" : "wander" } });
     }
-    if (prev && !prev.spot && prev.cell) options.push({ w: 0.7, v: { spot: null, cell: prev.cell, act: w.waiting ? "wait" : "idle" } });
-    return pick(rnd, options) ?? { spot: null, cell: cells[0] ?? { x: 0.5, y: 0.5 }, act: "idle" };
+    if (prev && !prev.spot && prev.cell && !cellsAround(prev.cell).some((c) => cells.has(c)))
+      options.push({ w: 0.7, v: { spot: null, cell: prev.cell, act: w.waiting ? "wait" : "idle" } });
+    return pick(rnd, options) ?? { spot: null, cell: open[0] ?? all[0] ?? { x: 0.5, y: 0.5 }, act: "idle" };
   }
 
   /** 동물: 밤(밤 10시~아침 7시)과 낮잠 때는 제집 앞 칸에서 자고, 아니면 빈칸을 돌아다니거나 가끔 사람 곁에 간다 */

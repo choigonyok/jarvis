@@ -107,15 +107,6 @@ export interface Wishes {
   partnerName: string | null;
 }
 
-export interface RoomSet {
-  id: string;
-  name: string;
-  at: number;
-  room: RoomSnapshot;
-  /** 저장한 뒤 팔거나 선물해 이제 없는 물건 수 */
-  missing: number;
-}
-
 export interface StarsView {
   stars: number;
   packs: StarPack[];

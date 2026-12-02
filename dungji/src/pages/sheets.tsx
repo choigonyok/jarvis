@@ -1111,7 +1111,6 @@ export function SettingsSheet({
           <ul className="divide-y divide-edge-soft overflow-hidden rounded-xl bg-glass">
             {(
               [
-                ["roomsets", "layers", "방 저장", "지금 방을 저장해 두고 계절마다 바꿔요"],
                 ["widget", "phoneWidget", "홈 화면 위젯", "폰 홈 화면에 우리 방을 띄워요(아이폰은 Scriptable 앱)"],
               ] as const
             ).map(([kind, icon, label, line]) => (

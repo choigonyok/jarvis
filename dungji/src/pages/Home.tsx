@@ -17,7 +17,8 @@ import { josa } from "../lib/josa";
 import { Room, type MoveTo } from "../room/Room";
 import { proj, roomBox } from "../room/iso";
 import { RoomZoom } from "../room/zoom";
-import { useLife } from "../life/useLife";
+import { useLife, type Busy } from "../life/useLife";
+import type { Pt } from "../life/path";
 import { SKY_NAME } from "../../shared/places";
 import { ActorMenu, VisitActions, type MenuAction } from "./life";
 import { ChronicleSheet, LeaveSheet, PhotoSheet, SendGiftSheet, WardrobeSheet } from "./nest-sheets";
@@ -27,7 +28,7 @@ import { CHAR_Z, setRoomSky, situationNow } from "../life/sprite";
 import { uploadRoomImage } from "../lib/snap";
 import { BoothSheet } from "./booth";
 import { ContestSheet } from "./contest";
-import { InspectSheet, OpenedSheet, PassSheet, PeddlerSheet, PetsSheet, RoomSetsSheet, UnlockSheet, WidgetSheet, type Opened } from "./more";
+import { InspectSheet, OpenedSheet, PassSheet, PeddlerSheet, PetsSheet, UnlockSheet, WidgetSheet, type Opened } from "./more";
 import { DiaryPanel } from "./Diary";
 import { GuestbookPanel } from "./Guestbook";
 import { NeighborsTab, type NeighborsView } from "./Neighbors";
@@ -59,7 +60,6 @@ type SheetState =
   | { kind: "leave" }
   | { kind: "unlock"; key: string }
   | { kind: "pass" }
-  | { kind: "roomsets" }
   | { kind: "peddler" }
   | { kind: "pets"; focus?: string }
   | { kind: "widget" }
@@ -529,13 +529,32 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
       setHome((h) => h && { ...h, dirt: h.dirt.filter((d) => d.id !== id) });
       void act(`/homes/${encodeURIComponent(slug)}/dirt/${id}/clean`);
     };
-    if (!life?.walk(spot.x + 0.5, spot.y + 0.5, sweep)) sweep();
+    // 그 칸에 다른 사람이 서 있으면(겹쳐 서지 않는다) 그 자리에서 치운다
+    if (life?.walk(spot.x + 0.5, spot.y + 0.5, sweep) !== true) sweep();
   }
 
-  /** 내 사람이 그 물건 앞까지 걸어간 뒤에 한다(use 면 그 물건에 쓰는 빈자리로). 갈 길이 없으면 알린다. */
-  function goTo(item: ItemView, then: () => void, use = false) {
+  /**
+   * 다른 사람이 쓰거나 가는 곳이라 못 갈 때의 말: '바다가 누워 있는 자리예요', '바다가 앉아 있는 자리예요',
+   * '바다가 서 있는 곳이에요', '바다가 가고 있는 자리예요'
+   */
+  function busyLine(b: Busy) {
+    const who = josa(life?.stage.specOf(b.busy)?.name || "상대", "이", "가");
+    const where = b.spot ? "자리" : "곳";
+    if (!b.arrived) return `${who} 가고 있는 ${where}예요`;
+    const seat = b.spot ? life?.stage.seatOf(b.busy) : null;
+    if (b.spot && seat && seat.item === b.spot.item && seat.index === b.spot.index) return `${who} ${seat.act === "sleep" ? "누워" : "앉아"} 있는 자리예요`;
+    return b.spot ? `${who} 쓰고 있는 자리예요` : `${who} 서 있는 곳이에요`;
+  }
+
+  /**
+   * 내 사람이 그 물건 앞까지 걸어간 뒤에 한다(use 면 그 물건에 쓰는 빈자리로, at 은 누른 곳 - 누른 쪽 자리와 칸부터).
+   * 갈 길이 없거나, 다른 사람이 그 앞을 다 차지하고 있으면 알린다.
+   */
+  function goTo(item: ItemView, then: () => void, use = false, at?: Pt) {
     if (!life) return then();
-    if (!life.go(item.id, then, use)) toast.show(`${josa(itemDef(item.key)?.name ?? "물건", "이", "가")} 있는 곳까지 갈 길이 없어요`);
+    const r = life.go(item.id, then, use, at);
+    if (r === true) return;
+    toast.show(r ? busyLine(r) : `${josa(itemDef(item.key)?.name ?? "물건", "이", "가")} 있는 곳까지 갈 길이 없어요`);
   }
 
   /** 식탁의 그 사람 접시를 먹는다(나면 먹고, 상대면 먹인다 - 내 사람이 상대 곁에 간다) */
@@ -566,7 +585,8 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
     });
   }
 
-  function tapItem(item: ItemView) {
+  /** 방의 물건을 눌렀다(at: 누른 곳의 방 좌표 - src/room/iso.tsx 의 tapPoint, 키보드면 없다) */
+  function tapItem(item: ItemView, at?: Pt) {
     const def = itemDef(item.key);
     if (!def || !home) return;
     // 우편함: 선물이 와 있으면 선물함, 아니면 방명록(앞까지 걸어간 뒤에)
@@ -579,53 +599,64 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
           else setTab("guestbook");
         },
         true,
+        at,
       );
       return;
     }
     if (item.key === "wall_photo" && owner) {
-      goTo(item, () => setSheet({ kind: "photo", id: item.id }), true);
+      goTo(item, () => setSheet({ kind: "photo", id: item.id }), true, at);
       return;
     }
     if (owner && (def.kind === "plant" || def.kind === "tank")) {
-      goTo(item, () => setSheet({ kind: "care", id: item.id }), true);
+      goTo(item, () => setSheet({ kind: "care", id: item.id }), true, at);
       return;
     }
     // 끼니를 차리는 식탁: 내 접시가 있으면 가서 먹는다(shared/meals.ts)
     if (owner && MEAL_TABLES.includes(item.key)) {
-      goTo(item, atTable);
+      goTo(item, atTable, false, at);
       return;
     }
     // 수납 가구: 그 안에 넣어 둔 물건. 옷장·옷걸이: 옷 갈아입기. 내 사람이 그 앞까지 간 뒤에 연다.
     if (owner && holdsOf(item.key) > 0) {
-      goTo(item, () => setSheet({ kind: "box", id: item.id }), true);
+      goTo(item, () => setSheet({ kind: "box", id: item.id }), true, at);
       return;
     }
     if (owner && isDressing(item.key)) {
-      goTo(item, () => setSheet({ kind: "wardrobe" }), true);
+      goTo(item, () => setSheet({ kind: "wardrobe" }), true, at);
       return;
     }
     // 냉장고: 그 앞에 서서 문을 열고 안에 든 음식(남은 끼니·도시락)을 본다. 시트가 떠 있는 동안 문이 열려 있다(src/pages/fridge.tsx).
     if (owner && foodOf(item.key) > 0) {
-      goTo(item, () => setSheet({ kind: "fridge", id: item.id }));
+      goTo(item, () => setSheet({ kind: "fridge", id: item.id }), false, at);
       return;
     }
     // 켜고 끄는 물건(TV, 스탠드, 레코드, 간식 상자 …, shared/toggles.ts): 내 사람이 그 앞까지 걸어간 뒤에 켜거나 끈다.
-    // 켤 때는 그 물건에 쓰는 자리가 있으면 그 자리로 가서 켠다(TV 보기, 책 읽기).
+    // 켤 때는 그 물건에 쓰는 자리가 있으면 그 자리로 가서 켠다(TV 보기, 책 읽기 - 누른 쪽 자리부터, 다른 사람이 쓰는 자리는 건너뛰고).
     if (owner && toggleOf(item.key)) {
       const next = !isOn(item.key, item.on, phaseOf(now) === "night");
-      goTo(item, () => toggleItem(item.id, next), next);
+      goTo(item, () => toggleItem(item.id, next), next, at);
       return;
     }
     // 창: 창가까지 가서 창밖 날씨를 말한다
     if (item.key.includes("window") && home.weather && life?.stage.world.spots.some((s) => s.item === item.id)) {
       const w = home.weather;
-      goTo(item, () => toast.show(`${w.place} ${w.temp}° ${SKY_NAME[w.sky]}`), true);
+      goTo(item, () => toast.show(`${w.place} ${w.temp}° ${SKY_NAME[w.sky]}`), true, at);
       return;
     }
-    // 사람이 쓸 수 있는 물건(앉기, 눕기…)이면 내 사람이 그리로 간다. 이웃 방이면 그 물건의 카드도 띄운다.
-    const spot = life?.use(item.id);
+    // 사람이 쓸 수 있는 물건(앉기, 눕기…)이면 내 사람이 누른 쪽 자리로 간다. 그 자리를 다른 사람이 쓰고 있으면 알린다.
+    // 이웃 방이면 그 물건의 카드도 띄운다.
+    const spot = life?.use(item.id, at);
+    if (spot && "busy" in spot) {
+      toast.show(busyLine(spot));
+      return;
+    }
     if (spot) {
       if (!owner) inspectItem(item);
+      return;
+    }
+    // 쓰는 자리는 있는데 그 자리(누른 쪽)까지 갈 길이 없다
+    if (owner && life?.stage.world.spots.some((s) => s.item === item.id)) {
+      toast.show(`${josa(def.name, "이", "가")} 있는 곳까지 갈 길이 없어요`);
       return;
     }
     if (owner) {
@@ -1022,7 +1053,10 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
                   stage={life?.stage}
                   people={people}
                   onActor={(id, at) => setMenu({ id, ...at })}
-                  onFloor={(x, y) => void life?.walk(x, y)}
+                  onFloor={(x, y) => {
+                    const r = life?.walk(x, y);
+                    if (r && r !== true) toast.show(busyLine(r));
+                  }}
                   mailFlag={owner && ((home.gifts ?? 0) > 0 || fresh("guestbook"))}
                   onTrace={(id) => {
                     const tr = home.traces.find((t) => t.id === id);
@@ -1142,7 +1176,8 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
             void load();
             // 옷장·행거·화장대가 있으면 그 앞에 가서 한 바퀴 돈다. 없으면 그 자리에서 기뻐한다.
             const dress = life?.stage.world.spots.find((s) => s.act === "dress");
-            if (!dress || !life?.use(dress.item)) life?.emote("heart");
+            const went = dress ? life?.use(dress.item) : null;
+            if (!went || "busy" in went) life?.emote("heart");
           }}
         />
       )}
@@ -1152,7 +1187,6 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
       {sheet?.kind === "leave" && <LeaveSheet home={home} me={me} onMe={onMe} onClose={() => setSheet(null)} />}
       {sheet?.kind === "unlock" && <UnlockSheet k={sheet.key} home={home} actions={actions} onClose={() => setSheet(null)} />}
       {sheet?.kind === "pass" && <PassSheet home={home} actions={actions} onClose={() => setSheet(null)} />}
-      {sheet?.kind === "roomsets" && <RoomSetsSheet home={home} actions={actions} onClose={() => setSheet(null)} />}
       {sheet?.kind === "peddler" && <PeddlerSheet home={home} actions={actions} onClose={() => setSheet(null)} />}
       {sheet?.kind === "pets" && <PetsSheet home={home} actions={actions} focus={sheet.focus} onClose={() => setSheet(null)} />}
       {sheet?.kind === "widget" && <WidgetSheet onUpload={uploadRoom} onClose={() => setSheet(null)} />}

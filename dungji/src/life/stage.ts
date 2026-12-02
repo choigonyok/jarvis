@@ -8,14 +8,18 @@
 // 몸짓(안기, 하이파이브, 콕 찌르기, 손 흔들기, 동물 돌보기)은 그 위에 잠깐 겹친다.
 //
 // 화면은 한 프레임마다 view() 를 읽는다. 방(Room)은 사람이 앉은 물건이나 반 칸 자리가 바뀔 때만 다시 그린다(layout).
+//
+// 사람들은 겹치지 않는다: 다른 사람이 쓰거나 가는 자리, 서 있거나 가서 설 칸(spots.ts 의 Place)으로는 손으로 시키지 못하고
+// (holder - 화면이 먼저 묻는다), 스스로 지내는 사람은 그 칸이 시작할 때 이어지는 계획의 자리를 피한다(heldAt → Brain).
+// 둘이 거의 같이 같은 곳을 시켰으면 먼저 시킨 쪽이 든다(beaten).
 
 import type { Emote, Plan } from "../../shared/api";
 import { proj } from "../../shared/iso";
 import { coupleLook, outfitNow, pairDone, type Look } from "../../shared/look";
-import { Brain, SLOT, standOf, type Mind } from "./brain";
+import { Brain, placeOfMind, SLOT, standOf, type Mind } from "./brain";
 import { DRAWN, type Bubble, type CareCond, type CharView, type PetLook, type Pose } from "./char";
 import { along, lengthOf, route, type Pt } from "./path";
-import { spotKey, type Spot, type World } from "./spots";
+import { clash, placeOfPoint, placeOfSpot, spotKey, type Place, type Spot, type World } from "./spots";
 import { preloadSprites, situationNow } from "./sprite";
 
 export interface ActorSpec {
@@ -47,6 +51,8 @@ export const CARE_EMOTES = new Set<Emote>(["feed", "wash", "play"]);
 /** 잠의 처음·끝을 셀 때 잇는 깬 틈(밤에도 잠깐씩 뒤척이다 다시 잔다), 앞뒤로 훑는 길이 */
 const SLEEP_GAP = 5 * 60_000;
 const SLEEP_LOOK = 16 * 3_600_000;
+/** 사람마다 기억해 두는 계획 수(지난 칸들이 그때의 계획을 본다) */
+const HISTORY = 6;
 
 /** 둘이 하는 몸짓(산 둥지만): 시작한 때부터의 시각만으로 둘의 자리·자세가 정해진다 */
 const MOTIONS = new Set<Emote>(["hands", "piggyback", "lap"]);
@@ -85,6 +91,8 @@ interface Shown {
 interface Actor {
   spec: ActorSpec;
   plan: Plan | null;
+  /** 받은 계획들(시각 차례, 마지막이 plan): 지난 칸이 그때 이어지던 계획을 그대로 보게(heldAt) */
+  history: Plan[];
   leg: Leg | null;
   /** 최근 구간 몇 개(몸짓 동안 멈춘 때와 지금을 번갈아 읽어도 길을 다시 찾지 않게) */
   legs: Map<string, Leg>;
@@ -151,7 +159,7 @@ export class Stage {
     thirsty: Set<string>,
   ) {
     this.world = world;
-    this.brain = new Brain(homeId, world, [], thirsty);
+    this.brain = new Brain(homeId, world, [], thirsty, this.held);
   }
 
   now() {
@@ -161,7 +169,7 @@ export class Stage {
   /** 방이 바뀌었다(물건을 옮겼다): 길과 자리를 새로 찾는다. */
   setWorld(world: World, thirsty: Set<string>) {
     this.world = world;
-    this.brain = new Brain(this.homeId, world, this.brain.who, thirsty);
+    this.brain = new Brain(this.homeId, world, this.brain.who, thirsty, this.held);
     for (const a of this.actors.values()) {
       a.leg = null;
       a.legs.clear();
@@ -178,13 +186,13 @@ export class Stage {
       if (had) {
         had.spec = s;
         had.leave = null;
-      } else this.actors.set(s.id, { spec: s, plan: null, leg: null, legs: new Map(), appear: s.guest ? t : 0, leave: null });
+      } else this.actors.set(s.id, { spec: s, plan: null, history: [], leg: null, legs: new Map(), appear: s.guest ? t : 0, leave: null });
     }
     for (const [id, a] of this.actors) if (!ids.has(id) && a.leave === null) a.leave = t;
     const who = specs.map((s) => ({ id: s.id, guest: s.guest, waiting: s.waiting, ...(s.awake ? { awake: true } : {}), ...(s.pet ? { pet: s.pet.kind } : {}) }));
     const same = JSON.stringify(who) === JSON.stringify(this.brain.who);
     if (!same) {
-      this.brain = new Brain(this.homeId, this.world, who, this.brain.thirsty);
+      this.brain = new Brain(this.homeId, this.world, who, this.brain.thirsty, this.held);
       for (const a of this.actors.values()) {
         a.legs.clear();
         if (!a.plan) a.leg = null;
@@ -197,9 +205,72 @@ export class Stage {
     const a = this.actors.get(plan.who);
     if (!a) return;
     if (a.plan && a.plan.at > plan.at) return;
+    // 같은 계획을 다시 받았다(다시 이어질 때 받은 계획, 내가 보낸 계획의 메아리): 셈해 둔 것을 그대로 둔다
+    if (a.plan && JSON.stringify(a.plan) === JSON.stringify(plan)) return;
     a.plan = plan;
+    a.history = [...a.history.filter((p) => p.at < plan.at), plan].slice(-HISTORY);
     a.leg = null;
     a.legs.clear();
+    // 이 계획이 차지하는 곳: 계획 다음 칸부터 다른 사람의 스스로 지내기가 피한다. 이미 셈해 둔 그 칸들의 답과 구간을 버린다
+    // (지금 칸은 그대로 - 걷던 사람이 순간 이동하지 않게. 지금 칸에서는 화면이 holder 로 먼저 막는다).
+    const from = Math.ceil(plan.at / SLOT);
+    this.brain.forget(from);
+    for (const [id, b] of this.actors) {
+      if (id === plan.who) continue;
+      for (const [key, leg] of b.legs) {
+        if (!key.startsWith("ai:") || Number(key.slice(3)) < from) continue;
+        b.legs.delete(key);
+        if (b.leg === leg) b.leg = null;
+      }
+      // 같은 곳을 이 계획보다 늦게 시킨 사람은 그 구간을 다시 만든다(beaten 이 이 계획에 진다)
+      if (b.plan && b.plan.at >= plan.at && (b.plan.at > plan.at || id > plan.who)) {
+        b.leg = null;
+        b.legs.clear();
+      }
+    }
+  }
+
+  /** 계획이 가려는 곳(스스로 지내기가 고른 일과 같은 꼴). 자리가 이제 없으면 null */
+  private planMind(p: Plan): Mind | null {
+    if ("item" in p.to) {
+      const to = p.to;
+      const spot = this.world.spots.find((s) => s.item === to.item && s.index === to.spot);
+      return spot ? { spot, cell: null, act: spot.act } : null;
+    }
+    return { spot: null, cell: { x: p.to.x, y: p.to.y }, act: "idle" };
+  }
+
+  /** 칸 n 이 시작할 때 손으로 시킨 계획이 이어지고 있는 사람들과 그 계획의 자리(Brain 이 그 곳을 피한다) */
+  private held = (n: number): Map<string, Mind> => {
+    const t = n * SLOT;
+    const out = new Map<string, Mind>();
+    for (const [id, a] of this.actors) {
+      if (a.spec.pet) continue;
+      let p: Plan | undefined;
+      for (const q of a.history) if (q.at <= t) p = q;
+      if (!p || t >= Math.ceil(p.until / SLOT) * SLOT) continue;
+      out.set(id, this.planTarget(p));
+    }
+    return out;
+  };
+
+  /**
+   * 이 계획보다 먼저 시킨 다른 사람의 계획이 같은 곳을 차지하고 있나(둘이 거의 같이 같은 자리를 눌렀다 - 서로의 계획이
+   * 오가기 전이라 둘 다 비어 있는 줄 알았다). 그러면 늦은 계획은 그 곳에 들지 않는다. 같은 때면 id 가 작은 쪽이 먼저.
+   */
+  private beaten(plan: Plan): boolean {
+    const mine = this.planMind(plan);
+    if (!mine) return false;
+    const want = placeOfMind(mine);
+    for (const [id, b] of this.actors) {
+      const p = b.plan;
+      if (id === plan.who || !p || b.spec.pet) continue;
+      const first = p.at < plan.at || (p.at === plan.at && id < plan.who);
+      if (!first || plan.at >= Math.ceil(p.until / SLOT) * SLOT) continue;
+      const theirs = this.planMind(p);
+      if (theirs && clash(want, placeOfMind(theirs))) return true;
+    }
+    return false;
   }
 
   applyEmote(m: { from: string; e: Emote; to?: string; at: number }) {
@@ -277,13 +348,35 @@ export class Stage {
     return this.positionOf(id, t) ?? { x: 0.5, y: 0.5 };
   }
 
-  /** 자리가 비었나(다른 사람이 앉았거나 가는 중이 아닌가) */
-  free(spot: Spot, except?: string) {
-    for (const [id, a] of this.actors) {
-      if (id === except || !a.leg?.spot) continue;
-      if (spotKey(a.leg.spot) === spotKey(spot)) return false;
+  /**
+   * 그 사람이 지금 차지한 곳: 쓰거나 가는 자리, 서 있거나 가서 설 칸들. 자리에서 막 일어나는 중이면 그 자리도.
+   * 동물과 떠나는 사람은 차지하지 않는다(동물은 사람 곁을 돌아다닌다).
+   */
+  placeOf(id: string, t = this.now()): Place | null {
+    const a = this.actors.get(id);
+    if (!a || a.spec.pet || a.leave !== null) return null;
+    const leg = this.legFor(a, t);
+    const p: Place = leg.spot ? placeOfSpot(leg.spot) : placeOfPoint(leg.stand);
+    if (leg.fromSpot && t < leg.walkAt) p.spots.push(spotKey(leg.fromSpot));
+    return p;
+  }
+
+  /** 그 자리나 바닥 점을 except 말고 다른 사람이 쓰거나 그리 가고 있으면 그 사람(손으로 시키기 전에 묻는다) */
+  holder(to: Spot | Pt, except?: string): string | null {
+    const want = "item" in to ? placeOfSpot(to) : placeOfPoint(to);
+    for (const id of this.actors.keys()) {
+      if (id === except) continue;
+      const p = this.placeOf(id);
+      if (p && clash(want, p)) return id;
     }
-    return true;
+    return null;
+  }
+
+  /** 지금 구간의 곳에 닿았나(앉았거나 서 있다). 아직 걸어가는 중이면 false */
+  arrived(id: string): boolean {
+    const a = this.actors.get(id);
+    if (!a) return false;
+    return this.now() >= this.legFor(a, this.now()).arrive;
   }
 
   specOf(id: string) {
@@ -364,31 +457,38 @@ export class Stage {
     return this.build(`ai:${n}`, start, start + SLOT, from, mind);
   }
 
+  /** 계획을 시킬 때 앉아 있던 자리(출발점이 걸을 수 없는 칸이면 그 자리에서 일어난다) */
+  private seatFrom(plan: Plan): Spot | null {
+    const [x, y] = plan.from;
+    if (this.world.walkable(Math.floor(x), Math.floor(y))) return null;
+    return this.world.spots.find((s) => s.inside && Math.hypot(s.at.x - x, s.at.y - y) < 0.2) ?? null;
+  }
+
+  /**
+   * 계획대로 가 있는 곳: 시킨 자리나 바닥 점. 먼저 시킨 사람이 그 곳에 들었으면(beaten) 시킬 때 있던 곳 그대로(앉아 있었으면
+   * 그 자리). 시킨 자리가 이제 없으면 시킬 때 있던 곳.
+   */
+  private planTarget(plan: Plan): Mind {
+    const seat = this.seatFrom(plan);
+    const stay: Mind = seat ? { spot: seat, cell: null, act: seat.act } : { spot: null, cell: { x: plan.from[0], y: plan.from[1] }, act: "idle" };
+    if (this.beaten(plan)) return stay;
+    return this.planMind(plan) ?? stay;
+  }
+
   /** 계획이 끝난 자리 */
   private planEnd(plan: Plan): { spot: Spot | null; stand: Pt } {
-    if ("item" in plan.to) {
-      const to = plan.to;
-      const spot = this.world.spots.find((s) => s.item === to.item && s.index === to.spot) ?? null;
-      if (spot) return { spot, stand: spot.at };
-    } else return { spot: null, stand: { x: plan.to.x, y: plan.to.y } };
-    return { spot: null, stand: { x: plan.from[0], y: plan.from[1] } };
+    const m = this.planTarget(plan);
+    return m.spot ? { spot: m.spot, stand: m.spot.at } : { spot: null, stand: m.cell! };
   }
 
   private planLeg(a: Actor, plan: Plan, end: number): Leg {
     const from = { x: plan.from[0], y: plan.from[1] };
-    // 앉아 있다 일어나는 중이었으면(출발점이 걸을 수 없는 칸) 그 자리에서 일어난다.
-    let fromSpot: Spot | null = null;
-    if (!this.world.walkable(Math.floor(from.x), Math.floor(from.y)))
-      fromSpot = this.world.spots.find((s) => s.inside && Math.hypot(s.at.x - from.x, s.at.y - from.y) < 0.2) ?? null;
-    let mind: Mind;
-    if ("item" in plan.to) {
-      const to = plan.to;
-      const spot = this.world.spots.find((s) => s.item === to.item && s.index === to.spot) ?? null;
-      mind = spot ? { spot, cell: null, act: spot.act } : { spot: null, cell: from, act: "idle" };
-    } else mind = { spot: null, cell: { x: plan.to.x, y: plan.to.y }, act: "idle" };
+    const fromSpot = this.seatFrom(plan);
+    const mind = this.planTarget(plan);
     void a;
     const leg = this.build(`plan:${plan.at}`, plan.at, end, { spot: fromSpot, stand: fromSpot ? fromSpot.at : from }, mind);
-    if (!("item" in plan.to) && typeof plan.to.face === "number" && !leg.spot) leg.faceTo = plan.to.face;
+    // 물건 앞에 서라는 계획: 닿으면 그 물건 쪽을 본다(먼저 시킨 사람에게 져서 제자리에 있으면 그대로)
+    if (!("item" in plan.to) && typeof plan.to.face === "number" && !leg.spot && mind.cell?.x === plan.to.x && mind.cell?.y === plan.to.y) leg.faceTo = plan.to.face;
     return leg;
   }
 

@@ -1,11 +1,11 @@
-// '더 보기'(탭 바 맨 끝): 탭 바에 없는 칸들(연대기·네컷·동물·방 저장)을 성격대로 묶어 한 시트에. 칸마다 무엇을 하는 곳인지 한 줄.
+// '더 보기'(탭 바 맨 끝): 탭 바에 없는 칸들(연대기·네컷·동물)을 성격대로 묶어 한 시트에. 칸마다 무엇을 하는 곳인지 한 줄.
 // 찜·선물함·도감·별은 상점 안에, 이벤트(시즌 패스·집들이)는 탭 바에 있다.
 
 import type { HomeView } from "../../shared/api";
 import { Icon } from "../ui/icons";
 import { Sheet } from "../ui/sheet";
 
-export type MoreKind = "chronicle" | "booth" | "pets" | "roomsets";
+export type MoreKind = "chronicle" | "booth" | "pets";
 
 type Row = { kind: MoreKind; icon: string; name: string; line: string };
 
@@ -34,7 +34,6 @@ export function MoreSheet({ onOpen, onClose }: { onOpen: (kind: MoreKind) => voi
       "함께 사는 것",
       [
         { kind: "pets", icon: "paw", name: "동물", line: "고양이·강아지를 함께 키워요" },
-        { kind: "roomsets", icon: "layers", name: "방 저장", line: "지금 방을 저장해 두고 계절마다 바꿔요" },
       ],
     ],
   ];

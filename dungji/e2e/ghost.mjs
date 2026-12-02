@@ -152,15 +152,15 @@ for (let k = 0; k < 6; k++) {
   await q.waitForTimeout(250);
 }
 await q.waitForTimeout(600);
-const ptOn = (page, gx, gy) =>
-  page.evaluate(([gx, gy]) => {
+const ptOn = (page, gx, gy, z = 0) =>
+  page.evaluate(([gx, gy, z]) => {
     const svg = document.querySelector(".room-svg");
     const r = svg.createSVGPoint();
     r.x = (gx - gy) * 28;
-    r.y = (gx + gy) * 14;
+    r.y = (gx + gy) * 14 - z * 28;
     const s = r.matrixTransform(svg.getScreenCTM());
     return { x: s.x, y: s.y };
-  }, [gx, gy]);
+  }, [gx, gy, z]);
 // 나는 (4.5, 3.5) 그대로, 상대는 (5.5, 4.5): 상대를 나중에(앞에) 그리고 화면에서 같은 가로 자리, 반 몸 아래
 const cellOf = (who) => p.locator(`[data-actor="${who}"]`).first().getAttribute("data-cell").catch(() => null);
 for (let k = 0; k < 3 && (await cellOf(eun.me.id)) !== "5,4"; k++) {
@@ -223,7 +223,9 @@ check("옷장을 넣어 두면 내 창에서도 사라진다", settled);
 await q.reload();
 await q.locator("h1").first().waitFor();
 await q.waitForTimeout(1500);
-await q.locator(`[data-item="${bed.id}"]`).first().click({ force: true });
+// 둘이 쓰는 침대는 누른 쪽에 눕는다: 왼쪽(머리판 한가운데 뒤 칸 (2, 2) 쪽) 요 위를 누른다
+const lieAt = await ptOn(q, 2.6, 4.2, 0.72);
+await q.mouse.click(lieAt.x, lieAt.y);
 await p.keyboard.press("Escape");
 at = await pt(2.5, 2.5);
 await p.locator("[data-floor]").evaluate((el, { x, y }) => el.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: x, clientY: y })), at);

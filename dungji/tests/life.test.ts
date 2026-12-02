@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ROOM_START, STARTER } from "../shared/catalog";
+import { itemDef, ROOM_START, STARTER } from "../shared/catalog";
 import { allowance, beauty, completeSets, SETS } from "../shared/beauty";
 import { anniversaryGift, anniversaryOn, dayCount, nextAnniversary, nextRoom, ROOM_STEPS, togetherDays } from "../shared/growth";
 import { coupleLook, DEFAULT_LOOKS, DEFAULT_OUTFITS, lookProblem, readLook } from "../shared/look";
@@ -7,13 +7,14 @@ import { phrases } from "../shared/news";
 import { skyOf } from "../shared/places";
 import type { Placed } from "../shared/rules";
 import { add, due, SOON } from "../worker/tell";
-import { Brain, SLOT } from "../src/life/brain";
+import { Brain, placeOfMind, SLOT, type Mind } from "../src/life/brain";
 import { along, lengthOf, route } from "../src/life/path";
-import { approachCells, buildWorld } from "../src/life/spots";
+import { approachCells, buildWorld, cellsAround, clash, spotKey, spotsNear, tapShape } from "../src/life/spots";
+import { Stage } from "../src/life/stage";
 import { headAt } from "../src/life/lie";
 import { drawnLie } from "../src/room/drawn";
-import { proj } from "../src/room/iso";
-import { asTurn } from "../src/room/model";
+import { proj, tapPoint } from "../src/room/iso";
+import { asTurn, turnPoint } from "../src/room/model";
 
 const KST = 9 * 3_600_000;
 const at = (day: string, hour = 12) => Date.parse(`${day}T00:00:00Z`) - KST + hour * 3_600_000;
@@ -226,6 +227,16 @@ describe("방 안의 길과 자리", () => {
     }
   });
 
+  it("처음 방의 원목 침대는 양쪽 다 방 바닥에서 들어간다(옷걸이에 막힌 왼쪽은 머리판 뒤 구석 말고 발치로)", () => {
+    const bed = world.spots.filter((s) => s.key === "bed_wood");
+    for (const s of bed) {
+      const path = route(world, { x: 4.5, y: 4.5 }, s.from);
+      expect(path, `${s.index} ${JSON.stringify(s.from)}`).not.toBeNull();
+    }
+    // 왼쪽 자리는 머리판 뒤 (0, 0)·(1, 0) 구석이 아니라 침대 발치 (1, 3)에서
+    expect(bed[0].from).toEqual({ x: 1.5, y: 3.5 });
+  });
+
   it("돌린 의자 앞에 식탁이 있으면 밥 먹는 자리", () => {
     const room: Placed[] = [
       { id: "t", key: "table_dining", x: 5, y: 2, turn: 1, wall: null },
@@ -387,5 +398,172 @@ describe("바닥 칸을 따라서만 걷기", () => {
     expect(front[0].face).toBeCloseTo(-Math.PI / 2);
     const wall = buildWorld(7, [{ id: "c", key: "wall_clock", x: 4, y: 0, turn: 0, wall: "right" }]);
     expect(approachCells(wall, "c")[0]).toMatchObject({ at: { x: 4.5, y: 0.5 }, front: true });
+  });
+});
+
+describe("둘이 쓰는 가구는 누른 쪽 자리", () => {
+  const tap = (key: string, turn: number, x: number, y: number, z: number) => {
+    const shape = tapShape(key, 2, 2, turn, itemDef(key)!.h)!;
+    const [sx, sy] = proj(x, y, z);
+    return tapPoint(sx, sy, shape.solids, shape.floor);
+  };
+  for (const key of ["bed_wood", "futon", "sofa_two", "bench"])
+    for (const turn of [0, 1, 2, 3])
+      it(`${key} 돌림 ${turn}: 왼쪽 반을 누르면 왼쪽 자리, 오른쪽 반을 누르면 오른쪽 자리`, () => {
+        const def = itemDef(key)!;
+        const w = buildWorld(8, [{ id: "i", key, x: 2, y: 2, turn, wall: null }]);
+        const spots = w.spots.filter((s) => s.item === "i");
+        expect(spots).toHaveLength(2);
+        const top = Math.max(...spots.map((s) => s.model.z));
+        for (const s of spots) {
+          const other = spots.find((o) => o !== s)!;
+          let seen = 0;
+          // 그 자리 쪽 반(가운데 0.2 는 빼고)의 겉면 점들: 윗면(뒤쪽 0.3 은 등받이·머리판 꼭대기, 나머지는 앉는 판·요), 앞면, 뒷면
+          for (let mx = 0.05; mx < def.w; mx += 0.1) {
+            if (Math.abs(mx - s.model.at[0]) > Math.abs(mx - other.model.at[0]) - 0.2) continue;
+            const pts: [number, number][] = [];
+            for (let my = 0.05; my < def.d; my += 0.1) pts.push([my, (my < 0.3 ? def.h : top) - 0.01]);
+            for (let z = 0.05; z < top; z += 0.1) pts.push([def.d - 0.001, z], [0.001, z]);
+            for (const [my, mz] of pts) {
+              const [rx, ry] = turnPoint(asTurn(turn), def.w, def.d, mx, my);
+              const p = { x: 2 + rx, y: 2 + ry };
+              const at = tap(key, turn, p.x, p.y, mz);
+              // 앞에 다른 면이 있어 보이지 않는 점은 건너뛴다(그 화면 점은 앞의 면을 누른 것)
+              if (Math.hypot(at.x - p.x, at.y - p.y) > 0.02) continue;
+              seen++;
+              expect(spotsNear(spots, at)[0].index, `${key} ${turn} 자리 ${s.index} 모형 (${mx.toFixed(2)}, ${my.toFixed(2)}, ${mz.toFixed(2)})`).toBe(s.index);
+            }
+          }
+          expect(seen, `${key} ${turn} 자리 ${s.index}`).toBeGreaterThan(10);
+        }
+      });
+
+  it("누른 곳이 물건을 비껴가도 바닥 넓이 안의 점", () => {
+    const shape = tapShape("sofa_two", 2, 2, 0, itemDef("sofa_two")!.h)!;
+    const p = tapPoint(-500, -500, shape.solids, shape.floor);
+    expect(p.x).toBeGreaterThanOrEqual(2);
+    expect(p.x).toBeLessThanOrEqual(4);
+    expect(p.y).toBeGreaterThanOrEqual(2);
+    expect(p.y).toBeLessThanOrEqual(3);
+  });
+});
+
+describe("다른 사람과 겹치지 않기", () => {
+  const room: Placed[] = [
+    { id: "sofa", key: "sofa_two", x: 1, y: 1, turn: 0, wall: null },
+    { id: "bed", key: "bed_wood", x: 4, y: 0, turn: 0, wall: null },
+    { id: "shelf", key: "bookshelf_low", x: 1, y: 4, turn: 0, wall: null },
+  ];
+  const world = buildWorld(7, room);
+  const t0 = Date.parse("2026-12-02T05:00:10Z");
+  const stageAt = (t = t0) => {
+    const stage = new Stage("home-overlap", world, new Set());
+    stage.setActors([
+      { id: "sky", name: "하늘", look: DEFAULT_LOOKS[0], guest: false, waiting: false, awake: true },
+      { id: "sea", name: "바다", look: DEFAULT_LOOKS[1], guest: false, waiting: false, awake: true },
+    ]);
+    stage.offset = t - Date.now();
+    return stage;
+  };
+  const sofa = world.spots.filter((s) => s.item === "sofa");
+
+  it("서 있는 칸: 칸 가운데는 그 칸만, 칸 경계에 서면 양쪽 칸", () => {
+    expect(cellsAround({ x: 2.5, y: 3.5 })).toEqual(["2,3"]);
+    expect(cellsAround({ x: 1.0, y: 1.42 }).sort()).toEqual(["0,1", "1,1"]);
+    // 안기려고 다가간 자리(0.62 옆)는 상대의 칸을 차지하지 않는다
+    expect(cellsAround({ x: 3.12, y: 3.5 })).toEqual(["3,3"]);
+  });
+
+  it("상대가 앉은(앉으러 가는) 자리는 그 사람이 차지하고, 옆자리는 비어 있다", () => {
+    const stage = stageAt();
+    const plan = stage.command("sea", sofa[0])!;
+    expect(plan).not.toBeNull();
+    expect(stage.holder(sofa[0], "sky")).toBe("sea");
+    expect(stage.holder(sofa[1], "sky")).toBeNull();
+    // 자기 자리는 자기를 막지 않는다
+    expect(stage.holder(sofa[0], "sea")).toBeNull();
+    // 닿은 뒤에도 그대로
+    const later = stageAt(plan.at + 15_000);
+    later.applyPlan(plan);
+    later.tick();
+    expect(later.seatOf("sea") && spotKey(later.seatOf("sea")!)).toBe(spotKey(sofa[0]));
+    expect(later.holder(sofa[0], "sky")).toBe("sea");
+  });
+
+  it("상대가 서 있는(서러 가는) 칸에는 서지 못한다", () => {
+    const stage = stageAt();
+    stage.command("sea", { x: 5.5, y: 5.5 });
+    expect(stage.holder({ x: 5.5, y: 5.5 }, "sky")).toBe("sea");
+    expect(stage.holder({ x: 4.5, y: 5.5 }, "sky")).toBeNull();
+    // 책장 앞에 서서 읽는 자리도 그 칸을 차지한다
+    const read = world.spots.find((s) => s.item === "shelf")!;
+    expect(read.inside).toBe(false);
+    const other = stageAt();
+    other.command("sea", read);
+    const [cx, cy] = cellsAround(read.at)[0].split(",").map(Number);
+    expect(other.holder({ x: cx + 0.5, y: cy + 0.5 }, "sky")).toBe("sea");
+  });
+
+  it("거의 같이 같은 자리를 시키면 먼저 시킨 쪽이 들고, 늦은 쪽은 제자리에 있는다", () => {
+    const stage = stageAt();
+    const t = stage.now();
+    const seaFrom = stage.positionOf("sea")!;
+    const skyFrom = stage.positionOf("sky")!;
+    const to = { item: "sofa", spot: sofa[0].index };
+    stage.applyPlan({ who: "sky", from: [skyFrom.x, skyFrom.y], to, at: t + 40, until: t + 90_000 });
+    stage.applyPlan({ who: "sea", from: [seaFrom.x, seaFrom.y], to, at: t, until: t + 90_000 });
+    // 15초 뒤: 바다는 소파 왼쪽에, 하늘은 소파에 들지 않았다
+    const later = stageAt(t + 15_000);
+    later.applyPlan({ who: "sky", from: [skyFrom.x, skyFrom.y], to, at: t + 40, until: t + 90_000 });
+    later.applyPlan({ who: "sea", from: [seaFrom.x, seaFrom.y], to, at: t, until: t + 90_000 });
+    later.tick();
+    expect(later.seatOf("sea") && spotKey(later.seatOf("sea")!)).toBe(spotKey(sofa[0]));
+    expect(later.seatOf("sky")).toBeNull();
+    const sky = later.positionOf("sky")!;
+    expect(Math.hypot(sky.x - skyFrom.x, sky.y - skyFrom.y)).toBeLessThan(0.05);
+  });
+
+  it("계획이 이어지는 동안 상대는 스스로 지내도 그 자리와 그 칸을 고르지 않는다", () => {
+    const held = new Map<string, Mind>([["sky", { spot: sofa[0], cell: null, act: "sit" }]]);
+    const read = world.spots.find((s) => s.item === "shelf")!;
+    const standing = new Map<string, Mind>([["sky", { spot: null, cell: { x: read.at.x, y: read.at.y }, act: "idle" }]]);
+    const who = [
+      { id: "sky", guest: false, waiting: false },
+      { id: "sea", guest: false, waiting: false },
+    ];
+    const n0 = Math.floor(Date.parse("2026-12-02T03:00:00Z") / SLOT);
+    for (const hold of [held, standing]) {
+      const brain = new Brain("home-held", world, who, new Set(), () => hold);
+      for (let n = n0; n < n0 + 400; n++) {
+        const sky = brain.mind("sky", n)!;
+        const sea = brain.mind("sea", n)!;
+        expect(sky).toBe(hold.get("sky"));
+        expect(clash(placeOfMind(sky), placeOfMind(sea)), `${n}`).toBe(false);
+      }
+    }
+  });
+
+  it("스스로 지내는 둘은 한 칸에 같은 자리도, 겹치는 선 칸도 고르지 않는다", () => {
+    const who = [
+      { id: "sky", guest: false, waiting: false },
+      { id: "sea", guest: false, waiting: false },
+    ];
+    const big = buildWorld(5, [{ id: "sofa", key: "sofa_two", x: 1, y: 1, turn: 0, wall: null }, { id: "shelf", key: "bookshelf_low", x: 3, y: 0, turn: 0, wall: null }]);
+    const brain = new Brain("home-cells", big, who, new Set());
+    const n0 = Math.floor(Date.parse("2026-12-02T03:00:00Z") / SLOT);
+    for (let n = n0; n < n0 + 3000; n++) expect(clash(placeOfMind(brain.mind("sky", n)!), placeOfMind(brain.mind("sea", n)!)), `${n}`).toBe(false);
+  });
+
+  it("새 계획을 받으면 다음 칸부터 상대의 스스로 지내기가 그 자리를 비켜 간다", () => {
+    const stage = stageAt();
+    const n = Math.floor(stage.now() / SLOT);
+    // 다음 칸들을 미리 셈해 둔다(계획 전의 답)
+    for (let k = n; k < n + 30; k++) stage.brain.mind("sea", k);
+    const plan = stage.command("sky", sofa[1], 30 * SLOT)!;
+    for (let k = n + 1; k < n + 30; k++) {
+      const sea = stage.brain.mind("sea", k)!;
+      expect(sea.spot && spotKey(sea.spot)).not.toBe(spotKey(sofa[1]));
+    }
+    expect(plan.to).toEqual({ item: "sofa", spot: sofa[1].index });
   });
 });
