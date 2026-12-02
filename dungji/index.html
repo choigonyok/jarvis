@@ -39,6 +39,14 @@
         } catch (e) {}
         t = t === "light" ? "light" : "dark";
         document.documentElement.dataset.theme = t;
+        // 우리 방 화면의 시각(src/lib/time.ts 의 phaseOf 와 같은 경계): 테마를 직접 고른 혼자 연 화면에서는 두지 않는다
+        try {
+          var chosen = window.self === window.top && localStorage.getItem("dungji:theme-choice");
+          if (!chosen) {
+            var h = new Date().getHours();
+            document.documentElement.dataset.phase = h >= 5 && h < 7 ? "dawn" : h >= 7 && h < 17 ? "day" : h >= 17 && h < 19 ? "dusk" : "night";
+          }
+        } catch (e) {}
         var bar = document.querySelector('meta[name="theme-color"]');
         if (bar) bar.setAttribute("content", t === "light" ? "#f6e6da" : "#1f1814");
       })();

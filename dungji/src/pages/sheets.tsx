@@ -990,7 +990,7 @@ export function SettingsSheet({
                   </button>
                 ))}
               </div>
-              <p className="mt-1.5 text-aside text-dim">고르는 대로 바로 바뀌고, 이 기기에만 남아요.</p>
+              <p className="mt-1.5 text-aside text-dim">고르는 대로 바로 바뀌고, 이 기기에만 남아요. 기기 설정대로면 우리 방은 시각에 따라 새벽·낮·노을·밤 색으로 바뀌어요.</p>
             </fieldset>
           )}
           <BgmSetting />

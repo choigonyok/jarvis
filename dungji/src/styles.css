@@ -83,8 +83,11 @@
   }
 }
 
-/* 밤: 에스프레소 바탕에 크림색 잉크. 고른 테마가 없을 때의 모습(콘솔 안에서 처음 열 때). */
-:root {
+/* 밤: 에스프레소 바탕에 크림색 잉크. 고른 테마가 없을 때의 모습(콘솔 안에서 처음 열 때).
+   우리 방 화면(.home.is-room)은 기기 테마와 따로 시각의 판을 쓴다: 밤(data-phase="night")은 이 밤 판, 새벽·낮·노을은 아래 낮 판
+   (src/lib/theme.ts 의 applyPhase). 그 위에 시각마다 바탕을 덮는다('우리 방의 하루 바탕'). */
+:root,
+:root[data-phase="night"] .home.is-room {
   color-scheme: dark;
   --background: #1f1814;
   --foreground: #f6eee3;
@@ -133,7 +136,10 @@
 }
 
 /* 낮: 노을빛 바탕에 호두색 잉크. 바탕 위의 카드는 흰색, 시트는 옅은 노을색에 흰 카드. */
-:root[data-theme="light"] {
+:root[data-theme="light"],
+:root[data-phase="dawn"] .home.is-room,
+:root[data-phase="day"] .home.is-room,
+:root[data-phase="dusk"] .home.is-room {
   color-scheme: light;
   --background: #f6e6da;
   --foreground: #3b2c25;
@@ -1642,6 +1648,46 @@ body.sheet-open {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+/* 우리 방의 하루 바탕: 현관 해의 주황(낮 판 #f7c58f, 밤 판 #e39a5f)을 가운데 두고 새벽은 살구, 밤은 자두빛.
+   판(글자·카드 색)은 위 토큰 블록이 시각에 맞춰 고르고, 여기서는 바탕과 바탕에 맞춘 선·흐린 글자만 덮는다.
+   흐린 글자는 바탕 위 대비 4.6 이상. 방 화면이 스스로 바탕을 칠해야 기기 테마의 바탕(html·body)을 가린다. */
+:root[data-phase] .home.is-room {
+  background: var(--background);
+  color: var(--foreground);
+}
+:root[data-phase="dawn"] .home.is-room {
+  --background: #efaa99;
+  --dim: #5a4540;
+  --faint: #5a4540;
+  --edge: #dc917f;
+  --edge-soft: #e69e8c;
+}
+:root[data-phase="day"] .home.is-room {
+  --background: #f7c58f;
+  --dim: #625343;
+  --faint: #625343;
+  --edge: #e4ad71;
+  --edge-soft: #edb980;
+}
+:root[data-phase="dusk"] .home.is-room {
+  --background: #e39a5f;
+  --dim: #4a3a2e;
+  --faint: #4a3a2e;
+  --edge: #d08240;
+  --edge-soft: #d98e50;
+}
+:root[data-phase="night"] .home.is-room {
+  --background: #3e1820;
+  --glass: #4e232c;
+  --glass-in-sheet: #582c34;
+  --popover: #4e232c;
+  --edge: #5d3038;
+  --edge-soft: #52272f;
+  --field: #38131b;
+  --frost: rgb(78 35 44 / 42%);
+  --frost-solid: rgb(78 35 44 / 96%);
+  --badge-ink: #3e1820;
 }
 .home.is-page {
   min-height: 100dvh;
