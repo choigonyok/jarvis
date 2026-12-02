@@ -11,7 +11,7 @@ import { awayFromViewer, Stage } from "../src/life/stage";
 import { BACK_WEAR, dirOf, LIE_TILT, limbMove, SpriteCharacter } from "../src/life/sprite";
 
 type Pt = [number, number];
-type WalkLayer = { at: Pt; w: number; h: number; limb?: string; pivot?: Pt; head?: boolean };
+type WalkLayer = { at: Pt; w: number; h: number; limb?: string; pivot?: Pt; head?: boolean; hide?: { at: Pt; w: number; h: number } };
 type CharMeta = {
   se: { w: number; h: number; feet: Pt; anchor: Pt; walk: WalkLayer[] };
   ne: { w: number; h: number; feet: Pt; anchor: Pt; walk: WalkLayer[] };
@@ -119,7 +119,7 @@ describe("손으로 그린 사람: 누운 그림과 모자", () => {
       }
   });
 
-  it("팔·다리: 왼다리와 오른팔이 함께, 오른다리와 왼팔이 반대로 앞뒤로 가고, 팔은 어깨를 축으로 돌고 다리는 기울며 앞으로 내딛을 때 든다(먼 팔은 조금만)", () => {
+  it("팔·다리: 왼다리와 오른팔이 함께, 오른다리와 왼팔이 반대로 앞뒤로 가고, 팔은 어깨를 축으로 돌고 다리는 기울며 앞으로 내딛을 때 든다", () => {
     const m = metaOf("bear").se;
     const idx = (limb: string) => m.walk.findIndex((w) => w.limb === limb);
     const quarter = 1000 / 1.9 / 4;
@@ -130,10 +130,10 @@ describe("손으로 그린 사람: 누운 그림과 모자", () => {
     expect(skew("leg_l", quarter)).toBeGreaterThan(0.3);
     expect(skew("leg_r", quarter)).toBeLessThan(-0.3);
     expect(turn("arm_r", quarter)).toBeLessThan(-10);
-    // 먼 팔(앞모습의 왼팔)은 그려진 조각 안에서만 조금: PSD 에 몸에 가린 곳이 없어 앞으로 많이 나가면 안쪽이 빈다
+    // 먼 팔(앞모습의 왼팔)도 가까운 팔만큼 반대로: 몸에 가린 곳까지 통째로 그려져 있다
     expect(turn("arm_l", quarter)).toBeGreaterThan(0);
     expect(turn("arm_l", 3 * quarter)).toBeLessThan(0);
-    for (const t of [quarter, 3 * quarter]) expect(Math.abs(turn("arm_l", t))).toBeLessThan(Math.abs(turn("arm_r", quarter)) * 0.2);
+    for (const t of [quarter, 3 * quarter]) expect(Math.abs(turn("arm_l", t))).toBeCloseTo(Math.abs(turn("arm_r", t)));
     // 앞으로 가는 동안(뒤에서 앞으로) 든다: 왼다리는 t 0 에서 앞으로 가는 중, 오른다리는 땅에
     expect(lift("leg_l", 0)).toBeGreaterThan(10);
     expect(lift("leg_r", 0)).toBeCloseTo(0);
@@ -196,6 +196,34 @@ describe("손으로 그린 사람: 누운 그림과 모자", () => {
       }
     expect(away).toBeGreaterThan(2);
     expect(toward).toBeGreaterThan(2);
+  });
+
+  it("먼 팔은 흔들려 몸 안쪽으로 들어가면 몸 뒤로 간다 - 가려질 몸 자리 그림을 마스크로, 팔과 함께 돌지 않게", () => {
+    for (const c of CHARS)
+      for (const [dir, face] of [
+        ["se", 0],
+        ["ne", -Math.PI / 2],
+      ] as const) {
+        const m = metaOf(c)[dir];
+        // 팔 둘 중 먼저(아래에) 그린 것이 먼 팔이고 그 층만 가려질 자리를 가진다
+        const arms = m.walk.flatMap((w, i) => (w.limb?.startsWith("arm") ? [i] : []));
+        expect(m.walk.flatMap((w, i) => (w.hide ? [i] : [])), `${c} ${dir}`).toEqual([arms[0]]);
+        const i = arms[0];
+        const hide = m.walk[i].hide!;
+        expect(existsSync(`public/chars/${c}/${dir}-w${i}-hide.png`), `${c} ${dir}`).toBe(true);
+        const svg = markup({ ...view(c, "walk", face), t: 131 });
+        const mask = svg.match(/<mask id="([^"]+)"[^>]*>(.*?)<\/mask><g mask="url\(#([^)]+)\)"><g transform="rotate\(/);
+        expect(mask, `${c} ${dir}`).not.toBeNull();
+        expect(mask![3]).toBe(mask![1]);
+        // 마스크 안: 온통 보이게 칠한 바탕 위에 가려질 자리(몸 그림의 좌표, 돌리지 않는다)
+        expect(mask![2]).toContain('fill="#fff"');
+        expect(image(mask![2], `/chars/${c}/${dir}-w${i}-hide.png`), `${c} ${dir}`).toEqual({ x: hide.at[0], y: hide.at[1], w: hide.w, h: hide.h });
+        // 그 안의 층이 먼 팔
+        expect(svg.slice(svg.indexOf(`url(#${mask![1]})`)).match(/-w(\d+)-color_palesky/)![1]).toBe(String(i));
+        expect((svg.match(/<mask /g) ?? []).length, `${c} ${dir}`).toBe(1);
+      }
+    // 서 있으면 층을 나누지 않아 마스크도 없다
+    expect(markup({ ...view("cat", "stand", 0), t: 131 })).not.toContain("<mask");
   });
 
   it("걷는 그림의 층 파일이 모든 색으로, 머리만 있는 층이 아니면 모든 옷으로 있다 - 옷을 입으면 그 층은 옷 그림만", () => {

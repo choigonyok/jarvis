@@ -6,7 +6,7 @@
 // 뒤집는다(뒷모습은 맨 위 설명대로). 안경·망토·모자는 캐릭터 그림의 기준점(anchor)에 그 그림의 기준점을 겹쳐 얹는다(몸·옷·눈 위에 안경과 망토, 그 위에 모자).
 // 앞모습에서 가까운 귀가 모자 앞에 오는 모자(산타·생일 고깔)를 쓰면 그 귀(사용자가 그린 모자 위 귀)를 같은 방식으로 모자 위에 얹는다.
 
-import { Fragment } from "react";
+import { Fragment, useId, type ReactNode } from "react";
 import { proj } from "../../shared/iso";
 import { CHAR_ART, charArt, COLORS, OUTFIT_FILLS, outfitNow, situationOf, SITUATIONS, type Look, type Situation } from "../../shared/look";
 import { bubbleNode, type CharPart, type CharView } from "./char";
@@ -18,7 +18,8 @@ type Limb = "arm_l" | "arm_r" | "leg_l" | "leg_r";
  * 걷는 그림의 한 층(scripts/char-sprites.mjs 가 PSD 의 부위를 아래에서 위로 묶은 것): 서 있는 그림 안의 자리(at, 왼쪽 위)·크기,
  * 팔·다리면 어느 것(캐릭터의 왼쪽 l·오른쪽 r)과 몸에 붙은 점(pivot), 머리만 있는 층이면 head(옷 덧그림이 없다).
  */
-type WalkLayer = { at: Pt; w: number; h: number; limb?: Limb; pivot?: Pt; head?: boolean };
+/** 걷는 그림의 층 한 장: 서 있는 그림 안의 자리·크기, 흔드는 팔·다리면 그 부위와 축, 머리만 있는 층, 먼 팔이면 가려질 몸 자리(hide 그림의 자리·크기) */
+type WalkLayer = { at: Pt; w: number; h: number; limb?: Limb; pivot?: Pt; head?: boolean; hide?: { at: Pt; w: number; h: number } };
 type Meta = { w: number; h: number; feet: Pt; anchor: Pt; walk: WalkLayer[] };
 type LieMeta = { w: number; h: number; head: Pt; headR: number; anchor: Pt };
 type Part = { w: number; h: number; anchor: Pt };
@@ -35,10 +36,10 @@ const META: Record<string, { se: Meta; ne: Meta; lie: { face: LieMeta; back: Lie
       feet: [285, 893],
       anchor: [279, 622],
       walk: [
-        { at: [381, 740], w: 91, h: 93, limb: "leg_l", pivot: [433, 784] },
+        { at: [360, 722], w: 112, h: 111, limb: "leg_l", pivot: [420, 745] },
         { at: [69, 563], w: 426, h: 305 },
         { at: [120, 801], w: 190, h: 105, limb: "leg_r", pivot: [210, 834] },
-        { at: [467, 539], w: 67, h: 107, limb: "arm_l", pivot: [497, 557] },
+        { at: [459, 520], w: 75, h: 126, limb: "arm_l", pivot: [491, 528], hide: { at: [69, 563], w: 426, h: 305 } },
         { at: [51, 636], w: 139, h: 176, limb: "arm_r", pivot: [125, 644] },
         { at: [2, 2], w: 566, h: 664, head: true },
       ],
@@ -52,7 +53,7 @@ const META: Record<string, { se: Meta; ne: Meta; lie: { face: LieMeta; back: Lie
         { at: [69, 558], w: 427, h: 316 },
         { at: [95, 795], w: 173, h: 106, limb: "leg_l", pivot: [172, 818] },
         { at: [377, 664], w: 117, h: 168 },
-        { at: [463, 530], w: 53, h: 102, limb: "arm_r", pivot: [485, 553] },
+        { at: [432, 485], w: 84, h: 147, limb: "arm_r", pivot: [473, 496], hide: { at: [69, 558], w: 427, h: 316 } },
         { at: [32, 626], w: 149, h: 185, limb: "arm_l", pivot: [112, 635] },
         { at: [2, 2], w: 561, h: 660, head: true },
       ],
@@ -67,10 +68,10 @@ const META: Record<string, { se: Meta; ne: Meta; lie: { face: LieMeta; back: Lie
       feet: [285, 838],
       anchor: [279, 567],
       walk: [
-        { at: [381, 685], w: 91, h: 93, limb: "leg_l", pivot: [433, 729] },
+        { at: [360, 667], w: 112, h: 111, limb: "leg_l", pivot: [420, 690] },
         { at: [69, 508], w: 426, h: 305 },
         { at: [120, 746], w: 190, h: 105, limb: "leg_r", pivot: [210, 779] },
-        { at: [467, 484], w: 67, h: 107, limb: "arm_l", pivot: [497, 502] },
+        { at: [459, 465], w: 75, h: 126, limb: "arm_l", pivot: [491, 473], hide: { at: [69, 508], w: 426, h: 305 } },
         { at: [51, 581], w: 139, h: 176, limb: "arm_r", pivot: [125, 589] },
         { at: [2, 2], w: 566, h: 609, head: true },
       ],
@@ -84,7 +85,7 @@ const META: Record<string, { se: Meta; ne: Meta; lie: { face: LieMeta; back: Lie
         { at: [69, 501], w: 427, h: 316 },
         { at: [95, 738], w: 173, h: 106, limb: "leg_l", pivot: [172, 761] },
         { at: [372, 694], w: 87, h: 92 },
-        { at: [463, 473], w: 53, h: 102, limb: "arm_r", pivot: [485, 496] },
+        { at: [432, 428], w: 84, h: 147, limb: "arm_r", pivot: [473, 439], hide: { at: [69, 501], w: 427, h: 316 } },
         { at: [32, 569], w: 149, h: 185, limb: "arm_l", pivot: [112, 578] },
         { at: [2, 2], w: 561, h: 603, head: true },
       ],
@@ -99,10 +100,10 @@ const META: Record<string, { se: Meta; ne: Meta; lie: { face: LieMeta; back: Lie
       feet: [285, 966],
       anchor: [279, 695],
       walk: [
-        { at: [381, 813], w: 91, h: 93, limb: "leg_l", pivot: [433, 857] },
+        { at: [360, 795], w: 112, h: 111, limb: "leg_l", pivot: [420, 818] },
         { at: [69, 636], w: 426, h: 305 },
         { at: [120, 874], w: 190, h: 105, limb: "leg_r", pivot: [210, 907] },
-        { at: [467, 612], w: 67, h: 107, limb: "arm_l", pivot: [497, 630] },
+        { at: [459, 593], w: 75, h: 126, limb: "arm_l", pivot: [491, 601], hide: { at: [69, 636], w: 426, h: 305 } },
         { at: [51, 709], w: 139, h: 176, limb: "arm_r", pivot: [125, 717] },
         { at: [2, 2], w: 566, h: 737, head: true },
       ],
@@ -116,7 +117,7 @@ const META: Record<string, { se: Meta; ne: Meta; lie: { face: LieMeta; back: Lie
         { at: [69, 638], w: 427, h: 316 },
         { at: [95, 875], w: 173, h: 106, limb: "leg_l", pivot: [172, 898] },
         { at: [372, 831], w: 87, h: 92 },
-        { at: [463, 610], w: 53, h: 102, limb: "arm_r", pivot: [485, 633] },
+        { at: [432, 565], w: 84, h: 147, limb: "arm_r", pivot: [473, 576], hide: { at: [69, 638], w: 427, h: 316 } },
         { at: [32, 706], w: 149, h: 185, limb: "arm_l", pivot: [112, 715] },
         { at: [2, 2], w: 561, h: 740, head: true },
       ],
@@ -284,35 +285,20 @@ const STEP_LIFT = 14;
  */
 const ARM_SWING_BACK = 10;
 /**
- * 먼 팔(몸 너머의 팔)은 앞뒤로 이만큼만 간다: PSD 에 몸 밖으로 보이는 조각만 그려져 있어(몸에 가린 나머지 팔은 없다) 앞으로 더
- * 나가면 그려지지 않은 안쪽이 비어 팔이 갈고리처럼 보이고, 뒤로 더 가면 몸 앞을 지나가는 것처럼 보인다. 먼 팔을 통째로(가린 곳까지)
- * 그린 PSD 면 이 값을 1 로.
- */
-const FAR_ARM = 0.15;
-
-/** 먼 팔 층의 차례: 팔이 둘이면 먼저(아래에) 그리는 것. 없으면 -1 */
-export function farArm(layers: WalkLayer[]) {
-  const arms = layers.flatMap((l, i) => (l.limb?.startsWith("arm") ? [i] : []));
-  return arms.length > 1 ? arms[0] : -1;
-}
-
-/**
  * 걷는 동안 팔·다리 한 층의 움직임(그림 px 의 SVG transform): 팔은 어깨(몸에 붙은 점)를 축으로 앞뒤로 돌리고, 다리는 그 점의
  * 높이를 축으로 앞뒤로 기울인다(skewX - 돌리면 짧고 넓은 발의 윗가장자리가 몸에서 떨어져 틈이 보인다, 팔을 기울이면 늘어나 보인다).
  * 앞은 보는 쪽(앞모습 그림은 오른쪽, 뒷모습 그림은 왼쪽 - 화면이 방향에 맞춰 그림째 뒤집는다).
  * 왼다리와 오른팔이 함께, 오른다리와 왼팔이 함께 나가고, 앞으로 내딛는 동안 다리를 든다.
- * 같은 종류에서 먼저(아래에) 그리는 것이 먼 쪽이다(farArm). 뒷모습처럼 다리가 하나면 그 다리가 가까운 다리.
+ * 뒷모습처럼 다리가 하나면 그 다리가 가까운 다리. 먼 팔·먼 다리도 가까운 쪽만큼 흔든다(몸에 가린 곳까지 통째로 그려져 있다).
  * back 은 뒷모습 그림: 11시를 보는 그림이라 앞이 그림의 왼쪽이고, 팔을 덜 돌린다(ARM_SWING_BACK).
  */
 export function limbMove(layers: WalkLayer[], i: number, t: number, back = false): string | null {
   const l = layers[i];
   if (!l.limb || !l.pivot) return null;
   const leg = l.limb.startsWith("leg");
-  const far = !leg && farArm(layers) === i;
   const ph = (t / 1000) * Math.PI * 2 * WALK_HZ;
   const sign = (l.limb.endsWith("_l") ? 1 : -1) * (leg ? 1 : -1);
-  let deg = Math.sin(ph) * sign * (leg ? LEG_SWING : back ? ARM_SWING_BACK : ARM_SWING) * (back ? -1 : 1);
-  if (far) deg *= FAR_ARM;
+  const deg = Math.sin(ph) * sign * (leg ? LEG_SWING : back ? ARM_SWING_BACK : ARM_SWING) * (back ? -1 : 1);
   if (!leg) return `rotate(${(-deg).toFixed(2)} ${l.pivot[0]} ${l.pivot[1]})`;
   const lift = Math.max(0, Math.cos(ph) * sign) * STEP_LIFT;
   const k = Math.tan((deg * Math.PI) / 180);
@@ -347,6 +333,24 @@ function betweenImages(key: string | null | undefined, view: "se" | "ne", at: Pt
 function earsImage(hat: string | null | undefined, ears: Part | undefined, dirPath: string, color: string, at: Pt) {
   if (!hat || !WEAR_ART[hat]?.ears || !ears) return null;
   return <image href={charArt(dirPath, `ears-se-${color}`)} x={at[0] - ears.anchor[0]} y={at[1] - ears.anchor[1]} width={ears.w} height={ears.h} />;
+}
+
+/**
+ * 몸 너머의 팔: 몸 위 레이어로 그려져 있어 흔들려 몸 안쪽으로 들어가면 몸 앞을 지나는 것처럼 보인다 - 가려질 몸 자리(hide 그림, 서 있을 때
+ * 팔이 덮지 않던 몸의 칠·선)를 가린 채 그려 그곳에선 몸 뒤로 간다. 마스크는 팔과 함께 돌지 않는다(몸 그림의 좌표).
+ */
+function BehindBody({ href, hide, size, children }: { href: string; hide: NonNullable<WalkLayer["hide"]>; size: readonly [number, number]; children: ReactNode }) {
+  const id = `behind-${useId().replace(/[^\w-]/g, "")}`;
+  const [w, h] = size;
+  return (
+    <>
+      <mask id={id} maskUnits="userSpaceOnUse" x={-w} y={-h} width={3 * w} height={3 * h}>
+        <rect x={-w} y={-h} width={3 * w} height={3 * h} fill="#fff" />
+        <image href={href} x={hide.at[0]} y={hide.at[1]} width={hide.w} height={hide.h} />
+      </mask>
+      <g mask={`url(#${id})`}>{children}</g>
+    </>
+  );
 }
 
 export function SpriteCharacter({ v, part }: { v: CharView; part?: CharPart }) {
@@ -416,12 +420,13 @@ export function SpriteCharacter({ v, part }: { v: CharView; part?: CharPart }) {
                     const key = outfit && !w.head ? outfit : color;
                     const layer = <image href={charArt(dirPath, `${img}-w${i}-${key}`)} x={w.at[0]} y={w.at[1]} width={w.w} height={w.h} />;
                     const move = limbMove(m.walk, i, t, !front);
-                    return move ? (
-                      <g key={i} transform={move}>
-                        {layer}
-                      </g>
+                    const moved = move ? <g transform={move}>{layer}</g> : layer;
+                    return w.hide ? (
+                      <BehindBody key={i} href={charArt(dirPath, `${img}-w${i}-hide`)} hide={w.hide} size={[m.w, m.h]}>
+                        {moved}
+                      </BehindBody>
                     ) : (
-                      <Fragment key={i}>{layer}</Fragment>
+                      <Fragment key={i}>{moved}</Fragment>
                     );
                   })
                 ) : (
