@@ -87,16 +87,6 @@ const tableDining: Build = (a, { meal = 0, box = 0 }) => {
   );
 };
 
-const chair: Build = (a) => {
-  a.shadow();
-  a.box({ x: 0.14, y: 0.1, w: 0.08, d: 0.08, h: 1.02, c: C.woodDark });
-  a.box({ x: 0.78, y: 0.1, w: 0.08, d: 0.08, h: 1.02, c: C.woodDark });
-  a.box({ x: 0.14, y: 0.8, w: 0.08, d: 0.08, h: 0.42, c: C.woodDark });
-  a.box({ x: 0.78, y: 0.8, w: 0.08, d: 0.08, h: 0.42, c: C.woodDark });
-  a.box({ x: 0.1, y: 0.18, z: 0.42, w: 0.8, d: 0.74, h: 0.07, c: C.wood });
-  a.box({ x: 0.14, y: 0.1, z: 0.62, w: 0.72, d: 0.08, h: 0.36, c: C.wood });
-};
-
 /** 찻잔(화면 좌표): 하얀 잔에 차, 위로 김 */
 function cup(sx: number, sy: number) {
   return (
@@ -163,45 +153,6 @@ const lamp: Build = (a, { on, id }) => {
   a.box({ x: 0.47, y: 0.47, z: 0.05, w: 0.06, d: 0.06, h: 1.38, c: C.ink });
   a.cyl({ cx: 0.5, cy: 0.5, z: 1.38, r: 0.3, h: 0.4, c: on ? "#FFE3A3" : "#F2E2C2", top: on ? "#FFF2CC" : undefined, taper: 0.1 });
   if (on) a.dot(0.5, 0.5, 1.58, (sx, sy) => halo(`${id}-shade`, sx, sy, 30, "#FFE3A3", 0.6), 0.05, 0.05);
-};
-
-const desk: Build = (a, { on, id }) => {
-  a.shadow();
-  a.box({ x: 0.06, y: 0.1, w: 0.08, d: 0.8, h: 0.7, c: C.woodDark });
-  a.box({ x: 1.36, y: 0.1, w: 0.58, d: 0.8, h: 0.7, c: C.wood });
-  a.face(
-    "y",
-    0.9,
-    { u: [1.42, 1.88], z: [0.42, 0.6] },
-    <>
-      <rect x={1.42} y={0.42} width={0.46} height={0.18} fill="none" stroke={C.woodDark} strokeWidth={0.02} />
-      <rect x={1.6} y={0.49} width={0.1} height={0.03} fill={C.woodDark} />
-    </>,
-  );
-  a.box({ x: 0.02, y: 0.04, z: 0.7, w: 1.96, d: 0.92, h: 0.06, c: C.woodLight });
-  a.box({ x: 0.42, y: 0.24, z: 0.76, w: 0.66, d: 0.06, h: 0.42, c: C.slate });
-  a.box({ x: 0.42, y: 0.3, z: 0.76, w: 0.66, d: 0.42, h: 0.03, c: "#9AA6AE" });
-  // 화면: 끄면 어두운 유리, 켜면 창 둘과 글줄이 있는 밝은 화면과 빛
-  a.face(
-    "y",
-    0.3,
-    { u: [0.46, 1.04], z: [0.82, 1.14] },
-    on ? (
-      <>
-        <rect x={0.46} y={0.82} width={0.58} height={0.32} fill="#DDF1FA" />
-        <rect x={0.49} y={0.86} width={0.24} height={0.24} fill="#FFFFFF" stroke="#9CC7DB" strokeWidth={0.008} />
-        <rect x={0.76} y={0.96} width={0.25} height={0.14} fill="#FFFFFF" stroke="#9CC7DB" strokeWidth={0.008} />
-        {[0.9, 0.95, 1.0].map((z) => (
-          <rect key={z} x={0.52} y={z} width={0.16} height={0.012} fill="#9CC7DB" />
-        ))}
-        <rect x={0.46} y={1.11} width={0.58} height={0.03} fill="#7FB8D4" />
-      </>
-    ) : (
-      <rect x={0.46} y={0.82} width={0.58} height={0.32} fill="#2B3640" opacity={0.95} />
-    ),
-  );
-  if (on) a.dot(0.75, 0.3, 0.98, (sx, sy) => halo(`${id}-screen`, sx, sy, 26, "#BFE6FF", 0.45), 0.04, 0.04);
-  a.cyl({ cx: 1.55, cy: 0.55, z: 0.76, r: 0.08, h: 0.16, c: C.blush });
 };
 
 const fridge: Build = (a, { on, id }) => {
@@ -675,10 +626,8 @@ const OWN: Record<string, Build> = {
   sofa_two: sofa,
   table_low: tableLow,
   table_dining: tableDining,
-  chair_wood: chair,
   shelf_book: shelf,
   lamp_floor: lamp,
-  desk,
   fridge_mini: fridge,
   record_player: recordPlayer,
   tv_stand: tvStand,

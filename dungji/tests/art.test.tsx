@@ -108,7 +108,7 @@ describe("손그림풍(?style=doodle)", () => {
 });
 
 describe("손으로 그린 가구(src/room/drawn.tsx)", () => {
-  const files = (svg: string) => [...svg.matchAll(/href="\/furniture\/bed_wood\/([a-z-]+)\.webp\?v=[^"]*"/g)].map((m) => m[1]);
+  const files = (svg: string, key = "bed_wood") => [...svg.matchAll(new RegExp(`href="/furniture/${key}/([a-z-]+)\\.webp\\?v=[^"]*"`, "g"))].map((m) => m[1]);
   /** 누운 사람의 모형 상자: 모형 x 가 그 자리의 쪽(src/life/spots.ts 의 occupantBounds 와 같은 모양) */
   const lying = (x: number): Bounds => [x - 0.3, 0.45, 0.53, x + 0.3, 2.15, 0.83];
 
@@ -123,16 +123,40 @@ describe("손으로 그린 가구(src/room/drawn.tsx)", () => {
     }
   });
 
-  it("그린 침대는 넓이 안에 있고, 키는 목록의 높이 언저리다", () => {
-    const def = itemDef("bed_wood")!;
+  it("책장은 앞모습이 돌림 0(등이 오른쪽 위 벽)이라 돌림 1·3 을 좌우로 뒤집는다", () => {
     for (const turn of [0, 1, 2, 3] as Turn[]) {
-      const odd = turn % 2 === 1;
-      const [w, d] = odd ? [def.d, def.w] : [def.w, def.d];
-      const [x, y, bw, bh] = drawnBounds("bed_wood", turn)!;
-      expect(x, `${turn}`).toBeGreaterThanOrEqual(proj(0, d)[0] - 0.5);
-      expect(x + bw, `${turn}`).toBeLessThanOrEqual(proj(w, 0)[0] + 0.5);
-      expect(y + bh, `${turn}`).toBeLessThanOrEqual(proj(w, d)[1] + 0.5);
-      expect(-y / 28, `${turn}`).toBeLessThan(def.h + 0.3);
+      const svg = markup(drawItem("bookshelf_low", ctx(false), turn));
+      expect(files(svg, "bookshelf_low"), `${turn}`).toEqual([turn < 2 ? "front-under" : "back-under"]);
+      expect(svg.includes("scale(-"), `${turn}`).toBe(turn % 2 === 1);
+    }
+  });
+
+  it("그린 가구는 넓이 안에 있고, 키는 목록의 높이 언저리다", () => {
+    for (const key of ["bed_wood", "bookshelf_low", "chair_wood", "desk"]) {
+      expect(isDrawn(key), key).toBe(true);
+      const def = itemDef(key)!;
+      for (const turn of [0, 1, 2, 3] as Turn[]) {
+        const odd = turn % 2 === 1;
+        const [w, d] = odd ? [def.d, def.w] : [def.w, def.d];
+        const [x, y, bw, bh] = drawnBounds(key, turn)!;
+        const at = `${key} ${turn}`;
+        expect(x, at).toBeGreaterThanOrEqual(proj(0, d)[0] - 0.5);
+        expect(x + bw, at).toBeLessThanOrEqual(proj(w, 0)[0] + 0.5);
+        expect(y + bh, at).toBeLessThanOrEqual(proj(w, d)[1] + 0.5);
+        expect(-y / 28, at).toBeLessThan(def.h + 0.3);
+      }
+    }
+  });
+
+  it("의자에 앉으면 앞모습은 의자 → 사람, 뒷모습은 의자 → 사람 → 등받이 차례로 그린다", () => {
+    const sitting: Bounds = [0.25, 0.3, 0.49, 0.75, 0.8, 1.4];
+    for (const turn of [0, 1, 2, 3] as Turn[]) {
+      const split = drawItemSplit("chair_wood", ctx(false), turn, [{ b: sitting }]);
+      expect(split.order, `${turn}`).toEqual([0]);
+      expect(
+        split.parts.map((p) => files(markup(p), "chair_wood")),
+        `${turn}`,
+      ).toEqual(turn < 2 ? [["front-under"], []] : [["back-under"], ["back-top"]]);
     }
   });
 

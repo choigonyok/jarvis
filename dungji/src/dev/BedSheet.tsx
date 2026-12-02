@@ -1,7 +1,9 @@
 // 잠든 사람 점검 화면(개발용: vite dev 의 /bedsheet.html, 빌드에는 들어가지 않는다).
 //   /bedsheet.html?hat=hat_santa&glasses=glasses_alien&night=1&chars=classic&sleepers=1
+//   /bedsheet.html?items=chair_wood,desk,bookshelf_low&act=sit
 // 침대·싱글 침대·요를 네 방향으로 돌려 놓고, 자리마다 곰·토끼·고양이를 눕힌다(누운 그림의 머리·모자·이불 겹침을 본다).
-// sleepers 는 눕힐 사람 수(0 이면 빈 침대, 1 이면 첫 자리만 - 기본은 자리마다).
+// sleepers 는 눕힐 사람 수(0 이면 빈 침대, 1 이면 첫 자리만 - 기본은 자리마다). items 는 침대 대신 놓을 물건들(칸 (1, 1)),
+// act 는 사람을 둘 자리의 일(기본 sleep, 의자는 sit).
 
 import { createRoot } from "react-dom/client";
 import { useEffect, useMemo } from "react";
@@ -17,6 +19,7 @@ const night = q.get("night") === "1";
 const hat = q.get("hat") ?? null;
 const glasses = q.get("glasses") ?? null;
 const sleepers = q.has("sleepers") ? Number(q.get("sleepers")) : Infinity;
+const act = q.get("act") ?? "sleep";
 const now = new Date(2026, 11, 1, night ? 23 : 14, 10);
 const CHARS = ["char_bear", "char_rabbit", "char_cat"];
 const COLORS = ["color_palesky", "color_palepink", "color_lemon"];
@@ -65,7 +68,7 @@ function Panel({ bed, turn, seed }: { bed: [string, number, number]; turn: numbe
     const placed = h.items.map((i) => ({ id: i.id, key: i.key, x: i.x, y: i.y, turn: i.turn, wall: i.wall }));
     const world = buildWorld(h.size, placed);
     const s = new Stage(h.id, world, new Set());
-    const spots = world.spots.filter((sp) => sp.act === "sleep").slice(0, sleepers);
+    const spots = world.spots.filter((sp) => sp.act === act).slice(0, sleepers);
     s.setActors(
       spots.map((_, k) => {
         const look: Look = { char: CHARS[(seed + k) % 3], hood: "hood_bear", color: COLORS[(seed + k) % 3], hat, glasses, outfits: { ...DEFAULT_OUTFITS } };
@@ -94,10 +97,12 @@ function Panel({ bed, turn, seed }: { bed: [string, number, number]; turn: numbe
   );
 }
 
+const ITEMS: [string, number, number][] = q.has("items") ? q.get("items")!.split(",").map((k) => [k, 1, 1]) : BEDS;
+
 function Sheet() {
   return (
     <div style={{ padding: 12, display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 12, maxWidth: 1400, margin: "0 auto" }}>
-      {BEDS.flatMap((bed, b) => [0, 1, 2, 3].map((turn) => <Panel key={`${bed[0]}-${turn}`} bed={bed} turn={turn} seed={b + turn} />))}
+      {ITEMS.flatMap((bed, b) => [0, 1, 2, 3].map((turn) => <Panel key={`${bed[0]}-${turn}`} bed={bed} turn={turn} seed={b + turn} />))}
     </div>
   );
 }

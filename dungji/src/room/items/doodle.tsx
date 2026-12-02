@@ -208,21 +208,7 @@ const sofaTwo: Build = (a) => {
   rbox(a, { x: 1.48, y: 0.3, z: 0.44, w: 0.26, d: 0.12, h: 0.28, r: 0.1, c: PINK_L });
 };
 
-// ── 의자·책상·책장 ────────────────────────────────────────────────
-
-const chairWood: Build = (a) => {
-  for (const [x, y, h] of [
-    [0.16, 0.12, 1.0],
-    [0.76, 0.12, 1.0],
-    [0.16, 0.78, 0.42],
-    [0.76, 0.78, 0.42],
-  ])
-    rbox(a, { x, y, w: 0.08, d: 0.08, h, r: 0.025, c: WOOD_D });
-  rbox(a, { x: 0.12, y: 0.12, z: 0.38, w: 0.76, d: 0.76, h: 0.06, r: 0.05, c: WOOD });
-  rbox(a, { x: 0.17, y: 0.18, z: 0.44, w: 0.66, d: 0.64, h: 0.05, r: 0.14, c: MUSTARD });
-  for (const x of [0.34, 0.58]) rbox(a, { x, y: 0.13, z: 0.44, w: 0.08, d: 0.05, h: 0.44, r: 0.02, c: WOOD });
-  rbox(a, { x: 0.13, y: 0.11, z: 0.86, w: 0.74, d: 0.09, h: 0.15, r: 0.045, c: WOOD });
-};
+// ── 책상·책장 ────────────────────────────────────────────────────
 
 const deskComputer: Build = (a) => {
   rbox(a, { x: 0.04, y: 0.08, w: 0.12, d: 0.84, h: 0.72, r: 0.03, c: WOOD });
@@ -360,7 +346,6 @@ const wallFrames: WallDraw = (u) => {
 
 export const BUILDS: Record<string, Build> = {
   bed_bunk: bedBunk,
-  chair_wood: chairWood,
   sofa_two: sofaTwo,
   desk_computer: deskComputer,
   shelf_book: shelfBook,

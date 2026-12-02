@@ -841,60 +841,6 @@ const hangerRack: Build = (a) => {
     ));
 };
 
-const bookshelfLow: Build = (a, { on }) => {
-  const c = C.wood;
-  a.shadow({ y: 0.16, d: 0.72 });
-  a.box({ x: 0.04, y: 0.22, w: 1.92, d: 0.58, h: 0.86, c });
-  const back = shade(c, -0.45);
-  a.face(
-    "y",
-    0.8,
-    { u: [0.1, 1.9], z: [0.06, 0.8] },
-    <>
-      {[0.06, 0.46].map((z) => [0.1, 1.03].map((x) => <rect key={`${x}-${z}`} x={x} y={z} width={0.87} height={0.34} fill={back} />))}
-      {/* 만화책 전집: 같은 색 책등에 번호 띠 */}
-      {Array.from({ length: 10 }, (_, i) =>
-        on && (i === 2 || i === 7) ? null : (
-          <g key={i}>
-            <rect x={0.12 + i * 0.083} y={0.46} width={0.079} height={0.29} fill={i < 5 ? "#5B8FB0" : "#D9665B"} stroke="rgba(0,0,0,.25)" strokeWidth={0.01} />
-            <rect x={0.12 + i * 0.083} y={0.66} width={0.079} height={0.035} fill={C.white} />
-          </g>
-        ),
-      )}
-      {spines(1.05, 1.7, 0.46, 0.34, 2)}
-      <rect x={1.74} y={0.46} width={0.07} height={0.26} transform="rotate(-18 1.74 0.46)" fill={C.straw} stroke="rgba(0,0,0,.25)" strokeWidth={0.01} />
-      {spines(0.12, 0.95, 0.06, 0.34, 5)}
-      {spines(1.05, 1.5, 0.06, 0.34, 3)}
-      <rect x={1.56} y={0.06} width={0.32} height={0.08} fill={C.egg} stroke="rgba(0,0,0,.25)" strokeWidth={0.01} />
-      <rect x={1.58} y={0.14} width={0.28} height={0.07} fill={C.blush} stroke="rgba(0,0,0,.25)" strokeWidth={0.01} />
-    </>,
-  );
-  // 꺼낸 책: 만화책 두 권이 칸에서 반쯤 나오고, 아래 칸 책 하나도
-  if (on) {
-    pulledBook(a, 0.12 + 2 * 0.083, 0.8, 0.46, 0.079, 0.29, "#5B8FB0");
-    pulledBook(a, 0.12 + 7 * 0.083, 0.8, 0.46, 0.079, 0.29, "#D9665B");
-    pulledBook(a, 0.4, 0.8, 0.06, 0.07, 0.26, C.straw);
-  }
-  sprig(a, 1.62, 0.5, 0.86, "#CF8A63");
-  // 토끼 인형
-  a.dot(
-    0.5,
-    0.52,
-    0.86,
-    (sx, sy) => (
-      <g fill={C.white} stroke="#C9C6BE" strokeWidth={EDGE}>
-        <ellipse cx={sx - 1.6} cy={sy - 10} rx={1.3} ry={3.4} />
-        <ellipse cx={sx + 1.6} cy={sy - 10} rx={1.3} ry={3.4} />
-        <ellipse cx={sx} cy={sy - 3} rx={4} ry={3.4} />
-        <circle cx={sx} cy={sy - 6.6} r={2.9} />
-        <circle cx={sx + 1.2} cy={sy - 6.6} r={0.5} fill={C.ink} stroke="none" />
-      </g>
-    ),
-    0.06,
-    0.5,
-  );
-};
-
 const bookcaseWide: Build = (a, { on }) => {
   const c = C.woodLight;
   const back = shade(c, -0.45);
@@ -1072,7 +1018,6 @@ export const BUILDS: Record<string, Build> = {
   shoe_rack: shoeRack,
   coat_rack: coatRack,
   hanger_rack: hangerRack,
-  bookshelf_low: bookshelfLow,
   bookcase_wide: bookcaseWide,
   island_bar: islandBar,
   swing_chair: swingChair,

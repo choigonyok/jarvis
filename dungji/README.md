@@ -103,7 +103,7 @@ e2e/       로컬 Worker 를 상대로 한 API 시험, 화면 조작 시험, 화
 - **상대에게 알리기:** 쓰기마다 무엇을 했는지(`shared/news.ts` 의 `Act`)를 둥지의 Durable Object 에 넘겨요. Durable Object 는 들어와 있는 창에 바로 알리고(`changed`), 상대의 jarvis 로 갈 것은 그 사람이 둥지에 머무는 동안 모아요(`worker/tell.ts`). 둥지를 떠나고 30초, 아무것도 안 하고 5분, 처음 한 일에서 30분 중 먼저 오는 때에 한 통으로 보내요. 그때 상대가 둥지를 보고 있으면 보내지 않아요. 창마다 지금 보이는지를 알려요(`seen`: 화면이 켜져 있고, 콘솔 안이면 둥지 칸이 열려 있다 - 콘솔이 `dungji:shown` 으로 알려 줘요). 25초마다 오는 ping 이 75초 넘게 없으면 잠든 창으로 봐요. 보내는 곳은 jarvis 게이트웨이의 `Nest` 문(서비스 바인딩 `JARVIS`, RPC `tell`)이에요. 게이트웨이가 입구(input-svc)에 `nest.partner` 알림 기록 하나를 남기고, output-svc 가 받는 사람(운영자·손님)의 설정대로 푸시해요(분류 `둥지`는 각자 끌 수 있어요). 받는 사람은 상대의 `sso_links` 자리(owner·guest)로 정해요. 게이트웨이에 닿지 못하면 1분, 5분, 15분 뒤 다시 보내고 그다음엔 버려요.
 - **이 기기로 알림 받기(웹 푸시):** jarvis 밖에서 혼자 여는 문의 사람도 알림을 받아요. 설정의 `이 기기로 알림 받기`(`src/pages/push-setting.tsx`)를 켜면 브라우저가 만든 구독(알림 주소와 암호화 열쇠)을 서버에 맡기고(`POST /api/push`, 표 `push_subs`, 한 사람에 기기 다섯 대까지), 서비스 워커(`public/sw.js`, 화면 파일은 담아 두지 않아요)가 온 알림을 띄워요. 알림을 누르면 열린 블라썸을 앞으로 가져와 그 둥지로 옮기고(새로 고치지 않아 보던 화면이 그대로예요), 없으면 새로 열어요. 서버는 라이브러리 없이 WebCrypto 로 본문을 그 기기만 풀 수 있게 암호화하고(RFC 8291, aes128gcm) VAPID 서명(RFC 8292, ES256 JWT)을 붙여 브라우저의 푸시 서비스로 보내요(`worker/webpush.ts`). 알림이 가는 길은 `worker/push.ts` 의 `tellOne` 하나가 정해요: 구독이 있는 사람은 웹 푸시로만, 없는 사람은 jarvis 에서 들어온 사람만 jarvis 로 받아요. 기기의 구독이 모두 끝났으면(푸시 서비스가 404·410) 지우고 그 자리에서 jarvis 로 가요. 상대가 한 일은 둥지마다 한 장으로 바뀌며 다시 울리고(콕 찌르기는 서둘러), 기념일·찜은 날마다 한 장이에요. 구독은 켠 로그인에 묶여서 그 기기에서 나가면 지워요(로그인 기간이 끝나 다시 들어온 기기는 화면이 뜰 때 지금 로그인에 다시 묶어요). 서버 열쇠는 Worker 비밀 `VAPID_PUBLIC`·`VAPID_PRIVATE`(`node scripts/vapid-keys.mjs`)이고 없으면 설정에 그 줄이 없어요. 열쇠를 바꾸면 옛 구독은 서버가 지우고, 기기마다 다시 켜야 해요. 아이폰·아이패드는 iOS 16.4 부터, 공유 → 홈 화면에 추가로 연 블라썸에서만 켤 수 있어요. jarvis 안(프레임)에서는 이 줄이 없어요.
 - **방 안의 사람:** 서버는 사람의 움직임을 계산하지 않아요. 화면마다 같은 계산을 해요(`src/life`). 손으로 시킨 것(바닥이나 물건을 누름)은 계획(`Plan`: 어디서, 어디로, 언제부터)으로 실시간 통로에 보내고, 받은 창도 같은 길을 찾아 같은 박자로 움직여요. 시킨 것이 없으면 시간을 20초 칸으로 나누고 칸마다 (둥지, 사람, 칸 번호)로 씨앗을 뿌린 난수로 할 일을 골라요(밤엔 잠, 끼니때 밥, 이어 하기, 짝 자리). 그래서 두 폰과 나중에 들어온 이웃이 같은 장면을 봐요. 이어 하기는 여섯 칸 묶음 안에서만 따져서, 언제 계산을 시작한 창이든 같은 칸에 같은 답을 내요. 몸짓(안기, 하이파이브, 콕, 손 흔들기)은 받은 때부터 둘이 그 자리에 멈춰 서로를 봐요. Durable Object 는 계획과 몸짓을 건네주기만 하고(창 하나가 0.12초에 한 번까지, 방 밖으로 가는 계획은 버려요), 놀러 온 이웃(`/api/live?home=`)은 손님으로 받아 알림에는 끼우지 않아요. 물건 뒤로 간 사람·동물은 가려진 몸이 실루엣으로 비쳐요(`src/room/ghosts.ts`): 그리는 차례에서 그 사람보다 뒤에 오는 물건이 화면에서 겹치면, 그 물건 바로 다음에 몸을 한 번 더 그리되 몸 색 필터를 씌우고 그 물건 그림을 `<use>` 로 빌린 mask 안에서만 보여요. 겹치는지는 프레임마다 몸 범위와 물건의 화면 윤곽(육각형)으로 봐서, 겹치지 않으면 실루엣 층을 두지 않아요.
-- **사람을 그리는 순서:** 방은 SVG 한 장이에요. 서 있는 사람은 바닥 물건들과 함께 뒤에서 앞으로 줄 세우고, 앉거나 누운 사람은 그 물건의 도형 사이에 끼워 그려요(소파 팔걸이는 사람 앞, 이불은 사람 위 - `src/room/model.tsx` 의 `paintSplit`). 손으로 그린 가구(원목 침대)는 PSD 에서 뽑은 그림 조각 사이에 끼워요: 빈 침대 → 먼 사람 → 그 이불 → 가까운 사람 → 그 이불 → 뒷모습의 머리판(`src/room/drawn.tsx`). 앉거나 누운 사람의 말풍선은 물건 바깥 층에 따로 그려 물건 조각에 덮이지 않아요. 방 전체는 사람이 반 칸을 넘거나 앉은 물건이 바뀔 때만 다시 그리고, 물건 그림은 바뀐 것이 없으면 다시 만들지 않아요. 걷거나 몸짓하는 사람은 프레임마다, 앉거나 서서 숨만 쉬는 사람은 초당 15번 그려요.
+- **사람을 그리는 순서:** 방은 SVG 한 장이에요. 서 있는 사람은 바닥 물건들과 함께 뒤에서 앞으로 줄 세우고, 앉거나 누운 사람은 그 물건의 도형 사이에 끼워 그려요(소파 팔걸이는 사람 앞, 이불은 사람 위 - `src/room/model.tsx` 의 `paintSplit`). 손으로 그린 가구는 PSD 에서 뽑은 그림 조각 사이에 끼워요: 원목 침대는 빈 침대 → 먼 사람 → 그 이불 → 가까운 사람 → 그 이불 → 뒷모습의 머리판, 나무 의자는 의자 → 사람 → 뒷모습의 등받이(`src/room/drawn.tsx`). 앉거나 누운 사람의 말풍선은 물건 바깥 층에 따로 그려 물건 조각에 덮이지 않아요. 방 전체는 사람이 반 칸을 넘거나 앉은 물건이 바뀔 때만 다시 그리고, 물건 그림은 바뀐 것이 없으면 다시 만들지 않아요. 걷거나 몸짓하는 사람은 프레임마다, 앉거나 서서 숨만 쉬는 사람은 초당 15번 그려요.
 - **한계:** 웹 앱이라 폰이 잠들거나 다른 앱으로 가면 실시간 통로가 끊겨요. 그래서 둘 다 둥지 화면을 열어 둔 동안에만 전화를 받을 수 있어요(푸시로 깨우는 전화는 없어요).
 
 ## 로컬에서
@@ -154,11 +154,13 @@ afconvert -f m4af -d aac -b 128000 -q 127 <원본.wav> public/bgm/jazz-classical
 #     --var TOSS_CLIENT_KEY:test_ck_e2e_client --var TOSS_SECRET_KEY:test_sk_e2e_secret --var TOSS_TEST_ORIGIN:http://127.0.0.1:8819
 node --experimental-sqlite e2e/toss.mjs http://localhost:8815 [.wrangler-test] [chromium|webkit] [촬영 폴더]   # 50~51가지(돌아오기·금액 대조·승인·거절·이미 승인됨·잠시 실패 뒤 확인·닫기, 폰·넓은 화면, jarvis 안 새 창). 결제창 키·결제위젯 키로 한 번씩
 # 사람 그림 점검: vite 개발 서버의 /chars.html?poses=stand,walk,sit&looks=0,1(몸짓마다 여덟 방향, &hat=hat_santa·&cape=·&glasses=glasses_alien 면 모두 그것을)
-# 잠든 사람 점검: /bedsheet.html(침대·싱글 침대·요를 네 방향으로, 자리마다 눕힌다. &hat=hat_santa, &glasses=glasses_alien, &night=1, &chars=classic, &sleepers=0 은 빈 침대·1 은 한 사람)
-# 테두리 진하기: 캐릭터·옷·누운 그림·모자 위 귀의 선은 몸(옷) 색을 20% 어둡게(LINE, 몸 색의 0.8배), 사용자가 칠한 테두리(모자·망토·안경·가구)는
-#   칠한 색보다 20% 어둡게(scripts/outline.mjs 의 OUTLINE: 같은 색 계열의 더 밝은 색 곁에 붙은 더 어두운 색을 테두리로 본다)
+# 잠든 사람 점검: /bedsheet.html(침대·싱글 침대·요를 네 방향으로, 자리마다 눕힌다. &hat=hat_santa, &glasses=glasses_alien, &night=1, &chars=classic, &sleepers=0 은 빈 침대·1 은 한 사람,
+#   &items=chair_wood,desk 는 침대 대신 그 물건들을, &act=sit 은 앉는 자리에 사람을 둔다)
+# 테두리 진하기: 캐릭터·옷·누운 그림·모자 위 귀의 선은 몸(옷) 색을 20% 어둡게(LINE, 몸 색의 0.8배), 사용자가 칠한 테두리(모자·망토·안경)는
+#   칠한 색보다 20% 어둡게(scripts/outline.mjs 의 OUTLINE: 같은 색 계열의 더 밝은 색 곁에 붙은 더 어두운 색을 테두리로 본다). 손으로 그린 가구의
+#   테두리는 그린 색 그대로다(PSD 에서 선을 이미 칠보다 25% 어둡게 그린다)
 # 선 굵기: 캐릭터(서 있는·걷는·누운 모습, 옷 덧그림, 모자 위 귀)의 선은 그린 선을 2px 원판으로 넓힌다(scripts/outline.mjs 의 CHAR_THICK).
-#   사용자가 칠한 테두리(모자·망토·안경·손그림 가구)는 테두리 색마다 면적 1.3배로 넓힌다(LINE_WIDTH·thickenOutlines).
+#   사용자가 칠한 테두리(모자·망토·안경·손그림 가구)는 테두리 색마다 면적 1.3배로 넓힌다(LINE_WIDTH·thickenOutlines, 손그림 가구는 scripts/furniture.json 의 line).
 #   그림을 다시 뽑으면 shared/look.ts 의 CHAR_ART(그림 주소의 판)를, 현관 그림을 다시 구우면 src/pages/entry-scene.tsx 의 V 를 바꾼다.
 # 캐릭터 그림 만들기: 캐릭터 PSD(blossome_character.psd - 서 있는 그림과 누운 그림이 한 파일) 하나에서 세 캐릭터를 방향·색마다 뽑는다(같은 비율, 줄이지 않고 PSD 크기 그대로).
 #   그룹 front(5시)·back(뒷모습) 안에 부위마다 칠 레이어와 선 레이어(이름에 line), 귀는 그룹 ear_cat·ear_bear·ear_rabbit, 이름 끝 "(bear,rabbit)" 은
@@ -183,13 +185,17 @@ node --experimental-strip-types scripts/char-poses.mjs wear <산타망토.psd> c
 # 파여 있어 --fit 이 귀가 다른 캐릭터(토끼)의 뒷모습·누운 얼굴을 그 귀 모양대로 판다(char-poses.mjs 의 FRONT_EARS). 앞모습은 화면이 모자 위 귀를 얹는다
 node --experimental-strip-types scripts/char-poses.mjs wear <왹져썬구리랑생일꼬깔콘.psd> hats/party --fit=<곰토끼.psd>,<누워용.psd> "se=stand22#2" ne=stand1 lie-face=sleep2 lie-back=sleep1
 node --experimental-strip-types scripts/char-poses.mjs wear <왹져썬구리랑생일꼬깔콘.psd> glasses/alien --dot=lie-back:503,352,10 "se=stand22#1" ne=stand11 lie-face=sleep11 lie-back=sleep22
-# 손으로 그린 가구(기본 원목 침대): 가구 PSD(blossome_가구.psd)의 그룹 bed_front(앞모습)·bed_back(뒷모습)에서 빈 침대(under_base, 그 위에
-#   under_right 같은 조각을 합친다)·사람마다 이불(over_right·over_left, 칠·선 레이어 그룹은 합친다)·뒷모습 머리판(_over, 없으면 빈 침대에서 머리판을
-#   떼어 낸다)을 뽑는다. 누운 자리는 그려 둔 누운 곰(character_r·character_l)이 있으면 누운 그림을 겹쳐 찾고, 없으면 scripts/furniture.json 의 sleep
-#   (3D 자리 예시의 눈에 맞춘 값)을 쓴다. 칠한 테두리 굵기 배율(line)도 그 파일에 - 캐릭터 선과 같은 굵기(약 11px)가 되게 PSD 마다 고른다.
-#   → public/furniture/<key>/*.webp(cwebp 무손실)와 src/room/furniture/<key>.ts. PSD 는 캐릭터 그림과 같은 비율·방과 같은 2:1 바닥으로 그리고,
-#   원본은 public 에 두지 않는다. 그림이 바뀌면 shared/look.ts 의 CHAR_ART 를 올리고 현관 그림(e2e/entry-art.mjs)·링크 카드(e2e/og.mjs)도 다시 굽는다
-node scripts/furniture-art.mjs <blossome_가구.psd> bed_wood
+# 손으로 그린 가구(원목 침대·낮은 책장·나무 의자·책상): 가구 PSD(blossome_가구.psd)의 그룹 <앞>_front(앞모습)·<앞>_back(뒷모습)을 뽑는다.
+#   침대(bed_*)는 빈 침대(under_base, 그 위에 under_right 같은 조각을 합친다)·사람마다 이불(over_right·over_left, 칠·선 레이어 그룹은 합친다)·뒷모습
+#   머리판(_over, 없으면 빈 침대에서 머리판을 떼어 낸다)으로 나눠 그리고, 조각 이름이 없는 그룹(bookcase_*·chair_*·desk_*)은 그룹 전체가 한 장이다.
+#   누운 자리는 그려 둔 누운 곰(character_r·character_l)이 있으면 누운 그림을 겹쳐 찾고, 없으면 scripts/furniture.json 의 sleep(3D 자리 예시의 눈에
+#   맞춘 값)을 쓴다. 그 파일에 가구마다: 칠한 테두리 굵기 배율 line(캐릭터 선과 같은 굵기, 약 11px 가 되게 PSD 마다 고른다), 앞모습의 돌림 front
+#   (1: 등이 왼쪽 위 - 침대·의자·책상, 0: 등이 오른쪽 위 - 책장), 넓이 가운데에 놓기 center(의자·책상), 뒷모습에서 앉은 사람 앞에 다시 그릴 등받이
+#   깊이 back(의자), PSD 그룹 이름의 앞 group(bookshelf_low 는 bookcase).
+#   → public/furniture/<key>/*.webp(cwebp 무손실)와 src/room/furniture/<key>.ts(새 가구는 src/room/drawn.tsx 의 ART 에 한 줄). PSD 는 캐릭터 그림과 같은
+#   비율·방과 같은 2:1 바닥으로 그리고, 원본은 public 에 두지 않는다. 그림이 바뀌면 shared/look.ts 의 CHAR_ART 를 올리고, 현관 그림에 있는 침대가 바뀌면
+#   현관 그림(e2e/entry-art.mjs)·링크 카드(e2e/og.mjs)도 다시 굽는다
+for k in bed_wood bookshelf_low chair_wood desk; do node scripts/furniture-art.mjs <blossome_가구.psd> $k; done
 # 그림을 다시 뽑으면 meta.json 의 크기·기준점을 src/life/sprite.tsx 의 META·WEAR_ART 에 옮긴다(tests/sprite.test.tsx 가 둘을 견준다). 앞모습 그림의 높이와
 #   얼굴 자리는 머리 줄 얼굴 동그라미(src/pages/home-parts.tsx 의 ART_H·Face)도 쓴다. 캐릭터를 바꾸면 현관의 방 그림과 링크 카드도 다시 굽는다.
 #   캐릭터 그림을 다시 뽑으면 shared/look.ts 의 CHAR_ART 를 바꾼다: 그림 주소에 붙는 판이라, 그대로면 캐시가 한 시간 남짓 옛 그림을 준다
