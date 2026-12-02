@@ -12,7 +12,9 @@
 //   돌림 0: 등이 오른쪽 위(오른쪽 벽 쪽), 왼쪽 아래를 본다(책장). 뒷모습(돌림 2)은 등이 왼쪽 아래.
 // 그룹 안의 조각은 레이어 하나이거나 칠·선 레이어를 담은 그룹이다(그룹이면 합친다, 숨김은 보지 않고 화면 전체를 덮는 도움 레이어는 빼되
 // 클리핑 레이어는 바탕 모양 안에 겹친다). 아래 이름의 조각이 하나도 없는 그룹(책장·의자·책상)은 그룹 전체가 빈 가구 한 장이다. 조각 이름의 끝:
-//   _under·under_base   빈 가구 전체(아무도 없을 때 이것만 그린다). 그 밖의 under_<무엇>(under_right)은 그 위에 합친다.
+//   _under·under_base   빈 가구 전체(아무도 없을 때 이것만 그린다).
+//   under_<무엇>(under_right)  누운 사람이 이불을 들춰 드러나는 곳(시트): 이불 조각과 가장 많이 겹치는 사람의 몫이라 그 사람이
+//              누웠을 때만 그 사람 밑에 그린다(<앞>-under-r·under-l). 누운 사람이 없는 가구면 빈 가구 위에 합친다.
 //   _over_r·over_right  오른쪽 위(먼 쪽) 자리에 누운 사람을 덮는 이불: 그 사람 위에 그린다
 //   _over_l·over_left   왼쪽 아래(가까운 쪽) 자리의 이불. 이불 둘이 모두 over_left 면 위에 있는 것을 먼 쪽으로 본다.
 //   _over      두 사람 다음에 그리는 조각(뒷모습의 머리판 앞쪽). 그 가로 범위의 머리판 전체로 넓혀 뽑는다(widen). 없으면 뒷모습의
@@ -430,8 +432,18 @@ function stack(parts) {
   return piece({ children: parts.map((p) => ({ left: p.box[0], top: p.box[1], imageData: { width: p.png.width, height: p.png.height, data: p.png.data } })) });
 }
 
+/** 두 조각이 함께 칠한 화소 수(PSD 좌표) */
+function overlap(a, b) {
+  const [x0, y0] = [Math.max(a.box[0], b.box[0]), Math.max(a.box[1], b.box[1])];
+  const [x1, y1] = [Math.min(a.box[0] + a.box[2], b.box[0] + b.box[2]), Math.min(a.box[1] + a.box[3], b.box[1] + b.box[3])];
+  const at = (p, x, y) => p.png.data[((y - p.box[1]) * p.png.width + x - p.box[0]) * 4 + 3];
+  let n = 0;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (at(a, x, y) && at(b, x, y)) n++;
+  return n;
+}
+
 /**
- * 그룹 안의 조각 이름: 빈 가구(_under·under_base, 그 밖의 under_<무엇> 은 빈 가구 위에 겹친다), 먼(오른쪽 위)·가까운(왼쪽 아래) 사람의
+ * 그룹 안의 조각 이름: 빈 가구(_under·under_base), 누운 사람 밑에 드러나는 조각(under_<무엇>), 먼(오른쪽 위)·가까운(왼쪽 아래) 사람의
  * 이불(_over_r·over_right / _over_l·over_left), 두 사람 다음 조각(_over), 누운 곰(character_r·character_l).
  * 이불이 둘 다 같은 이름(over_left 둘)이면 위에 있는(먼) 것을 r 로 본다.
  */
@@ -447,7 +459,6 @@ function piecesOf(g) {
   };
   const base = one(/(_under|under_base)$/, "빈 가구");
   const extra = named(/under_(?!base)\w+$/).map(piece).filter(Boolean);
-  const under = extra.length ? stack([base, ...extra]) : base;
   let r = named(/(_over_r|over_right)$/).map(piece)[0];
   let ls = named(/(_over_l|over_left)$/).map(piece);
   if (!r && ls.length === 2) {
@@ -455,10 +466,24 @@ function piecesOf(g) {
     r = ls[0];
     ls = [ls[1]];
   }
-  if (!r || !ls[0]) throw new Error(`${g.name} 안에서 두 사람의 이불 조각을 찾지 못했어요`);
+  if (!r || !ls[0]) {
+    if (r || ls.length) throw new Error(`${g.name} 안에서 두 사람의 이불 조각을 찾지 못했어요`);
+    return { under: extra.length ? stack([base, ...extra]) : base, r: null, l: null, top: null, chars: {} };
+  }
+  const l = ls[0];
+  // 드러나는 조각마다 이불과 더 많이 겹치는 사람의 몫(둘 다 안 겹치면 빈 가구에 합친다)
+  const mine = { r: [], l: [], none: [] };
+  for (const p of extra) {
+    const [nr, nl] = [overlap(p, r), overlap(p, l)];
+    const who = nr === 0 && nl === 0 ? "none" : nr > nl ? "r" : "l";
+    console.log(`  드러나는 조각 ${p.box.join(",")}: 이불과 겹침 r ${nr} · l ${nl} → ${who === "none" ? "빈 가구" : who}`);
+    mine[who].push(p);
+  }
+  const under = mine.none.length ? stack([base, ...mine.none]) : base;
   const top = named(/_over$/)[0];
   const chars = { r: named(/character_r$/)[0], l: named(/character_l$/)[0] };
-  return { under, r, l: ls[0], top: top ? piece(top) : null, chars };
+  const below = (ps) => (ps.length ? (ps.length === 1 ? ps[0] : stack(ps)) : null);
+  return { under, r, l, underR: below(mine.r), underL: below(mine.l), top: top ? piece(top) : null, chars };
 }
 const tmp = mkdtempSync(join(tmpdir(), "furniture-art-"));
 mkdirSync(OUT, { recursive: true });
@@ -474,6 +499,8 @@ for (const [view, side] of [
   // 누워 자는 가구(침대)는 두 사람의 이불 조각까지
   const bed = Boolean(found.r);
   const parts = bed ? { under: found.under, r: found.r, l: found.l } : { under: found.under };
+  if (found.underR) parts.underR = found.underR;
+  if (found.underL) parts.underL = found.underL;
   if (found.top) parts.top = widen(parts.under, found.top);
   else if (view === "back" && bed) parts.top = headboard(parts.under);
   const f = floor(mask([parts.under, ...(parts.top ? [parts.top] : [])]));
@@ -484,9 +511,11 @@ for (const [view, side] of [
     // 사용자가 칠한 테두리는 그린 색 그대로, line(없으면 LINE_WIDTH) 배로 굵게
     const lines = thickenOutlines(p.png.data, p.png.width, p.png.height, CONF.line ?? LINE_WIDTH);
     console.log(`  ${view}-${name}: 테두리 ${lines.map((o) => `${o.c} 폭 ${o.width.toFixed(1)}px → 반지름 ${o.r}`).join(", ") || "없음"}`);
-    const png = join(tmp, `${view}-${name}.png`);
+    // 파일 이름은 소문자와 줄표(underL → under-l)
+    const file = `${view}-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
+    const png = join(tmp, `${file}.png`);
     writeFileSync(png, PNG.sync.write(p.png));
-    execFileSync("cwebp", ["-quiet", "-lossless", "-z", "9", png, "-o", join(OUT, `${view}-${name}.webp`)]);
+    execFileSync("cwebp", ["-quiet", "-lossless", "-z", "9", png, "-o", join(OUT, `${file}.webp`)]);
     v[name] = p.box;
   }
   if (bed) {

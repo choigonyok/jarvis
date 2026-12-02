@@ -186,7 +186,8 @@ node --experimental-strip-types scripts/char-poses.mjs wear <산타망토.psd> c
 node --experimental-strip-types scripts/char-poses.mjs wear <왹져썬구리랑생일꼬깔콘.psd> hats/party --fit=<곰토끼.psd>,<누워용.psd> "se=stand22#2" ne=stand1 lie-face=sleep2 lie-back=sleep1
 node --experimental-strip-types scripts/char-poses.mjs wear <왹져썬구리랑생일꼬깔콘.psd> glasses/alien --dot=lie-back:503,352,10 "se=stand22#1" ne=stand11 lie-face=sleep11 lie-back=sleep22
 # 손으로 그린 가구(원목 침대·낮은 책장·나무 의자·책상): 가구 PSD(blossome_가구.psd)의 그룹 <앞>_front(앞모습)·<앞>_back(뒷모습)을 뽑는다.
-#   침대(bed_*)는 빈 침대(under_base, 그 위에 under_right 같은 조각을 합친다)·사람마다 이불(over_right·over_left, 칠·선 레이어 그룹은 합친다)·뒷모습
+#   침대(bed_*)는 빈 침대(under_base, 아무도 없을 때 이것만)·누운 사람이 이불을 들춰 드러나는 시트(under_right 같은 under_<무엇>, 이불과 더 겹치는
+#   사람의 몫이라 그 사람이 누웠을 때만 그 밑에)·사람마다 이불(over_right·over_left, 칠·선 레이어 그룹은 합친다)·뒷모습
 #   머리판(_over, 없으면 빈 침대에서 머리판을 떼어 낸다)으로 나눠 그리고, 조각 이름이 없는 그룹(bookcase_*·chair_*·desk_*)은 그룹 전체가 한 장이다.
 #   누운 자리는 그려 둔 누운 곰(character_r·character_l)이 있으면 누운 그림을 겹쳐 찾고, 없으면 scripts/furniture.json 의 sleep(3D 자리 예시의 눈에
 #   맞춘 값)을 쓴다. 그 파일에 가구마다: 칠한 테두리 굵기 배율 line(캐릭터 선과 같은 굵기, 약 11px 가 되게 PSD 마다 고른다), 앞모습의 돌림 front

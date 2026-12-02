@@ -35,6 +35,9 @@ interface View {
   /** 침대: 오른쪽 위(먼)·왼쪽 아래(가까운) 자리에 누운 사람을 덮는 조각 */
   r?: Box;
   l?: Box;
+  /** 침대: 그 자리에 누운 사람이 이불을 들춰 드러나는 곳(시트). 그 사람이 누웠을 때만 그 사람 밑에 그린다 */
+  underR?: Box;
+  underL?: Box;
   /** 사람 다음에 그리는 조각(침대 뒷모습의 머리판 앞쪽, 의자 뒷모습의 등받이) */
   top?: Box;
   /** 침대: 그림에 그려 둔 두 사람의 누운 자리 */
@@ -129,7 +132,8 @@ export function drawnItem(key: string, turn: Turn): ReactNode | null {
 
 /**
  * 사람이 누운·앉은 가구: 빈 가구 → 먼 사람 → 그 이불 → 가까운 사람 → 그 이불 → 앞 조각(src/room/model.tsx 의 paintSplit 과 같은
- * 모양: order[k] 번째 사람을 parts[k] 다음에 그린다). 이불 조각이 없는 가구(의자)는 사람들 다음에 앞 조각(뒷모습의 등받이)만.
+ * 모양: order[k] 번째 사람을 parts[k] 다음에 그린다). 그 사람이 들춰 드러나는 조각(underR·underL)은 그 사람 바로 앞에.
+ * 이불 조각이 없는 가구(의자)는 사람들 다음에 앞 조각(뒷모습의 등받이)만.
  * sides 는 사람마다 자리의 모형 x 쪽(0: 왼쪽, 1: 오른쪽).
  */
 export function drawnSplit(key: string, turn: Turn, sides: (0 | 1)[]): { parts: ReactNode[][]; order: number[] } | null {
@@ -148,6 +152,8 @@ export function drawnSplit(key: string, turn: Turn, sides: (0 | 1)[]): { parts: 
     const part: ReactNode[] = [];
     if (r && l) {
       const slot = sides[i] === near ? "l" : "r";
+      const below = slot === "l" ? f.v.underL : f.v.underR;
+      if (below) parts[k].push(g(`under-${slot}`, <Layer dir={f.art.dir} name={`${f.side}-under-${slot}`} box={below} />));
       part.push(g(slot, <Layer dir={f.art.dir} name={`${f.side}-${slot}`} box={slot === "l" ? l : r} />));
     }
     if (k === order.length - 1 && top) part.push(g("top", <Layer dir={f.art.dir} name={`${f.side}-top`} box={top} />));

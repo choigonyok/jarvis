@@ -174,9 +174,11 @@ describe("손으로 그린 가구(src/room/drawn.tsx)", () => {
     // 돌림 0(뒤집음): 모형 오른쪽이 가까운 쪽
     expect(parts(0, [0.59, 1.41])).toEqual({ order: [0, 1], files: [["front-under"], ["front-r"], ["front-l"]] });
     // 돌림 3(뒷모습): 머리판 앞 조각은 맨 나중
-    expect(parts(3, [0.59, 1.41])).toEqual({ order: [0, 1], files: [["back-under"], ["back-r"], ["back-l", "back-top"]] });
-    // 한 사람만 누우면 그 사람 몫 이불만, 빈 자리는 빈 침대의 반듯한 이불 그대로
+    expect(parts(3, [0.59, 1.41])).toEqual({ order: [0, 1], files: [["back-under"], ["back-r", "back-under-l"], ["back-l", "back-top"]] });
+    // 한 사람만 누우면 그 사람 몫 이불(과 그 사람이 들춰 드러나는 시트)만, 빈 자리는 빈 침대의 반듯한 이불 그대로
     expect(parts(1, [1.41])).toEqual({ order: [0], files: [["front-under"], ["front-r"]] });
-    expect(parts(2, [0.59])).toEqual({ order: [0], files: [["back-under"], ["back-l", "back-top"]] });
+    expect(parts(2, [0.59])).toEqual({ order: [0], files: [["back-under", "back-under-l"], ["back-l", "back-top"]] });
+    expect(parts(3, [1.41])).toEqual({ order: [0], files: [["back-under", "back-under-l"], ["back-l", "back-top"]] });
+    expect(parts(3, [0.59])).toEqual({ order: [0], files: [["back-under"], ["back-r", "back-top"]] });
   });
 });
