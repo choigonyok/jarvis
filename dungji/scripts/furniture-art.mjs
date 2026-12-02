@@ -1,6 +1,8 @@
 // 손으로 그린 가구 PSD 를 방 그림으로 뽑는다(src/room/drawn.tsx 가 쓴다).
 //   node scripts/furniture-art.mjs <가구.psd> <물건 key> [그림 폴더=public/furniture/<key>] [자료 파일=src/room/furniture/<key>.ts] [--group=<그룹 이름 앞>]
+//     [--psd=<그룹을 고친 PSD>...]
 //   blossome_가구.psd 의 가구: bed_wood(침대), bookshelf_low(책장, 그룹 bookcase_*), chair_wood(의자), desk(책상)
+//   침대의 뒷모습은 blossome_bed.psd 에서 고쳤다: --psd=<blossome_bed.psd>(같은 이름의 그룹은 --psd 의 것을 쓴다, 뒤에 준 것이 먼저)
 //   새 가구는 뽑은 뒤 src/room/drawn.tsx 의 ART 에 한 줄 더한다. PSD 원본은 public 에 두지 않는다(그대로 공개된다).
 //
 // PSD 는 캐릭터 그림과 같은 비율(PSD 1px = 캐릭터 그림 1px)로 그린다. 그래서 침대에 누운 사람·의자에 앉은 사람의 크기가 그린 그대로다.
@@ -37,7 +39,7 @@ import { LINE_WIDTH, thickenOutlines } from "./outline.mjs";
 const args = process.argv.slice(2);
 const [file, key, outArg, dataArg] = args.filter((a) => !a.startsWith("--"));
 if (!file || !key) {
-  console.error("node scripts/furniture-art.mjs <가구.psd> <물건 key> [그림 폴더] [자료 파일] [--group=<그룹 이름 앞>]");
+  console.error("node scripts/furniture-art.mjs <가구.psd> <물건 key> [그림 폴더] [자료 파일] [--group=<그룹 이름 앞>] [--psd=<그룹을 고친 PSD>...]");
   process.exit(1);
 }
 /**
@@ -336,7 +338,15 @@ function fit(layer, side) {
   return { head: [Math.round(best.hx * 10) / 10, Math.round(best.hy * 10) / 10], rot: best.deg };
 }
 
-const groups = psd.children ?? [];
+/** 그룹을 고친 PSD 들(--psd=): 같은 이름의 그룹은 이것들의 것을 쓴다(뒤에 준 것이 먼저). 캔버스 크기가 <가구.psd> 와 같아야 좌표가 맞는다. */
+const patches = args
+  .filter((a) => a.startsWith("--psd="))
+  .map((a) => {
+    const p = readPsd(readFileSync(a.slice(6)), { useImageData: true });
+    if (p.width !== psd.width || p.height !== psd.height) throw new Error(`${a.slice(6)} 의 캔버스(${p.width}×${p.height})가 ${file} 과 달라요`);
+    return p;
+  });
+const groups = [...patches.reverse().flatMap((p) => p.children ?? []), ...(psd.children ?? [])];
 /** 가구 그룹 이름의 앞: --group=<앞>(없으면 furniture.json 의 group, 그것도 없으면 물건 key 의 첫 마디 - bed_wood 면 bed) → 그룹 bed_front·bed_back */
 const PREFIX = args.find((a) => a.startsWith("--group="))?.slice(8) ?? CONF.group ?? key.split("_")[0];
 const group = (view) => groups.find((g) => g.children && g.name === `${PREFIX}_${view}`);

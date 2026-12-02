@@ -109,7 +109,7 @@ export const WEARS: WearDef[] = [
  * 그림 주소에 붙여(?v=) 배포하자마자 새 그림을 받게 한다 - 주소가 그대로면 가장자리·브라우저 캐시(public/_headers: 한 시간,
  * 그 뒤에는 쓰면서 새로)가 옛 그림을 준다.
  */
-export const CHAR_ART = "c10";
+export const CHAR_ART = "c11";
 /** 캐릭터 그림 한 장의 주소: dir 은 /chars/<캐릭터>, name 은 확장자를 뺀 파일 이름 */
 export const charArt = (dir: string, name: string) => `${dir}/${name}.png?v=${CHAR_ART}`;
 
