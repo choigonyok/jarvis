@@ -137,35 +137,52 @@ await graph.locator(".happy-bar").first().waitFor({ timeout: 8000 }).catch(() =>
 check("날짜별 평균 그래프: 한 쪽에 이레, 마지막 막대는 오늘", (await graph.locator(".happy-week").last().locator(".happy-bar").count()) === 7 && (await graph.locator(".happy-week").last().locator(".happy-bar").last().innerText()).includes("오늘"));
 await a.keyboard.press("Escape");
 check("Esc 로 닫으면 초점이 행복도 칩으로", !(await happyPanel.isVisible()) && (await a.evaluate(() => document.activeElement?.getAttribute("title"))) === "내 캐릭터 행복도");
-/** 사람 판을 연다: 그 사람에게 초점을 주고 Enter(판은 창이 스크롤되면 닫히니 안 열렸으면 다시) */
+/**
+ * 사람 판을 연다: 그 사람에게 초점을 주고 Enter. 판은 방이 손으로 넘어가면 닫힌다 - 화면 밖 사람에게 초점을 주면 브라우저가
+ * 방을 넘기고, 그 스크롤이 판이 열린 뒤에 도착하면 판이 닫힌다. 그래서 초점 뒤 스크롤이 가라앉을 때까지 기다렸다 Enter 를 누르고,
+ * 잠깐 뒤에도 열려 있어야 연 것으로 본다.
+ */
 async function openActor(page, id, menu) {
-  for (let k = 0; k < 3 && !(await menu.isVisible().catch(() => false)); k++) {
+  for (let k = 0; k < 4; k++) {
+    if (await menu.isVisible().catch(() => false)) {
+      await page.waitForTimeout(400);
+      if (await menu.isVisible().catch(() => false)) return true;
+    }
     await page.evaluate(() => scrollTo(0, 0));
     await page.locator(`.room-view [data-actor="${id}"]`).first().focus();
+    await page.waitForTimeout(300);
     await page.keyboard.press("Enter");
     await visible(menu, 3000);
   }
   return menu.isVisible();
 }
-/** 판 안에 행복도·돌봄 수치·돌봄 안내가 있나: 줄 이름, 칸 눈금(meter), 안내 줄 */
-const careInMenu = async (menu) => ({
-  meters: await menu.locator('[role="meter"], .happy-line, .care-meters, .care-hint').count(),
-  words: ((await menu.innerText().catch(() => "")).match(/행복도|배부름|깨끗함|즐거움|눌러요/g) ?? []).join(","),
-});
+/** 사람 판을 한 번에 읽는다(읽는 사이에 닫히지 않게): 단추 글, 칸 눈금·행복도 줄·안내의 수, 행복도·돌봄 말, 흐린 설명 줄. 판이 없으면 null */
+const readMenu = (menu) =>
+  menu
+    .evaluate(
+      (el) => ({
+        buttons: [...el.querySelectorAll("button")].map((b) => b.innerText.trim()),
+        meters: el.querySelectorAll('[role="meter"], .happy-line, .care-meters, .care-hint').length,
+        words: (el.innerText.match(/행복도|배부름|깨끗함|즐거움|눌러요/g) ?? []).join(","),
+        dim: el.querySelectorAll(".text-dim").length,
+      }),
+      undefined,
+      { timeout: 3000 },
+    )
+    .catch(() => null);
+const hasButtons = (m, names) => Boolean(m) && names.every((t) => m.buttons.some((x) => x.includes(t)));
 const partnerMenu = a.getByRole("dialog", { name: "바다" });
 check("상대를 누르면 사람 판이 뜬다", await openActor(a, eun.me.id, partnerMenu));
-const partnerCare = await careInMenu(partnerMenu);
-check("상대 판에는 행복도·돌봄 수치·돌봄 안내가 없다", partnerCare.meters === 0 && partnerCare.words === "", partnerCare);
-const partnerActs = await partnerMenu.getByRole("button").allInnerTexts();
-check("상대 판은 동작 단추(콕 찌르기·안아 주기·하이파이브)", ["콕 찌르기", "안아 주기", "하이파이브"].every((t) => partnerActs.some((x) => x.includes(t))), partnerActs);
+const partnerRead = await readMenu(partnerMenu);
+check("상대 판에는 행복도·돌봄 수치·돌봄 안내가 없다", Boolean(partnerRead) && partnerRead.meters === 0 && partnerRead.words === "", partnerRead);
+check("상대 판은 동작 단추(콕 찌르기·안아 주기·하이파이브)", hasButtons(partnerRead, ["콕 찌르기", "안아 주기", "하이파이브"]), partnerRead);
 await a.keyboard.press("Escape");
 const myMenu = a.getByRole("dialog", { name: "하늘(나)" });
 check("나를 누르면 사람 판이 뜬다", await openActor(a, yun.me.id, myMenu));
-const myCare = await careInMenu(myMenu);
-check("내 판에도 행복도·돌봄 수치가 없다", myCare.meters === 0 && myCare.words === "", myCare);
-const myActs = await myMenu.getByRole("button").allInnerTexts();
-check("내 판은 동작 단추(손 흔들기·춤추기·옷 갈아입기)", ["손 흔들기", "춤추기", "옷 갈아입기"].every((t) => myActs.some((x) => x.includes(t))), myActs);
-check("내 판에는 제목과 단추만(한 줄 설명도 없다)", (await myMenu.locator(".text-dim").count()) === 0);
+const myRead = await readMenu(myMenu);
+check("내 판에도 행복도·돌봄 수치가 없다", Boolean(myRead) && myRead.meters === 0 && myRead.words === "", myRead);
+check("내 판은 동작 단추(손 흔들기·춤추기·옷 갈아입기)", hasButtons(myRead, ["손 흔들기", "춤추기", "옷 갈아입기"]), myRead);
+check("내 판에는 제목과 단추만(한 줄 설명도 없다)", Boolean(myRead) && myRead.dim === 0, myRead);
 await a.keyboard.press("Escape");
 
 // ── 상점에서 사면 방에 놓이고 바로 고른 채 꾸미기 ──
@@ -467,14 +484,10 @@ check("머리 줄에 통화 단추가 없다", (await a.getByRole("button", { na
   // 상대에게 초점을 주고 Enter 로 판을 연다. 밤에는 나가 있는 상대가 침대에 드는 순간 사람 노드가 바뀌어(서 있는 몸 →
   // 앉은 사람의 누르는 곳) 초점이 사라질 수 있으니, 판이 안 열렸으면 다시 연다.
   const menu = c.getByRole("dialog", { name: "바다" });
-  for (let k = 0; k < 3 && !(await menu.isVisible().catch(() => false)); k++) {
-    await c.locator(`.room-view [data-actor="${eun.me.id}"]`).first().focus();
-    await c.keyboard.press("Enter");
-    await visible(menu, 3000);
-  }
-  check("상대에게 초점을 주고 Enter 를 누르면 사람 판이 뜬다", await menu.isVisible());
-  check("사람 판에 돌봄 단추가 없다", (await menu.getByRole("button", { name: /밥 차려 주기|씻겨 주기|놀아 주기|밥 먹기/ }).count()) === 0);
-  check("사람 판에는 돌봄 안내도 없다(돌봄은 가구 위 아이콘으로)", (await menu.locator(".care-hint").count()) === 0 && !(await menu.innerText()).includes("눌러요"));
+  check("상대에게 초점을 주고 Enter 를 누르면 사람 판이 뜬다", await openActor(c, eun.me.id, menu));
+  const careRead = await readMenu(menu);
+  check("사람 판에 돌봄 단추가 없다", Boolean(careRead) && !careRead.buttons.some((b) => /밥 차려 주기|씻겨 주기|놀아 주기|밥 먹기/.test(b)), careRead);
+  check("사람 판에는 돌봄 안내도 없다(돌봄은 가구 위 아이콘으로)", Boolean(careRead) && careRead.meters === 0 && !careRead.words.includes("눌러요"), careRead);
   await c.keyboard.press("Escape");
   const fed = () => call(yun.cookie, "GET", `/homes/${slug}`).then((r) => r.json.home);
   let pressed = await press(fridgePin);
