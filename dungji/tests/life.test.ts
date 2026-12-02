@@ -201,7 +201,7 @@ describe("방 안의 길과 자리", () => {
     expect(win[0].face).toBeCloseTo(-Math.PI / 2); // 오른쪽 벽을 본다
   });
 
-  it("손으로 그린 침대: 누운 머리는 그림에 그려 둔 곰의 머리 자리에, 자세(기울기)도 그 곰대로", () => {
+  it("손으로 그린 침대: 누운 머리는 그림이 정한 머리 자리에, 자세(기울기)도 그대로", () => {
     for (const turn of [0, 1, 2, 3]) {
       const w = buildWorld(6, [{ id: "b", key: "bed_wood", x: 1, y: 1, turn, wall: null }]);
       const bed = w.spots.filter((s) => s.key === "bed_wood");
@@ -212,8 +212,9 @@ describe("방 안의 길과 자리", () => {
         const [hx, hy] = headAt(s.at.x, s.at.y, s.z, s.face);
         expect(hx - ox, `${turn} ${s.index}`).toBeCloseTo(fit.head[0], 6);
         expect(hy - oy, `${turn} ${s.index}`).toBeCloseTo(fit.head[1], 6);
-        // 누운 그림을 앞모습(돌림 0·1)에서는 -9°, 뒷모습에서는 1.25° 돌려야 그림 속 곰 자리에 맞는다(LIE_TILT 의 뜻으로는 부호가 반대)
-        expect(s.tilt, `${turn}`).toBe(turn < 2 ? 9 : -1.25);
+        // 자세는 그림이 정한 각도 그대로(blossome_가구.psd 의 3D 자리 예시에 맞춘 값, 두 사람 모두 거의 수평)
+        expect(s.tilt, `${turn}`).toBeCloseTo(fit.tilt, 6);
+        expect(Math.abs(s.tilt ?? 0), `${turn}`).toBeLessThanOrEqual(3);
         // 누운 자리는 침대 넓이 안
         expect(s.at.x).toBeGreaterThan(1);
         expect(s.at.y).toBeGreaterThan(1);

@@ -1,36 +1,49 @@
 // 손으로 그린 가구 PSD 를 방 그림으로 뽑는다(src/room/drawn.tsx 가 쓴다).
 //   node scripts/furniture-art.mjs <가구.psd> <물건 key> [그림 폴더=public/furniture/<key>] [자료 파일=src/room/furniture/<key>.ts]
-//   기본 침대: node scripts/furniture-art.mjs ~/yunsuk/psd/basic_double_bed.psd bed_wood
+//   기본 침대: node scripts/furniture-art.mjs ~/yunsuk/blossome_가구.psd bed_wood
 //   새 가구는 뽑은 뒤 src/room/drawn.tsx 의 ART 에 한 줄 더한다. PSD 원본은 public 에 두지 않는다(그대로 공개된다).
 //
 // PSD 는 캐릭터 그림과 같은 비율(PSD 1px = 캐릭터 그림 1px)로 그린다. 그래서 침대에 누운 사람의 크기가 그린 그대로다.
-// 레이어(그룹 bed_front·bed_back 안의 이름 끝):
+// 그룹은 <앞>_front·<앞>_back(앞은 --group=, 없으면 물건 key 의 첫 마디: bed_wood → bed_front·bed_back). 그 안의 조각은 레이어 하나이거나
+// 칠·선 레이어를 담은 그룹이다(그룹이면 합친다, 숨김은 보지 않고 화면 전체를 덮는 도움 레이어는 뺀다). 조각 이름의 끝:
 //   bed_front: 앞모습. 머리판이 왼쪽 위(왼쪽 벽 쪽), 오른쪽 아래를 본다(방의 돌림 1). 돌림 0 은 화면이 좌우로 뒤집어 쓴다.
 //   bed_back:  뒷모습. 머리판이 오른쪽 아래, 왼쪽 위를 본다(돌림 3). 돌림 2 는 뒤집어 쓴다.
-//   _under     빈 침대 전체(아무도 없을 때 이것만 그린다)
-//   _over_r    오른쪽 위(먼 쪽) 자리에 누운 사람을 덮는 이불: 그 사람 위에 그린다
-//   _over_l    왼쪽 아래(가까운 쪽) 자리의 이불
-//   _over      두 사람 다음에 그리는 조각(뒷모습의 머리판 앞쪽). 그 가로 범위의 머리판 전체로 넓혀 뽑는다(widen).
-//   character_r·character_l  자리를 맞추려고 넣어 둔 누운 곰(그림으로 뽑지 않는다)
-// 사용자가 칠한 테두리(나무·천·이불의 조금 어두운 선)는 OUTLINE 만큼 어둡게 뽑는다(scripts/outline.mjs).
+//   _under·under_base   빈 침대 전체(아무도 없을 때 이것만 그린다). 그 밖의 under_<무엇>(under_right)은 그 위에 합친다.
+//   _over_r·over_right  오른쪽 위(먼 쪽) 자리에 누운 사람을 덮는 이불: 그 사람 위에 그린다
+//   _over_l·over_left   왼쪽 아래(가까운 쪽) 자리의 이불. 이불 둘이 모두 over_left 면 위에 있는 것을 먼 쪽으로 본다.
+//   _over      두 사람 다음에 그리는 조각(뒷모습의 머리판 앞쪽). 그 가로 범위의 머리판 전체로 넓혀 뽑는다(widen). 없으면 뒷모습의
+//              빈 침대에서 머리판(바닥부터 나무색이 가장 길게 이어지는 세로줄들)을 떼어 쓴다(headboard).
+//   character_r·character_l  자리를 맞추려고 넣어 둔 누운 곰(그림으로 뽑지 않는다). 없으면 scripts/furniture.json 의 sleep 을 쓴다
+//              (bed_wood: blossome_가구.psd 의 3D 자리 예시 레이어에서 두 눈의 가운데·기울기에 누운 그림의 눈을 맞춘 값).
+// 사용자가 칠한 테두리(나무·천·이불의 조금 어두운 선)는 OUTLINE 만큼 어둡게, furniture.json 의 line(없으면 LINE_WIDTH) 배로 굵게 뽑는다(scripts/outline.mjs).
 // 나오는 것: 그림 폴더의 <view>-under.webp·<view>-r.webp·<view>-l.webp·back-top.webp(cwebp 무손실, brew install webp)와
 //   자료 파일(PSD 좌표의 그림 상자, 바닥 마름모의 위 꼭짓점과 넓이, 누운 사람의 머리 가운데와 각도, 누르는 윤곽 outline).
 // 누운 곰 레이어에 public/chars/bear 의 누운 그림(뒤집은 것)을 돌려 겹쳐 보며 가장 잘 맞는 머리 가운데와 각도를 찾는다.
 // 방은 그 자리에 그 각도로 사람을 눕히고(곰·토끼·고양이는 몸이 같아 머리 가운데를 맞추면 된다) 그 위에 이불을 그린다.
 
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { initializeCanvas, readPsd } from "ag-psd";
 import { PNG } from "pngjs";
-import { darkenOutlines, thickenOutlines } from "./outline.mjs";
+import { darkenOutlines, LINE_WIDTH, thickenOutlines } from "./outline.mjs";
 
-const [file, key, outArg, dataArg] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const [file, key, outArg, dataArg] = args.filter((a) => !a.startsWith("--"));
 if (!file || !key) {
-  console.error("node scripts/furniture-art.mjs <가구.psd> <물건 key> [그림 폴더] [자료 파일]");
+  console.error("node scripts/furniture-art.mjs <가구.psd> <물건 key> [그림 폴더] [자료 파일] [--group=<그룹 이름 앞>]");
   process.exit(1);
 }
+/**
+ * 가구마다 정해 둔 것(scripts/furniture.json 의 <물건 key>): line 은 칠한 테두리를 굵게 하는 배율(면적, 없으면 LINE_WIDTH) - PSD 마다
+ * 그린 선의 굵기가 달라 캐릭터 선(그림 px 로 약 11px)과 같은 굵기가 되게 고른다. sleep 은 PSD 에 누운 곰이 없을 때의 누운 자리
+ * { front|back: { r|l: { head: [PSD x, y], rot: 도 } } }.
+ */
+const CONF = (() => {
+  const path = new URL("./furniture.json", import.meta.url);
+  return existsSync(path) ? (JSON.parse(readFileSync(path, "utf8"))[key] ?? {}) : {};
+})();
 const OUT = outArg ?? join("public/furniture", key);
 const DATA = dataArg ?? join("src/room/furniture", `${key}.ts`);
 /** 그림 1px 의 방 화면 길이(src/life/sprite.tsx 의 S)와 한 칸의 화면 가로 반폭(28) */
@@ -46,9 +59,6 @@ initializeCanvas(
   (width, height) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) }),
 );
 const psd = readPsd(readFileSync(file), { useImageData: true });
-
-/** 레이어 → 그림(불투명 범위로 자른 RGBA)과 PSD 좌표의 상자 */
-const cut = (l) => crop(l.imageData, l.left, l.top);
 
 /** RGBA 그림(PSD 좌표 left, top 에 놓인)을 불투명 범위로 자른다 */
 function crop({ width: w, height: h, data }, left, top) {
@@ -111,6 +121,30 @@ function widen(under, top) {
       data[o + 3] = Math.round(out * 255);
     }
   return crop({ width: W, height: H, data }, x0, y0);
+}
+
+/**
+ * 뒷모습의 머리판 조각(앞 조각을 그리지 않은 PSD): 빈 침대 그림의 세로줄마다 바닥(다리)부터 위로 나무색(칠·선)이 이어지는 길이를 재,
+ * 가장 긴 것의 반 넘게 이어지는 줄(머리판)만 그 나무색 화소를 떼어 낸다. 뒷모습에서 머리판은 누운 사람 앞에 있어 그 위에 다시 그린다.
+ */
+function headboard(under) {
+  const U = under.png;
+  const wood = (i) => U.data[i + 3] > 100 && U.data[i] > U.data[i + 1] + 15 && U.data[i + 1] >= U.data[i + 2];
+  const runs = [];
+  for (let x = 0; x < U.width; x++) {
+    let y = U.height - 1;
+    while (y >= 0 && U.data[(y * U.width + x) * 4 + 3] <= 100) y--;
+    const bottom = y;
+    while (y >= 0 && wood((y * U.width + x) * 4)) y--;
+    runs.push([bottom, y + 1]);
+  }
+  const longest = Math.max(...runs.map(([b, t]) => b - t));
+  const data = Buffer.alloc(U.width * U.height * 4);
+  runs.forEach(([b, t], x) => {
+    if (b - t < longest / 2) return;
+    for (let y = t; y <= b; y++) U.data.copy(data, (y * U.width + x) * 4, (y * U.width + x) * 4, (y * U.width + x) * 4 + 4);
+  });
+  return crop({ width: U.width, height: U.height, data }, under.box[0], under.box[1]);
 }
 
 /** 그림들의 불투명(알파 ≥ 128) 화소를 PSD 좌표 칸으로 */
@@ -235,39 +269,109 @@ function fit(layer, side) {
 }
 
 const groups = psd.children ?? [];
-const group = (re) => groups.find((g) => g.children && re.test(g.name ?? ""));
-const layerIn = (g, re) => (g.children ?? []).find((l) => re.test(l.name ?? ""));
+/** 가구 그룹 이름의 앞: --group=<앞>(없으면 물건 key 의 첫 마디 - bed_wood 면 bed) → 그룹 bed_front·bed_back */
+const PREFIX = args.find((a) => a.startsWith("--group="))?.slice(8) ?? key.split("_")[0];
+const group = (view) => groups.find((g) => g.children && g.name === `${PREFIX}_${view}`);
+
+/**
+ * 그림 조각 하나: 레이어면 그 레이어, 그룹이면 그 안의 레이어(칠·선)를 아래에서 위로 합친 것(레이어의 불투명도까지).
+ * 숨김은 보지 않는다(PSD 는 그리던 중 숨긴 채 저장된다). 화면 거의 전체를 덮는 도움 레이어(반투명 바탕 등)는 뺀다.
+ */
+function piece(node) {
+  const leaves = [];
+  (function walk(n) {
+    if (n.children) n.children.forEach(walk);
+    else leaves.push(n);
+  })(node);
+  const used = leaves.filter((l) => l.imageData?.width && l.imageData.width * l.imageData.height < 0.9 * psd.width * psd.height);
+  if (!used.length) return null;
+  const x0 = Math.min(...used.map((l) => l.left ?? 0));
+  const y0 = Math.min(...used.map((l) => l.top ?? 0));
+  const W = Math.max(...used.map((l) => (l.left ?? 0) + l.imageData.width)) - x0;
+  const H = Math.max(...used.map((l) => (l.top ?? 0) + l.imageData.height)) - y0;
+  const data = Buffer.alloc(W * H * 4);
+  for (const l of used) {
+    const d = l.imageData;
+    const op = l.opacity ?? 1;
+    for (let y = 0; y < d.height; y++)
+      for (let x = 0; x < d.width; x++) {
+        const i = (y * d.width + x) * 4;
+        const a = (d.data[i + 3] / 255) * op;
+        if (!a) continue;
+        const o = ((y + (l.top ?? 0) - y0) * W + x + (l.left ?? 0) - x0) * 4;
+        const b = data[o + 3] / 255;
+        const out = a + b * (1 - a);
+        for (let c = 0; c < 3; c++) data[o + c] = Math.round((d.data[i + c] * a + data[o + c] * b * (1 - a)) / out);
+        data[o + 3] = Math.round(out * 255);
+      }
+  }
+  return crop({ width: W, height: H, data }, x0, y0);
+}
+
+/** 조각들을 차례로 겹친다(PSD 좌표) */
+function stack(parts) {
+  return piece({ children: parts.map((p) => ({ left: p.box[0], top: p.box[1], imageData: { width: p.png.width, height: p.png.height, data: p.png.data } })) });
+}
+
+/**
+ * 그룹 안의 조각 이름: 빈 가구(_under·under_base, 그 밖의 under_<무엇> 은 빈 가구 위에 겹친다), 먼(오른쪽 위)·가까운(왼쪽 아래) 사람의
+ * 이불(_over_r·over_right / _over_l·over_left), 두 사람 다음 조각(_over), 누운 곰(character_r·character_l).
+ * 이불이 둘 다 같은 이름(over_left 둘)이면 위에 있는(먼) 것을 r 로 본다.
+ */
+function piecesOf(g) {
+  const kids = g.children ?? [];
+  const named = (re) => kids.filter((k) => re.test(k.name ?? ""));
+  const one = (re, what) => {
+    const k = named(re)[0];
+    if (!k) throw new Error(`${g.name} 안에서 ${what}(${re}) 를 찾지 못했어요`);
+    return piece(k);
+  };
+  const base = one(/(_under|under_base)$/, "빈 가구");
+  const extra = named(/under_(?!base)\w+$/).map(piece).filter(Boolean);
+  const under = extra.length ? stack([base, ...extra]) : base;
+  let r = named(/(_over_r|over_right)$/).map(piece)[0];
+  let ls = named(/(_over_l|over_left)$/).map(piece);
+  if (!r && ls.length === 2) {
+    ls = [...ls].sort((a, b) => a.box[1] + a.box[3] / 2 - (b.box[1] + b.box[3] / 2));
+    r = ls[0];
+    ls = [ls[1]];
+  }
+  if (!r || !ls[0]) throw new Error(`${g.name} 안에서 두 사람의 이불 조각을 찾지 못했어요`);
+  const top = named(/_over$/)[0];
+  const chars = { r: named(/character_r$/)[0], l: named(/character_l$/)[0] };
+  return { under, r, l: ls[0], top: top ? piece(top) : null, chars };
+}
 const tmp = mkdtempSync(join(tmpdir(), "furniture-art-"));
 mkdirSync(OUT, { recursive: true });
 const views = {};
 let size = null;
-for (const [view, re, side] of [
-  ["front", /front/, "face"],
-  ["back", /back/, "back"],
+for (const [view, side] of [
+  ["front", "face"],
+  ["back", "back"],
 ]) {
-  const g = group(re);
-  if (!g) throw new Error(`그룹 ${re} 를 찾지 못했어요`);
-  const need = (r) => {
-    const l = layerIn(g, r);
-    if (!l) throw new Error(`${g.name} 안에서 ${r} 레이어를 찾지 못했어요`);
-    return l;
-  };
-  const parts = { under: cut(need(/_under$/)), r: cut(need(/_over_r$/)), l: cut(need(/_over_l$/)) };
-  const topLayer = layerIn(g, /_over$/);
-  if (topLayer) parts.top = widen(parts.under, cut(topLayer));
+  const g = group(view);
+  if (!g) throw new Error(`그룹 ${PREFIX}_${view} 를 찾지 못했어요`);
+  const found = piecesOf(g);
+  const parts = { under: found.under, r: found.r, l: found.l };
+  if (found.top) parts.top = widen(parts.under, found.top);
+  else if (view === "back") parts.top = headboard(parts.under);
   const m = mask(Object.values(parts));
   const f = floor(mask([parts.under, ...(parts.top ? [parts.top] : [])]));
   const v = { origin: f.origin };
   for (const [name, p] of Object.entries(parts)) {
     // 사용자가 칠한 테두리를 OUTLINE 만큼 어둡게(앞 조각 넓히기는 원래 색으로 맞춘 뒤), LINE_WIDTH 배로 굵게
     darkenOutlines(p.png.data, p.png.width, p.png.height);
-    thickenOutlines(p.png.data, p.png.width, p.png.height);
+    thickenOutlines(p.png.data, p.png.width, p.png.height, CONF.line ?? LINE_WIDTH);
     const png = join(tmp, `${view}-${name}.png`);
     writeFileSync(png, PNG.sync.write(p.png));
     execFileSync("cwebp", ["-quiet", "-lossless", "-z", "9", png, "-o", join(OUT, `${view}-${name}.webp`)]);
     v[name] = p.box;
   }
-  v.sleep = { r: fit(need(/character_r$/), side), l: fit(need(/character_l$/), side) };
+  if (found.chars.r && found.chars.l) v.sleep = { r: fit(found.chars.r, side), l: fit(found.chars.l, side) };
+  else {
+    v.sleep = CONF.sleep?.[view];
+    if (!v.sleep) throw new Error(`${g.name} 에 누운 곰(character_r·character_l)이 없어 scripts/furniture.json 의 ${key}.sleep.${view} 에 머리 가운데·각도를 적어 주세요`);
+  }
   v.outline = outline(m);
   views[view] = v;
   console.log(`${view}: 바닥 위 꼭짓점 ${f.origin}, 너비 ${f.w.toFixed(3)}칸 · 깊이 ${f.d.toFixed(3)}칸, 머리 ${JSON.stringify(v.sleep)}, 윤곽 점 ${v.outline.length}개`);

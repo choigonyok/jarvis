@@ -183,10 +183,13 @@ node --experimental-strip-types scripts/char-poses.mjs wear <산타망토.psd> c
 # 파여 있어 --fit 이 귀가 다른 캐릭터(토끼)의 뒷모습·누운 얼굴을 그 귀 모양대로 판다(char-poses.mjs 의 FRONT_EARS). 앞모습은 화면이 모자 위 귀를 얹는다
 node --experimental-strip-types scripts/char-poses.mjs wear <왹져썬구리랑생일꼬깔콘.psd> hats/party --fit=<곰토끼.psd>,<누워용.psd> "se=stand22#2" ne=stand1 lie-face=sleep2 lie-back=sleep1
 node --experimental-strip-types scripts/char-poses.mjs wear <왹져썬구리랑생일꼬깔콘.psd> glasses/alien --dot=lie-back:503,352,10 "se=stand22#1" ne=stand11 lie-face=sleep11 lie-back=sleep22
-# 손으로 그린 가구(기본 원목 침대): 그룹 bed_front(앞모습)·bed_back(뒷모습)에서 빈 침대(_under)·사람마다 이불(_over_r·_over_l)·뒷모습 머리판(_over)을 뽑고,
-#   그려 둔 누운 곰(character_r·character_l)에 누운 그림을 겹쳐 머리 자리·각도를 찾는다 → public/furniture/<key>/*.webp(cwebp 무손실)와 src/room/furniture/<key>.ts.
-#   PSD 는 캐릭터 그림과 같은 비율로 그리고, 원본은 public 에 두지 않는다
-node scripts/furniture-art.mjs <basic_double_bed.psd> bed_wood
+# 손으로 그린 가구(기본 원목 침대): 가구 PSD(blossome_가구.psd)의 그룹 bed_front(앞모습)·bed_back(뒷모습)에서 빈 침대(under_base, 그 위에
+#   under_right 같은 조각을 합친다)·사람마다 이불(over_right·over_left, 칠·선 레이어 그룹은 합친다)·뒷모습 머리판(_over, 없으면 빈 침대에서 머리판을
+#   떼어 낸다)을 뽑는다. 누운 자리는 그려 둔 누운 곰(character_r·character_l)이 있으면 누운 그림을 겹쳐 찾고, 없으면 scripts/furniture.json 의 sleep
+#   (3D 자리 예시의 눈에 맞춘 값)을 쓴다. 칠한 테두리 굵기 배율(line)도 그 파일에 - 캐릭터 선과 같은 굵기(약 11px)가 되게 PSD 마다 고른다.
+#   → public/furniture/<key>/*.webp(cwebp 무손실)와 src/room/furniture/<key>.ts. PSD 는 캐릭터 그림과 같은 비율·방과 같은 2:1 바닥으로 그리고,
+#   원본은 public 에 두지 않는다. 그림이 바뀌면 shared/look.ts 의 CHAR_ART 를 올리고 현관 그림(e2e/entry-art.mjs)·링크 카드(e2e/og.mjs)도 다시 굽는다
+node scripts/furniture-art.mjs <blossome_가구.psd> bed_wood
 # 그림을 다시 뽑으면 meta.json 의 크기·기준점을 src/life/sprite.tsx 의 META·WEAR_ART 에 옮긴다(tests/sprite.test.tsx 가 둘을 견준다). 앞모습 그림의 높이와
 #   얼굴 자리는 머리 줄 얼굴 동그라미(src/pages/home-parts.tsx 의 ART_H·Face)도 쓴다. 캐릭터를 바꾸면 현관의 방 그림과 링크 카드도 다시 굽는다.
 #   캐릭터 그림을 다시 뽑으면 shared/look.ts 의 CHAR_ART 를 바꾼다: 그림 주소에 붙는 판이라, 그대로면 캐시가 한 시간 남짓 옛 그림을 준다
