@@ -759,6 +759,25 @@ const DEPTH = 0.14;
 /** 유리 가운데에서 풍경을 채우는 반지름(화면 단위): 유리(가로 약 41)와 넘길 때 옮기는 만큼(data-mx·my)을 덮는다 */
 const PANE_R = 40;
 
+/** 창살 자리(유리 너비·높이의 비율): 세로살 v, 가로살 h */
+export interface Bars {
+  v: number[];
+  h: number[];
+}
+const CROSS: Bars = { v: [0.5], h: [0.5] };
+
+interface PaneOpts {
+  /** 창살(없으면 가운데 십자) */
+  bars?: Bars;
+  /** 풍경을 채우는 반지름(화면 단위): 큰 창은 넓게 */
+  R?: number;
+  /** 풍경을 이만큼 내려 위쪽에 하늘을 더 보인다(화면 단위) */
+  dy?: number;
+}
+
+/** 바닥까지 내려오는 통창: 풍경을 넓게 채우고, 건너편 건물이 창 위까지 차는 강·빌딩 풍경은 내려 하늘을 조금 보인다 */
+export const TALL_PANE = { R: 64, dy: { river: 12, city: 14 } as Partial<Record<ViewKind, number>> };
+
 /**
  * 창 하나(벽 좌표의 유리 자리 x, y, w, h): 창의 두께(안쪽 옆면·창턱), 유리 너머의 풍경, 유리 안쪽 그늘과 반사, 창살.
  * 벽 그림은 벽의 기울기(src/room/iso.tsx 의 벽 틀)를 따라 비스듬히 그려지지만, 풍경은 그 기울기를 되돌려 화면에 똑바로 선다:
@@ -776,9 +795,11 @@ export function windowPane(
   w: number,
   h: number,
   weather?: (x: number, y: number, w: number, h: number) => ReactNode,
+  opts: PaneOpts = {},
 ): ReactNode {
   const p = PAL[phase];
   const d = DEPTH;
+  const bars = opts.bars ?? CROSS;
   const right = side === "right";
   // 유리(창 안쪽 면): 오른쪽 벽은 오른쪽·위로, 왼쪽 벽은 왼쪽·위로 물러난 자리와 창 구멍이 겹치는 곳
   const gx = right ? x + d : x;
@@ -818,7 +839,7 @@ export function windowPane(
       <g clipPath={`url(#${clip})`}>
         <g transform={unskew}>
           <g className="win-parallax" data-mx={8} data-my={8}>
-            <g transform={right ? undefined : "scale(-1 1)"}>{scene(kind, phase, `${id}-${kind}`, PANE_R)}</g>
+            <g transform={`${opts.dy ? `translate(0 ${opts.dy})` : ""}${right ? "" : " scale(-1 1)"}`.trim() || undefined}>{scene(kind, phase, `${id}-${kind}`, opts.R ?? PANE_R)}</g>
           </g>
         </g>
         {weather?.(gx, y, gw, gh)}
@@ -830,8 +851,12 @@ export function windowPane(
         <path d={`M ${gx + gw * 0.6} ${y + gh} L ${gx + gw * 0.78} ${y} L ${gx + gw * 0.82} ${y} L ${gx + gw * 0.64} ${y + gh} Z`} fill="#FFFFFF" opacity={p.night ? 0.04 : 0.1} />
       </g>
       {/* 창살(유리와 같은 깊이) */}
-      <rect x={gx + gw / 2 - 0.02} y={y} width={0.04} height={gh} fill={frame} />
-      <rect x={gx} y={y + gh / 2 - 0.02} width={gw} height={0.04} fill={frame} />
+      {bars.v.map((f) => (
+        <rect key={`v${f}`} x={gx + gw * f - 0.02} y={y} width={0.04} height={gh} fill={frame} />
+      ))}
+      {bars.h.map((f) => (
+        <rect key={`h${f}`} x={gx} y={y + gh * f - 0.02} width={gw} height={0.04} fill={frame} />
+      ))}
       <polygon points={jambPts} fill={jamb} />
       <polygon points={sillPts} fill={sill} />
     </g>

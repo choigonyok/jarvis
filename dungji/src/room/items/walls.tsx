@@ -1,11 +1,11 @@
 // 벽 장식 그림. 벽 좌표에서 x 는 u(물건의 왼쪽 끝)부터 벽을 따라 u + w 까지, y 는 벽 꼭대기 0 에서 아래로 3.4 까지.
-// 상점 그림(Thumb)은 y 0.3~2.25 만 보여서 그 안에 그린다. 누르면 켜고 끄는 장식(shared/toggles.ts)은 ctx.on 이면
+// 상점 그림(Thumb)은 y 0.3~2.25 만 보여서 그 안에 그린다(바닥까지 내려오는 통창만 src/room/Thumb.tsx 의 WALL_SPAN 으로 따로). 누르면 켜고 끄는 장식(shared/toggles.ts)은 ctx.on 이면
 // 켠 모습을 그린다: 불빛은 밝은 색에 옅은 번짐을 겹치고, 화면이 켜지고, 무엇이 나타나거나 흔들린다.
 
 import type { CSSProperties, ReactNode } from "react";
 import { C, shade, type WallDraw } from "../kit";
 import { halo, led, notes, sparkles } from "./fx";
-import { roundPane } from "../views";
+import { roundPane, TALL_PANE, windowPane, type Bars } from "../views";
 import { weatherPane } from "./nest";
 
 type Pt = [number, number];
@@ -742,6 +742,62 @@ export const WALLS: Record<string, WallDraw> = {
         <rect x={cx - 0.018} y={cy - r} width={0.036} height={r * 2} fill={C.white} />
         <rect x={cx - r} y={cy - 0.018} width={r * 2} height={0.036} fill={C.white} />
         <circle cx={cx} cy={cy} r={r} fill="none" stroke={shade(C.white, -0.15)} strokeWidth={0.016} />
+      </g>
+    );
+  },
+
+  wall_window_tall: (u, ctx) => {
+    // 바닥까지 내려오는 통창: 세 쪽 유리에 위쪽 가로살 하나, 아래는 낮은 문턱. 긴 커튼을 양옆으로 걷어 둔다.
+    const [x0, x1, top, bottom] = [u + 0.12, u + 2.88, 0.5, 3.2];
+    const [gx, gy, gw, gh] = [x0 + 0.08, top + 0.08, x1 - x0 - 0.16, bottom - top - 0.1];
+    const bars: Bars = { v: [1 / 3, 2 / 3], h: [0.2] };
+    const glass =
+      ctx.view && ctx.phase ? (
+        windowPane(ctx.view, ctx.phase, `${ctx.id}-t${Math.round(u * 10)}`, ctx.wall ?? "right", gx, gy, gw, gh, (x, y, w, h) => weatherPane(ctx, "t", x, y, w, h), { bars, R: TALL_PANE.R, dy: TALL_PANE.dy[ctx.view] })
+      ) : (
+        <g>
+          <rect x={gx} y={gy} width={gw} height={gh} fill={ctx.sky} />
+          {ctx.night ? (
+            <>
+              <circle cx={gx + gw * 0.72} cy={gy + 0.5} r={0.16} fill="#F5EBC4" />
+              {[
+                [0.15, 0.3],
+                [0.4, 0.62],
+                [0.58, 0.22],
+                [0.86, 0.9],
+                [0.24, 1.1],
+              ].map(([fx, y], i) => (
+                <circle key={i} cx={gx + gw * fx} cy={gy + y} r={0.018} fill="#fff" />
+              ))}
+            </>
+          ) : (
+            <>
+              <ellipse cx={gx + gw * 0.25} cy={gy + 0.8} rx={0.46} ry={0.12} fill="rgba(255,255,255,.85)" />
+              <ellipse cx={gx + gw * 0.7} cy={gy + 0.42} rx={0.34} ry={0.09} fill="rgba(255,255,255,.7)" />
+              <ellipse cx={gx + gw * 0.55} cy={gy + 1.35} rx={0.3} ry={0.08} fill="rgba(255,255,255,.6)" />
+            </>
+          )}
+          {weatherPane(ctx, "t", gx, gy, gw, gh)}
+          {bars.v.map((f) => (
+            <rect key={`v${f}`} x={gx + gw * f - 0.02} y={gy} width={0.04} height={gh} fill={C.white} />
+          ))}
+          {bars.h.map((f) => (
+            <rect key={`h${f}`} x={gx} y={gy + gh * f - 0.02} width={gw} height={0.04} fill={C.white} />
+          ))}
+        </g>
+      );
+    const fold = shade(C.egg, -0.14);
+    return (
+      <g>
+        <rect x={x0} y={top} width={x1 - x0} height={bottom - top} fill={C.white} />
+        {glass}
+        <rect x={x0 - 0.05} y={bottom - 0.04} width={x1 - x0 + 0.1} height={0.08} fill={shade(C.white, -0.12)} />
+        {/* 긴 커튼: 위는 넓게 모이고 아래는 바닥 가까이까지 */}
+        <path d={`M ${u + 0.06} 0.44 L ${u + 0.5} 0.44 Q ${u + 0.4} 1.9 ${u + 0.56} 3.22 L ${u + 0.06} 3.22 Z`} fill={C.egg} opacity={0.95} />
+        <path d={`M ${u + 0.22} 0.46 Q ${u + 0.2} 1.9 ${u + 0.26} 3.2 M ${u + 0.38} 0.46 Q ${u + 0.32} 1.9 ${u + 0.42} 3.2`} fill="none" stroke={fold} strokeWidth={0.02} opacity={0.6} />
+        <path d={`M ${u + 2.94} 0.44 L ${u + 2.5} 0.44 Q ${u + 2.6} 1.9 ${u + 2.44} 3.22 L ${u + 2.94} 3.22 Z`} fill={C.egg} opacity={0.95} />
+        <path d={`M ${u + 2.78} 0.46 Q ${u + 2.8} 1.9 ${u + 2.74} 3.2 M ${u + 2.62} 0.46 Q ${u + 2.68} 1.9 ${u + 2.58} 3.2`} fill="none" stroke={fold} strokeWidth={0.02} opacity={0.6} />
+        <rect x={u + 0.02} y={0.4} width={2.96} height={0.05} fill={C.woodDark} />
       </g>
     );
   },

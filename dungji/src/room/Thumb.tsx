@@ -29,16 +29,23 @@ const HEIGHT: Record<string, number> = {
   tank_big: 1.35,
 };
 
+/** 벽 장식 그림의 위아래(벽 좌표 y): 없으면 0.3~2.25 */
+const WALL_SPAN: Record<string, [number, number]> = {
+  wall_window_tall: [0.3, 3.3],
+};
+
 export function ItemThumb({ itemKey, view, className = "size-16" }: { itemKey: string; view?: ItemView; className?: string }) {
   const def = itemDef(itemKey);
   if (!def) return null;
   const now = new Date();
-  if (def.kind === "wall")
+  if (def.kind === "wall") {
+    const [top, bottom] = WALL_SPAN[def.key] ?? [0.3, 2.25];
     return (
-      <svg viewBox={`-0.1 0.3 ${def.w + 0.2} 1.95`} className={className} aria-hidden>
+      <svg viewBox={`-0.1 ${top} ${def.w + 0.2} ${bottom - top}`} className={className} aria-hidden>
         <g>{drawWall(def.key, 0, { id: "thumb", night: false, now, sky: "#CFE6EF" })}</g>
       </svg>
     );
+  }
   // 틀: 손으로 그린 가구는 그 그림의 상자, 코드로 그린 물건은 넓이와 높이의 상자
   const h = def.kind === "plant" ? 1.9 : (HEIGHT[def.key] ?? Math.max(def.h + 0.08, 0.3));
   const [left] = proj(0, def.d);
