@@ -67,6 +67,7 @@ describe("한 일을 말로", () => {
 
   it("블라썸 정보", () => {
     expect(phrases([{ k: "home", field: "intro" }], TODAY)).toEqual(["한 줄 소개를 바꿨어요"]);
+    expect(phrases([{ k: "home", field: "outlook" }], TODAY)).toEqual(["창밖 풍경을 바꿨어요"]);
     expect(phrases([{ k: "home", field: "name" }, { k: "home", field: "since" }], TODAY)).toEqual(["블라썸 정보를 바꿨어요"]);
   });
 

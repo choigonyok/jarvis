@@ -5,6 +5,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { C, shade, type WallDraw } from "../kit";
 import { halo, led, notes, sparkles } from "./fx";
+import { roundPane } from "../views";
 import { weatherPane } from "./nest";
 
 type Pt = [number, number];
@@ -717,11 +718,13 @@ export const WALLS: Record<string, WallDraw> = {
   wall_round_window: (u, ctx) => {
     const { night, sky } = ctx;
     const [cx, cy, r] = [u + 0.5, 1.06, 0.32];
+    // 창밖 풍경이 있으면 하늘 대신 그 풍경을(src/room/views.tsx 의 roundPane)
+    const view = ctx.view && ctx.phase ? roundPane(ctx.view, ctx.phase, `${ctx.id}-r${Math.round(u * 10)}`, ctx.wall ?? "right", cx, cy, r, (x, y, w, h) => weatherPane(ctx, "r", x, y, w, h, true)) : null;
     return (
       <g>
         <circle cx={cx} cy={cy} r={r + 0.08} fill={C.white} stroke={shade(C.white, -0.2)} strokeWidth={0.012} />
-        <circle cx={cx} cy={cy} r={r} fill={sky} />
-        {night ? (
+        {view ?? <circle cx={cx} cy={cy} r={r} fill={sky} />}
+        {view ? null : night ? (
           <>
             <circle cx={cx + 0.14} cy={cy - 0.13} r={0.075} fill="#F5EBC4" />
             <circle cx={cx + 0.17} cy={cy - 0.15} r={0.06} fill={sky} />
@@ -735,7 +738,7 @@ export const WALLS: Record<string, WallDraw> = {
             <ellipse cx={cx + 0.13} cy={cy - 0.12} rx={0.1} ry={0.035} fill="rgba(255,255,255,.7)" />
           </>
         )}
-        {weatherPane(ctx, "r", cx - r, cy - r, r * 2, r * 2, true)}
+        {view ? null : weatherPane(ctx, "r", cx - r, cy - r, r * 2, r * 2, true)}
         <rect x={cx - 0.018} y={cy - r} width={0.036} height={r * 2} fill={C.white} />
         <rect x={cx - r} y={cy - 0.018} width={r * 2} height={0.036} fill={C.white} />
         <circle cx={cx} cy={cy} r={r} fill="none" stroke={shade(C.white, -0.15)} strokeWidth={0.016} />

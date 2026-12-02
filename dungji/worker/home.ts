@@ -5,6 +5,7 @@ import type { Engrave, FishItem, HomeView, ItemView, Member, PassView, PeddlerVi
 import { beauty } from "../shared/beauty";
 import { tickCare, type Care } from "../shared/goods";
 import { anniversaryOn, nextAnniversary, togetherDays } from "../shared/growth";
+import { isOutlook } from "../shared/outlook";
 import { placeDef, type Weather } from "../shared/places";
 import { MEAL_TABLES } from "../shared/essentials";
 import { fridgeOf, mealEventLine, PLATE_MS, platesNow, readMealTimes, settleMeals, type Plates } from "../shared/meals";
@@ -64,6 +65,8 @@ export interface CoupleRow {
   meal_t: number;
   /** 식탁에 차려 둔 접시(JSON Plates) */
   plates: string | null;
+  /** 창밖 풍경(shared/outlook.ts, NULL 이면 하늘만) */
+  outlook: string | null;
 }
 
 /** 사람의 돌봄 값이 든 줄(care_t 에 잰 값, 아직 잰 적 없으면 들어온 때부터 센다) */
@@ -439,6 +442,7 @@ export function homeView(couple: CoupleRow, state: HomeState, now: number, extra
     photos: Object.fromEntries(extra.photos.filter((p) => roomViews.some((i) => i.id === p.item_id) || extra.owner).map((p) => [p.item_id, extra.owner ? p.at : null])),
     wallpaper: couple.wallpaper,
     floor: couple.floor,
+    outlook: isOutlook(couple.outlook) ? couple.outlook : null,
     members: extra.members,
     cleanliness: cleanliness(state.dirt.length),
     dirt: state.dirt.map((d) => ({ id: d.id, x: d.x, y: d.y, kind: d.kind })),

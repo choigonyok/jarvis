@@ -4,6 +4,7 @@ import type { PetKind, StarPack } from "./goods";
 import type { Look } from "./look";
 import type { Meal, MealTimes } from "./meals";
 import type { Act } from "./news";
+import type { Outlook } from "./outlook";
 import type { Sky } from "./places";
 import type { DirtKind, PlantView } from "./rules";
 
@@ -324,6 +325,8 @@ export interface HomeView {
   photos: Record<string, number | null>;
   wallpaper: string;
   floor: string;
+  /** 창밖 풍경: 방의 모든 창문에 보인다(null 이면 하늘만). 연대기·집들이에 남긴 그때의 방에는 없다. */
+  outlook?: Outlook | null;
   members: Member[];
   cleanliness: number;
   dirt: { id: string; x: number; y: number; kind: DirtKind }[];

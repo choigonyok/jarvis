@@ -6,19 +6,13 @@
 // 밤에 켜진 창·가로등·차 불빛은 덮지 않는다. 같은 풍경은 늘 같은 모양이다(정해진 씨앗의 난수).
 
 import type { ReactNode } from "react";
+import { OUTLOOKS, type Outlook } from "../../shared/outlook";
 import type { Phase } from "../lib/time";
 import { TH, TW, UH } from "./iso";
 
-export type ViewKind = "river" | "city" | "paddy" | "mountain" | "beach" | "road";
+export type ViewKind = Outlook;
 
-export const VIEWS: { kind: ViewKind; name: string; high: boolean }[] = [
-  { kind: "river", name: "강 뷰", high: true },
-  { kind: "city", name: "고층 빌딩 뷰", high: true },
-  { kind: "beach", name: "해변 뷰", high: true },
-  { kind: "paddy", name: "논 뷰", high: false },
-  { kind: "mountain", name: "산 뷰", high: false },
-  { kind: "road", name: "도로 뷰", high: false },
-];
+export const VIEWS: { kind: ViewKind; name: string; high: boolean }[] = OUTLOOKS.map((o) => ({ kind: o.key, name: o.name, high: o.high }));
 
 // ── 색 ──────────────────────────────────────────────────────────
 
@@ -844,7 +838,55 @@ export function windowPane(
   );
 }
 
-/** 풍경만 따로(점검 화면): 유리보다 넓게, 오른쪽 벽 창에서 보는 방향으로 */
+/** 동그란 창이 풍경을 담는 배율: 네모 창(유리 높이 약 1.06)에 맞춘 구도를 지름 0.64 안에 담는다 */
+const ROUND_SCALE = 0.62;
+
+/**
+ * 동그란 창 유리 안의 풍경(벽 좌표 원 cx, cy, r): 네모 창과 같은 세상을 작게 담고, 가장자리로 갈수록 벽 두께의 그늘이 진다.
+ * 움직임 폭(data-mx·my)은 창이 작은 만큼 절반이다.
+ */
+export function roundPane(
+  kind: ViewKind,
+  phase: Phase,
+  id: string,
+  side: "left" | "right",
+  cx: number,
+  cy: number,
+  r: number,
+  weather?: (x: number, y: number, w: number, h: number) => ReactNode,
+): ReactNode {
+  const right = side === "right";
+  const a = TW / 2;
+  const b = right ? TH / 2 : -TH / 2;
+  const unskew = `matrix(${1 / a},${-b / (a * UH)},0,${1 / UH},${cx},${cy})`;
+  const clip = `${id}-pane`;
+  const k = ROUND_SCALE;
+  return (
+    <g>
+      <defs>
+        <clipPath id={clip}>
+          <circle cx={cx} cy={cy} r={r} />
+        </clipPath>
+        <radialGradient id={`${id}-rim`} cx={right ? "0.58" : "0.42"} cy="0.6" r="0.62">
+          <stop offset="0.62" stopColor="#1E1A16" stopOpacity="0" />
+          <stop offset="1" stopColor="#1E1A16" stopOpacity="0.34" />
+        </radialGradient>
+      </defs>
+      <g clipPath={`url(#${clip})`}>
+        <g transform={unskew}>
+          <g className="win-parallax" data-mx={4} data-my={4}>
+            <g transform={`scale(${right ? k : -k} ${k})`}>{scene(kind, phase, `${id}-${kind}`, PANE_R)}</g>
+          </g>
+        </g>
+        {weather?.(cx - r, cy - r, r * 2, r * 2)}
+        <circle cx={cx} cy={cy} r={r} fill={`url(#${id}-rim)`} />
+        <path d={`M ${cx - r * 0.5} ${cy + r * 0.7} L ${cx - r * 0.05} ${cy - r * 0.85} L ${cx + r * 0.2} ${cy - r * 0.8} L ${cx - r * 0.25} ${cy + r * 0.75} Z`} fill="#FFFFFF" opacity={PAL[phase].night ? 0.05 : 0.12} />
+      </g>
+    </g>
+  );
+}
+
+/** 풍경만 따로(점검 화면·설정의 고르기 칸): 유리보다 넓게, 오른쪽 벽 창에서 보는 방향으로 */
 export function ViewArt({ kind, phase, id }: { kind: ViewKind; phase: Phase; id: string }) {
   return (
     <svg viewBox="-60 -45 120 90" width="100%" style={{ display: "block" }}>

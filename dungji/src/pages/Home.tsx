@@ -1036,6 +1036,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
                   home={view}
                   phase={phase}
                   now={now}
+                  view={view.outlook ?? undefined}
                   editing={editing}
                   selected={selected}
                   onSelect={setSelected}

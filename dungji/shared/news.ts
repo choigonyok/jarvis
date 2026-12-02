@@ -19,7 +19,7 @@ export type Act =
   | { k: "sell"; name: string }
   | { k: "naming" }
   | { k: "release"; name: string }
-  | { k: "home"; field: "name" | "intro" | "since" }
+  | { k: "home"; field: "name" | "intro" | "since" | "outlook" }
   | { k: "poke" }
   | { k: "grow"; size: number }
   | { k: "wear" }
@@ -160,6 +160,7 @@ export function phrases(acts: Act[], today: string): string[] {
   else if (fields[0] === "name") said.push("블라썸 이름을 바꿨어요");
   else if (fields[0] === "intro") said.push("한 줄 소개를 바꿨어요");
   else if (fields[0] === "since") said.push("처음 만난 날을 적었어요");
+  else if (fields[0] === "outlook") said.push("창밖 풍경을 바꿨어요");
 
   if (edited.length) said.push(edited.length === 1 ? `${dayWord(edited[0], today)} 일기를 고쳤어요` : "일기를 고쳤어요");
   return said;

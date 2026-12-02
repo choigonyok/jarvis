@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { FISH, ITEMS, itemDef, plantDef, THEMES, type ItemDef, type ItemGroup } from "../../shared/catalog";
 import type { HomeResponse, HomeView, LedgerRow, Me, Privacy } from "../../shared/api";
+import type { Outlook } from "../../shared/outlook";
 import { DEFAULT_MEALS, type MealTimes } from "../../shared/meals";
 import { PLACES } from "../../shared/places";
 import { sellPrice } from "../../shared/rules";
@@ -25,6 +26,7 @@ import { OauthLinkRows } from "./oauth-link";
 import { BgmSetting } from "./bgm-setting";
 import { PushSetting } from "./push-setting";
 import { MealTimesField } from "./meals";
+import { OutlookField } from "./outlook-setting";
 import { PROVIDERS, PROVIDER_TEXT } from "../../shared/oauth";
 import { useConfirm } from "../ui/confirm";
 import { Sheet } from "../ui/sheet";
@@ -801,6 +803,7 @@ export function SettingsSheet({
   const [listed, setListed] = useState(home.listed ?? true);
   const [privacy, setPrivacy] = useState<Privacy>(home.privacy ?? "all");
   const [place, setPlace] = useState(home.place ?? "");
+  const [outlook, setOutlook] = useState<Outlook | null>(home.outlook ?? null);
   const [meals, setMeals] = useState<MealTimes>(home.mealTimes ?? DEFAULT_MEALS);
   const [blocks, setBlocks] = useState<{ slug: string; name: string }[] | null>(null);
   const [myName, setMyName] = useState(me.name);
@@ -817,7 +820,7 @@ export function SettingsSheet({
     if (birthday !== null && !isBirthday(birthday)) return toast.show("없는 날짜예요. 생일을 다시 골라 주세요");
     setSaving(true);
     try {
-      let r = await patch<HomeResponse>("/home", { name, intro, since: since || null, listed, privacy, place: place || null });
+      let r = await patch<HomeResponse>("/home", { name, intro, since: since || null, listed, privacy, place: place || null, outlook });
       if (home.mealTimes && meals.some((m, i) => m !== home.mealTimes![i])) r = await put<HomeResponse>("/home/meals", { times: meals });
       onHome(r.home);
       let next: Me | null = null;
@@ -908,6 +911,7 @@ export function SettingsSheet({
           {home.mealTimes && (
             <MealTimesField look="sheet" hint="이 시각마다 식탁에 둘의 밥이 차려져요. 바꾸면 다음 끼니부터 새 시각으로 차려요." value={meals} onChange={setMeals} />
           )}
+          <OutlookField value={outlook} onChange={setOutlook} />
           <label className="block">
             <span className="mb-1.5 block text-ui font-semibold">창밖 날씨를 볼 동네</span>
             <select className="field" value={place} onChange={(e) => setPlace(e.target.value)}>

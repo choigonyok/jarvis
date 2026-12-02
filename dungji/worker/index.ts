@@ -14,6 +14,7 @@ import { lookProblem, pairOther, readLook, wearDef, type Look } from "../shared/
 import { HAPPY_PETAL_HOUR, happyOf, occasionOn, onSale, PASS_XP, peddlerStock, seasonKey, winterOf } from "../shared/goods";
 import { lastEssential, lastEssentialText, MEAL_TABLES } from "../shared/essentials";
 import { DEFAULT_MEALS, foodOf, mealTimesError, type MealTimes } from "../shared/meals";
+import { isOutlook } from "../shared/outlook";
 import { placeDef, skyOf, WEATHER_EVERY, type Weather } from "../shared/places";
 import {
   MOODS,
@@ -1000,7 +1001,7 @@ app.get("/homes/:slug", async (c) => {
 
 app.patch("/home", async (c) => {
   const { couple } = await myHome(c);
-  const b = await body<{ name: string; intro: string; since: string | null; listed: boolean; privacy: Privacy; place: string | null }>(c);
+  const b = await body<{ name: string; intro: string; since: string | null; listed: boolean; privacy: Privacy; place: string | null; outlook: string | null }>(c);
   const next = {
     name: b.name !== undefined ? text(b.name, "블라썸 이름", 1, 16) : couple.name,
     intro: b.intro !== undefined ? text(b.intro, "한 줄 소개", 0, 60) : couple.intro,
@@ -1008,7 +1009,12 @@ app.patch("/home", async (c) => {
     listed: b.listed !== undefined ? (b.listed ? 1 : 0) : couple.listed,
     privacy: couple.privacy,
     place: couple.place,
+    outlook: couple.outlook,
   };
+  if (b.outlook !== undefined) {
+    if (b.outlook !== null && b.outlook !== "" && !isOutlook(b.outlook)) fail(400, "bad_input", "창밖 풍경을 다시 골라 주세요.");
+    next.outlook = b.outlook || null;
+  }
   if (b.privacy !== undefined) {
     if (b.privacy !== "all" && b.privacy !== "neighbors" && b.privacy !== "none") fail(400, "bad_input", "누가 놀러 올 수 있는지 다시 골라 주세요.");
     next.privacy = b.privacy;
@@ -1022,14 +1028,15 @@ app.patch("/home", async (c) => {
       fail(400, "bad_input", "처음 만난 날을 다시 골라 주세요.");
     next.since = b.since || null;
   }
-  await c.env.DB.prepare("UPDATE couples SET name = ?, intro = ?, since = ?, listed = ?, privacy = ?, place = ? WHERE id = ?")
-    .bind(next.name, next.intro, next.since, next.listed, next.privacy, next.place, couple.id)
+  await c.env.DB.prepare("UPDATE couples SET name = ?, intro = ?, since = ?, listed = ?, privacy = ?, place = ?, outlook = ? WHERE id = ?")
+    .bind(next.name, next.intro, next.since, next.listed, next.privacy, next.place, next.outlook, couple.id)
     .run();
   if (next.place && next.place !== couple.place) c.executionCtx.waitUntil(refreshWeather(c.env.DB, { ...couple, place: next.place }));
   const acts: Act[] = [];
   if (next.name !== couple.name) acts.push({ k: "home", field: "name" });
   if (next.intro !== couple.intro) acts.push({ k: "home", field: "intro" });
   if (next.since && next.since !== couple.since) acts.push({ k: "home", field: "since" });
+  if (next.outlook && next.outlook !== couple.outlook) acts.push({ k: "home", field: "outlook" });
   notify(c, couple.id, "home", acts);
   return respondHome(c, couple.id);
 });
