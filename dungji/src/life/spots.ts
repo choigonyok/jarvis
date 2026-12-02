@@ -167,6 +167,7 @@ const WALL_SPOTS: Record<string, WallSpotDef> = {
   wall_window: { act: "look", pose: "look", d: 0.62, u: [0.3, 0.7] },
   wall_round_window: { act: "look", pose: "look", d: 0.62, u: [0.5] },
   wall_window_tall: { act: "look", pose: "look", d: 0.62, u: [0.2, 0.5, 0.8] },
+  wall_window_wide: { act: "look", pose: "look", d: 0.62, u: [0.14, 0.38, 0.62, 0.86] },
   wall_photo: { act: "admire", pose: "look", d: 0.62, u: [0.5], bubble: "heart" },
   wall_frames: { act: "admire", pose: "look", d: 0.62, u: [0.5], bubble: "heart" },
   wall_frame: { act: "admire", pose: "look", d: 0.62, u: [0.5] },

@@ -32,6 +32,7 @@ const HEIGHT: Record<string, number> = {
 /** 벽 장식 그림의 위아래(벽 좌표 y): 없으면 0.3~2.25 */
 const WALL_SPAN: Record<string, [number, number]> = {
   wall_window_tall: [0.3, 3.3],
+  wall_window_wide: [0.3, 3.3],
 };
 
 export function ItemThumb({ itemKey, view, className = "size-16" }: { itemKey: string; view?: ItemView; className?: string }) {

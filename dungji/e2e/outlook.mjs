@@ -1,4 +1,4 @@
-// 창밖 풍경 시험(shared/outlook.ts): 설정에서 풍경 하나를 고르면 방의 네모 창·동그란 창·통창 모두에 그 풍경이 보이고(시각에 맞춰),
+// 창밖 풍경 시험(shared/outlook.ts): 설정에서 풍경 하나를 고르면 방의 네모 창·동그란 창·통창·파노라마 통창 모두에 그 풍경이 보이고(시각에 맞춰),
 // 손님도 같은 풍경을 보며, 하늘만으로 되돌릴 수 있다. 없는 풍경은 받지 않는다.
 //
 //   node --experimental-sqlite e2e/outlook.mjs [http://127.0.0.1:8788] [.wrangler-test] [chromium|webkit] [촬영 폴더]
@@ -69,16 +69,25 @@ check("다른 것만 저장하면 풍경은 그대로", r.json.home.outlook === 
 r = await call(sky.cookie, "PATCH", "/home", { outlook: null });
 check("하늘만으로 되돌린다", r.json.home.outlook === null, r.json.home.outlook);
 
-// 동그란 창을 왼쪽 벽에 하나 더 걸고 통창도 들인다(네모 창은 처음 방의 오른쪽 벽에 있다)
+// 동그란 창·통창·파노라마 통창을 들인다(네모 창은 처음 방의 오른쪽 벽에 있다)
 const homeId = db.prepare("SELECT id FROM couples WHERE slug = ?").get(slug).id;
-db.prepare("UPDATE couples SET coins = coins + 500 WHERE id = ?").run(homeId);
+db.prepare("UPDATE couples SET coins = coins + 1500 WHERE id = ?").run(homeId);
 r = await call(sky.cookie, "POST", "/shop/item", { key: "wall_round_window" });
 const round = r.json?.home?.items.find((i) => i.key === "wall_round_window");
 check("(준비) 동그란 창을 들인다", r.status === 200 && round?.place === "room", r.json);
-if (round) db.prepare("UPDATE items SET wall = 'left', x = 0, y = 2 WHERE id = ?").run(round.id);
 r = await call(sky.cookie, "POST", "/shop/item", { key: "wall_window_tall" });
 const tall = r.json?.home?.items.find((i) => i.key === "wall_window_tall");
 check("(준비) 통창을 들인다(벽의 빈 세 칸)", r.status === 200 && tall?.place === "room" && tall.wall !== null, r.json);
+// 파노라마 통창(벽 다섯 칸): 빈 다섯 칸이 없으면 넣어 두고, 자리를 비우면 꺼내 건다
+r = await call(sky.cookie, "POST", "/shop/item", { key: "wall_window_wide" });
+const wide = r.json?.home?.items.find((i) => i.key === "wall_window_wide");
+check("벽에 빈 다섯 칸이 없으면 파노라마 통창은 넣어 둔다", r.status === 200 && wide?.place === "storage", r.json?.home?.items?.filter((i) => i.wall));
+// 오른쪽 벽: 통창 0~2, 네모 창 3~4, 동그란 창 5. 왼쪽 벽: 시계를 끝(6)으로 옮겨 0~4 를 비운다
+db.prepare("UPDATE items SET wall = 'right', x = 0, y = 0 WHERE id = ?").run(tall.id);
+db.prepare("UPDATE items SET wall = 'right', x = 5, y = 0 WHERE id = ?").run(round.id);
+db.prepare("UPDATE items SET x = 6 WHERE couple_id = ? AND key = 'wall_clock'").run(homeId);
+r = await call(sky.cookie, "POST", `/items/${wide.id}/place`, { x: 0, wall: "left" });
+check("자리를 비우면 왼쪽 벽에 다섯 칸으로 건다", r.status === 200 && r.json.home.items.find((i) => i.id === wide.id)?.place === "room", r.json);
 
 // ── 화면 ──
 const engine = ENGINE === "webkit" ? webkit : chromium;
@@ -119,16 +128,16 @@ if (SHOTS) await group.screenshot({ path: join(SHOTS, `outlook-pick-phone-${ENGI
 await sheet.getByRole("button", { name: "저장", exact: true }).click();
 await sheet.waitFor({ state: "hidden" });
 await a.waitForTimeout(600);
-check("저장하면 네모 창·동그란 창·통창 모두 풍경", (await panes(a)) === 3, await panes(a));
+check("저장하면 네모 창·동그란 창·통창·파노라마 통창 모두 풍경", (await panes(a)) === 4, await panes(a));
 check("서버에도 산 뷰", (await call(sky.cookie, "GET", `/homes/${slug}`)).json.home.outlook === "mountain");
 if (SHOTS) await a.screenshot({ path: join(SHOTS, `outlook-room-phone-day-${ENGINE}.png`) });
 
 // 상대·손님 화면, 밤
 const b = await open(sea.cookie, { width: 820, height: 1180 }, NIGHT, true);
-check("상대(패드)도 같은 풍경", (await panes(b)) === 3);
+check("상대(패드)도 같은 풍경", (await panes(b)) === 4);
 if (SHOTS) await b.screenshot({ path: join(SHOTS, `outlook-room-pad-night-${ENGINE}.png`) });
 const g = await open(moon.cookie, { width: 1440, height: 900 }, DAY);
-check("손님(넓은 화면)도 같은 풍경", (await panes(g)) === 3);
+check("손님(넓은 화면)도 같은 풍경", (await panes(g)) === 4);
 if (SHOTS) await g.screenshot({ path: join(SHOTS, `outlook-room-wide-day-${ENGINE}.png`) });
 
 // 하늘만으로 되돌리기

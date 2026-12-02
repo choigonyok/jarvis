@@ -775,8 +775,14 @@ interface PaneOpts {
   dy?: number;
 }
 
-/** 바닥까지 내려오는 통창: 풍경을 넓게 채우고, 건너편 건물이 창 위까지 차는 강·빌딩 풍경은 내려 하늘을 조금 보인다 */
-export const TALL_PANE = { R: 64, dy: { river: 12, city: 14 } as Partial<Record<ViewKind, number>> };
+/** 건너편 건물이 통창 위까지 차는 풍경은 이만큼 내려 하늘을 조금 보인다 */
+const TALL_DY: Partial<Record<ViewKind, number>> = { river: 12, city: 14 };
+
+/**
+ * 바닥까지 내려오는 통창(벽 cells 칸)의 풍경: 유리 너비의 절반과 넘길 때 옮기는 만큼을 덮는 반지름(세 칸 64, 다섯 칸 84),
+ * 강·빌딩 풍경은 내림.
+ */
+export const tallPane = (kind: ViewKind, cells: number) => ({ R: 64 + Math.max(0, cells - 3) * 10, dy: TALL_DY[kind] });
 
 /**
  * 창 하나(벽 좌표의 유리 자리 x, y, w, h): 창의 두께(안쪽 옆면·창턱), 유리 너머의 풍경, 유리 안쪽 그늘과 반사, 창살.

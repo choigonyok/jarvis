@@ -220,6 +220,7 @@ export const ITEMS: ItemDef[] = [
   { key: "wall_aircon", name: "벽걸이 에어컨", kind: "wall", price: 220, w: 2, d: 0, h: 0, blurb: "제습 모드로" },
   { key: "wall_round_window", name: "동그란 창", kind: "wall", price: 100, w: 1, d: 0, h: 0, blurb: "작은 하늘 한 조각" },
   { key: "wall_window_tall", name: "통창", kind: "wall", price: 300, w: 3, d: 0, h: 0, blurb: "바닥까지 내려오는 큰 유리창" },
+  { key: "wall_window_wide", name: "파노라마 통창", kind: "wall", price: 480, w: 5, d: 0, h: 0, blurb: "벽 다섯 칸을 채우는 넓은 유리창" },
   { key: "wall_records", name: "레코드 선반", kind: "wall", price: 85, w: 2, d: 0, h: 0, blurb: "좋아하는 앨범 세 장" },
   { key: "wall_wreath", name: "리스", kind: "wall", price: 45, w: 1, d: 0, h: 0, blurb: "문 대신 벽에" },
   { key: "wall_letters", name: "LOVE 글자", kind: "wall", glow: true, price: 70, w: 2, d: 0, h: 0, blurb: "불 들어오는 네 글자" },
