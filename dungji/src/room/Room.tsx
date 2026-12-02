@@ -22,6 +22,7 @@ import { actorBox, bodyBox, planGhosts, screenBox, screenHull, touches, type Gho
 import { HOLD_MS, holdSlop } from "./hold";
 import { Flat, FLOOR_FRAME, leftWallFrame, proj, pts, RIGHT_WALL_FRAME, roomBox, shade, tapPoint, TW, UH, unproj, WALL_H } from "./iso";
 import { asTurn, type Bounds, type Turn } from "./model";
+import { FloorLines, WallLines } from "./surface";
 import type { Phase } from "../lib/time";
 
 export interface MoveTo {
@@ -574,7 +575,7 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
   const wallRect = (frame: string, shadeAmt: number, key: string) => (
     <g transform={frame} key={key}>
       <rect x={0} y={0} width={GRID} height={WALL_H} fill={wp.base} />
-      <rect x={0} y={0} width={GRID} height={WALL_H} fill={`url(#wp-${uid})`} />
+      <WallLines kind={home.wallpaper} ink={wp.ink} grid={GRID} clip={`${uid}-wclip`} />
       {shadeAmt > 0 && <rect x={0} y={0} width={GRID} height={WALL_H} fill={`rgba(30,40,40,${shadeAmt})`} />}
       <rect x={0} y={WALL_H - 0.14} width={GRID} height={0.14} fill={shade(wp.base, -0.18)} />
     </g>
@@ -944,8 +945,13 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
       onPointerDown={onBackgroundDown}
     >
       <defs>
-        <Wallpaper id={`wp-${uid}`} kind={home.wallpaper} ink={wp.ink} />
-        <FloorPattern id={`fl-${uid}`} kind={home.floor} ink={fl.ink} />
+        {/* 벽지·바닥 무늬를 그 면의 사각형 안에서만(src/room/surface.tsx) */}
+        <clipPath id={`${uid}-wclip`}>
+          <rect width={GRID} height={WALL_H} />
+        </clipPath>
+        <clipPath id={`${uid}-fclip`}>
+          <rect width={GRID} height={GRID} />
+        </clipPath>
         <radialGradient id={`glow-${uid}`}>
           <stop offset="0" stopColor="#FFE2A0" stopOpacity="0.85" />
           <stop offset="0.45" stopColor="#FFD27A" stopOpacity="0.32" />
@@ -966,7 +972,7 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
       <polygon points={pts([[GRID, 0, -SLAB], [GRID, GRID, -SLAB], [GRID, GRID, 0], [GRID, 0, 0]])} fill={shade(fl.base, -0.4)} />
       <g transform={FLOOR_FRAME} onClick={editing ? undefined : floorTap} data-floor="">
         <rect x={0} y={0} width={GRID} height={GRID} fill={fl.base} />
-        <rect x={0} y={0} width={GRID} height={GRID} fill={`url(#fl-${uid})`} />
+        <FloorLines kind={home.floor} ink={fl.ink} grid={GRID} clip={`${uid}-fclip`} />
         {editing &&
           Array.from({ length: GRID + 1 }, (_, i) => (
             <g key={i} stroke="rgba(255,255,255,.7)" strokeWidth={0.025}>
@@ -1431,85 +1437,3 @@ function Cobweb() {
   );
 }
 
-function Wallpaper({ id, kind, ink }: { id: string; kind: string; ink: string }) {
-  switch (kind) {
-    case "paper_stripe":
-      return (
-        <pattern id={id} patternUnits="userSpaceOnUse" width={0.5} height={1}>
-          <rect x={0} y={0} width={0.2} height={1} fill={ink} />
-        </pattern>
-      );
-    case "paper_dot":
-      return (
-        <pattern id={id} patternUnits="userSpaceOnUse" width={0.42} height={0.42}>
-          <circle cx={0.1} cy={0.1} r={0.05} fill={ink} />
-          <circle cx={0.31} cy={0.31} r={0.05} fill={ink} />
-        </pattern>
-      );
-    case "paper_check":
-      return (
-        <pattern id={id} patternUnits="userSpaceOnUse" width={0.5} height={0.5}>
-          <rect x={0} y={0} width={0.5} height={0.09} fill={ink} opacity={0.8} />
-          <rect x={0} y={0} width={0.09} height={0.5} fill={ink} opacity={0.8} />
-        </pattern>
-      );
-    case "paper_wood":
-      return (
-        <pattern id={id} patternUnits="userSpaceOnUse" width={0.46} height={WALL_H}>
-          <rect x={0} y={0} width={0.025} height={WALL_H} fill={ink} />
-        </pattern>
-      );
-    case "paper_star":
-      return (
-        <pattern id={id} patternUnits="userSpaceOnUse" width={1.1} height={0.9}>
-          <circle cx={0.2} cy={0.2} r={0.03} fill={ink} />
-          <circle cx={0.75} cy={0.55} r={0.022} fill={ink} />
-          <circle cx={0.45} cy={0.8} r={0.018} fill={ink} />
-        </pattern>
-      );
-    default:
-      return (
-        <pattern id={id} patternUnits="userSpaceOnUse" width={1} height={1}>
-          <rect width={0} height={0} />
-        </pattern>
-      );
-  }
-}
-
-function FloorPattern({ id, kind, ink }: { id: string; kind: string; ink: string }) {
-  switch (kind) {
-    case "floor_tile":
-      return (
-        <pattern id={id} patternUnits="userSpaceOnUse" width={1} height={1}>
-          <rect x={0} y={0} width={1} height={0.03} fill={ink} />
-          <rect x={0} y={0} width={0.03} height={1} fill={ink} />
-        </pattern>
-      );
-    case "floor_carpet":
-      return (
-        <pattern id={id} patternUnits="userSpaceOnUse" width={0.25} height={0.25}>
-          <circle cx={0.06} cy={0.06} r={0.025} fill={ink} />
-          <circle cx={0.19} cy={0.17} r={0.02} fill={ink} />
-        </pattern>
-      );
-    case "floor_herring":
-      return (
-        <pattern id={id} patternUnits="userSpaceOnUse" width={0.7} height={0.7}>
-          <path d="M 0 0.35 L 0.35 0 M 0.35 0.7 L 0.7 0.35 M 0 0.35 L 0.35 0.7 M 0.35 0 L 0.7 0.35" stroke={ink} strokeWidth={0.03} />
-        </pattern>
-      );
-    case "floor_grass":
-      return (
-        <pattern id={id} patternUnits="userSpaceOnUse" width={0.5} height={0.5}>
-          <path d="M 0.1 0.3 l 0.03 -0.12 M 0.3 0.15 l 0.02 -0.1 M 0.4 0.42 l 0.03 -0.11" stroke={ink} strokeWidth={0.03} strokeLinecap="round" />
-        </pattern>
-      );
-    default:
-      return (
-        <pattern id={id} patternUnits="userSpaceOnUse" width={2} height={0.5}>
-          <rect x={0} y={0} width={2} height={0.025} fill={ink} />
-          <rect x={0.7} y={0} width={0.025} height={0.5} fill={ink} opacity={0.7} />
-        </pattern>
-      );
-  }
-}
