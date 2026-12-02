@@ -94,6 +94,9 @@ export function bodyBox(v: { x: number; y: number; z: number; pose: string }): B
   return screenBox(v.x - r, v.y - r, r * 2, r * 2, v.z + (lying ? 0.9 : 1.75), 8);
 }
 
+/** mask 를 칠하는 한 칸: 가린 물건의 그림 묶음(art, 남긴다) 또는 사람의 몸(actor, 뺀다) */
+export type Paint = { art: string } | { actor: string };
+
 /** 그리는 차례의 한 겹: 물건(그 그림 묶음의 id 들), 그 안에 끼워 그리는 앉은 사람, 또는 바닥에 선 사람 */
 export interface Layer {
   /** 물건 그림 묶음의 id(앉은 사람 사이로 나뉜 물건은 조각마다) */
@@ -105,30 +108,50 @@ export interface Layer {
   actor?: string;
   /** 이 물건 그림 사이에 앉거나 누운 사람 */
   sitters?: string[];
+  /** 앉은 사람 사이로 나뉜 물건을 그리는 차례: 조각과 그 사이에 끼운 사람(없으면 ids 차례대로) */
+  seq?: Paint[];
 }
 
-/** 실루엣 하나: 누구(id)를, 어느 물건 그림(occ, 그 물건의 묶음 id 들)의 모양 안에서. hull 은 그 물건의 화면 윤곽 */
+/**
+ * 실루엣 하나: 누구(id)를, 어느 물건 그림(occ, 그 물건의 묶음 id 들)의 모양 안에서. hull 은 그 물건의 화면 윤곽.
+ * paint 는 mask 를 칠하는 차례: 가린 물건 그림은 남기고, 그 조각 사이에 앉은 사람의 보이는 몸과 이 사람보다 앞에 그린
+ * 사람의 몸은 뺀다 - 캐릭터끼리 겹친 곳에서 뒤 캐릭터의 실루엣이 앞 캐릭터 위로 비치지 않게.
+ */
 export interface Ghost {
   id: string;
   occ: string[];
   hull: Pt[];
+  paint: Paint[];
 }
+
+/** 그 겹에서 그리는 사람들(그리는 차례대로) */
+const drawnIn = (l: Layer): string[] => (l.actor ? [l.actor] : l.seq ? l.seq.flatMap((p) => ("actor" in p ? [p.actor] : [])) : (l.sitters ?? []));
 
 /**
  * 겹마다 그 바로 다음에 그릴 실루엣: 그 겹(물건)보다 먼저 그린 사람 중 화면에서 겹칠 수 있는 사람들. 실루엣을 가린 물건
- * 바로 다음에 그려야 그보다 앞에 선 것(다른 물건, 사람)이 실루엣도 덮는다. 사람은 다른 사람을 가리지 않는다.
+ * 바로 다음에 그려야 그보다 앞에 선 것(다른 물건, 사람)이 실루엣도 덮는다. 사람은 다른 사람을 가리지 않는다(실루엣을
+ * 만들지 않는다). 다만 그 사람보다 나중에(앞에) 그리고 가린 물건보다는 먼저 그린 사람은, 그 몸이 있는 곳을 실루엣에서
+ * 뺀다: 그 사람도 같은 물건에 가려 실루엣이 생기거나(옅은 실루엣 너머로 뒷사람이 비치면 안 된다), 그 물건 그림 사이에
+ * 앉아 몸이 보인다.
  */
 export function planGhosts(layers: Layer[], boxOf: (id: string) => Box | null): Ghost[][] {
   const after: Ghost[][] = layers.map(() => []);
-  layers.forEach((layer, i) => {
-    const who = layer.actor ? [layer.actor] : (layer.sitters ?? []);
-    for (const id of who) {
-      const box = boxOf(id);
-      if (!box) continue;
-      for (let j = i + 1; j < layers.length; j++) {
-        const l = layers[j];
-        if (!l.actor && l.ids.length && meets(l.box, box)) after[j].push({ id, occ: l.ids, hull: l.hull });
-      }
+  const order = layers.flatMap((l, at) => drawnIn(l).map((id) => ({ id, at })));
+  order.forEach((me, n) => {
+    const box = boxOf(me.id);
+    if (!box) return;
+    for (let j = me.at + 1; j < layers.length; j++) {
+      const l = layers[j];
+      if (l.actor || !l.ids.length || !meets(l.box, box)) continue;
+      const front = order
+        .slice(n + 1)
+        .filter((o) => o.at < j)
+        .filter((o) => {
+          const b = boxOf(o.id);
+          return b !== null && meets(b, box);
+        })
+        .map((o): Paint => ({ actor: o.id }));
+      after[j].push({ id: me.id, occ: l.ids, hull: l.hull, paint: [...(l.seq ?? l.ids.map((art): Paint => ({ art }))), ...front] });
     }
   });
   return after;

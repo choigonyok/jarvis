@@ -17,7 +17,7 @@ import { occupantBounds, type Spot } from "../life/spots";
 import { COLORS } from "../../shared/look";
 import type { Stage } from "../life/stage";
 import { PeddlerStall, PresentBox } from "./extras";
-import { actorBox, bodyBox, planGhosts, screenBox, screenHull, touches, type Ghost, type Layer, type Pt } from "./ghosts";
+import { actorBox, bodyBox, planGhosts, screenBox, screenHull, touches, type Ghost, type Layer, type Paint, type Pt } from "./ghosts";
 import { HOLD_MS, holdSlop } from "./hold";
 import { Flat, FLOOR_FRAME, leftWallFrame, proj, pts, RIGHT_WALL_FRAME, roomBox, shade, unproj, WALL_H } from "./iso";
 import { asTurn, type Turn } from "./model";
@@ -510,10 +510,27 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
   /** 물건 그림 묶음의 id(앉은 사람 사이로 나뉜 물건은 조각마다): 실루엣의 mask 가 <use> 로 그 모양을 빌린다 */
   const arts = new Map<string, string[]>();
   const artId = (key: string) => `${uid}-art-${key}`;
+  /** 앉은 사람 사이로 나뉜 물건을 그린 차례(조각과 그 사이의 사람): 실루엣의 mask 도 같은 차례로 칠한다 */
+  const seqs = new Map<string, Paint[]>();
+  const ghostKey = (id: string) => id.replace(/[^\w-]/g, "");
+  /** 방에 그린 사람 몸의 id: 뒤 사람의 실루엣 mask 가 <use> 로 그 몸을 빌려 뺀다(실루엣 사본에는 달지 않는다) */
+  const bodyId = (id: string) => `${uid}-body-${ghostKey(id)}`;
 
-  const actorNode = (id: string, mode: "full" | "draw" | "hit" = "full") => {
+  const actorNode = (id: string, mode: "full" | "draw" | "hit" = "full", copy = false) => {
     const who = people[id];
-    return stage ? <ActorNode key={`actor-${mode}-${id}`} stage={stage} id={id} label={who?.label ?? "사람"} tag={who?.tag} light={who?.light} onTap={onActor} mode={mode} /> : null;
+    return stage ? (
+      <ActorNode
+        key={`actor-${mode}-${id}`}
+        stage={stage}
+        id={id}
+        label={who?.label ?? "사람"}
+        tag={who?.tag}
+        light={who?.light}
+        onTap={onActor}
+        mode={mode}
+        domId={mode === "hit" || copy ? undefined : bodyId(id)}
+      />
+    ) : null;
   };
 
   const itemNode = (e: FloorEntry, ghost = false): ReactNode => {
@@ -596,6 +613,10 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
     if (sitters?.length) {
       const split = drawItemSplit(e.item.key, ctx, asTurn(e.turn), sitters.map((s) => ({ b: occupantBounds(s.spot), cover: TUCK ? s.spot.cover : undefined })));
       arts.set(e.item.id, split.parts.map((_, k) => artId(`${e.item.id}-${k}`)));
+      seqs.set(
+        e.item.id,
+        split.parts.flatMap((_, k): Paint[] => [{ art: artId(`${e.item.id}-${k}`) }, ...(k < split.order.length ? [{ actor: sitters[split.order[k]].id }] : [])]),
+      );
       art = split.parts.map((part, k) => (
         <Fragment key={k}>
           <g id={artId(`${e.item.id}-${k}`)} transform={`translate(${tx} ${ty})`}>{part}</g>
@@ -764,7 +785,8 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
     const h = e.present ? 0.8 : e.peddler ? 2 : (itemDef(e.item.key)?.h ?? 1);
     const ids = arts.get(e.present ? `present-${e.present}` : e.peddler ? "peddler" : e.item.id) ?? [];
     const sitters = e.present || e.peddler ? undefined : seated.get(e.item.id)?.map((s) => s.id);
-    return { ids, box: screenBox(e.x, e.y, e.w, e.d, h, 10), hull: screenHull(e.x, e.y, e.w, e.d, h), ...(sitters ? { sitters } : {}) };
+    const seq = e.present || e.peddler ? undefined : seqs.get(e.item.id);
+    return { ids, box: screenBox(e.x, e.y, e.w, e.d, h, 10), hull: screenHull(e.x, e.y, e.w, e.d, h), ...(sitters ? { sitters } : {}), ...(seq ? { seq } : {}) };
   };
   const ghostsAfter: Ghost[][] =
     stage && !editing
@@ -774,20 +796,29 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
         })
       : [];
   const ghostIds = [...new Set(ghostsAfter.flat().map((g) => g.id))];
-  const ghostKey = (id: string) => id.replace(/[^\w-]/g, "");
   const ghostNode = (g: Ghost) => {
     const key = `${ghostKey(g.id)}-${ghostKey(g.occ[0])}`;
+    // mask 는 그린 차례대로: 가린 물건 그림은 희게(남김), 그 사이에 앉은 사람과 앞에 그린 사람의 몸은 검게(뺌). 이어진 같은 칸은 한 묶음.
+    const runs: Paint[][] = [];
+    for (const p of g.paint) {
+      const last = runs[runs.length - 1];
+      if (last && ("art" in last[0]) === ("art" in p)) last.push(p);
+      else runs.push([p]);
+    }
     return (
       <GhostGate key={`ghost-${key}`} stage={stage!} id={g.id} hull={g.hull}>
         <mask id={`${uid}-gm-${key}`}>
-          <g filter={`url(#${uid}-solid)`}>
-            {g.occ.map((o) => (
-              <use key={o} href={`#${o}`} />
-            ))}
-          </g>
+          {runs.map((run, r) => (
+            <g key={r} filter={`url(#${uid}-${"art" in run[0] ? "solid" : "cut"})`} data-ghost-cut={"art" in run[0] ? undefined : run.map((p) => ("actor" in p ? p.actor : "")).join(" ")}>
+              {run.map((p) => {
+                const href = "art" in p ? p.art : bodyId(p.actor);
+                return <use key={href} href={`#${href}`} />;
+              })}
+            </g>
+          ))}
         </mask>
         <g className="actor-ghost" filter={`url(#${uid}-gf-${ghostKey(g.id)})`} mask={`url(#${uid}-gm-${key})`} pointerEvents="none" aria-hidden>
-          {actorNode(g.id, "draw")}
+          {actorNode(g.id, "draw", true)}
         </g>
       </GhostGate>
     );
@@ -975,6 +1006,15 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
               <feFuncG type="linear" slope={0} intercept={1} />
               <feFuncB type="linear" slope={0} intercept={1} />
               <feFuncA type="discrete" tableValues="0 0 0 1" />
+            </feComponentTransfer>
+          </filter>
+          {/* 앞 사람의 몸 모양(발밑 그림자처럼 옅은 곳은 빼고 - 실루엣의 몸과 같은 기준): 검게 칠해 그 자리의 뒤 사람 실루엣을 뺀다 */}
+          <filter id={`${uid}-cut`} x="-10%" y="-10%" width="120%" height="120%" colorInterpolationFilters="sRGB">
+            <feComponentTransfer>
+              <feFuncR type="linear" slope={0} intercept={0} />
+              <feFuncG type="linear" slope={0} intercept={0} />
+              <feFuncB type="linear" slope={0} intercept={0} />
+              <feFuncA type="discrete" tableValues="0 1 1" />
             </feComponentTransfer>
           </filter>
           {ghostIds.map((id) => {

@@ -41,6 +41,45 @@ describe("물건 뒤의 실루엣", () => {
     expect(plain(planGhosts([person("a"), split], boxOf))).toEqual([[], [{ id: "a", occ: ["art-bed-0", "art-bed-1"] }]]);
   });
 
+  it("캐릭터끼리 겹치면 뒤 캐릭터의 실루엣에서 앞 캐릭터의 몸을 뺀다(앞 캐릭터에는 빼지 않는다)", () => {
+    const near = (id: string) => (id === "c" ? actorBox(2.8, 2.8) : boxOf(id));
+    const plan = planGhosts([person("a"), person("c"), person("b"), item("wardrobe", 3, 3)], near);
+    const ghosts = plan[3].map(({ id, paint }) => ({ id, paint }));
+    expect(ghosts).toEqual([
+      { id: "a", paint: [{ art: "art-wardrobe" }, { actor: "c" }] },
+      { id: "c", paint: [{ art: "art-wardrobe" }] },
+    ]);
+  });
+
+  it("가린 물건보다 나중에 그린 사람은 뺄 것 없이 그 위에 그려진다", () => {
+    const near = (id: string) => (id === "c" ? actorBox(2.8, 2.8) : boxOf(id));
+    const plan = planGhosts([person("a"), item("wardrobe", 3, 3), person("c")], near);
+    expect(plan[1].map(({ id, paint }) => ({ id, paint }))).toEqual([{ id: "a", paint: [{ art: "art-wardrobe" }] }]);
+  });
+
+  it("앉은 사람 사이로 나뉜 물건은 그린 차례대로: 그 사람이 보이는 곳만 빼고 그 앞 조각(이불)은 남긴다", () => {
+    const split: Layer = {
+      ids: ["art-bed-0", "art-bed-1"],
+      box: screenBox(3, 3, 2, 2, 1, 6),
+      hull: screenHull(3, 3, 2, 2, 1),
+      sitters: ["b"],
+      seq: [{ art: "art-bed-0" }, { actor: "b" }, { art: "art-bed-1" }],
+    };
+    expect(planGhosts([person("a"), split], boxOf)[1].map(({ id, paint }) => ({ id, paint }))).toEqual([
+      { id: "a", paint: [{ art: "art-bed-0" }, { actor: "b" }, { art: "art-bed-1" }] },
+    ]);
+  });
+
+  it("같은 침대에 나중에 누운 사람은 먼저 누운 사람보다 앞", () => {
+    const near = (id: string) => (id === "c" ? actorBox(2.6, 2.6) : boxOf(id));
+    const bed: Layer = { ...item("bed", 2, 2, 0.9), ids: ["art-bed-0", "art-bed-1", "art-bed-2"], seq: [{ art: "art-bed-0" }, { actor: "a" }, { art: "art-bed-1" }, { actor: "c" }, { art: "art-bed-2" }] };
+    const plan = planGhosts([bed, item("table", 3, 3, 0.5)], near);
+    expect(plan[1].map(({ id, paint }) => ({ id, paint }))).toEqual([
+      { id: "a", paint: [{ art: "art-table" }, { actor: "c" }] },
+      { id: "c", paint: [{ art: "art-table" }] },
+    ]);
+  });
+
   it("실루엣은 지금 몸이 가린 물건의 윤곽과 겹칠 때만(누우면 몸이 눕는 만큼)", () => {
     const fridge = screenHull(4, 4, 2, 1, 1.9);
     expect(touches(bodyBox({ x: 4.5, y: 3.5, z: 0, pose: "stand" }), fridge)).toBe(true);

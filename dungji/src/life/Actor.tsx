@@ -19,9 +19,11 @@ interface Props {
    * hit: 누르는 곳과 말풍선(그 사람을 물건 바깥 층에서 누르고 읽게, 말풍선은 이불 같은 물건 조각에 덮이지 않게).
    */
   mode?: "full" | "draw" | "hit";
+  /** 몸 그림 묶음의 id: 뒤 사람의 실루엣 mask 가 <use> 로 이 몸을 빌려 뺀다(src/room/ghosts.ts). 실루엣 사본에는 주지 않는다. */
+  domId?: string;
 }
 
-export const ActorNode = memo(function ActorNode({ stage, id, label, tag, light, onTap, mode = "full" }: Props) {
+export const ActorNode = memo(function ActorNode({ stage, id, label, tag, light, onTap, mode = "full", domId }: Props) {
   const sub = useCallback((cb: () => void) => stage.subscribe(id, cb), [stage, id]);
   const get = useCallback(() => stage.view(id), [stage, id]);
   const v = useSyncExternalStore(sub, get);
@@ -32,7 +34,7 @@ export const ActorNode = memo(function ActorNode({ stage, id, label, tag, light,
   // 앉거나 누운 사람: 가구 그림 조각 사이에는 몸만, 말풍선은 가구 위의 누르는 층(hit)에
   if (mode === "draw")
     return (
-      <g pointerEvents="none" aria-hidden>
+      <g id={domId} pointerEvents="none" aria-hidden>
         <Character v={v} id={`a-${id}`} part="body" />
       </g>
     );
@@ -61,7 +63,7 @@ export const ActorNode = memo(function ActorNode({ stage, id, label, tag, light,
       {/* 누르는 곳은 머리와 몸통만: 발밑의 먼지·꽃은 그대로 눌린다 */}
       <ellipse cx={hx} cy={hy} rx={18} ry={v.pose === "sleep" ? 15 : 25} fill="transparent" />
       {mode === "full" && (
-        <g pointerEvents="none">
+        <g id={domId} pointerEvents="none">
           <Character v={v} id={`a-${id}`} />
         </g>
       )}
