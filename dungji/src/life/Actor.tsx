@@ -3,6 +3,7 @@
 import { memo, useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { proj } from "../../shared/iso";
 import { Character } from "./char";
+import { CHAR_PX, CHAR_Z } from "./sprite";
 import type { Stage } from "./stage";
 
 interface Props {
@@ -28,8 +29,8 @@ export const ActorNode = memo(function ActorNode({ stage, id, label, tag, light,
   const get = useCallback(() => stage.view(id), [stage, id]);
   const v = useSyncExternalStore(sub, get);
   if (!v) return null;
-  const [hx, hy] = proj(v.x, v.y, v.z + (v.pose === "sleep" ? 0.25 : 0.72));
-  const [tx, ty] = proj(v.x, v.y, v.z + (v.pose === "sleep" ? 0.9 : 1.62));
+  const [hx, hy] = proj(v.x, v.y, v.z + (v.pose === "sleep" ? 0.18 : 0.53) * CHAR_Z);
+  const [tx, ty] = proj(v.x, v.y, v.z + (v.pose === "sleep" ? 0.66 : 1.19) * CHAR_Z);
   const tap = (x: number, y: number) => onTap?.(id, { x, y });
   // 앉거나 누운 사람: 가구 그림 조각 사이에는 몸만, 말풍선은 가구 위의 누르는 층(hit)에
   if (mode === "draw")
@@ -61,7 +62,7 @@ export const ActorNode = memo(function ActorNode({ stage, id, label, tag, light,
       }}
     >
       {/* 누르는 곳은 머리와 몸통만: 발밑의 먼지·꽃은 그대로 눌린다 */}
-      <ellipse cx={hx} cy={hy} rx={18} ry={v.pose === "sleep" ? 15 : 25} fill="transparent" />
+      <ellipse cx={hx} cy={hy} rx={0.47 * CHAR_PX} ry={(v.pose === "sleep" ? 0.39 : 0.66) * CHAR_PX} fill="transparent" />
       {mode === "full" && (
         <g id={domId} pointerEvents="none">
           <Character v={v} id={`a-${id}`} />

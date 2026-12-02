@@ -71,8 +71,8 @@ const seat = (x: number, y: number, z: number, from: [number, number][], pair?: 
 const SPOTS: Record<string, SpotDef[]> = {
   // 손으로 그린 침대(src/room/drawn.tsx): 누운 자리와 자세는 그림에 그려 둔 곰에 맞춘다(buildWorld). 이불도 그림이 덮는다.
   bed_wood: [
-    { act: "sleep", pose: "sleep", at: [0.59, 0.75], z: 0.53, face: F, from: [[-0.5, 1.3], [0.5, 2.5]], inside: true, bubble: "zz", pair: 1 },
-    { act: "sleep", pose: "sleep", at: [1.41, 0.69], z: 0.53, face: F, from: [[2.5, 1.3], [1.5, 2.5]], inside: true, bubble: "zz", pair: 0 },
+    { act: "sleep", pose: "sleep", at: [0.59, 0.75], z: 0.71, face: F, from: [[-0.5, 1.3], [0.5, 2.5]], inside: true, bubble: "zz", pair: 1 },
+    { act: "sleep", pose: "sleep", at: [1.41, 0.69], z: 0.71, face: F, from: [[2.5, 1.3], [1.5, 2.5]], inside: true, bubble: "zz", pair: 0 },
   ],
   bed_single: [{ act: "sleep", pose: "sleep", at: [0.5, 0.42], z: 0.46, face: F, from: [[-0.5, 1], [1.5, 1], [0.5, 2.5]], inside: true, cover: (b) => b[2] >= 0.28 && b[1] >= 0.7, lump: "#E7B74A", bubble: "zz" }],
   futon: [
@@ -88,7 +88,7 @@ const SPOTS: Record<string, SpotDef[]> = {
   bench: [seat(0.6, 0.48, 0.49, [[0.6, 1.5]], 1), seat(1.45, 0.48, 0.56, [[1.45, 1.5]], 0)],
   gaming_chair: [seat(0.5, 0.6, 0.5, [[0.5, 1.5]])],
   swing_chair: [seat(0.5, 0.56, 0.46, [[0.5, 1.5]])],
-  chair_wood: [seat(0.5, 0.56, 0.49, [[0.5, 1.5], [-0.5, 0.5], [1.5, 0.5]])],
+  chair_wood: [seat(0.5, 0.58, 0.66, [[0.5, 1.5], [-0.5, 0.5], [1.5, 0.5]])],
   cushion: [{ act: "sit", pose: "floor", at: [0.5, 0.52], z: 0.12, face: F, from: [[0.5, 1.5], [-0.5, 0.5], [1.5, 0.5]], inside: true, floor: true }],
   warm_table: [
     { act: "snack", pose: "eat", at: [0.7, 2.25], face: B, floor: true, pair: 1 },

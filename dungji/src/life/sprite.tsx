@@ -7,7 +7,7 @@
 // 앞모습에서 가까운 귀가 모자 앞에 오는 모자(산타·생일 고깔)를 쓰면 그 귀(사용자가 그린 모자 위 귀)를 같은 방식으로 모자 위에 얹는다.
 
 import { Fragment, useId, type ReactNode } from "react";
-import { proj } from "../../shared/iso";
+import { proj, TW, UH } from "../../shared/iso";
 import { CHAR_ART, charArt, COLORS, OUTFIT_FILLS, outfitNow, situationOf, SITUATIONS, type Look, type Situation } from "../../shared/look";
 import { bubbleNode, type CharPart, type CharView } from "./char";
 import { headAt } from "./lie";
@@ -175,12 +175,19 @@ const WEAR_ART: Record<string, { dir: string; ears?: boolean; between?: Record<"
     ne: { w: 474, h: 268, anchor: [226, 108] },
   },
 };
+/** 가구 PSD(blossome_가구.psd)를 그린 격자에서 한 칸의 화면 가로 반폭(PSD px): 원목 침대 두 칸이 963px 이다. */
+export const ART_HALF_TILE = 482;
 /**
- * 그림 1px 의 방 화면 길이: 모든 캐릭터가 PSD 크기 그대로라 하나다(PSD 881px 가 방에서 38, 고양이 앞모습은 39 쯤).
- * 손으로 그린 가구도 같은 비율로 그린다(src/room/drawn.tsx): 누운 사람과 침대의 크기가 그린 그대로다.
+ * 그림 1px 의 방 화면 길이: 사용자가 가구를 그린 격자의 한 칸을 방의 한 칸에 맞춘다(원목 침대가 2×2칸, 책상이 2×1칸을 꽉 채운다).
+ * 모든 캐릭터가 PSD 크기 그대로라 하나이고, 손으로 그린 가구도 같은 비율이라(src/room/drawn.tsx) 누운·앉은 사람과 가구의
+ * 크기가 그린 그대로다. scripts/furniture-art.mjs 의 S 와 같은 값이다.
  */
-export const SPRITE_PX = 38 / 881;
+export const SPRITE_PX = TW / 2 / ART_HALF_TILE;
 const S = SPRITE_PX;
+/** 서 있는 캐릭터의 키(방 화면 길이, 그림 881px) */
+export const CHAR_PX = 881 * SPRITE_PX;
+/** 서 있는 캐릭터의 키(높이 단위): 사람 위의 이름표·누르는 곳·가림 범위가 이것에 비례한다 */
+export const CHAR_Z = CHAR_PX / UH;
 /**
  * 뒷모습에서 모자·망토·안경을 얹는 점: 캐릭터 뒷모습 그림(11시를 봄, 뒤집기 전)의 기준점(anchor)에서 이만큼(그림 px) 옮긴 점을
  * 1시로 뒤집은 몸 위에 둔다. 쓰는 것의 뒷모습 그림은 예전 1시 그림(IMG_3108 의 '거냥이 1시')에 맞춰 그려졌고, 지금 뒷모습을 뒤집어
@@ -455,7 +462,7 @@ export function SpriteCharacter({ v, part }: { v: CharView; part?: CharPart }) {
     <g opacity={v.fade ?? 1}>
       {part !== "bubble" && (
         <>
-          {!lying && v.pose !== "ride" && <ellipse cx={fx} cy={proj(v.x, v.y, v.z - sink)[1]} rx={11 - lift * 18} ry={5 - lift * 8} fill="rgba(40,30,20,0.2)" />}
+          {!lying && v.pose !== "ride" && <ellipse cx={fx} cy={proj(v.x, v.y, v.z - sink)[1]} rx={CHAR_PX * (0.29 - lift * 0.47)} ry={CHAR_PX * (0.13 - lift * 0.21)} fill="rgba(40,30,20,0.2)" />}
           <g transform={place}>
             <g transform={`scale(${S})`}>
               <g transform={bodyTurn}>

@@ -80,14 +80,14 @@ export interface ThemeDef {
 
 export const ITEMS: ItemDef[] = [
   // 바닥 가구
-  { key: "bed_wood", name: "원목 침대", kind: "floor", price: 240, w: 2, d: 2, h: 1.2, blurb: "둘이 나란히 눕는 침대" },
+  { key: "bed_wood", name: "원목 침대", kind: "floor", price: 240, w: 2, d: 2, h: 1.45, blurb: "둘이 나란히 눕는 침대" },
   { key: "sofa_two", name: "둘이 앉는 소파", kind: "floor", price: 180, w: 2, d: 1, h: 0.9, blurb: "영화 볼 때 딱 붙어 앉는 자리" },
   { key: "table_low", name: "낮은 탁자", kind: "floor", price: 70, w: 1, d: 1, h: 0.55, blurb: "귤 까먹기 좋은 높이" },
   { key: "table_dining", name: "둘이 밥 먹는 식탁", kind: "floor", price: 150, w: 2, d: 1, h: 0.85, blurb: "마주 앉는 작은 식탁" },
-  { key: "chair_wood", name: "나무 의자", kind: "floor", price: 50, w: 1, d: 1, h: 1.05, blurb: "노란 방석을 깐 나무 의자" },
+  { key: "chair_wood", name: "나무 의자", kind: "floor", price: 50, w: 1, d: 1, h: 1.32, blurb: "노란 방석을 깐 나무 의자" },
   { key: "shelf_book", name: "책장", kind: "floor", price: 120, w: 1, d: 1, h: 2.2, blurb: "같이 읽은 책이 꽂힌 책장" },
   { key: "lamp_floor", name: "스탠드", kind: "floor", group: "light", glow: true, price: 80, w: 1, d: 1, h: 1.8, blurb: "밤이 되면 불이 켜진다" },
-  { key: "desk", name: "책상", kind: "floor", price: 160, w: 2, d: 1, h: 1.2, blurb: "노트북이 올라간 책상" },
+  { key: "desk", name: "책상", kind: "floor", price: 160, w: 2, d: 1, h: 0.97, blurb: "노트북이 올라간 책상" },
   { key: "fridge_mini", name: "작은 냉장고", kind: "floor", group: "kitchen", price: 140, w: 1, d: 1, h: 1.42, food: 4, blurb: "남은 밥과 도시락 보관용" },
   { key: "record_player", name: "레코드 플레이어", kind: "floor", group: "hobby", price: 130, w: 1, d: 1, h: 0.7, blurb: "판이 천천히 돈다" },
   { key: "tv_stand", name: "TV 장", kind: "floor", group: "kitchen", price: 200, w: 2, d: 1, h: 1.45, blurb: "주말 밤의 단골 자리" },
@@ -140,7 +140,7 @@ export const ITEMS: ItemDef[] = [
   { key: "shoe_rack", name: "신발장", kind: "floor", price: 75, w: 1, d: 1, h: 1.1, holds: 4, blurb: "운동화와 구두가 나란히" },
   { key: "coat_rack", name: "옷걸이 스탠드", kind: "floor", price: 60, w: 1, d: 1, h: 1.8, hangs: 4, blurb: "외투와 가방을 건다" },
   { key: "hanger_rack", name: "행거", kind: "floor", price: 110, w: 2, d: 1, h: 1.6, hangs: 8, blurb: "내일 입을 옷 미리 걸기" },
-  { key: "bookshelf_low", name: "낮은 책장", kind: "floor", price: 95, w: 2, d: 1, h: 0.9, blurb: "알록달록 책이 꽂힌 낮은 책장" },
+  { key: "bookshelf_low", name: "낮은 책장", kind: "floor", price: 95, w: 2, d: 1, h: 1.23, blurb: "알록달록 책이 꽂힌 낮은 책장" },
   { key: "bookcase_wide", name: "큰 책장", kind: "floor", price: 210, w: 2, d: 1, h: 2.2, blurb: "읽은 책, 읽을 책" },
   { key: "island_bar", name: "바 테이블", kind: "floor", price: 190, w: 2, d: 1, h: 1.05, blurb: "높은 의자에 나란히" },
   { key: "swing_chair", name: "달걀 그네 의자", kind: "floor", price: 260, w: 1, d: 1, h: 1.9, blurb: "매달려 흔들흔들" },

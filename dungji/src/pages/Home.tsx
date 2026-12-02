@@ -23,7 +23,7 @@ import { ActorMenu, VisitActions, type MenuAction } from "./life";
 import { ChronicleSheet, LeaveSheet, PhotoSheet, SendGiftSheet, WardrobeSheet } from "./nest-sheets";
 import { EventsPanel } from "./events";
 import { Petals, Icon, Stars as StarCount } from "../ui/icons";
-import { setRoomSky, situationNow } from "../life/sprite";
+import { CHAR_Z, setRoomSky, situationNow } from "../life/sprite";
 import { uploadRoomImage } from "../lib/snap";
 import { BoothSheet } from "./booth";
 import { ContestSheet } from "./contest";
@@ -1014,7 +1014,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
                   !editing && life?.mine
                     ? () => {
                         const v = life.mine ? life.stage.view(life.mine) : null;
-                        return v ? proj(v.x, v.y, v.z + (v.pose === "sleep" ? 0.3 : 0.7)) : null;
+                        return v ? proj(v.x, v.y, v.z + (v.pose === "sleep" ? 0.22 : 0.52) * CHAR_Z) : null;
                       }
                     : undefined
                 }

@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { itemDef, ITEMS } from "../shared/catalog";
 import { buildArt, drawItem, drawItemSplit, drawWall } from "../src/room/art";
+import { SPRITE_PX } from "../src/life/sprite";
 import { drawnBounds, isDrawn } from "../src/room/drawn";
 import { proj } from "../src/room/iso";
 import type { DrawCtx } from "../src/room/kit";
@@ -140,9 +141,12 @@ describe("손으로 그린 가구(src/room/drawn.tsx)", () => {
         const [w, d] = odd ? [def.d, def.w] : [def.w, def.d];
         const [x, y, bw, bh] = drawnBounds(key, turn)!;
         const at = `${key} ${turn}`;
-        expect(x, at).toBeGreaterThanOrEqual(proj(0, d)[0] - 0.5);
-        expect(x + bw, at).toBeLessThanOrEqual(proj(w, 0)[0] + 0.5);
-        expect(y + bh, at).toBeLessThanOrEqual(proj(w, d)[1] + 0.5);
+        // 그림 상자에는 바닥 마름모(불투명한 화소로 잰다) 밖의 옅은 가장자리와 보이지 않는 화소(원목 침대 뒷모습 다리 밑
+        // 17px 의 알파 1)가 그림 20px 남짓 들어 있다
+        const slack = 24 * SPRITE_PX;
+        expect(x, at).toBeGreaterThanOrEqual(proj(0, d)[0] - slack);
+        expect(x + bw, at).toBeLessThanOrEqual(proj(w, 0)[0] + slack);
+        expect(y + bh, at).toBeLessThanOrEqual(proj(w, d)[1] + slack);
         expect(-y / 28, at).toBeLessThan(def.h + 0.3);
       }
     }

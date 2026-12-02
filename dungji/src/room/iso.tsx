@@ -6,10 +6,10 @@ import { proj, TH, TW, UH } from "../../shared/iso";
 export { proj, TH, TW, UH };
 export const WALL_H = 3.4; // 벽 높이
 /**
- * 코드로 그린 물건의 테두리 굵기(방 단위): 캐릭터 그림의 선(그린 선을 2px 원판으로 넓힌 약 9.5px × SPRITE_PX)과 같은 굵기다.
+ * 코드로 그린 물건의 테두리 굵기(방 단위): 캐릭터 그림의 선(그린 선을 2px 원판으로 넓힌 것)을 방에 놓은 굵기와 같다(그림 약 9.8px × SPRITE_PX).
  * 상자·원기둥의 모서리와 물건마다 그린 윤곽이 이 굵기를 쓴다. 무늬·반짝임·줄 같은 잔선은 각자 굵기를 둔다.
  */
-export const EDGE = 0.42;
+export const EDGE = 0.57;
 
 /** 화면 좌표 → 바닥 좌표(z = 0) */
 export function unproj(sx: number, sy: number): [number, number] {

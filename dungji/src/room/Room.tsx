@@ -1039,7 +1039,7 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
       {sorted.map((e) => needs(e))}
       {care.map((p) => carePin(p))}
 
-      {/* 다른 가구에 가려진 물건, 위에 선 것들에 덮인 러그: 위에 작은 표시(누르면 그 물건) */}
+      {/* 다른 가구에 다 가려진 물건, 위에 선 것들에 다 덮인 러그: 위에 작은 표시(누르면 그 물건) */}
       {[...unders, ...sorted]
         .filter((e) => hidden.has(e.item.id))
         .map((e) => {

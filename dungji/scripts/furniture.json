@@ -7,6 +7,6 @@
     }
   },
   "bookshelf_low": { "group": "bookcase", "front": 0, "line": 1.45 },
-  "chair_wood": { "center": true, "back": 0.14, "line": 1.85 },
+  "chair_wood": { "center": true, "back": 0.1886, "line": 1.85 },
   "desk": { "center": true, "line": 1.6 }
 }

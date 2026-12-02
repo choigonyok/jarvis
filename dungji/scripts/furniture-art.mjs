@@ -59,9 +59,9 @@ const TURN = CONF.front ?? 1;
 if (TURN !== 0 && TURN !== 1) throw new Error(`furniture.json 의 ${key}.front 는 0 이나 1 이에요`);
 const OUT = outArg ?? join("public/furniture", key);
 const DATA = dataArg ?? join("src/room/furniture", `${key}.ts`);
-/** 그림 1px 의 방 화면 길이(src/life/sprite.tsx 의 S)와 한 칸의 화면 가로 반폭(28) */
-const S = 38 / 881;
+/** 한 칸의 화면 가로 반폭(28)과 그림 1px 의 방 화면 길이(src/life/sprite.tsx 의 SPRITE_PX: 가구 격자 한 칸의 반폭 482px 가 28) */
 const HALF = 28;
+const S = HALF / 482;
 /** 겹쳐 볼 누운 그림(곰, 연하늘) */
 const REF = "public/chars/bear";
 

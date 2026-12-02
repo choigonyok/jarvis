@@ -205,14 +205,27 @@ describe("배치", () => {
     expect(hidden.size).toBeLessThanOrEqual(1);
   });
 
-  it("위에 선 물건들에 반 넘게 덮인 러그도 가려진 것으로 친다(누를 곳이 없어 표시로 고른다)", () => {
+  it("위에 선 물건들에 다 덮인 러그만 가려진 것으로 친다(누를 곳이 없어 표시로 고른다)", () => {
     const rug: Placed = { id: "rug", key: "rug_round", x: 3, y: 3, turn: 0, wall: null };
+    const on = (key: string, x: number, y: number): Placed => ({ id: `${key}-${x}-${y}`, key, x, y, turn: 0, wall: null });
     expect(hiddenItems([rug]).has("rug")).toBe(false);
-    const covered = [rug, { id: "t", key: "tank_small", x: 3, y: 4, turn: 0, wall: null }, { id: "p", key: "plant_sunflower", x: 4, y: 3, turn: 0, wall: null }] as Placed[];
-    expect(hiddenItems(covered).has("rug")).toBe(true);
-    // 앞쪽 한 칸만 덮이면 손가락이 닿는다
-    const front = [rug, { id: "c", key: "cushion", x: 4, y: 4, turn: 0, wall: null }] as Placed[];
-    expect(hiddenItems(front).has("rug")).toBe(false);
+    // 반이 덮여도 남은 곳을 누르면 된다
+    expect(hiddenItems([rug, on("tank_small", 3, 4), on("plant_sunflower", 4, 3)]).has("rug")).toBe(false);
+    expect(hiddenItems([rug, on("stool", 3, 3), on("stool", 4, 3), on("stool", 3, 4)]).has("rug")).toBe(false);
+    expect(hiddenItems([rug, on("stool", 3, 3), on("stool", 4, 3), on("stool", 3, 4), on("stool", 4, 4)]).has("rug")).toBe(true);
+  });
+
+  it("앞의 물건들에 다 가려진 물건만 가려진 것으로 친다(여러 물건이 나눠 가려도)", () => {
+    const at = (id: string, key: string, x: number, y: number): Placed => ({ id, key, x, y, turn: 0, wall: null });
+    const back = at("back", "cushion", 2, 2);
+    // 앞에 하나: 반쯤 가려져도 보이는 곳이 있다
+    expect(hiddenItems([back, at("s", "stool", 3, 3)]).has("back")).toBe(false);
+    expect(hiddenItems([back, at("f1", "fridge_mini", 2, 3)]).has("back")).toBe(false);
+    expect(hiddenItems([back, at("f2", "fridge_mini", 3, 2)]).has("back")).toBe(false);
+    // 왼쪽 앞과 오른쪽 앞의 냉장고가 반씩 나눠 가리면 다 가려진다
+    expect(hiddenItems([back, at("f1", "fridge_mini", 2, 3), at("f2", "fridge_mini", 3, 2)]).has("back")).toBe(true);
+    // 뒤에 있는 것은 가리지 않는다
+    expect(hiddenItems([at("front", "cushion", 3, 3), at("b1", "fridge_mini", 2, 2)]).has("front")).toBe(false);
   });
 
   it("빈 자리를 찾는다", () => {

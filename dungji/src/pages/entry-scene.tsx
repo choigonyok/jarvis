@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 
 /** 구운 그림의 판: 다시 구우면 바꾼다(주소가 그대로면 캐시가 한 시간 옛 그림을 준다, shared/look.ts 의 CHAR_ART 와 같은 까닭) */
-const V = "?v=c5";
+const V = "?v=c6";
 const SRC = `/entry/room-dusk-1008.webp${V}`;
 const SRCSET = `/entry/room-dusk-1008.webp${V} 1008w, /entry/room-dusk-2016.webp${V} 2016w`;
 /** 폰은 화면 너비, 패드부터는 화면에 크게 깔려 880px 까지(styles.css 의 --scene-w) */

@@ -350,6 +350,10 @@ const standing = (p: Placed) => {
   return Boolean(def && def.kind !== "wall" && !def.under);
 };
 
+type Box = { x: number; y: number; w: number; d: number };
+/** 바닥 상자 b 가 f 의 뒤(그리는 순서로 먼저)에 있나: 겹치지 않는 두 물건은 x 나 y 로 갈린다 */
+const behind = (b: Box, f: Box) => b.x + b.w <= f.x || b.y + b.d <= f.y;
+
 /**
  * back 의 그림 가운데 얼마가 front 에 가려지나(0~1). front 가 앞(그리는 순서로 뒤)에 있을 때만 센다.
  * back 의 윤곽 안에 고르게 찍은 점들 가운데 front 의 윤곽 안에 드는 몫.
@@ -358,8 +362,7 @@ export function coveredShare(front: Placed, back: Placed) {
   if (front.id === back.id || !standing(front) || !standing(back)) return 0;
   const f = silhouette(front);
   const b = silhouette(back);
-  const behind = b.box.x + b.box.w <= f.box.x || b.box.y + b.box.d <= f.box.y;
-  if (!behind) return 0;
+  if (!behind(b.box, f.box)) return 0;
   const xs = b.poly.map((p) => p[0]);
   const ys = b.poly.map((p) => p[1]);
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
@@ -376,37 +379,47 @@ export function coveredShare(front: Placed, back: Placed) {
   return mine ? hidden / mine : 0;
 }
 
-/** front 가 back 을 반 넘게 가리나 */
-export const hides = (front: Placed, back: Placed) => coveredShare(front, back) >= 0.5;
-
-/** 러그의 그림 가운데 그 위에 선 물건들(윤곽을 모두 합친 것)에 덮이는 몫(0~1). 선 물건은 늘 러그 위에 그려진다. */
-export function rugCovered(rug: Placed, room: Placed[]) {
-  const def = itemDef(rug.key);
-  if (!def?.under) return 0;
-  const { w, d } = footprint(def, rug.turn);
-  const flat = [proj(rug.x, rug.y, 0), proj(rug.x + w, rug.y, 0), proj(rug.x + w, rug.y + d, 0), proj(rug.x, rug.y + d, 0)] as [number, number][];
-  const fronts = room.filter(standing).map((p) => silhouette(p).poly);
-  const xs = flat.map((p) => p[0]);
-  const ys = flat.map((p) => p[1]);
+/**
+ * 다각형 poly 안에 고르게 찍은 점(가로세로 16줄)이 모두 덮개들(covers) 가운데 하나 안에 드나: 그림이 다 가려졌나.
+ * 점이 가장자리에서 1/32 안쪽부터라 그보다 가는 틈은 가려진 것으로 친다(손가락이 닿지 않는다).
+ */
+function allCovered(poly: [number, number][], covers: [number, number][][]) {
+  if (!covers.length) return false;
+  const xs = poly.map((p) => p[0]);
+  const ys = poly.map((p) => p[1]);
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const N = 16;
   let mine = 0;
-  let hidden = 0;
-  for (let i = 1; i <= 6; i++)
-    for (let j = 1; j <= 6; j++) {
-      const x = x0 + ((x1 - x0) * i) / 7;
-      const y = y0 + ((y1 - y0) * j) / 7;
-      if (!inside(x, y, flat)) continue;
+  for (let i = 0; i < N; i++)
+    for (let j = 0; j < N; j++) {
+      const x = x0 + ((x1 - x0) * (i + 0.5)) / N;
+      const y = y0 + ((y1 - y0) * (j + 0.5)) / N;
+      if (!inside(x, y, poly)) continue;
       mine++;
-      if (fronts.some((poly) => inside(x, y, poly))) hidden++;
+      if (!covers.some((c) => inside(x, y, c))) return false;
     }
-  return mine ? hidden / mine : 0;
+  return mine > 0;
 }
 
-/** 앞의 물건에 반 넘게 가려진 물건들, 그 위에 선 것들에 반 넘게 덮인 러그(화면이 위에 표시를 띄운다) */
+/**
+ * 화면이 위에 표시(눈)를 띄우는 물건들: 앞의 물건들(윤곽을 모두 합친 것)에 다 가려진 물건, 그 위에 선 것들에 다 덮인 러그.
+ * 조금이라도 보이면 그곳을 누르면 되니 띄우지 않는다.
+ */
 export function hiddenItems(room: Placed[]) {
   const out = new Set<string>();
+  const shapes = new Map(room.filter(standing).map((p) => [p.id, silhouette(p)]));
   for (const back of room) {
-    if (itemDef(back.key)?.under ? rugCovered(back, room) >= 0.5 : room.some((front) => hides(front, back))) out.add(back.id);
+    const def = itemDef(back.key);
+    if (def?.under) {
+      const { w, d } = footprint(def, back.turn);
+      const flat = [proj(back.x, back.y, 0), proj(back.x + w, back.y, 0), proj(back.x + w, back.y + d, 0), proj(back.x, back.y + d, 0)] as [number, number][];
+      if (allCovered(flat, [...shapes.values()].map((f) => f.poly))) out.add(back.id);
+      continue;
+    }
+    const b = shapes.get(back.id);
+    if (!b) continue;
+    const fronts = [...shapes.entries()].filter(([id, f]) => id !== back.id && behind(b.box, f.box)).map(([, f]) => f.poly);
+    if (allCovered(b.poly, fronts)) out.add(back.id);
   }
   return out;
 }

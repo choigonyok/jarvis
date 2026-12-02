@@ -5,7 +5,7 @@ import type { DrawnArt } from "../drawn";
 
 const art: DrawnArt = {
   dir: "/furniture/bed_wood",
-  size: [1.485, 1.484],
+  size: [1.999, 1.998],
   turn: 1,
   center: false,
   front: {

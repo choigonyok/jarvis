@@ -2,6 +2,7 @@
 // 그 사람을 가린다. 그 물건들의 그림 모양만큼만(mask) 사람의 몸을 옅은 실루엣으로 한 번 더 그리면, 가려진 몸만
 // 물건 너머로 비치고 보이는 몸에는 겹치지 않는다(src/room/Room.tsx 의 실루엣 층).
 
+import { CHAR_Z } from "../life/sprite";
 import { proj, UH } from "./iso";
 
 /** 화면 좌표의 범위: 왼쪽, 위, 오른쪽, 아래 */
@@ -82,7 +83,10 @@ export function touches(b: Box, poly: Pt[]): boolean {
  * 사람이 서 있을 수 있는 화면 범위. 방은 사람이 반 칸을 넘어갈 때만 다시 그리니(src/life/stage.ts 의 layout)
  * 그 사이에 움직인 만큼 넉넉히 잡는다. 넉넉해서 더 든 물건은 프레임마다 다시 보고(bodyBox) 겹칠 때만 그린다.
  */
-export const actorBox = (x: number, y: number): Box => screenBox(x - 0.8, y - 0.8, 1.6, 1.6, 1.9);
+export const actorBox = (x: number, y: number): Box => {
+  const r = 0.5 + 0.22 * CHAR_Z;
+  return screenBox(x - r, y - r, r * 2, r * 2, 1.4 * CHAR_Z);
+};
 
 /**
  * 지금 몸이 차지하는 화면 범위(프레임마다): 서 있으면 키만큼, 누우면 몸이 눕는 만큼, 둘레에 그림이 물건의 상자 밖으로
@@ -90,8 +94,8 @@ export const actorBox = (x: number, y: number): Box => screenBox(x - 0.8, y - 0.
  */
 export function bodyBox(v: { x: number; y: number; z: number; pose: string }): Box {
   const lying = v.pose === "sleep" || v.pose === "lie";
-  const r = lying ? 0.75 : 0.4;
-  return screenBox(v.x - r, v.y - r, r * 2, r * 2, v.z + (lying ? 0.9 : 1.75), 8);
+  const r = (lying ? 0.55 : 0.3) * CHAR_Z;
+  return screenBox(v.x - r, v.y - r, r * 2, r * 2, v.z + (lying ? 0.66 : 1.29) * CHAR_Z, 8);
 }
 
 /** mask 를 칠하는 한 칸: 가린 물건의 그림 묶음(art, 남긴다) 또는 사람의 몸(actor, 뺀다) */

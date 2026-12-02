@@ -193,7 +193,7 @@ node --experimental-strip-types scripts/char-poses.mjs wear <왹져썬구리랑�
 #   (1: 등이 왼쪽 위 - 침대·의자·책상, 0: 등이 오른쪽 위 - 책장), 넓이 가운데에 놓기 center(의자·책상), 뒷모습에서 앉은 사람 앞에 다시 그릴 등받이
 #   깊이 back(의자), PSD 그룹 이름의 앞 group(bookshelf_low 는 bookcase).
 #   → public/furniture/<key>/*.webp(cwebp 무손실)와 src/room/furniture/<key>.ts(새 가구는 src/room/drawn.tsx 의 ART 에 한 줄). PSD 는 캐릭터 그림과 같은
-#   비율·방과 같은 2:1 바닥으로 그리고, 원본은 public 에 두지 않는다. 그림이 바뀌면 shared/look.ts 의 CHAR_ART 를 올리고, 현관 그림에 있는 침대가 바뀌면
+#   비율·방과 같은 2:1 바닥으로 그리고(한 칸의 화면 가로 반폭이 482px - 원목 침대 두 칸 963px, src/life/sprite.tsx 의 ART_HALF_TILE), 원본은 public 에 두지 않는다. 그림이 바뀌면 shared/look.ts 의 CHAR_ART 를 올리고, 현관 그림에 있는 침대가 바뀌면
 #   현관 그림(e2e/entry-art.mjs)·링크 카드(e2e/og.mjs)도 다시 굽는다
 for k in bed_wood bookshelf_low chair_wood desk; do node scripts/furniture-art.mjs <blossome_가구.psd> $k; done
 # 그림을 다시 뽑으면 meta.json 의 크기·기준점을 src/life/sprite.tsx 의 META·WEAR_ART 에 옮긴다(tests/sprite.test.tsx 가 둘을 견준다). 앞모습 그림의 높이와
