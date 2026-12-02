@@ -4,6 +4,8 @@ import { applyCare, careLine, careNeeds, careWord, funAt, funTrend, funWord, MEA
 import { phrases } from "../shared/news";
 import type { Placed } from "../shared/rules";
 import { clockWord, spanWord } from "../src/lib/time";
+import { offPinsOf } from "../src/pages/care";
+import type { ItemView } from "../shared/api";
 import { SLOT } from "../src/life/brain";
 import { buildWorld } from "../src/life/spots";
 import { Stage } from "../src/life/stage";
@@ -81,6 +83,19 @@ describe("캐릭터 돌보기", () => {
     expect(funWord(40, { tv: null, music: T0 }, T0 + 35 * MIN)).toBe("귀가 아파요");
     expect(funWord(40, { tv: T0, music: null }, T0 + 4 * HOUR)).toBe("TV를 너무 봤어요");
     expect(funWord(40, { tv: null, music: null }, T0)).toBe("심심해요");
+  });
+
+  it("끄기 아이콘: 즐거움이 내릴 차례인 TV·음악 가운데 켜져 있는 것마다, 그 전이나 꺼진 것에는 없다", () => {
+    const MIN = 60_000;
+    const item = (id: string, key: string, on: 0 | 1, place: "room" | "storage" = "room"): ItemView => ({ id, key, place, x: 0, y: 0, turn: 0, wall: null, on });
+    const items = [item("tv", "tv_stand", 1), item("tv2", "wall_tv", 0), item("rec", "record_player", 1), item("piano", "piano", 1, "storage"), item("lamp", "lamp_floor", 1)];
+    const ids = (tv: number | null, music: number | null, now: number) => offPinsOf({ items, fun: { tv, music } }, now).map((p) => `${p.act}:${p.item}`);
+    expect(ids(T0, T0, T0 + 29 * MIN)).toEqual([]);
+    // 음악은 30분이 지나면(40분에 처음 내린다), TV 는 3시간이 지나면. 꺼 둔 TV·넣어 둔 피아노·스탠드에는 없다
+    expect(ids(T0, T0, T0 + 30 * MIN)).toEqual(["off:rec"]);
+    expect(ids(T0, T0, T0 + 3 * HOUR)).toEqual(["off:tv", "off:rec"]);
+    expect(ids(null, null, T0 + 5 * HOUR)).toEqual([]);
+    expect(offPinsOf({ items, fun: { tv: T0, music: null } }, T0 + 3 * HOUR)[0].label).toBe("TV 장 끄기: TV를 너무 오래 봤어요");
   });
 
   it("바라는 것과 말: 가장 급한 것 하나", () => {

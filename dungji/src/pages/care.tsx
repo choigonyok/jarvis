@@ -1,15 +1,21 @@
 // 둘의 캐릭터 돌보기의 작은 화면 조각: 세 수치(배부름·깨끗함·즐거움)의 칸 눈금, 돌보는 가구, 어디서 돌보는지 알리는 말.
 // 돌봄은 단추가 아니라 방의 가구 위에 뜨는 아이콘으로 한다 - 식탁 위 밥그릇(차려진 내 끼니), 냉장고 위 도시락(냉장고의
 // 음식), 욕조 위 거품(src/room/Room.tsx 의 돌봄 아이콘). 아이콘은 그 돌봄이 필요한 사람이 있을 때만 뜨고, 누르면 내 사람이
-// 그 가구 앞까지 걸어가서 돌본다. 즐거움은 아이콘이 아니라 방의 TV·음악을 켜 두는 동안 오른다(shared/goods.ts 의 FUN).
+// 그 가구 앞까지 걸어가서 돌본다. 즐거움은 방의 TV·음악을 켜 두는 동안 오르고(shared/goods.ts 의 FUN), 너무 오래 켜 두어
+// 내릴 차례가 되면 그 물건 위에 끄기 아이콘이 뜬다.
 
 import type { HomeView, ItemView, Member, PlateView } from "../../shared/api";
-import { careNeeds, careWord, funTrend, funWord, MUSIC_KEYS, TV_KEYS, type CareAct } from "../../shared/goods";
+import { itemDef } from "../../shared/catalog";
+import { careNeeds, careWord, funOf, funTrend, funWord, MUSIC_KEYS, TV_KEYS, type CareAct } from "../../shared/goods";
+import { isOn } from "../../shared/toggles";
 import { foodOf, MEAL_NAMES, mealClock, nextMeal, plateName, type MealTimes } from "../../shared/meals";
 import { josa } from "../lib/josa";
 
-/** 돌봄 아이콘의 일: 두 돌봄에 냉장고에서 꺼내 먹기(fridge)를 더한다. feed 는 식탁에 차려진 내 접시를 먹는다. */
-export type CarePinAct = CareAct | "fridge";
+/**
+ * 돌봄 아이콘의 일: 두 돌봄에 냉장고에서 꺼내 먹기(fridge)와 너무 오래 켜 둔 TV·음악 끄기(off)를 더한다. feed 는 식탁에 차려진
+ * 내 접시를 먹는다.
+ */
+export type CarePinAct = CareAct | "fridge" | "off";
 export interface CarePin {
   item: string;
   act: CarePinAct;
@@ -71,6 +77,23 @@ export function carePinsOf(home: HomeView, meId: string, now = Date.now()): Care
   const dirty = careNeedy(home.members, "wash");
   const tub = dirty.length ? carePlace(home, "wash") : null;
   if (tub) pins.push({ item: tub.id, act: "wash", label: careLabel("wash", dirty, meId) });
+  pins.push(...offPinsOf(home, now));
+  return pins;
+}
+
+/**
+ * 끄기 아이콘: TV·음악이 즐거움을 내릴 차례(shared/goods.ts 의 funTrend 가 down - TV 3시간, 음악 30분이 지나 더 켜 두면 내리기만
+ * 한다)면 켜져 있는 그 종류의 물건마다. 같은 종류가 하나라도 켜져 있으면 계속 세니 모두에 뜬다.
+ */
+export function offPinsOf(home: Pick<HomeView, "items" | "fun">, now = Date.now()): CarePin[] {
+  const trend = funTrend(home.fun, now);
+  const pins: CarePin[] = [];
+  for (const i of home.items) {
+    const kind = i.place === "room" ? funOf(i.key) : null;
+    if (!kind || trend[kind] !== "down" || !isOn(i.key, i.on, false)) continue;
+    const why = kind === "tv" ? "TV를 너무 오래 봤어요" : "음악을 너무 오래 들었어요";
+    pins.push({ item: i.id, act: "off", label: `${itemDef(i.key)?.name ?? "켜 둔 물건"} 끄기: ${why}` });
+  }
   return pins;
 }
 
@@ -129,8 +152,8 @@ export function CareHint({ who, home, meId }: { who: Pick<Member, "id" | "full" 
     lines.push(carePlace(home, act) ? `${place} 위 ${CARE_MARK[act]}을 눌러요` : `${josa(place, "이", "가")} 있어야 해요(상점 가구 칸)`);
   }
   const trend = funTrend(home.fun, Date.now());
-  if (trend.music === "down") lines.push("음악을 너무 오래 들었어요. 꺼 주세요");
-  if (trend.tv === "down") lines.push("TV를 너무 오래 봤어요. 꺼 주세요");
+  if (trend.music === "down") lines.push("음악을 너무 오래 들었어요. 그 위 끄기 아이콘을 눌러요");
+  if (trend.tv === "down") lines.push("TV를 너무 오래 봤어요. TV 위 끄기 아이콘을 눌러요");
   if (n.bored && !trend.tv && !trend.music) {
     const has = (keys: string[]) => home.items.some((i) => i.place === "room" && keys.includes(i.key));
     lines.push(has(TV_KEYS) || has(MUSIC_KEYS) ? "TV나 음악을 켜 주세요" : "TV나 레코드 플레이어가 있어야 해요(상점)");

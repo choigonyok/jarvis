@@ -65,9 +65,9 @@ interface Props {
   onPresent?: (id: string) => void;
   /** 비·눈 오는 날 찾아온 장수(수레)를 눌렀다 */
   onPeddler?: () => void;
-  /** 돌봄 아이콘: 그 돌봄을 하는 가구(item) 위에 뜬다 - 식탁 위 밥그릇, 냉장고 위 도시락, 욕조 위 거품(src/pages/care.tsx) */
+  /** 돌봄 아이콘: 그 돌봄을 하는 가구(item) 위에 뜬다 - 식탁 위 밥그릇, 냉장고 위 도시락, 욕조 위 거품, 오래 켜 둔 TV·음악 위 끄기(src/pages/care.tsx) */
   care?: { item: string; act: CarePinAct; label: string }[];
-  onCare?: (act: CarePinAct) => void;
+  onCare?: (act: CarePinAct, item: string) => void;
   /** 밤이 아니어도 불을 켠 장면(현관 그림): 스탠드가 켜지고 불빛 나는 물건 둘레에 빛이 번진다. 방은 어두워지지 않는다. */
   lights?: boolean;
   /** 문을 열어 안이 보이게 그리는 물건(냉장고 시트가 떠 있는 동안 그 냉장고) */
@@ -78,7 +78,7 @@ interface Props {
   view?: ViewKind;
 }
 
-/** 돌봄 아이콘의 그림(가운데 0,0, 지름 12쯤): 밥그릇, 거품, 도시락 */
+/** 돌봄 아이콘의 그림(가운데 0,0, 지름 12쯤): 밥그릇, 거품, 도시락, 끄기 */
 const CARE_GLYPH: Record<CarePinAct, ReactNode> = {
   feed: (
     <g>
@@ -101,6 +101,13 @@ const CARE_GLYPH: Record<CarePinAct, ReactNode> = {
       <rect x={-6} y={-2.4} width={12} height={7.4} rx={1.6} fill="#FBE3C0" stroke="#C98A4B" strokeWidth={0.7} />
       <rect x={-6.6} y={-5} width={13.2} height={3.2} rx={1.3} fill="#E58A6B" stroke="#B65E43" strokeWidth={0.7} />
       <path d="M -1.2 -5 V 5" stroke="#F6D3A8" strokeWidth={1.1} />
+    </g>
+  ),
+  // 끄기: 전원 표시(위가 열린 고리와 세로 막대) - 너무 오래 켜 둔 TV·음악
+  off: (
+    <g fill="none" stroke="#C8553D" strokeWidth={1.9} strokeLinecap="round">
+      <path d="M -3.4 -3.2 A 5 5 0 1 0 3.4 -3.2" />
+      <path d="M 0 -5.6 V -0.4" />
     </g>
   ),
 };
@@ -737,10 +744,10 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
     const def = e && itemDef(e.item.key);
     if (!e || !def) return null;
     const [x, y] = proj(e.x + e.w / 2, e.y + e.d / 2, Math.max(def.h + 0.55, 1.5));
-    const run = () => onCare?.(p.act);
+    const run = () => onCare?.(p.act, p.item);
     return (
       <g
-        key={`care-${p.act}`}
+        key={`care-${p.act}-${p.item}`}
         transform={`translate(${x} ${y})`}
         className="need-bob care-pin room-tappable"
         role="button"

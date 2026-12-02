@@ -480,6 +480,31 @@ check("머리 줄에 통화 단추가 없다", (await a.getByRole("button", { na
   const washed = await wait(async () => (await fed()).members.find((m) => m.id === eun.me.id).clean === 100);
   check("거품을 누르면 욕조까지 가서 상대를 씻겨 준다", washed, washed ? undefined : { ...pressed, room: await roomNow() });
 
+  // 너무 오래 켜 둔 TV: 즐거움이 내릴 차례(켠 지 3시간이 지나면)부터 TV 위에 끄기 아이콘, 누르면 TV 앞까지 가서 끈다
+  db.prepare("UPDATE couples SET coins = coins + 400 WHERE id = ?").run(homeId);
+  const tv = (await call(yun.cookie, "POST", "/shop/item", { key: "tv_stand" })).json.added?.id;
+  // 빈자리 찾기는 벽 쪽부터라 침대 뒤 구석에 놓일 수 있다: 걸어갈 수 있는 앞쪽 바닥으로
+  const moved = (await call(yun.cookie, "POST", `/items/${tv}/move`, { x: 3, y: 5, turn: 0 })).json;
+  await call(yun.cookie, "POST", `/items/${tv}/toggle`, { on: true });
+  const offPin = c.locator('[data-care="off"]');
+  const reloadAt = async (ago) => {
+    db.prepare("UPDATE couples SET tv_at = ? WHERE id = ?").run(Date.now() - ago, homeId);
+    await c.reload();
+    await c.locator(".room-view .room-svg").waitFor();
+    await c.waitForTimeout(600);
+  };
+  await reloadAt(60 * 60_000);
+  check("TV 를 켠 지 한 시간이면 끄기 아이콘이 없다(즐거움이 오르는 중)", Boolean(tv) && !moved.error && (await offPin.count()) === 0, { tv, moved, pins: await offPin.count() });
+  await reloadAt(3 * 60 * 60_000 + 60_000);
+  check("켠 지 3시간이 지나면 TV 위에 끄기 아이콘이 뜬다", (await visible(offPin, 5000)) && (await offPin.getAttribute("aria-label")).includes("TV 장 끄기"), await offPin.getAttribute("aria-label").catch(() => null));
+  pressed = await press(offPin);
+  const turnedOff = await wait(async () => (await fed()).items.find((i) => i.id === tv)?.on === 0);
+  check("끄기 아이콘을 누르면 TV 앞까지 걸어가 끈다", turnedOff, turnedOff ? undefined : { ...pressed, room: await roomNow() });
+  check("끄면 끄기 아이콘이 사라지고 TV 를 본 시간도 지운다", (await wait(async () => (await offPin.count()) === 0, 4000)) && db.prepare("SELECT tv_at FROM couples WHERE id = ?").get(homeId).tv_at === null);
+  // 뒤의 시험이 방의 길을 그대로 보게 TV 는 서랍장에 넣어 둔다
+  const box = (await fed()).items.find((i) => i.key === "dresser" && i.place === "room")?.id;
+  await call(yun.cookie, "POST", `/items/${tv}/store`, { into: box });
+
   // 끼니: 식탁에 차려진 내 접시(한 시간 안) → 식탁 위 밥그릇 → 가서 먹는다
   const servedAt = Date.now() - 60_000;
   db.prepare("UPDATE couples SET plates = ? WHERE id = ?").run(JSON.stringify({ at: servedAt, meal: 1, who: [yun.me.id, eun.me.id] }), homeId);
