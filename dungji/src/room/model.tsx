@@ -97,6 +97,8 @@ export class View {
 interface Prim {
   b: Bounds;
   draw: (v: View) => ReactNode;
+  /** 바닥 그림자(가구 위에 올린 소품은 윗면에 맞춘 그림자를 따로 그린다) */
+  shadow?: boolean;
 }
 
 export interface BoxOpts {
@@ -134,8 +136,8 @@ export class Art {
   ) {}
 
   /** 아무 그림. b 는 그 그림이 차지하는 모형 상자(가리는 순서에 쓴다). */
-  add(b: Bounds, draw: (v: View) => ReactNode) {
-    this.prims.push({ b, draw });
+  add(b: Bounds, draw: (v: View) => ReactNode, shadow = false) {
+    this.prims.push({ b, draw, ...(shadow ? { shadow } : {}) });
     return this;
   }
 
@@ -181,16 +183,20 @@ export class Art {
   shadow(o: { x?: number; y?: number; w?: number; d?: number; inset?: number } = {}) {
     const { x = 0, y = 0, w = this.w, d = this.d, inset = 0.06 } = o;
     const b: Bounds = [x, y, 0, x + w, y + d, 0];
-    return this.add(b, (v) => {
-      const [X0, Y0, , X1, Y1] = v.bounds(b);
-      const [a, c] = [X0 + inset, Y0 + inset];
-      return (
-        <polygon
-          points={[proj(a, c), proj(X1, c), proj(X1, Y1), proj(a, Y1)].map((p) => p.join(",")).join(" ")}
-          fill="rgba(40,30,20,0.16)"
-        />
-      );
-    });
+    return this.add(
+      b,
+      (v) => {
+        const [X0, Y0, , X1, Y1] = v.bounds(b);
+        const [a, c] = [X0 + inset, Y0 + inset];
+        return (
+          <polygon
+            points={[proj(a, c), proj(X1, c), proj(X1, Y1), proj(a, Y1)].map((p) => p.join(",")).join(" ")}
+            fill="rgba(40,30,20,0.16)"
+          />
+        );
+      },
+      true,
+    );
   }
 
   /**
@@ -325,9 +331,16 @@ export function paintSplit(art: Art, turn: Turn, occ: { b: Bounds; cover?: (b: B
   return { parts, order };
 }
 
+/** 그릴 때 빼는 도형: 바닥 그림자(shadow false), 모형 상자로 고른 것(hide - 가구 위 소품이 덮은 작은 장식) */
+export interface PaintOpts {
+  shadow?: boolean;
+  hide?: (b: Bounds) => boolean;
+}
+
 /** 도형들을 그 방향으로 돌려 가리는 순서대로 그린다. */
-export function paint(art: Art, turn: Turn): ReactNode {
+export function paint(art: Art, turn: Turn, opts: PaintOpts = {}): ReactNode {
+  const prims = art.prims.filter((p) => !(opts.shadow === false && p.shadow) && !opts.hide?.(p.b));
   const v = new View(turn, art.w, art.d);
-  const seq = depthOrder(art.prims.map((p) => v.bounds(p.b)));
-  return seq.map((i) => <Fragment key={i}>{art.prims[i].draw(v)}</Fragment>);
+  const seq = depthOrder(prims.map((p) => v.bounds(p.b)));
+  return seq.map((i) => <Fragment key={i}>{prims[i].draw(v)}</Fragment>);
 }

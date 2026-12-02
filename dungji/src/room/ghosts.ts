@@ -10,16 +10,16 @@ export type Box = [number, number, number, number];
 /** 화면 좌표의 점 */
 export type Pt = [number, number];
 
-/** 바닥 (x, y) 에서 넓이 (w, d), 높이 h 인 상자가 화면에서 차지하는 범위 */
-export function screenBox(x: number, y: number, w: number, d: number, h: number, pad = 0): Box {
-  const corners = [proj(x, y), proj(x + w, y), proj(x, y + d), proj(x + w, y + d)];
+/** 바닥 (x, y) 에서 넓이 (w, d), 높이 h 인 상자가 화면에서 차지하는 범위. z 는 상자 바닥의 높이(가구 위에 올린 소품). */
+export function screenBox(x: number, y: number, w: number, d: number, h: number, pad = 0, z = 0): Box {
+  const corners = [proj(x, y, z), proj(x + w, y, z), proj(x, y + d, z), proj(x + w, y + d, z)];
   const xs = corners.map((p) => p[0]);
   const ys = corners.map((p) => p[1]);
   return [Math.min(...xs) - pad, Math.min(...ys) - h * UH - pad, Math.max(...xs) + pad, Math.max(...ys) + pad];
 }
 
 /** 같은 상자의 화면 윤곽(볼록한 육각형): 네모 범위의 빈 모서리까지 겹친다고 보지 않게 */
-export function screenHull(x: number, y: number, w: number, d: number, h: number): Pt[] {
+export function screenHull(x: number, y: number, w: number, d: number, h: number, z0 = 0): Pt[] {
   const pts: Pt[] = [];
   for (const [gx, gy] of [
     [x, y],
@@ -27,7 +27,7 @@ export function screenHull(x: number, y: number, w: number, d: number, h: number
     [x + w, y + d],
     [x, y + d],
   ])
-    for (const z of [0, h]) pts.push(proj(gx, gy, z));
+    for (const z of [z0, z0 + h]) pts.push(proj(gx, gy, z));
   // 볼록 껍질(단조 사슬)
   pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   const cross = (o: Pt, a: Pt, b: Pt) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);

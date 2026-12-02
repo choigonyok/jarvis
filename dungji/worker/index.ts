@@ -13,6 +13,7 @@ import { anniversaryGift, anniversaryOn, nextRoom, togetherDays } from "../share
 import { lookProblem, pairOther, readLook, wearDef, type Look } from "../shared/look";
 import { funOf, HAPPY_PETAL_HOUR, happyOf, occasionOn, onSale, PASS_XP, peddlerStock, seasonKey, winterOf, type FunNow } from "../shared/goods";
 import { lastEssential, lastEssentialText, MEAL_TABLES } from "../shared/essentials";
+import { ON_TOP_TEXT } from "../shared/tops";
 import { DEFAULT_MEALS, foodOf, mealTimesError, type MealTimes } from "../shared/meals";
 import { isOutlook } from "../shared/outlook";
 import { placeDef, skyOf, WEATHER_EVERY, type Weather } from "../shared/places";
@@ -38,6 +39,7 @@ import {
   type Visitor,
 } from "../shared/api";
 import {
+  carried,
   cleanliness,
   dayKey,
   dirtSlot,
@@ -49,6 +51,7 @@ import {
   LIMIT,
   MESSY_AT,
   newPlant,
+  perches,
   plantView,
   REWARD,
   sellPrice,
@@ -1140,7 +1143,13 @@ app.post("/items/:id/move", async (c) => {
     await c.env.DB.prepare("UPDATE items SET x = ?, y = 0, flip = 0, wall = ? WHERE id = ?").bind(x, wall, item.id).run();
   } else {
     if (!fitsFloor(room, couple.size, def, x, y, turn, item.id)) fail(409, "no_room", "그 자리에는 놓을 수 없어요.");
-    await c.env.DB.prepare("UPDATE items SET x = ?, y = ?, flip = ? WHERE id = ?").bind(x, y, turn, item.id).run();
+    // 가구를 옮기거나 돌리면 그 위에 올린 소품도 같은 칸에 붙어 따라간다(shared/rules.ts 의 carried)
+    const me = room.find((p) => p.id === item.id);
+    const along = me ? carried(room, me, { x, y, turn }) : [];
+    await write(c.env.DB, [
+      c.env.DB.prepare("UPDATE items SET x = ?, y = ?, flip = ? WHERE id = ?").bind(x, y, turn, item.id),
+      ...along.map((a) => c.env.DB.prepare("UPDATE items SET x = ?, y = ?, flip = ? WHERE id = ? AND couple_id = ?").bind(a.x, a.y, a.turn, a.id, couple.id)),
+    ]);
   }
   notify(c, couple.id, "home", [{ k: "decorate" }]);
   return respondHome(c, couple.id);
@@ -1165,6 +1174,7 @@ app.post("/items/:id/store", async (c) => {
   if (item.place === "storage" && item.inside === box.id) return respondHome(c, couple.id);
   if (box.used >= box.holds) fail(409, "box_full", `${josa(name, "이", "가")} 꽉 찼어요(${box.holds}칸).`);
   if (holdsOf(item.key) > 0 && insideOf(state.items, item.id).length) fail(409, "not_empty", "안에 든 물건을 먼저 꺼내 주세요.");
+  if (item.place === "room" && [...perches(placed(state.items)).values()].some((p) => p.on === item.id)) fail(409, "not_empty", ON_TOP_TEXT);
   if (item.place === "room" && isDressing(item.key)) {
     const closet = await closetFor(c.env.DB, couple.id);
     const left = closet.hangs - hangsOf(item.key);

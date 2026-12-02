@@ -6,7 +6,7 @@
 // 한 사람이 들어가 있거나 서 있는 곳(Place)에는 다른 사람이 겹쳐 들지 않는다(src/life/stage.ts 의 holder, brain.ts 의 칸 나누기).
 
 import { itemDef } from "../../shared/catalog";
-import { footprint, type Placed } from "../../shared/rules";
+import { baseOf, footprint, type Placed } from "../../shared/rules";
 import type { Bounds } from "../room/model";
 import type { Solid } from "../room/iso";
 import { drawnLie } from "../room/drawn";
@@ -239,9 +239,11 @@ export interface World extends WalkGrid {
 /** 방의 물건들로 걸을 수 있는 칸과 자리들을 만든다. */
 export function buildWorld(size: number, items: Placed[]): World {
   const cell = new Array<string | null>(size * size).fill(null);
+  // 가구 위에 올린 소품은 칸을 차지하지 않고(그 칸은 가구 것), 앉거나 쓰는 자리도 없다(누르면 가구 옆까지 가서 켠다)
+  const perched = new Set(items.filter((p) => baseOf(items, p)).map((p) => p.id));
   for (const p of items) {
     const def = itemDef(p.key);
-    if (!def || def.kind === "wall" || def.under) continue;
+    if (!def || def.kind === "wall" || def.under || perched.has(p.id)) continue;
     const { w, d } = footprint(def, p.turn);
     for (let i = 0; i < w; i++)
       for (let j = 0; j < d; j++) {
@@ -281,7 +283,7 @@ export function buildWorld(size: number, items: Placed[]): World {
   const spots: Spot[] = [];
   for (const p of items) {
     const def = itemDef(p.key);
-    if (!def) continue;
+    if (!def || perched.has(p.id)) continue;
     if (def.kind === "wall") {
       const ws = WALL_SPOTS[p.key];
       if (!ws) continue;
@@ -438,7 +440,9 @@ export function approachCells(world: World, itemId: string): Approach[] {
     return out;
   }
   const { w, d } = footprint(def, p.turn);
-  const [fx, fy] = turnDir(asTurn(p.turn), 0, 1);
+  // 가구 위에 올린 소품: 그 칸에 한 변이 닿은 빈 칸(앞은 가구의 앞), 둘레가 다 막혔으면 가구 앞에 선다
+  const base = baseOf(world.items, p);
+  const [fx, fy] = turnDir(asTurn((base ?? p).turn), 0, 1);
   for (let x = p.x - 1; x <= p.x + w; x++)
     for (let y = p.y - 1; y <= p.y + d; y++) {
       const inX = x >= p.x && x < p.x + w;
@@ -449,6 +453,7 @@ export function approachCells(world: World, itemId: string): Approach[] {
       const front = (fx > 0.5 && x === p.x + w) || (fx < -0.5 && x === p.x - 1) || (fy > 0.5 && y === p.y + d) || (fy < -0.5 && y === p.y - 1);
       out.push({ at: { x: x + 0.5, y: y + 0.5 }, face, front });
     }
+  if (!out.length && base) return approachCells(world, base.id);
   return out;
 }
 

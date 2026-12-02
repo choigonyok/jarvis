@@ -3,6 +3,7 @@
 
 import { ITEMS, itemDef, type ItemDef, type PlantDef } from "./catalog";
 import { inside, proj } from "./iso";
+import { BASES, CEILING, EDGE_SLACK, TOPS, type Rect } from "./tops";
 
 export const HOUR = 3_600_000;
 
@@ -283,26 +284,35 @@ export function footprint(def: ItemDef, turn: number) {
   return turn % 2 ? { w: def.d, d: def.w } : { w: def.w, d: def.d };
 }
 
-function coveredTiles(room: Placed[], opts: { under?: boolean } = {}) {
+/** 바닥을 덮은 칸들. 가구 위에 올린 소품은 바닥을 덮지 않는다(그 칸은 가구가 덮었다). ignore 는 옮기는 물건. */
+function coveredTiles(room: Placed[], opts: { under?: boolean; ignore?: string } = {}) {
   const set = new Set<string>();
   for (const p of room) {
+    if (p.id === opts.ignore) continue;
     const def = itemDef(p.key);
     if (!def || def.kind === "wall") continue;
     if (Boolean(def.under) !== Boolean(opts.under)) continue;
+    if (baseOf(room, p)) continue;
     const { w, d } = footprint(def, p.turn);
     for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) set.add(`${p.x + i},${p.y + j}`);
   }
   return set;
 }
 
-/** 바닥 물건을 size 칸 방의 (x, y) 에 놓을 수 있나. 러그는 러그끼리만, 가구는 가구끼리만 겹치면 안 된다. */
-export function fitsFloor(room: Placed[], size: number, def: ItemDef, x: number, y: number, turn: number, ignoreId?: string) {
+/**
+ * 바닥 물건을 size 칸 방의 (x, y) 에 놓을 수 있나. 러그는 러그끼리만, 가구는 가구끼리만 겹치면 안 된다.
+ * 작은 소품은 윗면 가구의 칸에도 놓인다(그 위에 올린다, perchAt). floorOnly 면 바닥에만.
+ * 가구를 옮길 때는 그 위의 소품이 따라가니(carried) 소품이 막지 않는다.
+ */
+export function fitsFloor(room: Placed[], size: number, def: ItemDef, x: number, y: number, turn: number, ignoreId?: string, opts: { floorOnly?: boolean } = {}) {
   const { w, d } = footprint(def, turn);
   if (x < 0 || y < 0 || x + w > size || y + d > size) return false;
-  const others = room.filter((p) => p.id !== ignoreId);
-  const covered = coveredTiles(others, { under: def.under });
-  for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) if (covered.has(`${x + i},${y + j}`)) return false;
-  return true;
+  const covered = coveredTiles(room, { under: def.under, ignore: ignoreId });
+  let free = true;
+  for (let i = 0; i < w && free; i++) for (let j = 0; j < d && free; j++) if (covered.has(`${x + i},${y + j}`)) free = false;
+  if (free) return true;
+  if (opts.floorOnly || def.under) return false;
+  return perchAt(room.filter((p) => p.id !== ignoreId), def.key, x, y, turn) !== null;
 }
 
 /**
@@ -327,19 +337,211 @@ export function fitsWall(room: Placed[], size: number, def: ItemDef, wall: "left
   return true;
 }
 
-/** 바닥 물건의 그림 윤곽(상자의 육각형) */
-function silhouette(p: Placed) {
+// ── 가구 위 소품 ─────────────────────────────────────────────────
+
+/** 가구 위에 올린 소품의 자리 */
+export interface Perch {
+  /** 올라앉은 가구 */
+  on: string;
+  /** 윗면 높이 */
+  z: number;
+  /** 받침 가운데(방 좌표) */
+  at: [number, number];
+  /** 소품 그림의 원점(방 좌표): 그림을 여기에 놓고 z 만큼 올린다 */
+  origin: [number, number];
+  /** 받침이 덮은 곳(가구 모형 좌표): 그 아래 작은 장식은 치운다 */
+  cover: Rect;
+  /** 소품이 놓인 칸의 윗면(방 좌표): 꾸미기에서 고른 자리 표시 */
+  rect: Rect;
+}
+
+/** 모형 좌표 → 돌린 넓이 안의 좌표(src/room/model.tsx 의 turnPoint 와 같은 돌림) */
+function turnPt(turn: number, w: number, d: number, x: number, y: number): [number, number] {
+  switch (((turn % 4) + 4) % 4) {
+    case 1:
+      return [y, w - x];
+    case 2:
+      return [w - x, d - y];
+    case 3:
+      return [d - y, x];
+    default:
+      return [x, y];
+  }
+}
+
+/** turnPt 를 되돌린다: 돌린 넓이 안의 좌표 → 모형 좌표 */
+function unturnPt(turn: number, w: number, d: number, X: number, Y: number): [number, number] {
+  switch (((turn % 4) + 4) % 4) {
+    case 1:
+      return [w - Y, X];
+    case 2:
+      return [w - X, d - Y];
+    case 3:
+      return [Y, d - X];
+    default:
+      return [X, Y];
+  }
+}
+
+/** w×d 모형 안의 사각형을 돌린 넓이 안으로 */
+function turnRect(r: Rect, turn: number, w = 1, d = 1): Rect {
+  const a = turnPt(turn, w, d, r[0], r[1]);
+  const b = turnPt(turn, w, d, r[2], r[3]);
+  return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
+}
+
+const meets = (a: Rect, b: Rect) => a[0] < b[2] - 1e-6 && b[0] < a[2] - 1e-6 && a[1] < b[3] - 1e-6 && b[1] < a[3] - 1e-6;
+
+/** 그 칸을 덮은 가구(소품·러그·벽 장식이 아닌 바닥 물건) */
+function furnitureAt(room: Placed[], x: number, y: number, ignoreId?: string) {
+  return room.find((f) => {
+    if (f.id === ignoreId || f.wall || BASES[f.key]) return false;
+    const def = itemDef(f.key);
+    if (!def || def.kind === "wall" || def.under) return false;
+    const { w, d } = footprint(def, f.turn);
+    return x >= f.x && x < f.x + w && y >= f.y && y < f.y + d;
+  });
+}
+
+/** p 가 올라앉은 가구: 소품이고, 그 칸을 다른 가구가 덮었으면 그 위에 있다(바닥 물건끼리는 겹치지 않는다) */
+export function baseOf(room: Placed[], p: Placed): Placed | undefined {
+  if (!BASES[p.key] || p.wall) return undefined;
+  return furnitureAt(room, p.x, p.y, p.id);
+}
+
+/**
+ * 소품(key)을 (x, y) 칸에 turn 으로 놓으면 올라앉는 자리. 그 칸이 윗면 가구의 칸이고, 다른 소품이 없고, 받침이 윗면에 들어가며
+ * (가장자리 EDGE_SLACK 까지), 그려 둔 큰 것(busy)을 피할 수 있고, 꼭대기가 CEILING 아래여야 한다. 받침은 윗면 가운데에 두고,
+ * 큰 것에 걸리면 가장 가까운 빈 곳으로 비킨다. room 에는 그 소품을 빼고 넘긴다. 놓을 수 없으면 null.
+ * loose 면 이미 놓인 소품을 그릴 때다: 맞지 않아도 그 칸 윗면(없으면 가구 꼭대기)의 가운데에 둔다.
+ */
+export function perchAt(room: Placed[], key: string, x: number, y: number, turn: number, loose = false): Perch | null {
+  const base = BASES[key];
+  const def = itemDef(key);
+  if (!base || !def || def.w !== 1 || def.d !== 1) return null;
+  const f = furnitureAt(room, x, y);
+  const fdef = f && itemDef(f.key);
+  if (!f || !fdef) return null;
+  if (!loose && room.some((p) => p.id !== f.id && p.x === x && p.y === y && !p.wall && BASES[p.key])) return null;
+  const top = TOPS[f.key];
+  const [mx, my] = unturnPt(f.turn, fdef.w, fdef.d, x - f.x + 0.5, y - f.y + 0.5);
+  const cell = top?.cells.find((c) => c.x === Math.floor(mx) && c.y === Math.floor(my));
+  if (!cell && !loose) return null;
+  const z = cell?.z ?? fdef.h;
+  const rect: Rect = cell?.rect ?? [Math.floor(mx), Math.floor(my), Math.floor(mx) + 1, Math.floor(my) + 1];
+  if (!loose && z + def.h > CEILING) return null;
+  // 받침을 가구 모형 쪽으로 돌린 크기
+  const b = turnRect(base, turn - f.turn);
+  const [bw, bd] = [b[2] - b[0], b[3] - b[1]];
+  const span = (lo: number, hi: number, size: number) => [lo + size / 2 - EDGE_SLACK, hi - size / 2 + EDGE_SLACK] as const;
+  const [x0, x1] = span(rect[0], rect[2], bw);
+  const [y0, y1] = span(rect[1], rect[3], bd);
+  const mid: [number, number] = [(rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2];
+  const clear = (px: number, py: number) => !(top?.busy ?? []).some((r) => meets(r, [px - bw / 2, py - bd / 2, px + bw / 2, py + bd / 2]));
+  let at: [number, number] | null = null;
+  if (x0 <= x1 && y0 <= y1) {
+    const c: [number, number] = [Math.min(Math.max(mid[0], x0), x1), Math.min(Math.max(mid[1], y0), y1)];
+    if (clear(c[0], c[1])) at = c;
+    else {
+      // 가운데에서 가까운 빈 곳(0.02 칸 간격으로 찾는다)
+      let best = Infinity;
+      for (let px = x0; px <= x1 + 1e-9; px += 0.02)
+        for (let py = y0; py <= y1 + 1e-9; py += 0.02) {
+          const dist = Math.hypot(px - mid[0], py - mid[1]);
+          if (dist < best && clear(px, py)) {
+            best = dist;
+            at = [px, py];
+          }
+        }
+    }
+  }
+  if (!at) {
+    if (!loose) return null;
+    at = mid;
+  }
+  const room0 = turnPt(f.turn, fdef.w, fdef.d, at[0], at[1]);
+  const placedAt: [number, number] = [f.x + room0[0], f.y + room0[1]];
+  const own = turnRect(base, turn);
+  const r = turnRect(rect, f.turn, fdef.w, fdef.d);
+  return {
+    on: f.id,
+    z,
+    at: placedAt,
+    origin: [placedAt[0] - (own[0] + own[2]) / 2, placedAt[1] - (own[1] + own[3]) / 2],
+    cover: [at[0] - bw / 2, at[1] - bd / 2, at[0] + bw / 2, at[1] + bd / 2],
+    rect: [f.x + r[0], f.y + r[1], f.x + r[2], f.y + r[3]],
+  };
+}
+
+/** 소품의 받침을 돌린 것(1×1 칸 안): 가구 위 소품을 누르는 곳 */
+export function turnedBase(key: string, turn: number): Rect | null {
+  const base = BASES[key];
+  return base ? turnRect(base, turn) : null;
+}
+
+/** 방의 윗면 칸들(방 좌표의 칸과 높이): 소품을 끌 때 손가락 아래의 윗면을 찾는다 */
+export function topCells(room: Placed[]): { on: string; x: number; y: number; z: number }[] {
+  const out: { on: string; x: number; y: number; z: number }[] = [];
+  for (const f of room) {
+    const top = TOPS[f.key];
+    const def = itemDef(f.key);
+    if (!top || !def || f.wall) continue;
+    for (const c of top.cells) {
+      const [X, Y] = turnPt(f.turn, def.w, def.d, c.x + 0.5, c.y + 0.5);
+      out.push({ on: f.id, x: f.x + Math.floor(X), y: f.y + Math.floor(Y), z: c.z });
+    }
+  }
+  return out;
+}
+
+/** 방의 소품 가운데 가구 위에 있는 것들의 자리(id → 자리) */
+export function perches(room: Placed[]): Map<string, Perch> {
+  const out = new Map<string, Perch>();
+  for (const p of room) {
+    if (!baseOf(room, p)) continue;
+    const perch = perchAt(
+      room.filter((q) => q.id !== p.id),
+      p.key,
+      p.x,
+      p.y,
+      p.turn,
+      true,
+    );
+    if (perch) out.set(p.id, perch);
+  }
+  return out;
+}
+
+/**
+ * 가구 item 을 to 로 옮기거나 돌리면 그 위의 소품들이 갈 자리: 가구의 같은 칸에 남고, 가구를 돌린 만큼 같이 돌아간다.
+ * 가구의 새 넓이는 바닥이 비어 있으니(fitsFloor) 따라간 소품도 늘 그 위에 있다.
+ */
+export function carried(room: Placed[], item: Placed, to: { x: number; y: number; turn: number }): { id: string; x: number; y: number; turn: number }[] {
+  const def = itemDef(item.key);
+  if (!def || item.wall || def.kind === "wall") return [];
+  const out: { id: string; x: number; y: number; turn: number }[] = [];
+  for (const p of room) {
+    if (baseOf(room, p)?.id !== item.id) continue;
+    const [mx, my] = unturnPt(item.turn, def.w, def.d, p.x - item.x + 0.5, p.y - item.y + 0.5);
+    const [X, Y] = turnPt(to.turn, def.w, def.d, mx, my);
+    out.push({ id: p.id, x: to.x + Math.floor(X), y: to.y + Math.floor(Y), turn: (((p.turn + to.turn - item.turn) % 4) + 4) % 4 });
+  }
+  return out;
+}
+
+/** 바닥 물건의 그림 윤곽(상자의 육각형). 가구 위의 소품은 윗면 높이(z)에서 시작한다. */
+function silhouette(p: Placed, z = 0) {
   const def = itemDef(p.key)!;
   const { w, d } = footprint(def, p.turn);
-  const h = Math.max(def.h, 0.05);
+  const h = z + Math.max(def.h, 0.05);
   return {
     box: { x: p.x, y: p.y, w, d },
     poly: [
       proj(p.x, p.y, h),
       proj(p.x + w, p.y, h),
-      proj(p.x + w, p.y, 0),
-      proj(p.x + w, p.y + d, 0),
-      proj(p.x, p.y + d, 0),
+      proj(p.x + w, p.y, z),
+      proj(p.x + w, p.y + d, z),
+      proj(p.x, p.y + d, z),
       proj(p.x, p.y + d, h),
     ] as [number, number][],
   };
@@ -358,10 +560,10 @@ const behind = (b: Box, f: Box) => b.x + b.w <= f.x || b.y + b.d <= f.y;
  * back 의 그림 가운데 얼마가 front 에 가려지나(0~1). front 가 앞(그리는 순서로 뒤)에 있을 때만 센다.
  * back 의 윤곽 안에 고르게 찍은 점들 가운데 front 의 윤곽 안에 드는 몫.
  */
-export function coveredShare(front: Placed, back: Placed) {
+export function coveredShare(front: Placed, back: Placed, zFront = 0, zBack = 0) {
   if (front.id === back.id || !standing(front) || !standing(back)) return 0;
-  const f = silhouette(front);
-  const b = silhouette(back);
+  const f = silhouette(front, zFront);
+  const b = silhouette(back, zBack);
   if (!behind(b.box, f.box)) return 0;
   const xs = b.poly.map((p) => p[0]);
   const ys = b.poly.map((p) => p[1]);
@@ -407,7 +609,8 @@ function allCovered(poly: [number, number][], covers: [number, number][][]) {
  */
 export function hiddenItems(room: Placed[]) {
   const out = new Set<string>();
-  const shapes = new Map(room.filter(standing).map((p) => [p.id, silhouette(p)]));
+  const lift = perches(room);
+  const shapes = new Map(room.filter(standing).map((p) => [p.id, silhouette(p, lift.get(p.id)?.z ?? 0)]));
   for (const back of room) {
     const def = itemDef(back.key);
     if (def?.under) {
@@ -437,11 +640,13 @@ export function findSpot(room: Placed[], size: number, def: ItemDef): Omit<Place
   }
   let best: Omit<Placed, "id" | "key"> | null = null;
   let bestScore = Infinity;
+  const lift = perches(room);
   for (let x = 0; x < size; x++)
     for (let y = 0; y < size; y++)
       // 새 물건은 앞모습이 보이게(0, 1) 놓는다.
       for (const turn of [0, 1]) {
-        if (!fitsFloor(room, size, def, x, y, turn)) continue;
+        // 새 물건은 바닥에 둔다(가구 위에 올리는 것은 사람이 옮겨서)
+        if (!fitsFloor(room, size, def, x, y, turn, undefined, { floorOnly: true })) continue;
         const { w, d } = footprint(def, turn);
         let score: number;
         if (def.under) score = Math.abs(x + w / 2 - size / 2) + Math.abs(y + d / 2 - size / 2);
@@ -452,7 +657,10 @@ export function findSpot(room: Placed[], size: number, def: ItemDef): Omit<Place
           const me: Placed = { id: "_new", key: def.key, x, y, turn, wall: null };
           // 돌봐야 하는 화분·어항을 가리는 것은 훨씬 더 미룬다(가려지면 물을 줄 수 없다).
           const care = (p: Placed) => (itemDef(p.key)?.kind === "plant" || itemDef(p.key)?.kind === "tank" ? 120 : 40);
-          for (const p of room) score += care(p) * coveredShare(me, p) + care(me) * coveredShare(p, me);
+          for (const p of room) {
+            const z = lift.get(p.id)?.z ?? 0;
+            score += care(p) * coveredShare(me, p, 0, z) + care(me) * coveredShare(p, me, z, 0);
+          }
         }
         if (score < bestScore) {
           bestScore = score;
@@ -468,18 +676,22 @@ export function findSpot(room: Placed[], size: number, def: ItemDef): Omit<Place
  */
 export function occluded(room: Placed[], x: number, y: number) {
   const [cx, cy] = proj(x + 0.5, y + 0.5);
+  const lift = perches(room);
   for (const p of room) {
     const def = itemDef(p.key);
     if (!def || def.kind === "wall" || def.under || def.h <= 0) continue;
     const { w, d } = footprint(def, p.turn);
     if (x >= p.x && x < p.x + w && y >= p.y && y < p.y + d) continue;
+    // 가구 위의 소품은 윗면 높이에서 시작한다
+    const z = lift.get(p.id)?.z ?? 0;
+    const h = z + def.h;
     const poly: [number, number][] = [
-      proj(p.x, p.y, def.h),
-      proj(p.x + w, p.y, def.h),
-      proj(p.x + w, p.y, 0),
-      proj(p.x + w, p.y + d, 0),
-      proj(p.x, p.y + d, 0),
-      proj(p.x, p.y + d, def.h),
+      proj(p.x, p.y, h),
+      proj(p.x + w, p.y, h),
+      proj(p.x + w, p.y, z),
+      proj(p.x + w, p.y + d, z),
+      proj(p.x, p.y + d, z),
+      proj(p.x, p.y + d, h),
     ];
     if (inside(cx, cy - 3, poly)) return true;
   }

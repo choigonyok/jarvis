@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { itemDef, plantDef, themeDef } from "../../shared/catalog";
 import type { HomeResponse, HomeView, ItemView, Me, Member, Reward } from "../../shared/api";
 import { liveLine, UNNAMED } from "../../shared/news";
-import { findSpot, fitsFloor, fitsWall, nextTurn, type Placed } from "../../shared/rules";
+import { carried, findSpot, fitsFloor, fitsWall, nextTurn, perches, type Placed } from "../../shared/rules";
 import { MOTIONS, PETS, tagLine, type CareAct } from "../../shared/goods";
 import { isOn, toggleOf } from "../../shared/toggles";
 import { outfitNow } from "../../shared/look";
@@ -39,6 +39,7 @@ import { Faces, GuideButton, InviteLead, InviteSheet, NestSheet, SHEET_TABS, Sta
 import { MoreSheet, passReady } from "./more-menu";
 import { careNeedy, carePinsOf, carePlace, fridgeNeedy, fridgePlace, nextMealText, plateToEat, type CarePinAct } from "./care";
 import { lastEssential, lastEssentialText, MEAL_TABLES } from "../../shared/essentials";
+import { ON_TOP_TEXT } from "../../shared/tops";
 import { foodOf, nextMeal, type Food } from "../../shared/meals";
 import { FridgeSheet } from "./fridge";
 import { onStarsChanged, starsShown } from "../lib/stars";
@@ -297,7 +298,21 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
         setTrial((t) => t && { ...t, x: to.x, y: to.y, turn: to.turn, wall: to.wall });
         return;
       }
-      setHome((h) => h && { ...h, items: h.items.map((i) => (i.id === item.id ? { ...i, x: to.x, y: to.y, turn: to.turn, wall: to.wall } : i)) });
+      // 가구를 옮기면 그 위에 올린 소품도 같이 간다(shared/rules.ts 의 carried, 서버도 같은 계산)
+      setHome((h) => {
+        if (!h) return h;
+        const room = placedIn(h);
+        const from = room.find((p) => p.id === item.id);
+        const along = new Map((from && !to.wall ? carried(room, from, to) : []).map((c) => [c.id, c]));
+        return {
+          ...h,
+          items: h.items.map((i) => {
+            if (i.id === item.id) return { ...i, x: to.x, y: to.y, turn: to.turn, wall: to.wall };
+            const c = along.get(i.id);
+            return c ? { ...i, x: c.x, y: c.y, turn: c.turn } : i;
+          }),
+        };
+      });
       const seq = ++moveSeq.current;
       moving.current++;
       moves.current = moves.current.then(async () => {
@@ -332,6 +347,11 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
       const last = home ? lastEssential(home.items, itemId) : null;
       if (last) {
         toast.show(lastEssentialText(last));
+        return false;
+      }
+      // 위에 소품을 올린 가구는 소품을 먼저 내려야 넣어 둔다(서버도 같은 규칙)
+      if (home && [...perches(placedIn(home)).values()].some((p) => p.on === itemId)) {
+        toast.show(ON_TOP_TEXT);
         return false;
       }
       const boxes = home ? boxesOf(home.items).filter((b) => b.id !== itemId) : [];

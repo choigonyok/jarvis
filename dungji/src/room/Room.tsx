@@ -8,7 +8,8 @@ import { itemDef } from "../../shared/catalog";
 import type { HomeView, ItemView } from "../../shared/api";
 import { MEAL_TABLES } from "../../shared/essentials";
 import type { CarePinAct } from "../pages/care";
-import { fitsFloor, fitsWall, footprint, hiddenItems, nextTurn, occluded, type Placed } from "../../shared/rules";
+import { carried, fitsFloor, fitsWall, footprint, hiddenItems, nextTurn, occluded, perchAt, perches, topCells, turnedBase, type Perch, type Placed } from "../../shared/rules";
+import { BASES, TOPS, type Rect } from "../../shared/tops";
 import { drawDirt, drawItem, drawItemSplit, drawWall, type DrawCtx } from "./art";
 import { isOn, toggleOf } from "../../shared/toggles";
 import { ActorNode } from "../life/Actor";
@@ -19,8 +20,8 @@ import type { Stage } from "../life/stage";
 import { PeddlerStall, PresentBox } from "./extras";
 import { actorBox, bodyBox, planGhosts, screenBox, screenHull, touches, type Ghost, type Layer, type Paint, type Pt } from "./ghosts";
 import { HOLD_MS, holdSlop } from "./hold";
-import { Flat, FLOOR_FRAME, leftWallFrame, proj, pts, RIGHT_WALL_FRAME, roomBox, shade, tapPoint, TW, unproj, WALL_H } from "./iso";
-import { asTurn, type Turn } from "./model";
+import { Flat, FLOOR_FRAME, leftWallFrame, proj, pts, RIGHT_WALL_FRAME, roomBox, shade, tapPoint, TW, UH, unproj, WALL_H } from "./iso";
+import { asTurn, type Bounds, type Turn } from "./model";
 import type { Phase } from "../lib/time";
 
 export interface MoveTo {
@@ -178,12 +179,43 @@ interface FloorEntry {
   present?: string;
   /** 장수의 수레 */
   peddler?: boolean;
+  /** 가구 위에 올린 소품의 자리(shared/rules.ts 의 perchAt) */
+  perch?: Perch;
 }
 
-/** 물건 그림 하나(바뀐 것이 없으면 다시 만들지 않는다: 사람이 움직일 때 방 전체를 다시 그리지 않게) */
-const FloorArt = memo(function FloorArt({ itemKey, turn, ctx }: { itemKey: string; turn: Turn; ctx: DrawCtx }) {
-  return <>{drawItem(itemKey, ctx, turn)}</>;
+/**
+ * 물건 그림 하나(바뀐 것이 없으면 다시 만들지 않는다: 사람이 움직일 때 방 전체를 다시 그리지 않게).
+ * bare 면 바닥 그림자 없이(가구 위에 올린 소품), covers 는 그 위에 올린 소품들의 받침(가구 모형 좌표, JSON) - 그 아래 작은 장식은 그리지 않는다.
+ */
+const FloorArt = memo(function FloorArt({ itemKey, turn, ctx, bare, covers }: { itemKey: string; turn: Turn; ctx: DrawCtx; bare?: boolean; covers?: string }) {
+  const hide = covers ? hiddenDecor(itemKey, JSON.parse(covers) as Rect[]) : undefined;
+  return <>{drawItem(itemKey, ctx, turn, bare || hide ? { shadow: !bare, hide } : undefined)}</>;
 });
+
+/** 가구 위 소품의 받침(covers)이 덮은 작은 장식(shared/tops.ts 의 loose)을 이루는 도형: 윗면에 놓인 것만 */
+function hiddenDecor(key: string, covers: Rect[]): ((b: Bounds) => boolean) | undefined {
+  const top = TOPS[key];
+  const meets = (a: Rect, b: Rect) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+  const gone = (top?.loose ?? []).filter((r) => covers.some((c) => meets(r, c)));
+  if (!top || !gone.length) return undefined;
+  const z = Math.min(...top.cells.map((c) => c.z));
+  // 두께 없는 면·선([x, y, x, y'])도 사각형 안쪽에 걸치면 그 장식의 일부다
+  return (b) => b[2] >= z - 0.06 && b[5] > z + 0.03 && gone.some((r) => meets(r, [b[0], b[1], b[3], b[4]]));
+}
+
+/** 가구 위 소품의 바닥 그림자: 받침(돌린 것, turnedBase) 둘레를 조금 넓힌 사각형을 윗면 안으로 자른 것(방 좌표, 윗면 높이 z) */
+function PerchShadow({ perch, area }: { perch: Perch; area: Rect }) {
+  const [bw, bd] = [area[2] - area[0], area[3] - area[1]];
+  const pad = 0.06;
+  const r: Rect = [
+    Math.max(perch.at[0] - bw / 2 - pad, perch.rect[0]),
+    Math.max(perch.at[1] - bd / 2 - pad, perch.rect[1]),
+    Math.min(perch.at[0] + bw / 2 + pad, perch.rect[2]),
+    Math.min(perch.at[1] + bd / 2 + pad, perch.rect[3]),
+  ];
+  if (r[2] <= r[0] || r[3] <= r[1]) return null;
+  return <polygon points={pts([[r[0], r[1], perch.z], [r[2], r[1], perch.z], [r[2], r[3], perch.z], [r[0], r[3], perch.z]])} fill="rgba(40,30,20,0.16)" pointerEvents="none" />;
+}
 
 /** 같은 내용이면 같은 그리기 사정(ctx)을 돌려준다: FloorArt 가 다시 그리지 않게 */
 function useCtxCache() {
@@ -209,10 +241,12 @@ function ghostTone(v: { look: { color: string }; pet?: unknown } | null) {
   return { fill: c.base, line: c.shade };
 }
 
-/** 뒤에 있는 것부터 그리는 순서(서로 가리는 순서). */
+/** 뒤에 있는 것부터 그리는 순서(서로 가리는 순서). 가구 위에 올린 소품은 그 가구 다음에. */
 function depthSort(list: FloorEntry[]) {
   const behind = (a: FloorEntry, b: FloorEntry) =>
-    (a.x + a.w <= b.x && !(b.y + b.d <= a.y)) || (a.y + a.d <= b.y && !(b.x + b.w <= a.x));
+    b.perch?.on === a.item.id ||
+    (a.x + a.w <= b.x && !(b.y + b.d <= a.y)) ||
+    (a.y + a.d <= b.y && !(b.x + b.w <= a.x));
   const out: FloorEntry[] = [];
   const state = new Map<FloorEntry, 0 | 1 | 2>();
   const visit = (n: FloorEntry) => {
@@ -259,8 +293,28 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
     () => room.map((i) => ({ id: i.id, key: i.key, x: i.x, y: i.y, turn: i.turn, wall: i.wall })),
     [room],
   );
+  // 끄는 동안의 방: 끄는 물건은 놓을 자리에, 그 위의 소품은 따라간 자리에(shared/rules.ts 의 carried)
+  const shown: Placed[] = useMemo(() => {
+    if (!drag) return placedList;
+    const item = placedList.find((p) => p.id === drag.id);
+    if (!item) return placedList;
+    const along = new Map(carried(placedList, item, drag.to).map((c) => [c.id, c]));
+    return placedList.map((p) => (p.id === drag.id ? { ...p, ...drag.to } : along.has(p.id) ? { ...p, ...along.get(p.id)! } : p));
+  }, [placedList, drag]);
+  // 가구 위에 올린 소품들의 자리
+  const perched = useMemo(() => perches(shown), [shown]);
+  const shownById = useMemo(() => new Map(shown.map((p) => [p.id, p])), [shown]);
+  // 가구마다 그 위 소품들의 받침(그 아래 작은 장식은 그리지 않는다): FloorArt 가 같은 글이면 다시 그리지 않게 JSON 으로
+  const covers = useMemo(() => {
+    const by = new Map<string, Rect[]>();
+    for (const p of perched.values()) by.set(p.on, [...(by.get(p.on) ?? []), p.cover]);
+    return new Map([...by].map(([id, list]) => [id, JSON.stringify(list.map((r) => r.map((v) => Math.round(v * 100) / 100)))]));
+  }, [perched]);
 
-  const position = (i: ItemView): MoveTo => (drag && drag.id === i.id ? drag.to : { x: i.x, y: i.y, turn: i.turn, wall: i.wall });
+  const position = (i: ItemView): MoveTo => {
+    const p = shownById.get(i.id);
+    return p ? { x: p.x, y: p.y, turn: p.turn, wall: p.wall } : { x: i.x, y: i.y, turn: i.turn, wall: i.wall };
+  };
 
   const floorItems: FloorEntry[] = [];
   const unders: FloorEntry[] = [];
@@ -274,7 +328,8 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
     }
     const p = position(i);
     const fp = footprint(def, p.turn);
-    const entry = { item: i, x: p.x, y: p.y, w: fp.w, d: fp.d, turn: p.turn };
+    const perch = perched.get(i.id);
+    const entry: FloorEntry = { item: i, x: p.x, y: p.y, w: fp.w, d: fp.d, turn: p.turn, ...(perch ? { perch } : {}) };
     (def.under ? unders : floorItems).push(entry);
   }
   // 앉거나 누운 사람은 그 물건 그림 사이에, 서 있는 사람은 바닥의 그 자리에. 꾸미는 동안은 비켜 있는다(그리지 않는다).
@@ -313,10 +368,14 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
     return { right: [ur, (sy - 14 * ur + 28 * WALL_H) / 28], left: [ul, (sy + 14 * ul - 14 * size + 28 * WALL_H) / 28] } as const;
   }
 
-  /** 손가락이 물건의 어디를 잡았나: 끄는 동안 그 거리를 지켜 물건이 손가락 밑으로 튀지 않는다. */
+  /**
+   * 손가락이 물건의 어디를 잡았나: 끄는 동안 그 거리를 지켜 물건이 손가락 밑으로 튀지 않는다.
+   * 가구 위의 소품은 그 윗면 높이의 판에서 잰다(판을 옮겨 가도 잡은 곳이 손가락 밑에 남는다).
+   */
   function grabAt(item: ItemView, sx: number, sy: number): number[] {
     if (itemDef(item.key)?.kind === "wall") return [onWalls(sx, sy)[item.wall === "left" ? "left" : "right"][0] - item.x];
-    const [gx, gy] = unproj(sx, sy);
+    const z = perched.get(item.id)?.z ?? 0;
+    const [gx, gy] = unproj(sx, sy + z * UH);
     return [gx - item.x, gy - item.y];
   }
 
@@ -332,11 +391,27 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
       };
       return sx >= 0 ? (pick("right") ?? pick("left")) : (pick("left") ?? pick("right"));
     }
+    // 놓아 보는 물건(trial)은 아직 방에 없으니 그 위에는 진짜 물건을 올리지 않는다
+    const onTrial = (x: number, y: number) =>
+      item.id !== "trial" && perchAt(placedList.filter((p) => p.id !== item.id), item.key, x, y, item.turn)?.on === "trial";
+    const fits = (x: number, y: number) => fitsFloor(placedList, size, def, x, y, item.turn, item.id) && !onTrial(x, y);
+    // 작은 소품: 손가락 아래에 보이는 윗면(그 높이의 판에서 잡은 곳이 그 칸에 드는 윗면 가운데 화면 앞쪽 것)에 올린다
+    if (BASES[item.key]) {
+      let best: { x: number; y: number; depth: number } | null = null;
+      for (const t of topCells(placedList.filter((p) => p.id !== item.id))) {
+        const [tx, ty] = unproj(sx, sy + t.z * UH);
+        const x = Math.round(tx - grab[0]);
+        const y = Math.round(ty - grab[1]);
+        if (x !== t.x || y !== t.y) continue;
+        if (!best || tx + ty > best.depth) best = { x, y, depth: tx + ty };
+      }
+      if (best) return { to: { x: best.x, y: best.y, turn: item.turn, wall: null }, valid: fits(best.x, best.y) };
+    }
     const [gx, gy] = unproj(sx, sy);
     const fp = footprint(def, item.turn);
     const x = clamp(Math.round(gx - grab[0]), 0, GRID - fp.w);
     const y = clamp(Math.round(gy - grab[1]), 0, GRID - fp.d);
-    return { to: { x, y, turn: item.turn, wall: null }, valid: fitsFloor(placedList, size, def, x, y, item.turn, item.id) };
+    return { to: { x, y, turn: item.turn, wall: null }, valid: fits(x, y) };
   }
 
   /** 손가락(또는 마우스)을 누른다. 꾸미기 중이면 바로 잡고, 아니면 길게 누르기를 기다린다. */
@@ -594,7 +669,8 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
         </g>
       );
     }
-    const [tx, ty] = proj(e.x, e.y);
+    // 가구 위에 올린 소품은 그 윗면 높이로 올려 그린다(그림은 바닥에 둘 때와 같다)
+    const [tx, ty] = e.perch ? proj(e.perch.origin[0], e.perch.origin[1], e.perch.z) : proj(e.x, e.y);
     const isSel = editing && selected === e.item.id;
     const def = itemDef(e.item.key);
     const ctx = cached(`${ghost ? "g" : ""}${e.item.id}`, {
@@ -632,11 +708,15 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
       );
     } else {
       if (!ghost) arts.set(e.item.id, [artId(e.item.id)]);
+      const area = e.perch ? (turnedBase(e.item.key, e.turn) ?? undefined) : undefined;
       art = (
-        <g id={ghost ? undefined : artId(e.item.id)} transform={`translate(${tx} ${ty})`}>
-          {!ghost && <HitBox itemKey={e.item.key} />}
-          <FloorArt itemKey={e.item.key} turn={asTurn(e.turn)} ctx={ctx} />
-        </g>
+        <>
+          {e.perch && area && <PerchShadow perch={e.perch} area={area} />}
+          <g id={ghost ? undefined : artId(e.item.id)} transform={`translate(${tx} ${ty})`}>
+            {!ghost && <HitBox itemKey={e.item.key} area={area} />}
+            <FloorArt itemKey={e.item.key} turn={asTurn(e.turn)} ctx={ctx} bare={Boolean(e.perch)} covers={covers.get(e.item.id)} />
+          </g>
+        </>
       );
     }
     return (
@@ -767,7 +847,8 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
     const e = floorItems.find((f) => f.item.id === p.item);
     const def = e && itemDef(e.item.key);
     if (!e || !def) return null;
-    const [x, y] = proj(e.x + e.w / 2, e.y + e.d / 2, Math.max(def.h + 0.55, 1.5));
+    // 가구 위의 소품(레코드 플레이어)은 그 위에
+    const [x, y] = e.perch ? proj(e.perch.at[0], e.perch.at[1], e.perch.z + def.h + 0.55) : proj(e.x + e.w / 2, e.y + e.d / 2, Math.max(def.h + 0.55, 1.5));
     const run = () => onCare?.(p.act, p.item);
     return (
       <g
@@ -810,7 +891,8 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
     const ids = arts.get(e.present ? `present-${e.present}` : e.peddler ? "peddler" : e.item.id) ?? [];
     const sitters = e.present || e.peddler ? undefined : seated.get(e.item.id)?.map((s) => s.id);
     const seq = e.present || e.peddler ? undefined : seqs.get(e.item.id);
-    return { ids, box: screenBox(e.x, e.y, e.w, e.d, h, 10), hull: screenHull(e.x, e.y, e.w, e.d, h), ...(sitters ? { sitters } : {}), ...(seq ? { seq } : {}) };
+    const z = e.perch?.z ?? 0;
+    return { ids, box: screenBox(e.x, e.y, e.w, e.d, h, 10, z), hull: screenHull(e.x, e.y, e.w, e.d, h, z), ...(sitters ? { sitters } : {}), ...(seq ? { seq } : {}) };
   };
   const ghostsAfter: Ghost[][] =
     stage && !editing
@@ -957,7 +1039,7 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
       {/* 고른 물건의 자리: 이 자리를 눌러도 그 물건을 잡는다(러그는 이 자리에 덮인다) */}
       {editing &&
         [...floorItems, ...unders]
-          .filter((e) => e.item.id === selected)
+          .filter((e) => e.item.id === selected && !e.perch)
           .map((e) => (
             <g key="sel" data-grab="" onPointerDown={(ev) => onItemDown(ev, e.item)} style={drag && !drag.valid ? { fill: "color-mix(in oklab, var(--reject) 35%, transparent)", stroke: "var(--reject)" } : { fill: "color-mix(in oklab, var(--foreground) 22%, transparent)", stroke: "var(--foreground)" }}>
               <Flat x={e.x} y={e.y} w={e.w} d={e.d} fill="inherit" stroke="inherit" />
@@ -1075,7 +1157,7 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
         .filter((e) => hidden.has(e.item.id))
         .map((e) => {
           const def = itemDef(e.item.key)!;
-          const [hx, hy] = proj(e.x + e.w / 2, e.y + e.d / 2, Math.max(def.h, 0.6) + 0.35);
+          const [hx, hy] = e.perch ? proj(e.perch.at[0], e.perch.at[1], e.perch.z + Math.max(def.h, 0.6) + 0.35) : proj(e.x + e.w / 2, e.y + e.d / 2, Math.max(def.h, 0.6) + 0.35);
           return (
             <g
               key={`hidden-${e.item.id}`}
@@ -1121,8 +1203,13 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
           .filter((e) => e.item.id === selected)
           .map((e) => (
             <g key="sel-top" pointerEvents="none" style={{ stroke: drag && !drag.valid ? "var(--reject)" : "var(--foreground)" }}>
+              {/* 가구 위의 소품은 그 칸의 윗면에 */}
               <polygon
-                points={pts([[e.x, e.y, 0], [e.x + e.w, e.y, 0], [e.x + e.w, e.y + e.d, 0], [e.x, e.y + e.d, 0]])}
+                points={
+                  e.perch
+                    ? pts([[e.perch.rect[0], e.perch.rect[1], e.perch.z], [e.perch.rect[2], e.perch.rect[1], e.perch.z], [e.perch.rect[2], e.perch.rect[3], e.perch.z], [e.perch.rect[0], e.perch.rect[3], e.perch.z]])
+                    : pts([[e.x, e.y, 0], [e.x + e.w, e.y, 0], [e.x + e.w, e.y + e.d, 0], [e.x, e.y + e.d, 0]])
+                }
                 fill="none"
                 strokeWidth={1.6}
                 strokeDasharray="5 4"
@@ -1178,8 +1265,9 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
               const u = i.x + def.w / 2;
               at = i.wall === "left" ? proj(0, GRID - u, WALL_H - 1.2) : proj(u, 0, WALL_H - 1.2);
             } else {
+              const perch = perched.get(i.id);
               const { w, d } = footprint(def, i.turn);
-              at = proj(i.x + w / 2, i.y + d / 2, def.h * 0.8);
+              at = perch ? proj(perch.at[0], perch.at[1], perch.z + def.h * 0.8) : proj(i.x + w / 2, i.y + d / 2, def.h * 0.8);
             }
             const r = def.kind === "wall" ? 64 : 40 + 30 * Math.min(def.h, 1.8);
             return <circle key={`glow-${i.id}`} cx={at[0]} cy={at[1]} r={r} fill={`url(#glow-${uid})`} style={{ mixBlendMode: "screen" }} />;
@@ -1319,12 +1407,13 @@ const GhostGate = memo(function GhostGate({ stage, id, hull, children }: { stage
   return useSyncExternalStore(sub, get) ? <g>{children}</g> : null;
 });
 
-function HitBox({ itemKey }: { itemKey: string }) {
+function HitBox({ itemKey, area }: { itemKey: string; area?: Rect }) {
   const def = itemDef(itemKey);
   if (!def || def.kind === "wall" || def.under || def.w * def.d !== 1) return null;
   const h = Math.max(def.h, 0.6);
-  const { w, d } = def;
-  return <polygon points={pts([[0, 0, h], [w, 0, h], [w, 0, 0], [w, d, 0], [0, d, 0], [0, d, h]])} fill="transparent" />;
+  // 가구 위의 소품은 받침만큼만(칸 전체면 가구 윗면을 덮어 가구를 누르기 어렵다)
+  const [x0, y0, x1, y1] = area ?? [0, 0, def.w, def.d];
+  return <polygon points={pts([[x0, y0, h], [x1, y0, h], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0], [x0, y1, h]])} fill="transparent" />;
 }
 
 function Cobweb() {

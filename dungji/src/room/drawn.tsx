@@ -61,6 +61,8 @@ export interface DrawnArt {
 const ART: Record<string, DrawnArt> = { bed_wood: bedWood, bookshelf_low: bookshelfLow, chair_wood: chairWood, desk };
 
 export const isDrawn = (key: string) => key in ART;
+/** 손으로 그린 가구의 그림 자료(가구 윗면을 잴 때 - src/room/tops-measure.ts) */
+export const drawnArtOf = (key: string): DrawnArt | undefined => ART[key];
 
 /** 돌림마다: 쓰는 그림(앞·뒤), 좌우 뒤집기, 그림의 바닥 위 꼭짓점이 오는 화면 점(물건 원점 기준) */
 function frame(key: string, turn: Turn) {

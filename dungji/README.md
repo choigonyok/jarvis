@@ -123,7 +123,7 @@ npm run dev                   # 화면만 고칠 때: http://localhost:5180 (API
 #   NAVER_CALLBACK=http://localhost:8795/api/auth/naver/callback, NAVER_TEST_ORIGIN=http://localhost:8796,
 #   GOOGLE_CLIENT_ID=local-google-id, GOOGLE_CLIENT_SECRET=local-google-secret,
 #   GOOGLE_CALLBACK=http://localhost:8795/api/auth/google/callback, GOOGLE_TEST_ORIGIN=http://localhost:8796 (현관 단추와 네이버·Google 시험)
-npm test                                   # 규칙 단위 시험
+npm test                                   # 규칙 단위 시험(가구 윗면 자료 shared/tops-data.ts 가 그림과 같은지도 - 가구·소품 그림을 고치면 npx vitest run tests/tops.test.ts -u 로 다시 잰다)
 npm run check                              # 타입
 # 아래는 wrangler dev 를 --persist-to .wrangler-test 로 띄운 뒤
 node --experimental-sqlite e2e/api.mjs     # API 114가지(jarvis 입장권, 아이디·비밀번호를 정하는 길이 없는지, 처음 방의 필수 가구 포함)
@@ -133,6 +133,7 @@ node --experimental-sqlite e2e/flow.mjs    # 화면 조작 102가지(냉장고 �
 node --experimental-sqlite e2e/hold.mjs    # 꾹 눌러 꾸미기(ⓘ 안내 시트 열기·Esc·초점 돌아오기·지금 꾸미기, 마우스·손가락으로 빈 바닥·사람 위 꾹, 톡·쓸기·두 손가락은 아니다) 35가지. [주소] [persist] [chromium|webkit] [촬영 폴더]
 node --experimental-sqlite e2e/camera.mjs  # 카메라 고정·자유(가운데·걸어도 따라감·손으로 안 넘어감·다시 열어도 이어짐·꾸미기 중엔 쉼·100%에서 켜면 200%), 이름표 폭, 꾸미기 ⓘ 설명, 고정이어도 넘김 칸은 overflow auto·손가락·휠·키는 막고 꾹 누르기는 그대로 58가지(webkit 54). [주소] [persist] [chromium|webkit] [촬영 폴더]
 node --experimental-sqlite e2e/seats.mjs   # 자리별 누르기·겹치지 않기 19가지(두 사람 창: 소파·침대의 왼쪽·오른쪽 자리, 상대가 앉은·누운 자리와 선 칸은 알리고 그대로, 더 보기에 방 저장 없음). [주소] [persist] [chromium|webkit] [촬영 폴더]
+node --experimental-sqlite e2e/ontop.mjs   # 가구 위 소품 29가지(책상 칸에 올리기·한 칸에 하나·소품만, 책상을 옮기고 돌리면 따라감, 위에 소품이 있으면 넣어 두기 막힘, 꾸미기에서 책상 윗면으로 끌기·윗면 높이에 그리기·책상을 끌면 따라감, 협탁·TV 장·낮은 책장). [주소] [persist] [chromium|webkit] [촬영 폴더]
 node --experimental-sqlite e2e/ghost.mjs   # 물건 뒤의 실루엣 13가지(앞에 옮겨 온 조리대·냉장고가 가리면 그 모양 안에만, 치우면 사라짐, 읽기·누르기 밖, 둘이 옷장 뒤에서 겹치면 뒤 사람 실루엣에서 앞 사람 몸을 뺌, 누운 상대 너머). [주소] [persist] [chromium|webkit] [촬영 폴더]
 node --experimental-sqlite e2e/zoom.mjs    # 방 크게·작게 보기(처음 200%, 100~400%, 두 손가락·ctrl+휠·마우스 끌기, 꾸미기 중 가장자리 넘기기) 다섯 크기. 셋째 인자에 폴더를 주면 촬영, 넷째에 webkit
 node --experimental-sqlite e2e/ui.mjs      # 폰·패드·컴퓨터, 낮·밤, 밝은·어두운 화면 촬영 → e2e/shots

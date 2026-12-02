@@ -111,6 +111,7 @@ export function GuideSheet({ home, onDecorate, onClose }: { home: HomeView; onDe
           </h3>
         </div>
         <p className="mt-2 text-ui text-dim">방 안 아무 곳이나 꾹 누르고 있으면 고리가 차오르고, 다 차면 꾸미기가 열려요. 물건을 꾹 누르면 그 물건을 들어 올려 바로 옮겨요.</p>
+        <p className="mt-2 text-ui text-dim">초·무드등 같은 작은 소품은 책상·탁자·책장 위로 끌면 그 위에 올라가요. 가구를 옮기면 위의 소품도 같이 가요.</p>
         <button type="button" className="btn btn-approve mt-3 h-11 w-full text-ui" onClick={onDecorate}>
           지금 꾸미기
         </button>

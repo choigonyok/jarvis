@@ -20,7 +20,7 @@ import { WALLS as MORE_WALLS } from "./items/walls";
 import { BUILDS as SEASONAL, WALLS as SEASONAL_WALLS } from "./items/seasonal";
 import { C, legs, type Build, type DrawCtx } from "./kit";
 import { halo, led, lunchbox, notes, steam } from "./items/fx";
-import { Art, paint, paintSplit, type Bounds, type Turn } from "./model";
+import { Art, paint, paintSplit, type Bounds, type PaintOpts, type Turn } from "./model";
 
 export { C, type DrawCtx };
 
@@ -663,12 +663,15 @@ export function buildArt(key: string, ctx: DrawCtx): Art | null {
   return art;
 }
 
-/** 바닥 물건 하나를 turn 방향으로 돌려 그린다. 원점은 돌린 넓이의 안쪽 모서리. 손으로 그린 가구는 그 그림(src/room/drawn.tsx). */
-export function drawItem(key: string, ctx: DrawCtx, turn: Turn = 0): ReactNode {
+/**
+ * 바닥 물건 하나를 turn 방향으로 돌려 그린다. 원점은 돌린 넓이의 안쪽 모서리. 손으로 그린 가구는 그 그림(src/room/drawn.tsx).
+ * opts 로 바닥 그림자나 가구 위 소품이 덮은 작은 장식을 뺀다(src/room/model.tsx 의 PaintOpts).
+ */
+export function drawItem(key: string, ctx: DrawCtx, turn: Turn = 0, opts?: PaintOpts): ReactNode {
   const drawn = drawnItem(key, turn);
   if (drawn) return drawn;
   const art = buildArt(key, ctx);
-  return art ? paint(art, turn) : <Box w={1} d={1} h={0.5} c={C.slate} />;
+  return art ? paint(art, turn, opts) : <Box w={1} d={1} h={0.5} c={C.slate} />;
 }
 
 /**
