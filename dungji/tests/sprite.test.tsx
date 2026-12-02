@@ -131,10 +131,23 @@ describe("손으로 그린 사람: 누운 그림과 모자", () => {
     expect(skew("leg_l", quarter)).toBeGreaterThan(0.3);
     expect(skew("leg_r", quarter)).toBeLessThan(-0.3);
     expect(turn("arm_r", quarter)).toBeLessThan(-10);
-    // 먼 팔(앞모습의 왼팔)도 가까운 팔만큼 반대로: 몸에 가린 곳까지 통째로 그려져 있다
+    // 먼 팔(앞모습의 왼팔)은 가까운 팔과 반대로: 몸 뒤로(시계 방향, 아래 끝이 몸 쪽으로) 갈 때는 가까운 팔만큼, 몸 밖으로 나갈 때는 0.3배
+    // (그려진 먼 팔은 몸에 가린 쪽이 평평해 많이 나가면 끝이 뾰족한 가시처럼 보인다)
     expect(turn("arm_l", quarter)).toBeGreaterThan(0);
     expect(turn("arm_l", 3 * quarter)).toBeLessThan(0);
-    for (const t of [quarter, 3 * quarter]) expect(Math.abs(turn("arm_l", t))).toBeCloseTo(Math.abs(turn("arm_r", t)));
+    expect(Math.abs(turn("arm_l", quarter))).toBeCloseTo(Math.abs(turn("arm_r", quarter)));
+    expect(Math.abs(turn("arm_l", 3 * quarter))).toBeCloseTo(Math.abs(turn("arm_r", 3 * quarter)) * 0.3);
+    // 뒷모습의 먼 팔(오른팔)도 몸 밖으로는 0.3배
+    {
+      const nw = metaOf("bear").ne.walk;
+      const far = nw.findIndex((w) => w.limb === "arm_r");
+      const near = nw.findIndex((w) => w.limb === "arm_l");
+      const bt = (i: number, t: number) => Number(limbMove(nw, i, t, true)!.match(/^rotate\(([-0-9.]+) /)![1]);
+      const out = [quarter, 3 * quarter].find((t) => bt(far, t) < 0)!;
+      const inn = [quarter, 3 * quarter].find((t) => bt(far, t) > 0)!;
+      expect(Math.abs(bt(far, out))).toBeCloseTo(Math.abs(bt(near, out)) * 0.3);
+      expect(Math.abs(bt(far, inn))).toBeCloseTo(Math.abs(bt(near, inn)));
+    }
     // 앞으로 가는 동안(뒤에서 앞으로) 든다: 왼다리는 t 0 에서 앞으로 가는 중, 오른다리는 땅에
     expect(lift("leg_l", 0)).toBeGreaterThan(10);
     expect(lift("leg_r", 0)).toBeCloseTo(0);

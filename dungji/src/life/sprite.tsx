@@ -295,11 +295,17 @@ const STEP_LIFT = 14;
  */
 const ARM_SWING_BACK = 10;
 /**
+ * 먼 팔(hide 가 있는 층)이 몸 밖으로(앞으로) 나가는 쪽은 이만큼만 돈다: 그려진 먼 팔은 몸·머리에 가린 쪽이 평평한 반달이라 많이 돌리면
+ * 평평한 쪽이 드러나 끝이 뾰족한 가시처럼 보인다. 몸 뒤로 가는 쪽은 가까운 팔만큼.
+ */
+const FAR_OUT = 0.3;
+/**
  * 걷는 동안 팔·다리 한 층의 움직임(그림 px 의 SVG transform): 팔은 어깨(몸에 붙은 점)를 축으로 앞뒤로 돌리고, 다리는 그 점의
  * 높이를 축으로 앞뒤로 기울인다(skewX - 돌리면 짧고 넓은 발의 윗가장자리가 몸에서 떨어져 틈이 보인다, 팔을 기울이면 늘어나 보인다).
  * 앞은 보는 쪽(앞모습 그림은 오른쪽, 뒷모습 그림은 왼쪽 - 화면이 방향에 맞춰 그림째 뒤집는다).
  * 왼다리와 오른팔이 함께, 오른다리와 왼팔이 함께 나가고, 앞으로 내딛는 동안 다리를 든다.
- * 뒷모습처럼 다리가 하나면 그 다리가 가까운 다리. 먼 팔·먼 다리도 가까운 쪽만큼 흔든다(몸에 가린 곳까지 통째로 그려져 있다).
+ * 뒷모습처럼 다리가 하나면 그 다리가 가까운 다리. 먼 팔·먼 다리도 가까운 쪽만큼 흔든다(몸에 가린 곳까지 통째로 그려져 있다) - 다만 먼 팔이
+ * 몸 밖(앞)으로 나가는 쪽은 FAR_OUT 만큼만.
  * back 은 뒷모습 그림: 11시를 보는 그림이라 앞이 그림의 왼쪽이고, 팔을 덜 돌린다(ARM_SWING_BACK).
  */
 export function limbMove(layers: WalkLayer[], i: number, t: number, back = false): string | null {
@@ -309,7 +315,12 @@ export function limbMove(layers: WalkLayer[], i: number, t: number, back = false
   const ph = (t / 1000) * Math.PI * 2 * WALK_HZ;
   const sign = (l.limb.endsWith("_l") ? 1 : -1) * (leg ? 1 : -1);
   const deg = Math.sin(ph) * sign * (leg ? LEG_SWING : back ? ARM_SWING_BACK : ARM_SWING) * (back ? -1 : 1);
-  if (!leg) return `rotate(${(-deg).toFixed(2)} ${l.pivot[0]} ${l.pivot[1]})`;
+  if (!leg) {
+    let turn = -deg;
+    // 먼 팔이 몸 밖으로: 어깨가 몸 가운데의 오른쪽이면 반시계(음수)가 밖
+    if (l.hide && (l.pivot[0] > l.hide.at[0] + l.hide.w / 2 ? turn < 0 : turn > 0)) turn *= FAR_OUT;
+    return `rotate(${(turn === 0 ? 0 : turn).toFixed(2)} ${l.pivot[0]} ${l.pivot[1]})`;
+  }
   const lift = Math.max(0, Math.cos(ph) * sign) * STEP_LIFT;
   const k = Math.tan((deg * Math.PI) / 180);
   // x' = x + k·(y − 축 높이), y' = y − 든 높이
