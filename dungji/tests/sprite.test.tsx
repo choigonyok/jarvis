@@ -8,10 +8,11 @@ import { STARTER } from "../shared/catalog";
 import type { Placed } from "../shared/rules";
 import { buildWorld } from "../src/life/spots";
 import { awayFromViewer, Stage } from "../src/life/stage";
-import { BACK_WEAR, dirOf, LIE_TILT, limbMove, SpriteCharacter } from "../src/life/sprite";
+import { BACK_WEAR, dirOf, LIE_TILT, limbMove, lineColor, SpriteCharacter } from "../src/life/sprite";
 
 type Pt = [number, number];
-type WalkLayer = { at: Pt; w: number; h: number; limb?: string; pivot?: Pt; head?: boolean; hide?: { at: Pt; w: number; h: number } };
+type Box = { at: Pt; w: number; h: number };
+type WalkLayer = Box & { limb?: string; pivot?: Pt; head?: boolean; hide?: Box; edge?: Box };
 type CharMeta = {
   se: { w: number; h: number; feet: Pt; anchor: Pt; walk: WalkLayer[] };
   ne: { w: number; h: number; feet: Pt; anchor: Pt; walk: WalkLayer[] };
@@ -113,7 +114,7 @@ describe("손으로 그린 사람: 누운 그림과 모자", () => {
         const at = m.walk.map((_, i) => stride.indexOf(`/${dir}-w${i}-`));
         expect([...at].sort((a, b) => a - b)).toEqual(at);
         // 팔·다리만 움직이고, 두 발이 몸 밑을 지날 때(t 0)보다 발을 벌린 때 낮다
-        const moved = (stride.match(/<g transform="(matrix\(1 |rotate\()/g) ?? []).length;
+        const moved = (stride.match(/<g transform="(matrix\(1 |rotate\()[^"]*"><image/g) ?? []).length;
         expect(moved, `${c} ${dir}`).toBe(m.walk.filter((w) => w.limb).length);
         expect(placeOf(stride)![1], `${c} ${dir}`).toBeGreaterThan(placeOf(mid)![1]);
       }
@@ -220,8 +221,25 @@ describe("손으로 그린 사람: 누운 그림과 모자", () => {
         expect(image(mask![2], `/chars/${c}/${dir}-w${i}-hide.png`), `${c} ${dir}`).toEqual({ x: hide.at[0], y: hide.at[1], w: hide.w, h: hide.h });
         // 그 안의 층이 먼 팔
         expect(svg.slice(svg.indexOf(`url(#${mask![1]})`)).match(/-w(\d+)-color_palesky/)![1]).toBe(String(i));
-        expect((svg.match(/<mask /g) ?? []).length, `${c} ${dir}`).toBe(1);
+        // 선이 없는 칠 가장자리의 선: edge 그림 모양으로 선 색을 칠한 판을 팔과 함께 돌리고, 몸 자리 전부(body 그림)를 가린다
+        const edge = m.walk[i].edge!;
+        expect(existsSync(`public/chars/${c}/${dir}-w${i}-body.png`), `${c} ${dir}`).toBe(true);
+        expect(existsSync(`public/chars/${c}/${dir}-w${i}-edge.png`), `${c} ${dir}`).toBe(true);
+        const body = svg.match(new RegExp(`<mask id="${mask![1]}-body"[^>]*>(.*?)</mask>`));
+        expect(image(body![1], `/chars/${c}/${dir}-w${i}-body.png`), `${c} ${dir}`).toEqual({ x: hide.at[0], y: hide.at[1], w: hide.w, h: hide.h });
+        const shape = svg.match(new RegExp(`<mask id="${mask![1]}-edge"[^>]*>(.*?)</mask>`));
+        expect(image(shape![1], `/chars/${c}/${dir}-w${i}-edge.png`), `${c} ${dir}`).toEqual({ x: edge.at[0], y: edge.at[1], w: edge.w, h: edge.h });
+        const lined = svg.match(new RegExp(`<g mask="url\\(#${mask![1]}-body\\)"><g transform="(rotate\\([^"]+)"><rect x="${edge.at[0]}" y="${edge.at[1]}" width="${edge.w}" height="${edge.h}" fill="([^"]+)" mask="url\\(#${mask![1]}-edge\\)"`));
+        expect(lined, `${c} ${dir}`).not.toBeNull();
+        expect(lined![1]).toBe(limbMove(m.walk, i, 131, dir === "ne"));
+        expect(lined![2]).toBe(lineColor("color_palesky"));
+        expect((svg.match(/<mask /g) ?? []).length, `${c} ${dir}`).toBe(3);
       }
+    // 선 색은 몸 색의 0.8배, 옷을 입으면 옷 색의 0.8배
+    expect(lineColor("color_cream")).toBe("rgb(194,184,166)");
+    const dressed = markup({ ...view("cat", "walk", 0), t: 131, outfit: "outfit_pj_stripe" });
+    expect(dressed).toContain(`fill="${lineColor("outfit_pj_stripe")}"`);
+    expect(lineColor("outfit_pj_stripe")).toBe("rgb(166,182,196)");
     // 서 있으면 층을 나누지 않아 마스크도 없다
     expect(markup({ ...view("cat", "stand", 0), t: 131 })).not.toContain("<mask");
   });

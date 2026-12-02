@@ -18,8 +18,12 @@ type Limb = "arm_l" | "arm_r" | "leg_l" | "leg_r";
  * 걷는 그림의 한 층(scripts/char-sprites.mjs 가 PSD 의 부위를 아래에서 위로 묶은 것): 서 있는 그림 안의 자리(at, 왼쪽 위)·크기,
  * 팔·다리면 어느 것(캐릭터의 왼쪽 l·오른쪽 r)과 몸에 붙은 점(pivot), 머리만 있는 층이면 head(옷 덧그림이 없다).
  */
-/** 걷는 그림의 층 한 장: 서 있는 그림 안의 자리·크기, 흔드는 팔·다리면 그 부위와 축, 머리만 있는 층, 먼 팔이면 가려질 몸 자리(hide 그림의 자리·크기) */
-type WalkLayer = { at: Pt; w: number; h: number; limb?: Limb; pivot?: Pt; head?: boolean; hide?: { at: Pt; w: number; h: number } };
+/**
+ * 걷는 그림의 층 한 장: 서 있는 그림 안의 자리·크기, 흔드는 팔·다리면 그 부위와 축, 머리만 있는 층. 먼 팔이면 몸 자리 그림(hide·body)과
+ * 선이 없는 칠 가장자리에 두른 선 그림(edge)의 자리·크기.
+ */
+type Box = { at: Pt; w: number; h: number };
+type WalkLayer = Box & { limb?: Limb; pivot?: Pt; head?: boolean; hide?: Box; edge?: Box };
 type Meta = { w: number; h: number; feet: Pt; anchor: Pt; walk: WalkLayer[] };
 type LieMeta = { w: number; h: number; head: Pt; headR: number; anchor: Pt };
 type Part = { w: number; h: number; anchor: Pt };
@@ -39,7 +43,7 @@ const META: Record<string, { se: Meta; ne: Meta; lie: { face: LieMeta; back: Lie
         { at: [360, 722], w: 112, h: 111, limb: "leg_l", pivot: [420, 745] },
         { at: [69, 563], w: 426, h: 305 },
         { at: [120, 801], w: 190, h: 105, limb: "leg_r", pivot: [210, 834] },
-        { at: [459, 520], w: 75, h: 126, limb: "arm_l", pivot: [491, 528], hide: { at: [69, 563], w: 426, h: 305 } },
+        { at: [459, 520], w: 75, h: 126, limb: "arm_l", pivot: [491, 528], hide: { at: [69, 563], w: 426, h: 305 }, edge: { at: [454, 526], w: 30, h: 120 } },
         { at: [51, 636], w: 139, h: 176, limb: "arm_r", pivot: [125, 644] },
         { at: [2, 2], w: 566, h: 664, head: true },
       ],
@@ -53,7 +57,7 @@ const META: Record<string, { se: Meta; ne: Meta; lie: { face: LieMeta; back: Lie
         { at: [69, 558], w: 427, h: 316 },
         { at: [95, 795], w: 173, h: 106, limb: "leg_l", pivot: [172, 818] },
         { at: [377, 664], w: 117, h: 168 },
-        { at: [432, 485], w: 84, h: 147, limb: "arm_r", pivot: [473, 496], hide: { at: [69, 558], w: 427, h: 316 } },
+        { at: [432, 485], w: 84, h: 147, limb: "arm_r", pivot: [473, 496], hide: { at: [69, 558], w: 427, h: 316 }, edge: { at: [431, 494], w: 52, h: 140 } },
         { at: [32, 626], w: 149, h: 185, limb: "arm_l", pivot: [112, 635] },
         { at: [2, 2], w: 561, h: 660, head: true },
       ],
@@ -71,7 +75,7 @@ const META: Record<string, { se: Meta; ne: Meta; lie: { face: LieMeta; back: Lie
         { at: [360, 667], w: 112, h: 111, limb: "leg_l", pivot: [420, 690] },
         { at: [69, 508], w: 426, h: 305 },
         { at: [120, 746], w: 190, h: 105, limb: "leg_r", pivot: [210, 779] },
-        { at: [459, 465], w: 75, h: 126, limb: "arm_l", pivot: [491, 473], hide: { at: [69, 508], w: 426, h: 305 } },
+        { at: [459, 465], w: 75, h: 126, limb: "arm_l", pivot: [491, 473], hide: { at: [69, 508], w: 426, h: 305 }, edge: { at: [454, 471], w: 30, h: 120 } },
         { at: [51, 581], w: 139, h: 176, limb: "arm_r", pivot: [125, 589] },
         { at: [2, 2], w: 566, h: 609, head: true },
       ],
@@ -85,7 +89,7 @@ const META: Record<string, { se: Meta; ne: Meta; lie: { face: LieMeta; back: Lie
         { at: [69, 501], w: 427, h: 316 },
         { at: [95, 738], w: 173, h: 106, limb: "leg_l", pivot: [172, 761] },
         { at: [372, 694], w: 87, h: 92 },
-        { at: [432, 428], w: 84, h: 147, limb: "arm_r", pivot: [473, 439], hide: { at: [69, 501], w: 427, h: 316 } },
+        { at: [432, 428], w: 84, h: 147, limb: "arm_r", pivot: [473, 439], hide: { at: [69, 501], w: 427, h: 316 }, edge: { at: [431, 437], w: 52, h: 140 } },
         { at: [32, 569], w: 149, h: 185, limb: "arm_l", pivot: [112, 578] },
         { at: [2, 2], w: 561, h: 603, head: true },
       ],
@@ -103,7 +107,7 @@ const META: Record<string, { se: Meta; ne: Meta; lie: { face: LieMeta; back: Lie
         { at: [360, 795], w: 112, h: 111, limb: "leg_l", pivot: [420, 818] },
         { at: [69, 636], w: 426, h: 305 },
         { at: [120, 874], w: 190, h: 105, limb: "leg_r", pivot: [210, 907] },
-        { at: [459, 593], w: 75, h: 126, limb: "arm_l", pivot: [491, 601], hide: { at: [69, 636], w: 426, h: 305 } },
+        { at: [459, 593], w: 75, h: 126, limb: "arm_l", pivot: [491, 601], hide: { at: [69, 636], w: 426, h: 305 }, edge: { at: [454, 599], w: 30, h: 120 } },
         { at: [51, 709], w: 139, h: 176, limb: "arm_r", pivot: [125, 717] },
         { at: [2, 2], w: 566, h: 737, head: true },
       ],
@@ -117,7 +121,7 @@ const META: Record<string, { se: Meta; ne: Meta; lie: { face: LieMeta; back: Lie
         { at: [69, 638], w: 427, h: 316 },
         { at: [95, 875], w: 173, h: 106, limb: "leg_l", pivot: [172, 898] },
         { at: [372, 831], w: 87, h: 92 },
-        { at: [432, 565], w: 84, h: 147, limb: "arm_r", pivot: [473, 576], hide: { at: [69, 638], w: 427, h: 316 } },
+        { at: [432, 565], w: 84, h: 147, limb: "arm_r", pivot: [473, 576], hide: { at: [69, 638], w: 427, h: 316 }, edge: { at: [431, 574], w: 52, h: 140 } },
         { at: [32, 706], w: 149, h: 185, limb: "arm_l", pivot: [112, 715] },
         { at: [2, 2], w: 561, h: 740, head: true },
       ],
@@ -221,6 +225,12 @@ export function preloadSprites(looks: Pick<Look, "char" | "color" | "outfits" | 
     const dir = charDir(l.char);
     urls.push(charArt(dir, "se-eyes-open"), charArt(dir, "se-eyes-closed"));
     const m = metaOf(l.char);
+    // 먼 팔의 몸 자리·가장자리 선 그림(색과 상관없이 한 장씩)
+    for (const v of ["se", "ne"] as const)
+      m[v].walk.forEach((w, i) => {
+        if (w.hide) urls.push(charArt(dir, `${v}-w${i}-hide`), charArt(dir, `${v}-w${i}-body`));
+        if (w.edge) urls.push(charArt(dir, `${v}-w${i}-edge`));
+      });
     /** 서 있는 그림과 걷는 그림의 층(옷이면 머리만 있는 층은 없다) */
     const stand = (key: string, outfit: boolean) => {
       for (const v of ["se", "ne"] as const) {
@@ -335,20 +345,45 @@ function earsImage(hat: string | null | undefined, ears: Part | undefined, dirPa
   return <image href={charArt(dirPath, `ears-se-${color}`)} x={at[0] - ears.anchor[0]} y={at[1] - ears.anchor[1]} width={ears.w} height={ears.h} />;
 }
 
+/** 캐릭터 그림의 선 색: 몸(옷) 색을 0.8배(scripts/char-sprites.mjs 의 LINE 0.2 와 같다) */
+export function lineColor(key: string) {
+  const base = (OUTFIT_FILLS[key] ?? COLORS[key] ?? COLORS.color_cream).base;
+  const rgb = [1, 3, 5].map((k) => Math.round(parseInt(base.slice(k, k + 2), 16) * 0.8));
+  return `rgb(${rgb.join(",")})`;
+}
+
 /**
  * 몸 너머의 팔: 몸 위 레이어로 그려져 있어 흔들려 몸 안쪽으로 들어가면 몸 앞을 지나는 것처럼 보인다 - 가려질 몸 자리(hide 그림, 서 있을 때
- * 팔이 덮지 않던 몸의 칠·선)를 가린 채 그려 그곳에선 몸 뒤로 간다. 마스크는 팔과 함께 돌지 않는다(몸 그림의 좌표).
+ * 팔이 덮지 않던 몸의 칠·선)를 가린 채 그려 그곳에선 몸 뒤로 간다. 칠만 있고 선이 없는 가장자리(몸·머리에 가린 쪽)에는 그린 선과 같은
+ * 색·굵기의 선(edge 그림 모양으로 칠한 판)을 팔과 함께 돌려 두르되, 몸 자리 전부(body 그림)를 가려 몸 밖으로 나온 곳에서만 보인다
+ * (서 있을 때 모습은 그린 그대로). 몸 자리 마스크는 팔과 함께 돌지 않는다(몸 그림의 좌표).
  */
-function BehindBody({ href, hide, size, children }: { href: string; hide: NonNullable<WalkLayer["hide"]>; size: readonly [number, number]; children: ReactNode }) {
+function BehindBody({ base, w, move, size, line, children }: { base: (name: string) => string; w: WalkLayer; move: string | null; size: readonly [number, number]; line: string; children: ReactNode }) {
   const id = `behind-${useId().replace(/[^\w-]/g, "")}`;
-  const [w, h] = size;
+  const [sw, sh] = size;
+  const all = { x: -sw, y: -sh, width: 3 * sw, height: 3 * sh };
+  const turn = (node: ReactNode) => (move ? <g transform={move}>{node}</g> : node);
+  const hide = w.hide!;
+  const edge = w.edge;
   return (
     <>
-      <mask id={id} maskUnits="userSpaceOnUse" x={-w} y={-h} width={3 * w} height={3 * h}>
-        <rect x={-w} y={-h} width={3 * w} height={3 * h} fill="#fff" />
-        <image href={href} x={hide.at[0]} y={hide.at[1]} width={hide.w} height={hide.h} />
+      <mask id={id} maskUnits="userSpaceOnUse" {...all}>
+        <rect {...all} fill="#fff" />
+        <image href={base("hide")} x={hide.at[0]} y={hide.at[1]} width={hide.w} height={hide.h} />
       </mask>
-      <g mask={`url(#${id})`}>{children}</g>
+      <g mask={`url(#${id})`}>{turn(children)}</g>
+      {edge && (
+        <>
+          <mask id={`${id}-body`} maskUnits="userSpaceOnUse" {...all}>
+            <rect {...all} fill="#fff" />
+            <image href={base("body")} x={hide.at[0]} y={hide.at[1]} width={hide.w} height={hide.h} />
+          </mask>
+          <mask id={`${id}-edge`} maskUnits="userSpaceOnUse" x={edge.at[0]} y={edge.at[1]} width={edge.w} height={edge.h}>
+            <image href={base("edge")} x={edge.at[0]} y={edge.at[1]} width={edge.w} height={edge.h} />
+          </mask>
+          <g mask={`url(#${id}-body)`}>{turn(<rect x={edge.at[0]} y={edge.at[1]} width={edge.w} height={edge.h} fill={line} mask={`url(#${id}-edge)`} />)}</g>
+        </>
+      )}
     </>
   );
 }
@@ -420,14 +455,13 @@ export function SpriteCharacter({ v, part }: { v: CharView; part?: CharPart }) {
                     const key = outfit && !w.head ? outfit : color;
                     const layer = <image href={charArt(dirPath, `${img}-w${i}-${key}`)} x={w.at[0]} y={w.at[1]} width={w.w} height={w.h} />;
                     const move = limbMove(m.walk, i, t, !front);
-                    const moved = move ? <g transform={move}>{layer}</g> : layer;
-                    return w.hide ? (
-                      <BehindBody key={i} href={charArt(dirPath, `${img}-w${i}-hide`)} hide={w.hide} size={[m.w, m.h]}>
-                        {moved}
-                      </BehindBody>
-                    ) : (
-                      <Fragment key={i}>{moved}</Fragment>
-                    );
+                    if (w.hide)
+                      return (
+                        <BehindBody key={i} base={(name) => charArt(dirPath, `${img}-w${i}-${name}`)} w={w} move={move} size={[m.w, m.h]} line={lineColor(key)}>
+                          {layer}
+                        </BehindBody>
+                      );
+                    return <Fragment key={i}>{move ? <g transform={move}>{layer}</g> : layer}</Fragment>;
                   })
                 ) : (
                   <>

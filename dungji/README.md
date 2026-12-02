@@ -165,7 +165,9 @@ node --experimental-sqlite e2e/toss.mjs http://localhost:8815 [.wrangler-test] [
 #   그 캐릭터에게만, 레이어의 숨김은 보지 않는다(그리던 중 숨긴 채 저장된다), eyes_1·eyes_2 는 뜬 눈·감은 눈, anchor_stand 는 모자·망토·안경을 겹치는 기준점. 칠은 옷장의 색, 선은 그 색의 0.8배.
 #   걷는 그림은 팔·다리 레이어(arm_l·leg_r…)를 떼어 층으로 뽑고(<방향>-w<차례>-<색|옷>.png, meta.json 의 walk: 자리·크기·팔다리·몸에 붙은 점),
 #   화면이 팔은 어깨를 축으로 돌리고 다리는 기울여 앞뒤로 흔든다(src/life/sprite.tsx 의 limbMove). 먼 팔·먼 다리는 몸에 가린 곳까지 통째로 그려져 있고,
-#   몸 위 레이어인 먼 팔은 가려질 몸 자리(<방향>-w<차례>-hide.png, walk 의 hide)도 뽑아 화면이 몸 안쪽으로 들어간 팔을 몸 뒤로 보낸다
+#   몸 위 레이어인 먼 팔은 가려질 몸 자리(<방향>-w<차례>-hide.png·body.png, walk 의 hide)도 뽑아 화면이 몸 안쪽으로 들어간 팔을 몸 뒤로 보낸다.
+#   먼 팔의 선은 바깥쪽에만 그려져 있어, 선이 없는 칠 가장자리에 그린 선과 같은 폭의 선을 칠 모양대로 둘러 뽑고(<방향>-w<차례>-edge.png, walk 의 edge)
+#   화면이 몸 밖으로 나온 곳에서만 선 색으로 칠한다
 node --experimental-strip-types scripts/char-sprites.mjs <blossome_character.psd>
 # 누운 모습: 같은 캐릭터 PSD 에서 세 캐릭터를 방향·색마다 뽑는다. 그룹 lay_front(얼굴)·lay_back(뒤통수 쪽) 안에 부위마다 칠·선 레이어,
 #   귀는 그룹 ear_cat·ear_bear·ear_rabbit, eyes_… 는 감은 눈(보이는 것만), anchor_lay 는 기준점. 칠·선·눈은 서 있는 그림과 같다. 사용자는 침대 그림의 곰처럼
