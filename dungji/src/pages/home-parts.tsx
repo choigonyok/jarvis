@@ -11,8 +11,8 @@ import { daysSince, lastSeenLine } from "../lib/time";
 import { Petals, Icon, Stars as StarCount } from "../ui/icons";
 import { Sheet } from "../ui/sheet";
 import { HappyChip } from "./happy";
-import { HoldGuide } from "./hold-guide";
-import { FirstWeek, InviteCard, nextFirst, useInviteShare } from "./invite";
+import { GuideSheet } from "./guide";
+import { FirstWeek, InviteCard, useInviteShare } from "./invite";
 import { NestPanel } from "./life";
 
 /** 칸(탭). guestbook 은 놀러 간 블라썸의 방명록 칸이다(우리 방명록은 이웃 칸 안에). shop·more 는 칸이 아니라 시트를 연다. */
@@ -213,35 +213,28 @@ export function subLine(home: HomeView, owner: boolean) {
 }
 
 /**
- * 방 위 오른쪽에 따로 떨어진 안내 단추(ⓘ). 꾸미기는 방을 꾹 눌러 열고(src/room/hold.tsx), 이 단추는 그 방법을 알리는 판과
- * 길게 누를 수 없는 손을 위한 `지금 꾸미기` 단추를 연다. 상점·더 보기는 탭 바에 있다.
+ * 방 위 오른쪽에 따로 떨어진 안내 단추(ⓘ). 누르면 블라썸 안내 시트(src/pages/guide.tsx): 꾹 눌러 꾸미기와 길게 누를 수 없는 손을
+ * 위한 `지금 꾸미기`, 그 아래 기본 규칙(끼니·냉장고·돌봄·행복도·꽃잎·잠·옷과 물건의 칸). 상점·더 보기는 탭 바에 있다.
  */
-export function GuideButton({ onDecorate }: { onDecorate: () => void }) {
-  const [guide, setGuide] = useState(false);
+export function GuideButton({ home, onDecorate }: { home: HomeView; onDecorate: () => void }) {
+  const [open, setOpen] = useState(false);
   const ref = useRef<HTMLButtonElement>(null);
   return (
     <>
-      <button
-        ref={ref}
-        type="button"
-        className="guide-btn frost focus-ring"
-        onClick={() => setGuide((v) => !v)}
-        aria-label="꾸미기 안내"
-        aria-haspopup="dialog"
-        aria-expanded={guide}
-      >
+      <button ref={ref} type="button" className="guide-btn frost focus-ring" onClick={() => setOpen(true)} aria-label="블라썸 안내" aria-haspopup="dialog" aria-expanded={open}>
         <Icon name="info" className="size-[22px]" />
       </button>
-      {guide && (
-        <HoldGuide
-          anchor={ref.current}
+      {open && (
+        <GuideSheet
+          home={home}
           onDecorate={() => {
-            setGuide(false);
+            setOpen(false);
             onDecorate();
           }}
-          onClose={(back) => {
-            setGuide(false);
-            if (back) ref.current?.focus();
+          onClose={() => {
+            // 닫으면 초점을 ⓘ 로: 사파리는 누른 단추에 초점을 주지 않아 시트가 돌려줄 곳을 모른다(시트가 사라지기 전에 옮긴다)
+            ref.current?.focus();
+            setOpen(false);
           }}
         />
       )}
@@ -311,73 +304,7 @@ export function StatChips({
   );
 }
 
-export type Task = { key: string; icon: string; text: string; action?: { label: string; run: () => void } };
-
-/** 하루의 때: 할 일 카드의 제목('오늘 저녁')에 쓴다 */
-export function partOfDay(now: Date) {
-  const h = now.getHours();
-  return h < 5 ? "밤" : h < 11 ? "아침" : h < 17 ? "낮" : h < 22 ? "저녁" : "밤";
-}
-
-/** 할 일 한 줄(아이콘, 말, 단추) */
-function TaskRow({ t }: { t: Task }) {
-  return (
-    <li className="task">
-      <span className="task-icon" aria-hidden>
-        <Icon name={t.icon} className="size-[18px]" />
-      </span>
-      <span className="task-text">{t.text}</span>
-      {t.action && (
-        <button type="button" onClick={t.action.run} className="btn btn-approve task-go">
-          {t.action.label}
-        </button>
-      )}
-    </li>
-  );
-}
-
-/**
- * 폰의 오늘 할 일 카드: 접어서 한 줄(첫 할 일과 그 단추, 카드를 누르면 '오늘' 시트). 패드부터는 없다.
- * 혼자인 블라썸은 초대, 처음 두 주는 '처음 할 것'이 먼저 온다(어느 것을 보일지는 부르는 쪽이 lead 로 준다).
- */
-export function TodayCard({ tasks, when, lead, onAll, onNeighbors }: { tasks: Task[]; when: string; lead?: ReactNode; onAll: () => void; onNeighbors: () => void }) {
-  if (lead) return <section className="today float-card">{lead}</section>;
-  if (!tasks.length)
-    return (
-      <section className="today float-card" aria-label={`오늘 ${when}`}>
-        <div className="today-head">
-          <span className="task-icon" aria-hidden>
-            <Icon name="sparkle" className="size-[18px]" />
-          </span>
-          <p className="today-line">다 돌봤어요. 이웃 블라썸에 놀러 가 볼까요?</p>
-          <button type="button" className="btn btn-raised task-go" onClick={onNeighbors}>
-            이웃 보기
-          </button>
-        </div>
-      </section>
-    );
-  const t = tasks[0];
-  return (
-    <section className="today float-card" aria-label={`오늘 ${when} 할 일`}>
-      <div className="today-head">
-        <span className="task-icon" aria-hidden>
-          <Icon name={t.icon} className="size-[18px]" />
-        </span>
-        <button type="button" className="today-open focus-ring" onClick={onAll}>
-          <span className="today-kicker tnum">{tasks.length > 1 ? `오늘 ${when} 할 일 ${tasks.length}개 중 하나` : `오늘 ${when} 할 일`}</span>
-          <span className="today-line">{t.text}</span>
-        </button>
-        {t.action && (
-          <button type="button" onClick={t.action.run} className="btn btn-approve task-go">
-            {t.action.label}
-          </button>
-        )}
-      </div>
-    </section>
-  );
-}
-
-/** 접힌 카드의 첫머리: 혼자인 블라썸은 함께 살 사람 부르기(누르면 '오늘' 시트의 초대 카드) */
+/** 폰에서 방 아래에 뜨는 초대 카드(혼자인 블라썸만): 함께 살 사람 부르기, 누르면 초대 시트 */
 export function InviteLead({ home, onOpen }: { home: HomeView; onOpen: () => void }) {
   const { share } = useInviteShare(home);
   return (
@@ -398,52 +325,14 @@ export function InviteLead({ home, onOpen }: { home: HomeView; onOpen: () => voi
   );
 }
 
-/** 접힌 카드의 첫머리: 처음 두 주의 다음 한 걸음(할 일이 없을 때). 누르면 '오늘' 시트에 넷이 다 있다. */
-export function FirstLead({ step, onOpen, onGo }: { step: NonNullable<ReturnType<typeof nextFirst>>; onOpen: () => void; onGo: () => void }) {
+/** 초대 시트(혼자인 블라썸의 초대 카드를 누르면): 초대 코드와 보내기, 처음 두 주의 '처음 할 것' */
+export function InviteSheet({ home, me, onShop, onDiary, onNeighbors, onClose }: { home: HomeView; me: Me; onShop: () => void; onDiary: () => void; onNeighbors: () => void; onClose: () => void }) {
+  const { share } = useInviteShare(home);
   return (
-    <div className="today-head">
-      <span className="task-icon" aria-hidden>
-        <Icon name="sparkle" className="size-[18px]" />
-      </span>
-      <button type="button" className="today-open focus-ring" onClick={onOpen}>
-        <span className="today-kicker tnum">
-          처음 할 것 {step.done}/{step.total}
-        </span>
-        <span className="today-line">{step.text}</span>
-      </button>
-      <button type="button" className="btn btn-approve task-go" onClick={onGo}>
-        {step.go}
-      </button>
-    </div>
-  );
-}
-
-/** '오늘' 시트: 초대, 처음 할 것, 오늘 할 일 전부 */
-export function TodaySheet({ home, me, tasks, when, solo, onInvite, onShop, onDiary, onNeighbors, onClose }: { home: HomeView; me: Me; tasks: Task[]; when: string; solo: boolean; onInvite: () => void; onShop: () => void; onDiary: () => void; onNeighbors: () => void; onClose: () => void }) {
-  return (
-    <Sheet open onClose={onClose} title={`오늘 ${when}`}>
+    <Sheet open onClose={onClose} title="초대">
       <div className="space-y-6">
-        {solo && <InviteCard home={home} me={me} />}
-        <FirstWeek home={home} onInvite={onInvite} onShop={onShop} onDiary={onDiary} onNeighbors={onNeighbors} />
-        <section id="care" aria-labelledby="care-title">
-          <h2 id="care-title" className="mb-2 text-title font-semibold">
-            오늘 돌볼 것{tasks.length > 0 && <span className="tnum ml-1.5 font-normal text-dim">{tasks.length}</span>}
-          </h2>
-          {tasks.length === 0 ? (
-            <div className="flex items-center gap-3 rounded-xl bg-glass px-4 py-3">
-              <p className="min-w-0 flex-1 text-body text-dim">다 돌봤어요. 이웃 블라썸에 놀러 가 볼까요?</p>
-              <button type="button" className="btn btn-pill h-11 shrink-0 px-3.5 text-ui" onClick={onNeighbors}>
-                이웃 보기
-              </button>
-            </div>
-          ) : (
-            <ul className="today-list is-sheet overflow-hidden rounded-xl bg-glass">
-              {tasks.map((t) => (
-                <TaskRow key={t.key} t={t} />
-              ))}
-            </ul>
-          )}
-        </section>
+        <InviteCard home={home} me={me} />
+        <FirstWeek home={home} onInvite={() => void share()} onShop={onShop} onDiary={onDiary} onNeighbors={onNeighbors} />
       </div>
     </Sheet>
   );

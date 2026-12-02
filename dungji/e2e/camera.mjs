@@ -240,7 +240,7 @@ const floorPoint = (page, far = true) =>
   check("다시 열면 처음부터 내 캐릭터가 가운데(8px 안)", c3 !== null && c3 < 8, c3);
 
   // 꾸미는 동안은 따라가지 않는다
-  await btn(page, "꾸미기 안내").click();
+  await btn(page, "블라썸 안내").click();
   await btn(page, "지금 꾸미기").click();
   check("꾸미기가 열린다", await visible(btn(page, "다 꾸몄어요")));
   check("꾸미는 동안은 따라가지 않는다", !(await follows(page)));

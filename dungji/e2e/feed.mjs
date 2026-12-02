@@ -244,13 +244,14 @@ for (const [label, viewport] of [
   await page.locator(".room-view").waitFor({ timeout: 20_000 });
   check(`${label}: 탭은 우리 방·일기·이웃·상점·이벤트·더 보기`, JSON.stringify(await tabNames(page)) === JSON.stringify(["우리 방", "일기", "이웃", "상점", "이벤트", "더 보기"]), await tabNames(page));
   check(`${label}: 도구 줄이 없다`, (await page.locator(".rail").count()) === 0);
-  const guide = page.getByRole("button", { name: "꾸미기 안내" });
+  const guide = page.getByRole("button", { name: "블라썸 안내" });
   const gb = await guide.boundingBox();
   check(`${label}: 안내 단추는 방 위 오른쪽에 따로`, gb && gb.x + gb.width > viewport.width - 60 && gb.y < 200, gb);
   await guide.click();
-  await page.getByRole("dialog", { name: "꾹 눌러 꾸미기" }).waitFor({ timeout: 3000 });
-  const gd = await page.getByRole("dialog", { name: "꾹 눌러 꾸미기" }).boundingBox();
-  check(`${label}: 안내 판이 단추 아래, 화면 안에`, gd && gd.y >= gb.y + gb.height && gd.x >= 0 && gd.x + gd.width <= viewport.width, gd);
+  await page.getByRole("dialog", { name: "블라썸 안내" }).waitFor({ timeout: 3000 });
+  await page.waitForTimeout(400);
+  const gd = await page.getByRole("dialog", { name: "블라썸 안내" }).boundingBox();
+  check(`${label}: 안내 시트가 화면 안에`, gd && gd.y >= 0 && gd.x >= 0 && gd.x + gd.width <= viewport.width, gd);
   await page.keyboard.press("Escape");
   const chips = await page.locator(".chips > .chip").evaluateAll((els) => els.map((e) => (e.getAttribute("aria-label") || e.textContent || "").replace(/\s+/g, " ").trim()));
   check(`${label}: 칩은 행복도·꽃잎 차례(청결도는 행복도의 깨끗함에 든다)`, /행복도/.test(chips[0]) && /꽃잎/.test(chips[1]) && !chips.some((c) => /청결도/.test(c)), chips);
@@ -390,7 +391,7 @@ for (const [label, viewport] of [
   const { ctx, page } = await open(moon, { width: 1440, height: 900 }, `/h/${sky.me.home}`);
   await page.locator(".room-view").waitFor({ timeout: 20_000 });
   check("놀러 간 블라썸 탭은 방·방명록", JSON.stringify(await tabNames(page)) === JSON.stringify(["방", "방명록"]), await tabNames(page));
-  check("놀러 간 블라썸은 안내 단추가 없다", (await page.getByRole("button", { name: "꾸미기 안내" }).count()) === 0);
+  check("놀러 간 블라썸은 안내 단추가 없다", (await page.getByRole("button", { name: "블라썸 안내" }).count()) === 0);
   check("놀러 간 블라썸 넓은 화면은 오른쪽 할 것 칸", (await page.locator(".home-side").count()) === 1);
   await ctx.close();
 }

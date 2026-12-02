@@ -42,8 +42,12 @@ const GUEST_SKIP = new Set<Activity>(["sleep", "dress", "water", "cook", "snack"
 /** 한국 시각의 시(0~23) */
 export const hourOf = (t: number) => new Date(t + 9 * 3_600_000).getUTCHours();
 
+/** 밤잠: 이 시(한국 시각)부터 다음 날 SLEEP_TO 시 전까지는 대개 침대에서 잔다(들어와 있는 사람은 자러 가지 않는다). 안내 시트도 읽는다. */
+export const SLEEP_FROM = 23;
+export const SLEEP_TO = 7;
+
 function weight(act: Activity, h: number, thirsty: boolean): number {
-  const night = h >= 23 || h < 7;
+  const night = h >= SLEEP_FROM || h < SLEEP_TO;
   const meal = h === 7 || h === 8 || h === 12 || h === 18 || h === 19;
   switch (act) {
     case "sleep":

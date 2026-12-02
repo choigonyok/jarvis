@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { FISH, ITEMS, itemDef, plantDef, THEMES, type ItemDef, type ItemGroup } from "../../shared/catalog";
-import type { HomeResponse, HomeView, LedgerRow, Me, Privacy } from "../../shared/api";
+import type { HomeResponse, HomeView, LedgerRow, Me, Privacy, Wardrobe } from "../../shared/api";
+import { DEFAULT_LOOKS, WEARS, type Look, type WearDef, type WearSlot } from "../../shared/look";
 import type { Outlook } from "../../shared/outlook";
 import { DEFAULT_MEALS, type MealTimes } from "../../shared/meals";
 import { PLACES } from "../../shared/places";
 import { sellPrice } from "../../shared/rules";
-import { boxesOf, holdsOf, insideOf, loose } from "../../shared/storage";
+import { boxesOf, closetFits, holdsOf, insideOf, loose } from "../../shared/storage";
 import { UNSET_HOME_NAMES } from "../../shared/news";
 import { goodOf, isBirthday, monthDay, monthOf, onSale, seasonDef, seasonGoods, seasonLastDay, tagLine } from "../../shared/goods";
 import { ApiError, del, get, patch, post, put } from "../lib/api";
@@ -20,7 +21,7 @@ import { useToast } from "../lib/toast";
 import { FishThumb, ItemThumb, ThemeThumb } from "../room/Thumb";
 import { Petals, Icon, Price as Cost, Stars } from "../ui/icons";
 import { BirthdayInput, GiftNote, GoodThumb, StarsBody, WishButton, WishBody, buyGood } from "./more";
-import { CollectionBody, GiftsBody } from "./nest-sheets";
+import { ClosetLine, CollectionBody, GiftsBody, Portrait } from "./nest-sheets";
 import { inviteHow, useInviteShare } from "./invite";
 import { OauthLinkRows } from "./oauth-link";
 import { BgmSetting } from "./bgm-setting";
@@ -32,11 +33,12 @@ import { useConfirm } from "../ui/confirm";
 import { Sheet } from "../ui/sheet";
 import { stageName, type HomeActions } from "./Home";
 
-export type ShopTab = ItemGroup | "season" | "rug" | "plant" | "tank" | "fish" | "wall" | "theme";
+export type ShopTab = ItemGroup | "season" | "wear" | "rug" | "plant" | "tank" | "fish" | "wall" | "theme";
 /** 상점의 다섯 칸: 사기, 찜, 선물함(받은 선물 열기), 도감, 별(내 별·충전·내역) */
 export type ShopView = "buy" | "wishes" | "gifts" | "collection" | "stars";
 const SHOP_TABS: [ShopTab, string][] = [
   ["season", "이달의 것"],
+  ["wear", "옷"],
   ["furniture", "가구"],
   ["kitchen", "주방·가전"],
   ["light", "조명"],
@@ -51,12 +53,22 @@ const SHOP_TABS: [ShopTab, string][] = [
 
 /** 그 칸에 나오는 물건: 바닥 물건은 상점 칸(group, 없으면 가구), 러그·화분·어항·벽 장식은 종류로 */
 function onShelf(d: ItemDef, tab: ShopTab) {
-  // 시즌 것은 '이달의 것' 칸에만, 장수·기념일·집들이 것은 상점에 없다
-  if (d.limited || d.peddler || d.season || tab === "season") return false;
+  // 시즌 것은 '이달의 것' 칸에만, 장수·기념일·집들이 것은 상점에 없다. 옷 칸은 물건이 아니라 옷(WEARS)이다.
+  if (d.limited || d.peddler || d.season || tab === "season" || tab === "wear") return false;
   if (tab === "rug") return d.kind === "floor" && Boolean(d.under);
   if (tab === "plant" || tab === "tank" || tab === "wall") return d.kind === tab;
   return d.kind === "floor" && !d.under && (d.group ?? "furniture") === tab;
 }
+
+/** 옷 칸 안의 종류: 옷장의 칸에서 누구나 가진 캐릭터를 뺀 것(파는 옷이 있는 종류만 보인다) */
+const WEAR_KINDS: [WearSlot, string][] = [
+  ["outfit", "옷"],
+  ["hat", "모자"],
+  ["cape", "망토"],
+  ["glasses", "안경"],
+  ["color", "색"],
+  ["hood", "후드"],
+];
 
 function Price({ n, coins }: { n: number; coins: number }) {
   return <Petals n={n} className={`text-ui font-semibold ${coins < n ? "text-dim" : ""}`} />;
@@ -76,6 +88,7 @@ function ShopCard({
   price,
   owned = 0,
   canBuy,
+  canGift = canBuy,
   buyLabel,
   onBuy,
   onTry,
@@ -88,6 +101,8 @@ function ShopCard({
   price: ReactNode;
   owned?: number;
   canBuy: boolean;
+  /** 선물 단추를 누를 수 있나(없으면 canBuy): 가진 옷도 한 벌 더 사서 선물한다 */
+  canGift?: boolean;
   buyLabel: string;
   onBuy: () => void;
   onTry?: () => void;
@@ -116,11 +131,11 @@ function ShopCard({
           )}
           {onGift &&
             (onTry ? (
-              <button type="button" disabled={!canBuy} className="btn btn-pill size-11 min-h-0 shrink-0 px-0" aria-label={`${name} 선물하기`} title="선물하기" onClick={onGift}>
+              <button type="button" disabled={!canGift} className="btn btn-pill size-11 min-h-0 shrink-0 px-0" aria-label={`${name} 선물하기`} title="선물하기" onClick={onGift}>
                 <Icon name="gift" className="size-[18px]" />
               </button>
             ) : (
-              <button type="button" disabled={!canBuy} className="btn btn-pill h-11 min-h-0 flex-1 px-1 text-aside" aria-label={`${name} 선물하기`} onClick={onGift}>
+              <button type="button" disabled={!canGift} className="btn btn-pill h-11 min-h-0 flex-1 px-1 text-aside" aria-label={`${name} 선물하기`} onClick={onGift}>
                 <Icon name="gift" className="size-4" />
                 선물하기
               </button>
@@ -177,9 +192,69 @@ export function ShopSheet({
   const found = needle ? ITEMS.filter((d) => SHOP_TABS.some(([t]) => onShelf(d, t)) && shown(d) && plain(`${d.name}${d.blurb ?? ""}`).includes(needle)) : [];
   const foundThemes = needle ? THEMES.filter((t) => plain(t.name).includes(needle) && (!can || home.themes?.includes(t.key) || coins >= t.price)) : [];
 
+  // 옷: 가진 옷과 옷 자리는 옷장(GET /wardrobe)에서 읽는다 - 옷 칸을 열거나 찾을 때 한 번
+  const [ward, setWard] = useState<Wardrobe | null>(null);
+  const [wearKind, setWearKind] = useState<WearSlot>("outfit");
+  const wantWard = tab === "wear" || Boolean(needle);
+  useEffect(() => {
+    if (!wantWard || ward) return;
+    let live = true;
+    get<{ wardrobe: Wardrobe }>("/wardrobe")
+      .then((r) => live && setWard(r.wardrobe))
+      .catch(() => actions.say("옷을 꺼내 오지 못했어요."));
+    return () => {
+      live = false;
+    };
+  }, [wantWard, ward, actions]);
+  const hasWear = (k: string) => Boolean(ward?.owned.includes(k));
+  // 파는 옷: 누구나 가진 것은 빼고, 손그림에 보이는 것, 지금 파는 것(가진 시즌 옷은 남긴다), 별 옷은 별을 얻을 길이 있을 때만
+  const wearOnShelf = (w: WearDef) => !w.free && wearShown(w.key) && (onSale(w.key, Date.now()) || hasWear(w.key)) && (starsOk || !w.stars || hasWear(w.key));
+  const hangRoom = ward ? closetFits(ward.closet) : true;
+  const wearOk = (w: WearDef) => !hasWear(w.key) && hangRoom && affordable(w.price, w.stars);
+  const wearKinds = WEAR_KINDS.filter(([k]) => WEARS.some((w) => w.slot === k && wearOnShelf(w)));
+  const wears = WEARS.filter((w) => w.slot === wearKind && wearOnShelf(w) && (!can || wearOk(w)));
+  const foundWears = needle && ward ? WEARS.filter((w) => wearOnShelf(w) && (!can || wearOk(w)) && plain(`${w.name}${w.blurb}`).includes(needle)) : [];
+
   const buyItem = async (key: string) => {
     const r = await actions.act("/shop/item", { key });
     if (r?.added?.place === "room") actions.arrange(r.added.id);
+  };
+
+  /** 옷 사기: 내 옷장으로(짝 옷이면 짝은 상대에게 상자로). 옷 자리가 모자라면 서버가 까닭을 말한다. */
+  const buyWear = async (w: WearDef) => {
+    try {
+      const r = await post<{ wardrobe: Wardrobe }>("/shop/wear", { key: w.key, for: "me" });
+      setWard(r.wardrobe);
+      await actions.reload();
+      actions.say(w.pair ? `${josa(w.name, "을", "를")} 샀어요. 짝은 상대에게 상자로 갔어요` : `${josa(w.name, "을", "를")} 샀어요. 옷장이나 옷걸이를 눌러 입어요`);
+    } catch (e) {
+      actions.say(e instanceof ApiError ? e.message : "사지 못했어요.");
+    }
+  };
+
+  /** 옷 한 장: 내 캐릭터가 그 옷을 입은 모습(색이면 그 색, 상황복이면 그 옷), 가진 옷은 '가진 옷'에 선물만 */
+  const wearCard = (w: WearDef) => {
+    const has = hasWear(w.key);
+    const ok = affordable(w.price, w.stars);
+    const base = ward?.look ?? DEFAULT_LOOKS[0];
+    const look: Look = w.slot === "outfit" ? base : { ...base, [w.slot]: w.key };
+    const when = w.season ? `${w.season}월에만 팔아요` : w.pair ? "둘이 한 벌씩 받아요" : null;
+    const giftable = partner && !w.pair && onSale(w.key, Date.now()) && !ward?.partnerHas.includes(w.key);
+    return (
+      <ShopCard
+        key={w.key}
+        k={w.key}
+        thumb={<Portrait look={look} outfit={w.slot === "outfit" ? w.key : base.outfits.day} className="h-20 w-16" />}
+        name={w.name}
+        blurb={when ? `${w.blurb}. ${when}` : w.blurb}
+        price={<Cost feathers={w.stars ? 0 : w.price} stars={w.stars ?? 0} className={`text-ui font-semibold ${ok ? "" : "text-dim"}`} />}
+        canBuy={!has && ok && hangRoom}
+        canGift={ok && hangRoom}
+        buyLabel={has ? "가진 옷" : !hangRoom ? "걸 자리가 없어요" : ok ? "사기" : w.stars ? "별이 모자라요" : "꽃잎이 모자라요"}
+        onBuy={() => void buyWear(w)}
+        onGift={giftable ? () => setGift(w.key) : undefined}
+      />
+    );
   };
 
   const itemCard = (d: ItemDef) => {
@@ -302,12 +377,15 @@ export function ShopSheet({
       {needle ? (
         <>
           <p className="mb-3 text-ui text-dim" role="status">
-            {found.length + foundThemes.length ? `‘${q.trim()}’ 찾은 것 ${found.length + foundThemes.length}개` : `‘${q.trim()}’ 같은 물건이 없어요. 다른 이름으로 찾아보세요.`}
+            {found.length + foundThemes.length + foundWears.length
+              ? `‘${q.trim()}’ 찾은 것 ${found.length + foundThemes.length + foundWears.length}개`
+              : `‘${q.trim()}’ 같은 물건이 없어요. 다른 이름으로 찾아보세요.`}
           </p>
-          {found.length + foundThemes.length > 0 && (
+          {found.length + foundThemes.length + foundWears.length > 0 && (
             <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
               {found.map(itemCard)}
               {foundThemes.map(themeCard)}
+              {foundWears.map(wearCard)}
             </ul>
           )}
         </>
@@ -321,7 +399,7 @@ export function ShopSheet({
             ))}
           </div>
 
-          {tab !== "fish" && tab !== "theme" && tab !== "season" && (
+          {tab !== "fish" && tab !== "theme" && tab !== "season" && tab !== "wear" && (
             <p className="mb-3 text-aside text-dim">산 물건은 방의 빈자리에 놓이고, 바로 옮길 수 있어요. 방이 꽉 차면 서랍장 같은 수납 가구에 들어가요. ‘놓아 보기’로 사기 전에 방에 둬 볼 수 있어요.</p>
           )}
 
@@ -360,6 +438,27 @@ export function ShopSheet({
                   })}
               </ul>
             </>
+          ) : tab === "wear" ? (
+            !ward ? (
+              <p className="py-10 text-center text-body text-dim">옷을 꺼내 오는 중</p>
+            ) : (
+              <>
+                <p className="text-aside text-dim">산 옷은 옷장·행거·옷걸이 스탠드를 눌러 갈아입어요. 옷 가구에 걸 수 있는 만큼만 사요.</p>
+                <ClosetLine closet={ward.closet} />
+                <div className="mt-3 mb-3 flex flex-wrap gap-1.5" role="radiogroup" aria-label="옷 종류">
+                  {wearKinds.map(([k, name]) => (
+                    <button key={k} type="button" role="radio" aria-checked={wearKind === k} onClick={() => setWearKind(k)} className={`h-11 rounded-full px-3.5 text-aside ${wearKind === k ? "bg-glass-raised font-semibold ring-1 ring-foreground" : "bg-well text-dim"}`}>
+                      {name}
+                    </button>
+                  ))}
+                </div>
+                {wears.length ? (
+                  <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">{wears.map(wearCard)}</ul>
+                ) : (
+                  <p className="rounded-xl bg-glass px-4 py-6 text-center text-body text-dim">지금 살 수 있는 옷이 이 칸에 없어요.</p>
+                )}
+              </>
+            )
           ) : tab === "fish" ? (
             tanks.length === 0 ? (
               <div className="rounded-xl bg-glass p-4 text-body">

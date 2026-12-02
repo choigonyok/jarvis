@@ -241,16 +241,16 @@ for (const [name, size, touch] of [
     await shot(page, `${name}-panned`);
     // 꾸미기에서 물건을 끌어 틀 가장자리에 대고 있으면 방이 그쪽으로 넘어가고, 놓으면 틀 밖이던 칸으로 옮겨진다
     // 앞 크기에서 옮긴 화분을 처음 자리(오른쪽 5,0)로
-    const before = (await call(sky.cookie, "GET", `/homes/${slug}`)).json.home.items;
-    const t0 = before.find((i) => i.key === "plant_tulip");
+    const items0 = (await call(sky.cookie, "GET", `/homes/${slug}`)).json.home.items;
+    const t0 = items0.find((i) => i.key === "plant_tulip");
     await call(sky.cookie, "POST", `/items/${t0.id}/move`, { x: 5, y: 0, turn: 0, wall: null });
     // 처음 방의 작은 냉장고(6,0)는 화분 바로 앞에 서서 화분을 덮는다: 비켜 둔다
-    const fridge = before.find((i) => i.key === "fridge_mini");
+    const fridge = items0.find((i) => i.key === "fridge_mini");
     if (fridge && fridge.x === 6 && fridge.y === 0) await call(sky.cookie, "POST", `/items/${fridge.id}/move`, { x: 6, y: 4, turn: 0, wall: null });
     await page.reload();
     await page.locator(".room-view .room-svg").waitFor();
     await page.waitForTimeout(600);
-    await visBtn(page, "꾸미기 안내").click();
+    await visBtn(page, "블라썸 안내").click();
     await visBtn(page, "지금 꾸미기").click();
     await page.waitForTimeout(400);
     const items = (await call(sky.cookie, "GET", `/homes/${slug}`)).json.home.items;

@@ -113,32 +113,30 @@ const actorPoint = (page) =>
 {
   const page = await open({ width: 1280, height: 800 });
   check("'꾸미기' 단추가 없다", (await page.getByRole("button", { name: "꾸미기", exact: true }).count()) === 0);
-  const info = btn(page, "꾸미기 안내");
+  const info = btn(page, "블라썸 안내");
   check("방 위에 ⓘ 안내가 있다", await info.isVisible());
   await info.click();
-  const guide = page.getByRole("dialog", { name: "꾹 눌러 꾸미기" });
-  check("ⓘ 를 누르면 안내 판이 뜬다", await visible(guide));
+  const guide = page.getByRole("dialog", { name: "블라썸 안내" });
+  check("ⓘ 를 누르면 안내 시트가 뜬다", await visible(guide));
   check("ⓘ 가 열린 것을 알린다", (await info.getAttribute("aria-expanded")) === "true");
-  check("안내 판이 꾹 누르기를 말한다", (await guide.innerText()).includes("꾹 누르고 있으면"));
+  check("안내 시트가 꾹 누르기를 말한다", (await guide.innerText()).includes("꾹 누르고 있으면"));
   const gb = await guide.boundingBox();
-  const ib = await info.boundingBox();
-  check("넓은 화면: 안내 판은 ⓘ 아래, 오른쪽 끝을 맞춰", gb && ib && gb.y >= ib.y + ib.height && Math.abs(gb.x + gb.width - (ib.x + ib.width)) <= 2, { gb, ib });
+  check("넓은 화면: 안내 시트가 화면 안에", gb && gb.x >= 0 && gb.y >= 0 && gb.x + gb.width <= 1280 && gb.y + gb.height <= 800, gb);
   await shot(page, "wide-guide");
   await page.keyboard.press("Escape");
   check("Esc 로 닫힌다", !(await guide.isVisible()));
-  check("닫으면 초점이 ⓘ 로 돌아온다", await page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "꾸미기 안내"));
+  check("닫으면 초점이 ⓘ 로 돌아온다", await page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "블라썸 안내"));
   await info.click();
   await btn(page, "지금 꾸미기").click();
   check("'지금 꾸미기'로 꾸미기가 열린다", await visible(btn(page, "다 꾸몄어요")));
-  check("꾸미는 동안 ⓘ 는 비킨다", (await btn(page, "꾸미기 안내").count()) === 0);
+  check("꾸미는 동안 ⓘ 는 비킨다", (await btn(page, "블라썸 안내").count()) === 0);
   await leave(page);
 
-  // 바깥을 누르면 닫힌다
+  // 바깥(시트 둘레의 어두운 바탕)을 누르면 닫힌다
   await info.click();
   await visible(guide);
-  const fp0 = await floorPoint(page);
-  await page.mouse.click(fp0.x, fp0.y);
-  check("바깥을 누르면 안내 판이 닫힌다", !(await guide.isVisible()));
+  await page.mouse.click(12, 400);
+  check("바깥을 누르면 안내 시트가 닫힌다", !(await guide.isVisible()));
   await page.waitForTimeout(300);
 
   // 빈 바닥을 꾹: 고리가 차오르고 0.6초에 꾸미기
@@ -200,11 +198,11 @@ const actorPoint = (page) =>
 // ── 패드: 안내 판 자리 ──
 {
   const page = await open({ width: 820, height: 1180 }, true);
-  await btn(page, "꾸미기 안내").click();
-  const guide = page.getByRole("dialog", { name: "꾹 눌러 꾸미기" });
+  await btn(page, "블라썸 안내").click();
+  const guide = page.getByRole("dialog", { name: "블라썸 안내" });
   await visible(guide);
   const gb = await guide.boundingBox();
-  check("패드: 안내 판이 화면 안에", gb && gb.x >= 0 && gb.y >= 0 && gb.x + gb.width <= 820 && gb.y + gb.height <= 1180, gb);
+  check("패드: 안내 시트가 화면 안에", gb && gb.x >= 0 && gb.y >= 0 && gb.x + gb.width <= 820 && gb.y + gb.height <= 1180, gb);
   await shot(page, "pad-guide");
   await page.context().close();
 }
@@ -212,15 +210,14 @@ const actorPoint = (page) =>
 // ── 폰: 손가락 ──
 {
   const page = await open({ width: 390, height: 844 }, true);
-  const info = btn(page, "꾸미기 안내");
+  const info = btn(page, "블라썸 안내");
   await info.click();
-  const guide = page.getByRole("dialog", { name: "꾹 눌러 꾸미기" });
+  const guide = page.getByRole("dialog", { name: "블라썸 안내" });
   await visible(guide);
-  await page.waitForTimeout(300); // 커지며 뜨는 움직임(0.22초)이 끝난 크기로 잰다
+  await page.waitForTimeout(400); // 올라오는 움직임이 끝난 자리로 잰다
   const gb = await guide.boundingBox();
-  const ib = await info.boundingBox();
-  check("폰: 안내 판은 ⓘ 아래, 화면 안에", gb && ib && gb.x >= 0 && gb.x + gb.width <= 390 && gb.y >= ib.y + ib.height && gb.y + gb.height <= 844, { gb, ib });
-  const close = page.getByRole("button", { name: "안내 닫기" });
+  check("폰: 안내 시트가 화면 안에", gb && gb.x >= 0 && gb.x + gb.width <= 390 && gb.y >= 0 && gb.y + gb.height <= 844, gb);
+  const close = guide.getByRole("button", { name: "닫기" });
   const cb = await close.boundingBox();
   check("폰: 닫기 단추가 44px 이상", cb && cb.width >= 44 && cb.height >= 44, cb);
   await shot(page, "phone-guide");

@@ -365,8 +365,15 @@ const tulip = state.items.find((i) => i.key === "plant_tulip");
 db.prepare("UPDATE items SET state = ? WHERE id = ?").run(JSON.stringify({ water: 10, growth: 20, dryAt: null, t: Date.now() }), tulip.id);
 await a.waitForTimeout(300);
 await a.reload();
-await a.getByRole("button", { name: "물 주기" }).first().click();
+await a.locator(".room-view .room-svg").waitFor();
+// 화분을 누르면 내 사람이 그 앞까지 걸어간 뒤에 화분 시트가 뜬다(방 아래 할 일 카드는 없다)
+await a.locator(`[data-item="${tulip.id}"]`).first().focus();
+await a.keyboard.press("Enter");
+const pot = a.getByRole("dialog", { name: "튤립 화분" });
+check("화분을 누르면 걸어가서 화분 시트", await visible(pot, 15_000));
+await pot.getByRole("button", { name: "물 주기" }).click();
 check("목마른 화분에 물 주기 +2", await toastHas(a, "물 주기"));
+await a.keyboard.press("Escape");
 state = (await call(yun.cookie, "GET", `/homes/${slug}`)).json.home;
 check("화분의 물이 가득", state.items.find((i) => i.id === tulip.id).plant.water === 100);
 
@@ -534,6 +541,57 @@ check("머리 줄에 통화 단추가 없다", (await a.getByRole("button", { na
   await c.context().close();
   db.prepare("UPDATE couples SET plates = NULL WHERE id = ?").run(homeId);
   for (const id of bought) if (id) db.prepare("DELETE FROM items WHERE id = ?").run(id);
+}
+
+// ── 방 아래 할 일 카드는 없고, ⓘ 안내 시트에 기본 규칙, 옷은 상점의 옷 칸에서 사고 옷장에서는 갈아입기만 ──
+{
+  db.prepare("UPDATE couples SET coins = coins + 400 WHERE id = ?").run(homeId);
+  const g = await open(yun, `/h/${slug}`);
+  await g.locator(".room-view .room-svg").waitFor();
+  await g.waitForTimeout(600);
+  check("둘이 사는 블라썸의 방 아래에 할 일 카드가 없다", (await g.locator(".home-bottom .today").count()) === 0 && !(await g.locator(".home-bottom").innerText().catch(() => "")).includes("할 일"));
+  await g.getByRole("button", { name: "블라썸 안내" }).click();
+  const guide = g.getByRole("dialog", { name: "블라썸 안내" });
+  check("ⓘ 를 누르면 블라썸 안내 시트", await visible(guide));
+  const text = (await guide.innerText()).replace(/\s+/g, " ");
+  const times = (await call(yun.cookie, "GET", `/homes/${slug}`)).json.home.mealTimes;
+  const clock = (m) => `${Math.floor(m / 60) < 12 ? "오전" : "오후"} ${Math.floor(m / 60) % 12 || 12}시${m % 60 ? ` ${m % 60}분` : ""}`;
+  check("안내: 이 블라썸의 끼니 시각", text.includes(`아침 ${clock(times[0])}, 점심 ${clock(times[1])}, 저녁 ${clock(times[2])}에 식탁에`), text.slice(0, 400));
+  check("안내: 냉장고는 한 시간 뒤 들어오고 꽉 차면 상한다(칸 수)", text.includes("차린 지 한 시간 안에 먹지 않은 접시는 냉장고로") && text.includes("상해서 버려요") && text.includes("작은 냉장고 4칸, 양문 냉장고 8칸"));
+  check("안내: 오전 10시 꽃잎", text.includes("매일 오전 10시에 둘의 지난 24시간 평균 행복도"));
+  check("안내: 잠은 밤 11시부터 아침 7시", text.includes("밤 11시부터 아침 7시까지는 대개 침대에서 자요"));
+  check("안내: 옷은 옷 가구에 걸 수 있는 만큼만(벌 수)", text.includes("걸 수 있는 만큼만 살 수 있어요") && text.includes("옷장 12벌, 행거 8벌, 옷걸이 스탠드 4벌"));
+  check("안내: 꼭 있어야 하는 가구", text.includes("식탁, 냉장고, 침대, 수납 가구, 옷 가구는 방에 하나씩은"));
+  await g.keyboard.press("Escape");
+
+  // 상점의 옷 칸: 옷 자리 한 줄, 종류, 내 캐릭터가 입은 그림의 카드
+  await g.getByRole("button", { name: "상점", exact: true }).click();
+  const shop = g.getByRole("dialog", { name: "상점" });
+  await visible(shop);
+  await shop.getByRole("tab", { name: "옷", exact: true }).click();
+  check("상점에 옷 칸: 옷 자리 한 줄", await visible(shop.getByText(/옷 \d+\/\d+벌/), 8000));
+  await shop.getByRole("radio", { name: "모자" }).click();
+  const hat = shop.locator("li").filter({ has: g.getByRole("button", { name: "사기" }) }).first();
+  const hatName = (await hat.locator("p").first().innerText().catch(() => "")).trim();
+  await hat.getByRole("button", { name: "사기" }).click();
+  check("상점에서 모자를 산다", Boolean(hatName) && (await toastHas(g, `${hatName}`, 6000)), hatName);
+  const owned = (await call(yun.cookie, "GET", "/wardrobe")).json.wardrobe.owned;
+  check("산 모자가 내 옷장에", owned.some((k) => k.startsWith("hat_")), owned);
+  check("산 옷은 '가진 옷'", await visible(shop.locator("li", { hasText: hatName }).getByRole("button", { name: "가진 옷" }), 5000));
+  await g.keyboard.press("Escape");
+
+  // 옷장: 가진 옷만, 사기·선물 단추 없이. 아래 '상점 가기'는 상점의 옷 칸으로
+  const rack = (await call(yun.cookie, "GET", `/homes/${slug}`)).json.home.items.find((i) => i.key === "coat_rack" && i.place === "room");
+  await g.locator(`[data-item="${rack.id}"]`).first().focus();
+  await g.keyboard.press("Enter");
+  const ward = g.getByRole("dialog", { name: "옷장" });
+  check("옷걸이 스탠드를 누르면 옷장", await visible(ward, 15_000));
+  await ward.getByRole("tab", { name: "모자" }).click();
+  check("옷장의 모자 칸에 산 모자", await visible(ward.getByRole("button", { name: hatName }), 5000));
+  check("옷장에는 사기·선물 단추가 없다", (await ward.getByRole("button", { name: /사기|선물/ }).count()) === 0);
+  await ward.getByRole("button", { name: "상점 가기" }).click();
+  check("옷장의 '상점 가기'는 상점의 옷 칸을 연다", (await visible(shop)) && (await shop.getByRole("tab", { name: "옷", exact: true }).getAttribute("aria-selected")) === "true");
+  await g.context().close();
 }
 
 await browser.close();

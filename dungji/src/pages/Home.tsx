@@ -3,7 +3,7 @@ import { itemDef, plantDef, themeDef } from "../../shared/catalog";
 import type { HomeResponse, HomeView, ItemView, Me, Member, Reward } from "../../shared/api";
 import { liveLine, UNNAMED } from "../../shared/news";
 import { findSpot, fitsFloor, fitsWall, nextTurn, type Placed } from "../../shared/rules";
-import { careLine, careNeeds, MEALS, MOTIONS, PETS, tagLine, type CareAct } from "../../shared/goods";
+import { careLine, MOTIONS, PETS, tagLine, type CareAct } from "../../shared/goods";
 import { isOn, toggleOf } from "../../shared/toggles";
 import { outfitNow } from "../../shared/look";
 import type { Emote, WidgetView } from "../../shared/api";
@@ -33,10 +33,10 @@ import { GuestbookPanel } from "./Guestbook";
 import { NeighborsTab, type NeighborsView } from "./Neighbors";
 import { BoxSheet, CareSheet, ItemSheet, LedgerSheet, NameSheet, PutSheet, SettingsSheet, ShopSheet, type ShopTab, type ShopView } from "./sheets";
 import { boxesOf, canDress, holdsOf, isDressing } from "../../shared/storage";
-import { JoinedSheet, joinedToCelebrate, nextFirst } from "./invite";
-import { Faces, FirstLead, GuideButton, InviteLead, NestSheet, partOfDay, SHEET_TABS, StatChips, subLine, TAB_NAMES, TabNav, TodayCard, TodaySheet, useLastSeen, useWidth, type Tab, type Task } from "./home-parts";
+import { JoinedSheet, joinedToCelebrate } from "./invite";
+import { Faces, GuideButton, InviteLead, InviteSheet, NestSheet, SHEET_TABS, StatChips, subLine, TAB_NAMES, TabNav, useLastSeen, useWidth, type Tab } from "./home-parts";
 import { MoreSheet, passReady } from "./more-menu";
-import { CARE_PLACES, CareHint, CareMeters, careNeedy, carePinsOf, carePlace, fridgeNeedy, fridgePlace, nextMealText, platesOn, type CarePinAct } from "./care";
+import { CareHint, CareMeters, careNeedy, carePinsOf, carePlace, fridgeNeedy, fridgePlace, nextMealText, platesOn, type CarePinAct } from "./care";
 import { lastEssential, lastEssentialText, MEAL_TABLES } from "../../shared/essentials";
 import { foodOf, MEAL_BELOW, MEAL_NAMES, nextMeal, type Food } from "../../shared/meals";
 import { FridgeSheet } from "./fridge";
@@ -70,7 +70,7 @@ type SheetState =
   | { kind: "opened"; opened: Opened }
   | { kind: "more" }
   | { kind: "joined" }
-  | { kind: "today" }
+  | { kind: "invite" }
   | { kind: "nest" };
 
 export interface HomeActions {
@@ -148,7 +148,6 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
   /** 방에 대 보는 벽지·바닥(아직 바르지 않았다) */
   const [preview, setPreview] = useState<string | null>(null);
   /** 오늘 내 일기를 썼나(돌볼 것의 한 줄, 넓은 화면 독의 '돌볼 것' 수) */
-  const [wroteToday, setWroteToday] = useState<boolean | null>(null);
   const [, setSeenTick] = useState(0);
   const busy = useRef(false);
   // 옮기기는 화면에서 먼저 옮기고 서버에는 차례로 보낸다: 그 줄, 보낸 수, 마지막 것의 번호, 실패했는지
@@ -261,15 +260,6 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
   useEffect(() => {
     if (home && !sheet && me.named && joinedToCelebrate(home)) setSheet({ kind: "joined" });
   }, [home, sheet, me.named]);
-
-  // 오늘 내 일기를 썼나: 우리 블라썸에서만, 일기 칸을 다녀오면 다시 본다.
-  const homeKey = home?.owner ? home.id : null;
-  useEffect(() => {
-    if (!homeKey || tab !== "room") return;
-    get<{ entries: { authorId: string }[] }>(`/diary/${todayKey()}`)
-      .then((r) => setWroteToday(r.entries.some((e) => e.authorId === me.id)))
-      .catch(() => setWroteToday(null));
-  }, [homeKey, tab, me.id]);
 
   // 방명록(이웃 칸의 방명록)·일기 칸을 열면 그 칸의 새 글 점이 꺼진다.
   const seenWhat = tab === "diary" ? "diary" : tab === "guestbook" || (tab === "neighbors" && nview === "guestbook") ? "guestbook" : null;
@@ -520,7 +510,6 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
   const shown: HomeView = preview ? withTheme(base, preview) : base;
   const view: HomeView = trial ? { ...shown, items: [...shown.items, { id: "trial", key: trial.key, place: "room", x: trial.x, y: trial.y, turn: trial.turn, wall: trial.wall }] } : shown;
   const solo = owner && home.members.length < 2;
-  const tasks = owner ? careTasks({ home, meId: me.id, wroteToday, actions, onDiary: () => setTab("diary"), onRoom: () => setSheet(null) }) : [];
   const selectedItem = view.items.find((i) => i.id === selected);
   const fresh = (what: "guestbook" | "diary") => Boolean(home.news?.[what] && home.news[what]! > seenAt(home.id, what));
 
@@ -850,30 +839,27 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
 
   const startEditing = () => setEditing(true);
 
-  /** 초대 카드가 있는 '오늘' 시트를 연다 */
-  const showInvite = () => setSheet({ kind: "today" });
 
   const visitorsLine =
     home.visits.today > 0 ? `오늘 이웃 ${home.visits.today}명이 다녀갔어요` : "오늘은 아직 다녀간 이웃이 없어요";
 
-  const when = partOfDay(now);
   const roomTab = tab === "room";
   // 탭의 점: 일기·이웃(방명록)의 새 글, 이벤트에서 받을 것, 상점의 열지 않은 선물
   const dot = (t: Tab) =>
     owner && tab !== t && (t === "diary" ? fresh("diary") : t === "neighbors" ? fresh("guestbook") : t === "events" ? passReady(home) > 0 : t === "shop" ? (home.gifts ?? 0) > 0 : false);
   /** 탭 바에서 켜 보일 칸: 상점·더 보기 시트가 떠 있으면 그 칸 */
   const navTab: Tab = sheet?.kind === "shop" ? "shop" : sheet?.kind === "more" ? "more" : tab;
-  const openToday = () => setSheet({ kind: "today" });
   // 우리 블라썸의 상대: 머리 위에 흰 알약 이름표(이름만 - 콕 찌르기는 상대를 눌러 뜨는 판에서)
   const people =
     owner && partner && life?.people
       ? { ...life.people, [partner.id]: { label: life.people[partner.id]?.label ?? partner.name, tag: partner.name, light: true } }
       : life?.people;
-  // 접힌 할 일 카드의 첫머리: 혼자면 초대, 할 일이 없고 처음 두 주면 처음 할 것
-  const first = owner && !solo && !tasks.length ? nextFirst(home) : null;
-  const firstGo: Record<string, () => void> = { partner: showInvite, buy: () => setSheet({ kind: "shop" }), diary: () => setTab("diary"), visit: () => setTab("neighbors") };
-  const lead = solo ? <InviteLead home={home} onOpen={openToday} /> : first ? <FirstLead step={first} onOpen={openToday} onGo={firstGo[first.key]} /> : undefined;
-  const today = <TodayCard tasks={tasks} when={when} lead={lead} onAll={openToday} onNeighbors={() => setTab("neighbors")} />;
+  // 폰에서 방 아래 카드: 혼자인 블라썸만 함께 살 사람 부르기(할 일은 방의 가구 위 아이콘과 ⓘ 안내로 알린다)
+  const invite = solo ? (
+    <section className="today float-card" aria-label="함께 살 사람 부르기">
+      <InviteLead home={home} onOpen={() => setSheet({ kind: "invite" })} />
+    </section>
+  ) : null;
   const visitCard = (
     <section className="visit float-card" aria-label="놀러 와서 할 것">
       <VisitActions home={home} life={life} me={me.id} onHome={setHome} />
@@ -936,7 +922,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
   ) : null;
   // 방 아래쪽에 뜨는 것: 꾸미기·대 보기 줄, 폰은 접힌 할 일 카드(놀러 간 방은 할 것). 패드부터 우리 방은 카드 없이 방만, 놀러 간 방은 오른쪽에 뜬 칸에 할 것.
   const big = width !== "phone";
-  const bottom = bar ?? (big ? null : owner ? today : visitCard);
+  const bottom = bar ?? (big ? null : owner ? invite : visitCard);
   const calm = owner && !editing && !preview;
   // 방의 돌봄 아이콘(src/pages/care.tsx): 식탁 위 밥그릇(차려진 내 끼니), 냉장고 위 도시락, 욕조 위 거품, 놀 거리 위 공.
   // 우리 블라썸에서, 꾸미기·대 보기 밖에서만.
@@ -1090,7 +1076,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
               onStars={() => setSheet({ kind: "shop", view: "stars" })}
               onPeddler={() => setSheet({ kind: "peddler" })}
             />
-            {calm && <GuideButton onDecorate={startEditing} />}
+            {calm && <GuideButton home={home} onDecorate={startEditing} />}
             <div className="home-bottom">
               {!big && <div className="home-zoom" ref={setZoomSlot} />}
               <span id="after-room" tabIndex={-1} className="sr-only">
@@ -1138,14 +1124,10 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
 
       {!EMBEDDED && <TabNav place="bottom" tabs={tabs} tab={navTab} owner={owner} dot={dot} onTab={pickTab} />}
 
-      {sheet?.kind === "today" && (
-        <TodaySheet
+      {sheet?.kind === "invite" && (
+        <InviteSheet
           home={home}
           me={me}
-          tasks={tasks}
-          when={when}
-          solo={solo}
-          onInvite={showInvite}
           onShop={() => setSheet({ kind: "shop" })}
           onDiary={() => setTab("diary")}
           onNeighbors={() => setTab("neighbors")}
@@ -1180,6 +1162,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
         <WardrobeSheet
           home={home}
           me={me}
+          onShop={() => setSheet({ kind: "shop", tab: "wear" })}
           onClose={() => setSheet(null)}
           onSaved={() => {
             void load();
@@ -1384,66 +1367,6 @@ function EditBar({
   );
 }
 
-/** 오늘 돌볼 것: 거둘 꽃·열매, 목마른 화분, 배고픈 물고기, 탁한 어항, 빈 어항, 둘의 캐릭터(밥·씻기기·놀기), 먼지, 오늘의 일기 */
-function careTasks({ home, meId, wroteToday, actions, onDiary, onRoom }: { home: HomeView; meId: string; wroteToday: boolean | null; actions: HomeActions; onDiary: () => void; onRoom: () => void }): Task[] {
-  const tasks: Task[] = [];
-  for (const i of home.items) {
-    if (i.place !== "room") continue;
-    const def = itemDef(i.key);
-    if (!def) continue;
-    if (i.plant?.ready) {
-      const p = plantDef(i.key)!;
-      tasks.push({ key: `h-${i.id}`, icon: "sparkle", text: `${def.name}에서 ${josa(p.harvest, "을", "를")} 거둘 수 있어요`, action: { label: "거두기", run: () => void actions.act(`/items/${i.id}/harvest`) } });
-    }
-    if (i.plant && i.plant.thirsty)
-      tasks.push({
-        key: `w-${i.id}`,
-        icon: "drop",
-        text: i.plant.wilted ? `${josa(def.name, "이", "가")} 시들었어요` : i.plant.water < 30 ? `${josa(def.name, "이", "가")} 목말라요` : `${def.name} 흙이 말라 가요`,
-        action: { label: "물 주기", run: () => void actions.act(`/items/${i.id}/water`) },
-      });
-    if (i.tank) {
-      if (i.tank.fish.some((f) => f.hunger < 70))
-        tasks.push({ key: `f-${i.id}`, icon: "fish", text: `${def.name}의 물고기들이 배고파해요`, action: { label: "먹이 주기", run: () => void actions.act(`/items/${i.id}/feed`) } });
-      if (i.tank.clarity < 60)
-        tasks.push({ key: `s-${i.id}`, icon: "drop", text: `${def.name} 물이 탁해졌어요`, action: { label: "물 갈기", run: () => void actions.act(`/items/${i.id}/scrub`) } });
-      if (!i.tank.fish.length)
-        tasks.push({ key: `e-${i.id}`, icon: "fish", text: `${josa(def.name, "이", "가")} 비어 있어요`, action: { label: "물고기 들이기", run: () => actions.openSheet({ kind: "shop", tab: "fish", tankId: i.id }) } });
-    }
-  }
-  // 둘의 캐릭터: 나는 '배고파요', 상대는 '바다가 배고파해요'. 돌봄은 방의 가구 위 아이콘으로 하니(src/pages/care.tsx), 단추는
-  // 그 가구가 있는 방으로 데려가고(시트를 닫는다), 가구가 없으면 상점을 연다. 밥은 식탁에 내 끼니가 차려져 있으면 그 줄 하나,
-  // 접시 없이 배고프면 냉장고로(냉장고가 비었으면 '도시락 사기').
-  const meals = home.meals ?? 0;
-  const goTo = (what: CareAct): Task["action"] => {
-    const { place } = CARE_PLACES[what];
-    if (!carePlace(home, what)) return { label: `${place} 사기`, run: () => actions.openSheet({ kind: "shop", tab: "furniture" }) };
-    return { label: josa(place, "으로", "로"), run: onRoom };
-  };
-  const toFridge = (): Task["action"] => {
-    if (!fridgePlace(home)) return { label: "냉장고 사기", run: () => actions.openSheet({ kind: "shop", tab: "kitchen" }) };
-    if (meals === 0) return { label: `${MEALS.name} 사기`, run: () => void actions.act("/meals") };
-    return { label: "냉장고로", run: onRoom };
-  };
-  const plates = platesOn(home);
-  const mine = home.members.find((m) => m.id === meId);
-  if (plates?.who.includes(meId) && mine && mine.full < MEAL_BELOW) {
-    const left = Math.max(1, Math.ceil((plates.until - Date.now()) / 60_000));
-    tasks.push({ key: "meal", icon: "bowl", text: `${MEAL_NAMES[plates.meal]}이 차려져 있어요. ${left}분 안에 먹어요`, action: { label: "식탁으로", run: onRoom } });
-  }
-  for (const m of home.members) {
-    const n = careNeeds(m);
-    const self = m.id === meId;
-    const who = josa(m.name, "이", "가");
-    if (n.hungry && !plates?.who.includes(m.id))
-      tasks.push({ key: `cf-${m.id}`, icon: "bowl", text: self ? (m.full < 30 ? "배고파요" : "출출해요") : m.full < 30 ? `${who} 배고파해요` : `${who} 출출해해요`, action: toFridge() });
-    if (n.dirty) tasks.push({ key: `cw-${m.id}`, icon: "bath", text: self ? "꼬질꼬질해요" : `${who} 꼬질꼬질해요`, action: goTo("wash") });
-    if (n.bored) tasks.push({ key: `cp-${m.id}`, icon: "ball", text: self ? "심심해요" : `${who} 심심해해요`, action: goTo("play") });
-  }
-  if (home.dirt.length) tasks.push({ key: "dirt", icon: "broom", text: `방에 먼지 ${home.dirt.length}개`, action: { label: "치우러 가기", run: onRoom } });
-  if (wroteToday === false) tasks.push({ key: "diary", icon: "book", text: "오늘 일기를 아직 안 썼어요", action: { label: "쓰러 가기", run: onDiary } });
-  return tasks;
-}
 
 /** 벽지·바닥을 방에 대 보는 동안 방 아래 줄: 그만 보거나 바른다(없으면 사서) */
 function PreviewBar({ home, themeKey, onApply, onCancel }: { home: HomeView; themeKey: string; onApply: () => void; onCancel: () => void }) {
