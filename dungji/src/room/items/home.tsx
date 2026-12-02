@@ -4,6 +4,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { C, legs, shade, type Art, type Build, type P3 } from "../kit";
 import { glowDef, halo, led, steam } from "./fx";
+import { EDGE } from "../iso";
 
 // ── 같이 쓰는 색과 조각 ──────────────────────────────────────────
 
@@ -265,7 +266,7 @@ const kitchenCounter: Build = (a, { on }) => {
       z,
       (sx, sy) => (
         <>
-          <circle cx={sx} cy={sy - 2.6} r={3} fill="#E8574A" stroke={shade("#E8574A", -0.3)} strokeWidth={0.6} />
+          <circle cx={sx} cy={sy - 2.6} r={3} fill="#E8574A" stroke={shade("#E8574A", -0.3)} strokeWidth={EDGE} />
           <path d={`M ${sx - 1.6} ${sy - 5.4} L ${sx} ${sy - 4.6} L ${sx + 1.6} ${sy - 5.4}`} stroke={C.leaf} strokeWidth={1} fill="none" />
         </>
       ),
@@ -346,9 +347,9 @@ const kitchenCounter: Build = (a, { on }) => {
   ).forEach(([c, lid], i) => jar(a, 1.18 + i * 0.17, 0.27, 0.94, 0.065, 0.15, c, lid));
   a.cyl({ cx: 1.78, cy: 0.3, z: 0.94, r: 0.08, h: 0.16, c: C.egg });
   a.line([1.76, 0.29, 1.08], [1.72, 0.25, 1.32], C.woodDark, 1.6);
-  a.dot(1.72, 0.25, 1.32, (sx, sy) => <ellipse cx={sx} cy={sy - 2} rx={2.2} ry={3.2} fill={C.woodLight} stroke={C.woodDark} strokeWidth={0.6} />, 0.03, 0.08);
+  a.dot(1.72, 0.25, 1.32, (sx, sy) => <ellipse cx={sx} cy={sy - 2} rx={2.2} ry={3.2} fill={C.woodLight} stroke={C.woodDark} strokeWidth={EDGE} />, 0.03, 0.08);
   a.line([1.8, 0.31, 1.08], [1.86, 0.34, 1.27], LINE, 1.4);
-  a.dot(1.86, 0.34, 1.27, (sx, sy) => <circle cx={sx + 1} cy={sy - 1.5} r={2.2} fill={STEEL} stroke={LINE} strokeWidth={0.6} />, 0.03, 0.06);
+  a.dot(1.86, 0.34, 1.27, (sx, sy) => <circle cx={sx + 1} cy={sy - 1.5} r={2.2} fill={STEEL} stroke={LINE} strokeWidth={EDGE} />, 0.03, 0.06);
 };
 
 /** 가스 화구 하나 */
@@ -359,7 +360,7 @@ const burner = (a: Art, x: number, y: number) =>
     0.92,
     (sx, sy) => (
       <>
-        <ellipse cx={sx} cy={sy} rx={6.6} ry={3.3} fill="#2C3135" stroke="#6B747A" strokeWidth={0.6} />
+        <ellipse cx={sx} cy={sy} rx={6.6} ry={3.3} fill="#2C3135" stroke="#6B747A" strokeWidth={EDGE} />
         <ellipse cx={sx} cy={sy} rx={2.8} ry={1.4} fill="#8A9399" />
       </>
     ),
@@ -462,7 +463,7 @@ const sink: Build = (a, { on }) => {
     const [dx, dy] = v.p(0.37, 0.53, z - 0.08);
     return (
       <>
-        <polygon points={v.pts(rim)} fill="#9EA8AE" stroke="#7F8A90" strokeWidth={0.6} />
+        <polygon points={v.pts(rim)} fill="#9EA8AE" stroke="#7F8A90" strokeWidth={EDGE} />
         <polygon points={v.pts(pit)} fill="#CBD2D6" />
         <ellipse cx={dx} cy={dy} rx={2.2} ry={1.1} fill="#7F8A90" />
       </>
@@ -501,7 +502,7 @@ const sink: Build = (a, { on }) => {
       return (
         <g pointerEvents="none">
           <line x1={x} y1={y1} x2={x} y2={y2} stroke="#86C8EC" strokeWidth={2} strokeLinecap="round" opacity={0.9} />
-          <line className="fx-pulse" x1={x - 0.4} y1={y1 + 1} x2={x - 0.4} y2={y2 - 1} stroke="#FFFFFF" strokeWidth={0.6} strokeLinecap="round" />
+          <line className="fx-pulse" x1={x - 0.4} y1={y1 + 1} x2={x - 0.4} y2={y2 - 1} stroke="#FFFFFF" strokeWidth={EDGE} strokeLinecap="round" />
           {[
             [-2.8, -1.4],
             [2.6, -1.8],
@@ -823,7 +824,7 @@ const fan: Build = (a, { on }) => {
   a.cyl({ cx: 0.5, cy: 0.5, z: 0.05, r: 0.035, h: 0.4, c: "#E3E7E8" });
   a.cyl({ cx: 0.5, cy: 0.5, z: 0.45, r: 0.024, h: 0.33, c: STEEL });
   // 머리 뒤의 둥근 모터
-  a.dot(0.5, 0.53, z - 0.07, (sx, sy) => <ellipse cx={sx} cy={sy - 2} rx={4.4} ry={4.2} fill={WHITE} stroke={shade(WHITE, -0.32)} strokeWidth={0.6} />, 0.07, 0.14);
+  a.dot(0.5, 0.53, z - 0.07, (sx, sy) => <ellipse cx={sx} cy={sy - 2} rx={4.4} ry={4.2} fill={WHITE} stroke={shade(WHITE, -0.32)} strokeWidth={EDGE} />, 0.07, 0.14);
   // 앞(+y)을 보는 둥근 머리: 날개 위에 망. 켜면 날개가 돌고(투명한 원이 도는 기준을 가운데에 맞춘다) 흐린 원이 남는다.
   a.add([0.5 - r, y - 0.02, z - r, 0.5 + r, y + 0.02, z + r], (v) => (
     <g transform={v.faceT("y", y)}>
@@ -1108,7 +1109,7 @@ function mushroom(a: Art, x: number, y: number, z: number, h: number, r: number,
     (sx, sy) => (
       <>
         {lit && glow(gid, sx, sy - H * 0.3, R * 1.9, "#FFC98F", 0.6)}
-        <path d={`M ${sx - R} ${sy} A ${R} ${H} 0 0 1 ${sx + R} ${sy} A ${R} ${R / 2} 0 0 1 ${sx - R} ${sy} Z`} fill={cap} stroke={shade(cap, -0.3)} strokeWidth={0.6} />
+        <path d={`M ${sx - R} ${sy} A ${R} ${H} 0 0 1 ${sx + R} ${sy} A ${R} ${R / 2} 0 0 1 ${sx - R} ${sy} Z`} fill={cap} stroke={shade(cap, -0.3)} strokeWidth={EDGE} />
         {(
           [
             [-0.45, -0.45, 0.17],
@@ -1303,7 +1304,7 @@ const lampMoon: Build = (a, { on, id }) => {
           d={`M ${sx - rx} ${t} A ${rx} ${rx / 2} 0 0 0 ${sx + rx} ${t} L ${sx + rx} ${sy} A ${rx} ${rx / 2} 0 0 1 ${sx - rx} ${sy} Z`}
           fill={shade(C.wood, -0.06)}
           stroke={shade(C.wood, -0.32)}
-          strokeWidth={0.6}
+          strokeWidth={EDGE}
         />
       );
     },

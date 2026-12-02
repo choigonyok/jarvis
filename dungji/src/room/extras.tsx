@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { proj } from "../../shared/iso";
 import { DEFAULT_OUTFITS } from "../../shared/look";
 import { Character } from "../life/char";
+import { EDGE } from "./iso";
 
 const dark = (hex: string, k = 0.35) => {
   const n = parseInt(hex.slice(1), 16);
@@ -48,9 +49,9 @@ export function PresentBox({ x, y, toMe }: { x: number; y: number; toMe: boolean
       <path d={`M ${cx - s * 0.7} ${cy - h - s * 0.65} L ${cx + s * 0.7} ${cy - h + s * 0.05} M ${cx + s * 0.7} ${cy - h - s * 0.65} L ${cx - s * 0.7} ${cy - h + s * 0.05}`} stroke={ribbon} strokeWidth={2.2} />
       {/* 리본 매듭 */}
       <g transform={`rotate(${wob.toFixed(1)} ${cx} ${cy - h - s * 0.3})`}>
-        <ellipse cx={cx - 4} cy={cy - h - s * 0.3 - 3} rx={4} ry={2.6} fill={ribbon} stroke={dark(ribbon)} strokeWidth={0.6} transform={`rotate(-25 ${cx - 4} ${cy - h - s * 0.3 - 3})`} />
-        <ellipse cx={cx + 4} cy={cy - h - s * 0.3 - 3} rx={4} ry={2.6} fill={ribbon} stroke={dark(ribbon)} strokeWidth={0.6} transform={`rotate(25 ${cx + 4} ${cy - h - s * 0.3 - 3})`} />
-        <circle cx={cx} cy={cy - h - s * 0.3 - 2} r={1.8} fill={ribbon} stroke={dark(ribbon)} strokeWidth={0.6} />
+        <ellipse cx={cx - 4} cy={cy - h - s * 0.3 - 3} rx={4} ry={2.6} fill={ribbon} stroke={dark(ribbon)} strokeWidth={EDGE} transform={`rotate(-25 ${cx - 4} ${cy - h - s * 0.3 - 3})`} />
+        <ellipse cx={cx + 4} cy={cy - h - s * 0.3 - 3} rx={4} ry={2.6} fill={ribbon} stroke={dark(ribbon)} strokeWidth={EDGE} transform={`rotate(25 ${cx + 4} ${cy - h - s * 0.3 - 3})`} />
+        <circle cx={cx} cy={cy - h - s * 0.3 - 2} r={1.8} fill={ribbon} stroke={dark(ribbon)} strokeWidth={EDGE} />
       </g>
       {toMe && <circle cx={cx + 11} cy={cy - h - 9} r={2.4} fill="#E5484D" stroke="#fff" strokeWidth={0.8} />}
     </g>
@@ -72,9 +73,9 @@ export function PeddlerStall({ x, y, sky }: { x: number; y: number; sky: "rain" 
       <ellipse cx={cx} cy={cy + 3} rx={22} ry={7} fill="rgba(40,30,20,0.16)" />
       {/* 수레 몸통 */}
       <polygon points={`${cx - 18},${cy - 8} ${cx + 18},${cy - 8} ${cx + 16},${cy + 1} ${cx - 16},${cy + 1}`} fill={wood} stroke={dark(wood)} strokeWidth={0.8} strokeLinejoin="round" />
-      <rect x={cx - 14} y={cy - 14} width={9} height={6} rx={1} fill="#E9C9A0" stroke={dark("#E9C9A0")} strokeWidth={0.6} />
-      <rect x={cx - 3} y={cy - 15} width={8} height={7} rx={1} fill="#F3A6B8" stroke={dark("#F3A6B8")} strokeWidth={0.6} />
-      <rect x={cx + 7} y={cy - 13} width={8} height={5} rx={1} fill="#9FD3C7" stroke={dark("#9FD3C7")} strokeWidth={0.6} />
+      <rect x={cx - 14} y={cy - 14} width={9} height={6} rx={1} fill="#E9C9A0" stroke={dark("#E9C9A0")} strokeWidth={EDGE} />
+      <rect x={cx - 3} y={cy - 15} width={8} height={7} rx={1} fill="#F3A6B8" stroke={dark("#F3A6B8")} strokeWidth={EDGE} />
+      <rect x={cx + 7} y={cy - 13} width={8} height={5} rx={1} fill="#9FD3C7" stroke={dark("#9FD3C7")} strokeWidth={EDGE} />
       {wheel(-12)}
       {wheel(12)}
       {/* 기둥과 차양 */}
@@ -82,7 +83,7 @@ export function PeddlerStall({ x, y, sky }: { x: number; y: number; sky: "rain" 
       <line x1={cx + 16} y1={cy - 8} x2={cx + 16} y2={cy - 34} stroke={dark(wood)} strokeWidth={1.4} />
       <path d={`M ${cx - 21} ${cy - 32} L ${cx + 21} ${cy - 32} L ${cx + 18} ${cy - 41} L ${cx - 18} ${cy - 41} Z`} fill={awning} stroke={dark(awning)} strokeWidth={0.8} strokeLinejoin="round" />
       {stripes.map((i) => (
-        <path key={i} d={`M ${cx - 21 + i * 8.4} ${cy - 32} q 4.2 4 8.4 0`} fill={i % 2 ? "#FFFFFF" : awning} stroke={dark(awning)} strokeWidth={0.6} />
+        <path key={i} d={`M ${cx - 21 + i * 8.4} ${cy - 32} q 4.2 4 8.4 0`} fill={i % 2 ? "#FFFFFF" : awning} stroke={dark(awning)} strokeWidth={EDGE} />
       ))}
       {/* 장수 */}
       <g transform={`translate(${(proj(x + 0.95, y + 0.25, 0)[0] - cx).toFixed(1)} 0)`}>

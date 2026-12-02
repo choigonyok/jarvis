@@ -6,6 +6,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { C, legs, shade, type Art, type Build, type WallDraw } from "../kit";
 import { halo, sparkles, steam } from "./fx";
+import { EDGE } from "../iso";
 
 const ink = (c: string) => shade(c, -0.35);
 const FONT = { fontFamily: "var(--font-sans), system-ui, sans-serif", fontWeight: 700 } as const;
@@ -92,13 +93,13 @@ const fireplace: Build = (a, { on, id }) => {
     });
   a.dot(0.4, 0.3, 1.28, (sx, sy) => (
     <g>
-      <rect x={sx - 4} y={sy - 9} width={8} height={9} rx={1.5} fill="#E24B48" stroke={ink("#E24B48")} strokeWidth={0.6} />
+      <rect x={sx - 4} y={sy - 9} width={8} height={9} rx={1.5} fill="#E24B48" stroke={ink("#E24B48")} strokeWidth={EDGE} />
       <rect x={sx - 4} y={sy - 10.5} width={8} height={2.6} rx={1} fill="#fff" />
     </g>
   ));
   a.dot(1.62, 0.3, 1.28, (sx, sy) => (
     <g>
-      <circle cx={sx} cy={sy - 5} r={4.2} fill="#3F7D4E" stroke={ink("#3F7D4E")} strokeWidth={0.6} />
+      <circle cx={sx} cy={sy - 5} r={4.2} fill="#3F7D4E" stroke={ink("#3F7D4E")} strokeWidth={EDGE} />
       <circle cx={sx + 1.4} cy={sy - 6} r={1.1} fill="#E24B48" />
     </g>
   ));
@@ -120,7 +121,7 @@ const newyearTable: Build = (a, { on }) => {
         <ellipse cx={sx} cy={sy} rx={6.6} ry={3.2} fill="#F7F0DE" />
         <ellipse cx={sx - 2} cy={sy - 0.4} rx={1.8} ry={0.9} fill="#fff" stroke="#E5DCC6" strokeWidth={0.3} />
         <ellipse cx={sx + 2.2} cy={sy + 0.4} rx={1.8} ry={0.9} fill="#fff" stroke="#E5DCC6" strokeWidth={0.3} />
-        <path d={`M ${sx - 1} ${sy - 1.6} l 0.6 -0.4 l 0.7 0.5`} stroke="#3F7D4E" strokeWidth={0.6} fill="none" />
+        <path d={`M ${sx - 1} ${sy - 1.6} l 0.6 -0.4 l 0.7 0.5`} stroke="#3F7D4E" strokeWidth={EDGE} fill="none" />
         {on ? (
           steam(sx, sy - 2.5, 3, STEAM, 3.4)
         ) : (
@@ -140,7 +141,7 @@ const newyearTable: Build = (a, { on }) => {
     (sx, sy) => (
       <g>
         <ellipse cx={sx} cy={sy - 0.6} rx={3.2} ry={1.6} fill="#D9553A" />
-        <path d={`M ${sx - 2.4} ${sy - 0.8} q 1.2 -1.4 2.4 -0.4 q 1.2 -1.4 2.4 0`} stroke="#F2A15A" strokeWidth={0.6} fill="none" />
+        <path d={`M ${sx - 2.4} ${sy - 0.8} q 1.2 -1.4 2.4 -0.4 q 1.2 -1.4 2.4 0`} stroke="#F2A15A" strokeWidth={EDGE} fill="none" />
       </g>
     ),
     0.1,
@@ -221,7 +222,7 @@ function openUmbrella(x: number, y: number, h: number, R: number, c: string) {
   return (
     <g>
       <line x1={x} y1={y} x2={x} y2={top} stroke="#6B4A36" strokeWidth={1.1} />
-      <path d={`${edge} Z`} fill={c} stroke={ink(c)} strokeWidth={0.6} strokeLinejoin="round" />
+      <path d={`${edge} Z`} fill={c} stroke={ink(c)} strokeWidth={EDGE} strokeLinejoin="round" />
       {[0, 2, 4].map((i) => (
         <path key={i} d={`M ${apex[0]} ${apex[1]} L ${rim[i][0]} ${rim[i][1]} L ${rim[i + 1][0]} ${rim[i + 1][1]} Z`} fill={shade(c, 0.35)} />
       ))}
@@ -249,7 +250,7 @@ const umbrellaStand: Build = (a, { on }) => {
       const top = sy - (h - 0.42) * 28;
       return (
         <g>
-          <path d={`M ${sx} ${sy + 2} L ${sx - 3.4} ${top + 9} L ${sx} ${top} L ${sx + 3.4} ${top + 9} Z`} fill={c} stroke={ink(c)} strokeWidth={0.6} strokeLinejoin="round" />
+          <path d={`M ${sx} ${sy + 2} L ${sx - 3.4} ${top + 9} L ${sx} ${top} L ${sx + 3.4} ${top + 9} Z`} fill={c} stroke={ink(c)} strokeWidth={EDGE} strokeLinejoin="round" />
           <path d={`M ${sx} ${top} l 0 -3 q 0 -3 3 -3`} stroke="#6B4A36" strokeWidth={1.1} fill="none" strokeLinecap="round" />
         </g>
       );
@@ -298,7 +299,7 @@ const rainBoots: Build = (a, { on }) => {
           <ellipse cx={sx} cy={sy} rx={13} ry={5.6} fill="rgba(126,184,222,.55)" stroke="rgba(92,150,196,.6)" strokeWidth={0.5} />
           <ellipse cx={sx - 4} cy={sy - 1.6} rx={4} ry={1.2} fill="rgba(255,255,255,.5)" />
           {[0, 1].map((i) => (
-            <ellipse key={i} className="fx-pulse" style={{ animationDelay: `${-i * 1.1}s` }} cx={sx + 3} cy={sy + 0.6} rx={2.4 + i * 3} ry={1.1 + i * 1.4} fill="none" stroke="#FFFFFF" strokeWidth={0.6} />
+            <ellipse key={i} className="fx-pulse" style={{ animationDelay: `${-i * 1.1}s` }} cx={sx + 3} cy={sy + 0.6} rx={2.4 + i * 3} ry={1.1 + i * 1.4} fill="none" stroke="#FFFFFF" strokeWidth={EDGE} />
           ))}
         </g>
       ),

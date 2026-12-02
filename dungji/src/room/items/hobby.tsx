@@ -3,7 +3,7 @@
 // 누르면 켜고 끄는 물건(shared/toggles.ts)은 ctx.on 이면 켠 모습을 그린다: 불이 켜지고, 열리고, 돌고, 흔들린다.
 
 import type { CSSProperties, ReactNode } from "react";
-import { Cyl } from "../iso";
+import { Cyl, EDGE } from "../iso";
 import { C, proj, shade, type Art, type Build, type P3 } from "../kit";
 import type { View } from "../model";
 import { glowDef, halo, notes, sparkles, steam } from "./fx";
@@ -54,7 +54,7 @@ function solid(a: Art, faces: P3[][], fill: string | string[]) {
   a.add(boundsOf(all), (v) => {
     const [ox] = v.at(0, 0);
     return (
-      <g strokeWidth={0.6} strokeLinejoin="round">
+      <g strokeWidth={EDGE} strokeLinejoin="round">
         {out.map((f, i) => {
           const s = f.map((p) => v.p(...p));
           const area = s.reduce((acc, p, j) => acc + p[0] * s[(j + 1) % s.length][1] - s[(j + 1) % s.length][0] * p[1], 0);
@@ -156,7 +156,7 @@ function lidOpen(a: Art, cx: number, cy: number, z: number, r: number, t: number
     const [o, d] = [v.at(0, 0), v.at(0, -sn)];
     const off = d[0] - o[0] + d[1] - o[1] + cs > 0 ? t + 0.004 : -0.004;
     return (
-      <g fill="none" stroke={shade(c, -0.28)} strokeWidth={0.6}>
+      <g fill="none" stroke={shade(c, -0.28)} strokeWidth={EDGE}>
         {rings.map((rho) => (
           <polygon key={rho} points={v.pts(ring(rho, off, 28))} />
         ))}
@@ -168,7 +168,7 @@ function lidOpen(a: Art, cx: number, cy: number, z: number, r: number, t: number
 /** 공(화면 가운데 sx, sy, 반지름 r 칸). flat 은 세로를 줄인다. */
 const ball = (sx: number, sy: number, r: number, fill: string, flat = 1) => (
   <>
-    <ellipse cx={sx} cy={sy} rx={r * K} ry={r * K * 0.87 * flat} fill={fill} stroke={shade(fill, -0.3)} strokeWidth={0.6} />
+    <ellipse cx={sx} cy={sy} rx={r * K} ry={r * K * 0.87 * flat} fill={fill} stroke={shade(fill, -0.3)} strokeWidth={EDGE} />
     <ellipse cx={sx - r * K * 0.3} cy={sy - r * K * 0.38 * flat} rx={r * K * 0.36} ry={r * K * 0.2 * flat} fill="#fff" opacity={0.22} />
   </>
 );
@@ -346,7 +346,7 @@ const keyboardSynth: Build = (a, { on, id }) => {
           return <circle key={x} cx={sx} cy={sy} r={1.4} fill="#C9CED2" />;
         })}
         {/* 작은 화면: 켜면 밝아지고 소리 물결이 지나간다, 끄면 어둡다 */}
-        <polygon points={quad(0.7, 1.1, 0.31, 0.42)} fill={on ? "#CFFFF2" : "#2B3A44"} stroke="#1E2226" strokeWidth={0.6} />
+        <polygon points={quad(0.7, 1.1, 0.31, 0.42)} fill={on ? "#CFFFF2" : "#2B3A44"} stroke="#1E2226" strokeWidth={EDGE} />
         {on && (
           <polyline
             points={v.pts(Array.from({ length: 13 }, (_, i): P3 => [0.73 + i * 0.028, 0.365 + 0.03 * Math.sin(i * 1.3), 0.72]))}
@@ -367,7 +367,7 @@ const keyboardSynth: Build = (a, { on, id }) => {
     0.36,
     0.72,
     (x, y) => (
-      <g stroke={shade(C.blush, -0.35)} strokeWidth={0.6}>
+      <g stroke={shade(C.blush, -0.35)} strokeWidth={EDGE}>
         <path d={`M ${x - 6} ${y - 1} C ${x - 6} ${y - 10} ${x + 6} ${y - 10} ${x + 6} ${y - 1}`} fill="none" stroke={INK} strokeWidth={1.6} strokeLinecap="round" />
         <ellipse cx={x - 6} cy={y} rx={2.4} ry={3} fill={C.blush} />
         <ellipse cx={x + 6} cy={y} rx={2.4} ry={3} fill={C.blush} />
@@ -412,7 +412,7 @@ const teddyBig: Build = (a, { on }) => {
         <g>
           <ellipse cx={x} cy={y + 1} rx={4.6} ry={3.4} fill={MUZZLE} />
           <ellipse cx={x} cy={y - 0.2} rx={1.6} ry={1.1} fill={INK} />
-          <path d={`M ${x} ${y + 0.8} v 1.2 M ${x - 1.4} ${y + 2.2} q 1.4 1 2.8 0`} stroke={INK} strokeWidth={0.6} fill="none" />
+          <path d={`M ${x} ${y + 0.8} v 1.2 M ${x - 1.4} ${y + 2.2} q 1.4 1 2.8 0`} stroke={INK} strokeWidth={EDGE} fill="none" />
           <circle cx={x - 3.4} cy={y - 3.6} r={1.1} fill={INK} />
           <circle cx={x + 3.4} cy={y - 3.6} r={1.1} fill={INK} />
           {on && (
@@ -446,7 +446,7 @@ const plushPile: Build = (a, { on }) => {
     lift: -0.1,
     ...bunny,
     draw: (x, y) => (
-      <g stroke={shade(BUNNY, -0.3)} strokeWidth={0.6}>
+      <g stroke={shade(BUNNY, -0.3)} strokeWidth={EDGE}>
         <ellipse cx={x} cy={y - 4} rx={1.8} ry={4.8} fill={BUNNY} />
         <ellipse cx={x} cy={y - 4} rx={0.8} ry={3.2} fill={PINK} stroke="none" />
       </g>
@@ -576,7 +576,7 @@ const globe: Build = (a, { on, id }) => {
       const [rx, ry] = [0.26 * K, 0.26 * K * 0.87];
       return (
         <g>
-          <ellipse cx={x} cy={y} rx={rx} ry={ry} fill="#7EC0D6" stroke={shade("#7EC0D6", -0.3)} strokeWidth={0.6} />
+          <ellipse cx={x} cy={y} rx={rx} ry={ry} fill="#7EC0D6" stroke={shade("#7EC0D6", -0.3)} strokeWidth={EDGE} />
           {/* 켜면 땅이 흘러 지구본이 돈다 */}
           {on ? (
             spinLand(`${id}-globe`, x, y, rx, ry)
@@ -651,7 +651,7 @@ const treadmill: Build = (a, { on, id }) => {
   a.add([0.2, 0.42, 0.14, 0.8, 1.88, 0.14], (v) => {
     if (!on)
       return (
-        <g stroke="#566069" strokeWidth={0.6}>
+        <g stroke="#566069" strokeWidth={EDGE}>
           {[0.7, 1.0, 1.3, 1.6].map((y) => {
             const [m, n] = [v.p(0.2, y, 0.14), v.p(0.8, y, 0.14)];
             return <line key={y} x1={m[0]} y1={m[1]} x2={n[0]} y2={n[1]} />;
@@ -807,7 +807,7 @@ const tent: Build = (a, { on, id }) => {
     const z = (y: number) => 1.47 + 0.04 * (y - 1) ** 2;
     return (
       <g>
-        <polyline points={v.pts([0.1, ...ys, 1.9].map((y): P3 => [1, y, z(y)]))} fill="none" stroke={C.woodDark} strokeWidth={0.6} />
+        <polyline points={v.pts([0.1, ...ys, 1.9].map((y): P3 => [1, y, z(y)]))} fill="none" stroke={C.woodDark} strokeWidth={EDGE} />
         {ys.map((y, i) => {
           const [m, n] = [v.p(1, y - 0.07, z(y)), v.p(1, y + 0.07, z(y))];
           return <path key={y} d={`M ${m[0]} ${m[1]} L ${n[0]} ${n[1]} L ${(m[0] + n[0]) / 2} ${(m[1] + n[1]) / 2 + 5} Z`} fill={[C.blush, C.straw, C.egg, "#B07BB8"][i % 4]} />;
@@ -971,7 +971,7 @@ const xmasTree: Build = (a, { on }) => {
             <circle cx={x} cy={y - 4} r={8} fill="#FFE9A8" opacity={0.6} />
           </g>
         )}
-        <polygon points={star(x, y - 4, 5.2)} fill={on ? "#FFE36B" : "#F2C94C"} stroke={shade("#F2C94C", -0.35)} strokeWidth={0.6} />
+        <polygon points={star(x, y - 4, 5.2)} fill={on ? "#FFE36B" : "#F2C94C"} stroke={shade("#F2C94C", -0.35)} strokeWidth={EDGE} />
       </g>
     ),
     0.08,
@@ -982,7 +982,7 @@ const xmasTree: Build = (a, { on }) => {
 
 /** 호박 하나(화면 가운데 x, y 에 가로 rx, 세로 ry px) */
 const pumpkinBody = (x: number, y: number, rx: number, ry: number, c: string) => (
-  <g stroke={shade(c, -0.32)} strokeWidth={0.6}>
+  <g stroke={shade(c, -0.32)} strokeWidth={EDGE}>
     {[-0.55, 0.55, -0.28, 0.28, 0].map((o) => (
       <ellipse key={o} cx={x + o * rx} cy={y} rx={rx * (0.5 - Math.abs(o) * 0.1)} ry={ry * (1 - Math.abs(o) * 0.15)} fill={shade(c, -Math.abs(o) * 0.18)} />
     ))}
@@ -999,7 +999,7 @@ const pumpkin: Build = (a, { on, id }) => {
         <>
           {pumpkinBody(x, y, 13, 7.6, "#E8833A")}
           <ellipse cx={x + 4.5} cy={y - 8.6} rx={3.2} ry={1.4} transform={`rotate(-18 ${x + 4.5} ${y - 8.6})`} fill={C.leaf} stroke={C.leafDark} strokeWidth={0.5} />
-          <path d={`M ${x - 1} ${y - 7} q -3 -1 -3.4 -3.4 q 0 -1.6 1.4 -1`} stroke={C.leafDark} strokeWidth={0.6} fill="none" />
+          <path d={`M ${x - 1} ${y - 7} q -3 -1 -3.4 -3.4 q 0 -1.6 1.4 -1`} stroke={C.leafDark} strokeWidth={EDGE} fill="none" />
         </>
       ),
     },
@@ -1640,7 +1640,7 @@ const laundryBasket: Build = (a, { on }) => {
     const rAt = (t: number) => (0.3 + 0.04 * t) * K;
     const yAt = (t: number) => sy - 0.4 * 28 * t;
     return (
-      <g fill="none" stroke={shade(WICKER, -0.25)} strokeWidth={0.6}>
+      <g fill="none" stroke={shade(WICKER, -0.25)} strokeWidth={EDGE}>
         {[0.25, 0.5, 0.75].map((t) => (
           <path key={t} d={`M ${sx - rAt(t)} ${yAt(t)} A ${rAt(t)} ${rAt(t) / 2} 0 0 0 ${sx + rAt(t)} ${yAt(t)}`} />
         ))}
@@ -1664,7 +1664,7 @@ const laundryBasket: Build = (a, { on }) => {
       0.5,
       0.45,
       (x, y) => (
-        <g fill="none" stroke={shade(LID, -0.25)} strokeWidth={0.6}>
+        <g fill="none" stroke={shade(LID, -0.25)} strokeWidth={EDGE}>
           <ellipse cx={x} cy={y} rx={9.6} ry={4.8} />
           <ellipse cx={x} cy={y} rx={5} ry={2.5} />
           <path d={`M ${x - 2.6} ${y} q 2.6 -3.6 5.2 0`} stroke={shade(LID, -0.45)} strokeWidth={1.2} strokeLinecap="round" />

@@ -4,6 +4,7 @@
 
 import { C, type Build, type P3 } from "../kit";
 import { steam } from "./fx";
+import { EDGE } from "../iso";
 
 const PORCELAIN = "#F4F6F5";
 const RIM = "#FFFFFF";
@@ -46,7 +47,7 @@ const bathtub: Build = (a, { on }) => {
     [1.46, 0.66, 2.3],
     [1.68, 0.36, 1.8],
   ] as const)
-    a.dot(x, y, z - 0.02, (sx, sy) => <circle cx={sx} cy={sy - r * 0.4} r={r} fill="#FFFFFF" stroke="#D6E6EC" strokeWidth={0.6} />, 0.06, 0.06);
+    a.dot(x, y, z - 0.02, (sx, sy) => <circle cx={sx} cy={sy - r * 0.4} r={r} fill="#FFFFFF" stroke="#D6E6EC" strokeWidth={EDGE} />, 0.06, 0.06);
   // 고무 오리
   a.dot(1.1, 0.52, z - 0.02, (sx, sy) => (
     <g className={on ? "fx-bob" : undefined}>

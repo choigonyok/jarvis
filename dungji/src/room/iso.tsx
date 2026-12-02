@@ -5,6 +5,11 @@ import { proj, TH, TW, UH } from "../../shared/iso";
 
 export { proj, TH, TW, UH };
 export const WALL_H = 3.4; // 벽 높이
+/**
+ * 코드로 그린 물건의 테두리 굵기(방 단위): 캐릭터 그림의 선(그린 선을 2px 원판으로 넓힌 약 9.5px × SPRITE_PX)과 같은 굵기다.
+ * 상자·원기둥의 모서리와 물건마다 그린 윤곽이 이 굵기를 쓴다. 무늬·반짝임·줄 같은 잔선은 각자 굵기를 둔다.
+ */
+export const EDGE = 0.42;
 
 /** 화면 좌표 → 바닥 좌표(z = 0) */
 export function unproj(sx: number, sy: number): [number, number] {
@@ -86,7 +91,7 @@ export function Box({
   const right = shade(c, -0.16);
   const stroke = edge ? shade(c, -0.32) : "none";
   return (
-    <g strokeWidth={0.6} stroke={stroke} strokeLinejoin="round">
+    <g strokeWidth={EDGE} stroke={stroke} strokeLinejoin="round">
       <polygon points={pts([[x, y + d, z], [x + w, y + d, z], [x + w, y + d, z + h], [x, y + d, z + h]])} fill={left} />
       <polygon points={pts([[x + w, y, z], [x + w, y + d, z], [x + w, y + d, z + h], [x + w, y, z + h]])} fill={right} />
       <polygon points={pts([[x, y, z + h], [x + w, y, z + h], [x + w, y + d, z + h], [x, y + d, z + h]])} fill={top ?? shade(c, 0.14)} />
@@ -124,7 +129,7 @@ export function Cyl({
   const ry1 = rx1 / 2;
   const body = `M ${sx - rx1} ${sy1} L ${sx - rx0} ${sy0} A ${rx0} ${ry0} 0 0 0 ${sx + rx0} ${sy0} L ${sx + rx1} ${sy1} Z`;
   return (
-    <g stroke={shade(c, -0.32)} strokeWidth={0.6}>
+    <g stroke={shade(c, -0.32)} strokeWidth={EDGE}>
       <path d={body} fill={shade(c, -0.06)} />
       <ellipse cx={sx} cy={sy1} rx={rx1} ry={ry1} fill={top ?? shade(c, 0.14)} />
     </g>

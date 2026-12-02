@@ -6,7 +6,7 @@ import { windowPane } from "./views";
 import type { ReactNode } from "react";
 import { fishDef, itemDef } from "../../shared/catalog";
 import type { FishItem } from "../../shared/api";
-import { Box, mixHex, proj, shade } from "./iso";
+import { Box, EDGE, mixHex, proj, shade } from "./iso";
 import { BUILDS as FURNITURE } from "./items/furniture";
 import { BUILDS as BATH } from "./items/bath";
 import { BUILDS as HOBBY } from "./items/hobby";
@@ -49,7 +49,7 @@ const tableLow: Build = (a, { on }) => {
   const orange = (x: number, y: number, leaf: boolean) =>
     a.dot(x, y, 0.4, (sx, sy) => (
       <>
-        <circle cx={sx} cy={sy - 3} r={4.2} fill="#F29A3F" stroke={shade("#F29A3F", -0.3)} strokeWidth={0.6} />
+        <circle cx={sx} cy={sy - 3} r={4.2} fill="#F29A3F" stroke={shade("#F29A3F", -0.3)} strokeWidth={EDGE} />
         {leaf && <circle cx={sx + 1} cy={sy - 6.4} r={1} fill={C.leaf} />}
       </>
     ));
@@ -68,7 +68,7 @@ const tableDining: Build = (a, { meal = 0 }) => {
       0.8,
       (x, y) => (
         <>
-          <ellipse cx={x} cy={y} rx={9} ry={4.5} fill={C.white} stroke="#C9C6BE" strokeWidth={0.6} />
+          <ellipse cx={x} cy={y} rx={9} ry={4.5} fill={C.white} stroke="#C9C6BE" strokeWidth={EDGE} />
           {/* 끼니: 그 사람 접시 위 밥공기와 반찬, 김(먹으면 빈 접시) */}
           {(meal & (1 << k)) !== 0 && (
             <>
@@ -102,7 +102,7 @@ function cup(sx: number, sy: number) {
     <>
       <path d={`M ${sx - 2.6} ${sy - 3.4} L ${sx + 2.6} ${sy - 3.4} L ${sx + 2} ${sy} L ${sx - 2} ${sy} Z`} fill={C.white} stroke="#C9C6BE" strokeWidth={0.5} />
       <ellipse cx={sx} cy={sy - 3.4} rx={2.6} ry={0.9} fill="#C98A4B" />
-      <path d={`M ${sx + 2.4} ${sy - 2.8} q 1.6 0.4 0.2 1.8`} fill="none" stroke="#C9C6BE" strokeWidth={0.6} />
+      <path d={`M ${sx + 2.4} ${sy - 2.8} q 1.6 0.4 0.2 1.8`} fill="none" stroke="#C9C6BE" strokeWidth={EDGE} />
       {steam(sx, sy - 5, 2, "rgba(255,255,255,.85)", 2.4)}
     </>
   );
@@ -483,7 +483,7 @@ function plantBody(key: string, stage: number, wilted: boolean, x: number, y: nu
               d={`M ${tx - 6} ${ty - 8} L ${tx - 3} ${ty - 3} L ${tx} ${ty - 9} L ${tx + 3} ${ty - 3} L ${tx + 6} ${ty - 8} Q ${tx + 6} ${ty + 2} ${tx} ${ty + 2} Q ${tx - 6} ${ty + 2} ${tx - 6} ${ty - 8} Z`}
               fill={wilted ? "#B28A7A" : "#E8565B"}
               stroke={shade("#E8565B", -0.3)}
-              strokeWidth={0.6}
+              strokeWidth={EDGE}
             />
           )}
         </>
@@ -530,7 +530,7 @@ function plantBody(key: string, stage: number, wilted: boolean, x: number, y: nu
             return (
               <g key={i}>
                 <line x1={x} y1={y} x2={ex} y2={ey} stroke={dark} strokeWidth={1.2} />
-                <ellipse cx={ex} cy={ey} rx={8 + stage} ry={5.5 + stage * 0.6} fill={i === n - 1 && stage === 4 && !wilted ? "#9CC97A" : leaf} stroke={dark} strokeWidth={0.6} />
+                <ellipse cx={ex} cy={ey} rx={8 + stage} ry={5.5 + stage * 0.6} fill={i === n - 1 && stage === 4 && !wilted ? "#9CC97A" : leaf} stroke={dark} strokeWidth={EDGE} />
                 <line x1={ex - 4} y1={ey} x2={ex + 4} y2={ey} stroke={dark} strokeWidth={0.5} />
               </g>
             );
@@ -543,8 +543,8 @@ function plantBody(key: string, stage: number, wilted: boolean, x: number, y: nu
       const body = wilted ? "#8E9A62" : "#5E9E6A";
       return (
         <>
-          <rect x={x - 4.5} y={y - h} width={9} height={h} rx={4.5} fill={body} stroke={shade(body, -0.3)} strokeWidth={0.6} />
-          {stage >= 3 && <rect x={x + 3} y={y - h * 0.7} width={6} height={h * 0.35} rx={3} fill={body} stroke={shade(body, -0.3)} strokeWidth={0.6} />}
+          <rect x={x - 4.5} y={y - h} width={9} height={h} rx={4.5} fill={body} stroke={shade(body, -0.3)} strokeWidth={EDGE} />
+          {stage >= 3 && <rect x={x + 3} y={y - h * 0.7} width={6} height={h * 0.35} rx={3} fill={body} stroke={shade(body, -0.3)} strokeWidth={EDGE} />}
           {stage === 4 && <circle cx={x} cy={y - h - 1} r={3.2} fill={wilted ? "#B89A9A" : "#F08BB0"} />}
         </>
       );
@@ -937,13 +937,13 @@ export function drawDirt(kind: string, sx: number, sy: number): ReactNode {
       return (
         <g>
           <circle cx={sx} cy={sy - 3} r={5} fill="#FAFAF6" stroke="#CFCBC2" strokeWidth={0.7} />
-          <path d={`M ${sx - 3} ${sy - 4} l 2 2 l 2 -2 M ${sx} ${sy - 1} l 3 1`} stroke="#CFCBC2" strokeWidth={0.6} fill="none" />
+          <path d={`M ${sx - 3} ${sy - 4} l 2 2 l 2 -2 M ${sx} ${sy - 1} l 3 1`} stroke="#CFCBC2" strokeWidth={EDGE} fill="none" />
         </g>
       );
     case "sock":
       return (
         <g transform={`translate(${sx} ${sy - 3}) rotate(-20)`}>
-          <path d="M -3 -6 L 2 -6 L 2 1 Q 7 1 7 4 Q 7 6 3 6 L -3 6 Z" fill="#FBFBF8" stroke="#C9C6BE" strokeWidth={0.6} />
+          <path d="M -3 -6 L 2 -6 L 2 1 Q 7 1 7 4 Q 7 6 3 6 L -3 6 Z" fill="#FBFBF8" stroke="#C9C6BE" strokeWidth={EDGE} />
           <rect x={-3} y={-4} width={5} height={1.4} fill={C.blush} />
           <rect x={-3} y={-1.4} width={5} height={1.4} fill={C.egg} />
         </g>

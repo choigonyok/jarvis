@@ -4,6 +4,7 @@
 import type { ReactNode } from "react";
 import { C, legs, mixHex, shade, type Art, type Build, type P3 } from "../kit";
 import { halo, led, steam } from "./fx";
+import { EDGE } from "../iso";
 
 type B6 = [number, number, number, number, number, number];
 
@@ -98,7 +99,7 @@ function pulledBook(a: Art, x: number, yFace: number, z: number, w: number, h: n
 /** 귤 하나(화면 좌표) */
 const orange = (sx: number, sy: number, leaf = false) => (
   <>
-    <circle cx={sx} cy={sy - 3} r={4} fill="#F29A3F" stroke={shade("#F29A3F", -0.3)} strokeWidth={0.6} />
+    <circle cx={sx} cy={sy - 3} r={4} fill="#F29A3F" stroke={shade("#F29A3F", -0.3)} strokeWidth={EDGE} />
     {leaf && <ellipse cx={sx + 1.5} cy={sy - 6.6} rx={1.8} ry={0.9} fill={C.leaf} />}
   </>
 );
@@ -132,7 +133,7 @@ function drape(a: Art, x0: number, y0: number, x1: number, y1: number, k: number
       );
     });
     return (
-      <g stroke={shade(c, -0.32)} strokeWidth={0.6} strokeLinejoin="round">
+      <g stroke={shade(c, -0.32)} strokeWidth={EDGE} strokeLinejoin="round">
         {sides}
         <polygon points={v.pts(hi)} fill={shade(c, 0.14)} />
       </g>
@@ -334,7 +335,7 @@ const rockingChair: Build = (a) => {
   for (const x of [0.18, 0.82]) a.line([x, 0.25, 0.46], [x, 0.08, 1.06], C.woodDark, 3);
   for (const x of [0.36, 0.5, 0.64]) a.line([x, 0.24, 0.51], [x, 0.1, 0.98], C.wood, 2.4);
   a.add([0.16, 0.07, 0.94, 0.84, 0.11, 1.1], (v) => (
-    <polygon points={v.pts([[0.16, 0.11, 0.94], [0.84, 0.11, 0.94], [0.84, 0.07, 1.1], [0.16, 0.07, 1.1]])} fill={C.wood} stroke={shade(C.wood, -0.32)} strokeWidth={0.6} />
+    <polygon points={v.pts([[0.16, 0.11, 0.94], [0.84, 0.11, 0.94], [0.84, 0.07, 1.1], [0.16, 0.07, 1.1]])} fill={C.wood} stroke={shade(C.wood, -0.32)} strokeWidth={EDGE} />
   ));
   for (const x of [0.14, 0.78]) a.box({ x, y: 0.2, z: 0.72, w: 0.08, d: 0.62, h: 0.05, c: C.wood });
 };
@@ -424,7 +425,7 @@ const tableRound: Build = (a, { meal = 0 }) => {
     (sx, sy) => (
       <>
         <path d={`M ${sx} ${sy} q 1.4 -5 0 -10 M ${sx} ${sy - 4} q -3 -1 -4 -4`} stroke={C.leafDark} strokeWidth={1.1} fill="none" />
-        <circle cx={sx} cy={sy - 11.5} r={3.4} fill={C.blush} stroke={shade(C.blush, -0.3)} strokeWidth={0.6} />
+        <circle cx={sx} cy={sy - 11.5} r={3.4} fill={C.blush} stroke={shade(C.blush, -0.3)} strokeWidth={EDGE} />
         <circle cx={sx} cy={sy - 11.5} r={1.3} fill={C.straw} />
       </>
     ),
@@ -523,7 +524,7 @@ const tableFloor: Build = (a, { meal = 0 }) => {
     (sx, sy) => (
       <>
         <ellipse cx={sx} cy={sy - 0.6} rx={3.2} ry={1.8} fill="#D9573F" />
-        <path d={`M ${sx - 2} ${sy - 1} q 2 -1 4 0`} stroke="#F2A07E" strokeWidth={0.6} fill="none" />
+        <path d={`M ${sx - 2} ${sy - 1} q 2 -1 4 0`} stroke="#F2A07E" strokeWidth={EDGE} fill="none" />
       </>
     ),
     0.06,
@@ -613,7 +614,7 @@ const deskComputer: Build = (a, { on, id }) => {
     </g>
   ));
   a.box({ x: 1.38, y: 0.42, z: 0.76, w: 0.34, d: 0.3, h: 0.006, c: C.blush, edge: false });
-  a.dot(1.55, 0.57, 0.766, (sx, sy) => <ellipse cx={sx} cy={sy - 1.2} rx={2.6} ry={1.9} fill={C.white} stroke="#AEB4B9" strokeWidth={0.6} />, 0.04, 0.03);
+  a.dot(1.55, 0.57, 0.766, (sx, sy) => <ellipse cx={sx} cy={sy - 1.2} rx={2.6} ry={1.9} fill={C.white} stroke="#AEB4B9" strokeWidth={EDGE} />, 0.04, 0.03);
 };
 
 const vanity: Build = (a, { on, id }) => {
@@ -875,7 +876,7 @@ const bookshelfLow: Build = (a, { on }) => {
     0.52,
     0.86,
     (sx, sy) => (
-      <g fill={C.white} stroke="#C9C6BE" strokeWidth={0.6}>
+      <g fill={C.white} stroke="#C9C6BE" strokeWidth={EDGE}>
         <ellipse cx={sx - 1.6} cy={sy - 10} rx={1.3} ry={3.4} />
         <ellipse cx={sx + 1.6} cy={sy - 10} rx={1.3} ry={3.4} />
         <ellipse cx={sx} cy={sy - 3} rx={4} ry={3.4} />
@@ -1022,7 +1023,7 @@ const swingChair: Build = (a) => {
     const egg = `M ${ex} ${ey - 16} C ${ex + 8} ${ey - 16} ${ex + 12.5} ${ey - 6} ${ex + 12.5} ${ey + 3} C ${ex + 12.5} ${ey + 11} ${ex + 7} ${ey + 15} ${ex} ${ey + 15} C ${ex - 7} ${ey + 15} ${ex - 12.5} ${ey + 11} ${ex - 12.5} ${ey + 3} C ${ex - 12.5} ${ey - 6} ${ex - 8} ${ey - 16} ${ex} ${ey - 16} Z`;
     const weave = [-10, -5, 0, 5, 10].map((k) => {
       const hw = 12.5 * Math.sqrt(Math.max(0, 1 - ((k - 2) / 16) ** 2));
-      return <path key={k} d={`M ${ex - hw} ${ey + k} Q ${ex} ${ey + k + 3} ${ex + hw} ${ey + k}`} fill="none" stroke={shade(rattan, -0.22)} strokeWidth={0.6} />;
+      return <path key={k} d={`M ${ex - hw} ${ey + k} Q ${ex} ${ey + k + 3} ${ex + hw} ${ey + k}`} fill="none" stroke={shade(rattan, -0.22)} strokeWidth={EDGE} />;
     });
     const ox = ex + fx * 3.2;
     return (

@@ -4,6 +4,7 @@
 import type { ReactNode } from "react";
 import type { Sky } from "../../../shared/places";
 import { C, shade, type Art, type Build, type DrawCtx, type WallDraw } from "../kit";
+import { EDGE } from "../iso";
 
 const K = Math.SQRT2 * 28;
 const RED = "#E0625A";
@@ -75,7 +76,7 @@ const balloons: Build = (a, { on }) => {
       (sx, sy) => (
         // 켜면 풍선이 하나씩 둥실둥실 흔들린다
         <g className={on ? "fx-bob" : undefined} style={on ? { animationDelay: `${(x + y) * 0.8}s` } : undefined}>
-          <ellipse cx={sx} cy={sy} rx={6.4} ry={7.6} fill={c} stroke={shade(c, -0.3)} strokeWidth={0.6} />
+          <ellipse cx={sx} cy={sy} rx={6.4} ry={7.6} fill={c} stroke={shade(c, -0.3)} strokeWidth={EDGE} />
           <ellipse cx={sx - 2.2} cy={sy - 2.6} rx={1.5} ry={2.4} fill="#fff" opacity={0.55} />
           <path d={`M ${sx - 1.2} ${sy + 7.4} L ${sx + 1.2} ${sy + 7.4} L ${sx} ${sy + 5.8} Z`} fill={shade(c, -0.2)} />
         </g>
@@ -117,7 +118,7 @@ const cakeStand: Build = (a, { on }) => {
             <path className="fx-flicker" d={`M ${sx} ${sy - 4.6} C ${sx + 1.6} ${sy - 2.6} ${sx + 1.2} ${sy - 0.8} ${sx} ${sy - 0.6} C ${sx - 1.2} ${sy - 0.8} ${sx - 1.6} ${sy - 2.6} ${sx} ${sy - 4.6} Z`} fill="#FFC44D" />
           </g>
         ) : (
-          <line x1={sx} y1={sy} x2={sx} y2={sy - 1.6} stroke="#3A2E2A" strokeWidth={0.6} strokeLinecap="round" />
+          <line x1={sx} y1={sy} x2={sx} y2={sy - 1.6} stroke="#3A2E2A" strokeWidth={EDGE} strokeLinecap="round" />
         )
       ),
       0.03,
@@ -140,7 +141,7 @@ const memoryTree: Build = (a, { on }) => {
     [0.5, 0.62, 1.78, 11],
   ];
   for (const [x, y, z, r] of blobs)
-    a.dot(x, y, z, (sx, sy) => <circle cx={sx} cy={sy} r={r} fill={C.leaf} stroke={C.leafDark} strokeWidth={0.6} />, r / K, r / 28);
+    a.dot(x, y, z, (sx, sy) => <circle cx={sx} cy={sy} r={r} fill={C.leaf} stroke={C.leafDark} strokeWidth={EDGE} />, r / K, r / 28);
   const hearts: [number, number, number][] = [
     [0.4, 0.66, 1.34],
     [0.64, 0.6, 1.58],
