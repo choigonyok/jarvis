@@ -2,7 +2,7 @@
 
 import type { PetKind, StarPack } from "./goods";
 import type { Look } from "./look";
-import type { Meal, MealTimes } from "./meals";
+import type { Food, Meal, MealTimes } from "./meals";
 import type { Act } from "./news";
 import type { Outlook } from "./outlook";
 import type { Sky } from "./places";
@@ -352,8 +352,10 @@ export interface HomeView {
   presents: PresentView[];
   /** 함께 키우는 동물 */
   pets: PetView[];
-  /** 주인에게만: 냉장고의 음식 수(남은 밥과 꽃잎으로 산 도시락, shared/meals.ts) */
+  /** 주인에게만: 냉장고의 음식 수(남은 끼니와 꽃잎으로 산 도시락, shared/meals.ts) */
   meals?: number;
+  /** 주인에게만: 냉장고의 음식 하나하나(넣은 차례): 무엇이고 언제 넣었나 */
+  food?: Food[];
   /** 주인에게만: 방에 놓인 냉장고들의 칸(음식을 이만큼 넣어 둔다) */
   fridge?: number;
   /** 주인에게만: 아침·점심·저녁을 차리는 시각(한국 시각 자정부터 분) */

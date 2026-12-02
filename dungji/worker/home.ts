@@ -8,7 +8,7 @@ import { anniversaryOn, nextAnniversary, togetherDays } from "../shared/growth";
 import { isOutlook } from "../shared/outlook";
 import { placeDef, type Weather } from "../shared/places";
 import { MEAL_TABLES } from "../shared/essentials";
-import { fridgeOf, mealEventLine, PLATE_MS, platesNow, readMealTimes, settleMeals, type Plates } from "../shared/meals";
+import { fridgeOf, mealEventLine, PLATE_MS, platesNow, readFood, readMealTimes, settleMeals, type Plates } from "../shared/meals";
 import { boxesOf, roomiest } from "../shared/storage";
 import {
   cleanliness,
@@ -57,8 +57,10 @@ export interface CoupleRow {
   place: string | null;
   /** 마지막으로 받아 온 날씨(JSON, shared/places.ts 의 Weather) */
   weather: string | null;
-  /** 냉장고의 음식 수(남은 밥과 꽃잎으로 산 도시락, shared/meals.ts) */
+  /** 냉장고의 음식 수(food 의 길이와 함께 바꾼다) */
   meals: number;
+  /** 냉장고의 음식(JSON Food[], 넣은 차례). NULL 이면 아직 하나하나 적기 전: meals 만큼 언제 샀는지 모르는 도시락 */
+  food: string | null;
   /** 아침·점심·저녁을 차리는 시각(JSON, NULL 이면 기본 시각) */
   meal_times: string | null;
   /** 끼니를 어디까지 셌나(0 이면 처음 읽는 때부터) */
@@ -281,19 +283,22 @@ export function readPlates(raw: string | null): Plates | null {
 /**
  * 끼니를 now 까지 흘리는 쓰기(shared/meals.ts 의 settleMeals): 차릴 때가 된 끼니마다 사는 사람 수만큼 접시를 놓고(방에 식탁이
  * 없으면 차리지 않는다), 한 시간이 지난 접시는 냉장고로 넣거나 버린다. 치운 것은 연대기 한 줄로 남긴다.
- * 다른 요청이 먼저 흘렸으면(meal_t 나 접시가 바뀌었으면) 그쪽을 남긴다.
+ * 냉장고에 넣은 접시는 음식 목록(couples.food)에 남은 끼니로 하나씩 들어간다. 다른 요청이 먼저 흘렸거나 냉장고에서 꺼냈으면
+ * (meal_t·접시·음식이 바뀌었으면) 그쪽을 남긴다.
  */
 function mealStmts(db: D1Database, couple: CoupleRow, state: HomeState, now: number): D1PreparedStatement[] {
   const from = couple.meal_t || now;
   const table = state.items.some((i) => i.place === "room" && MEAL_TABLES.includes(i.key));
   const before = readPlates(couple.plates);
-  const { state: next, events } = settleMeals({ t: from, plates: before, food: couple.meals }, readMealTimes(couple.meal_times), table ? state.people : [], fridgeOf(state.items), now);
+  const food0 = readFood(couple.food, couple.meals);
+  const { state: next, events } = settleMeals({ t: from, plates: before, food: food0 }, readMealTimes(couple.meal_times), table ? state.people : [], fridgeOf(state.items), now);
   const plates = next.plates ? JSON.stringify(next.plates) : null;
-  if (next.t === couple.meal_t && plates === couple.plates && next.food === couple.meals) return [];
+  const food = JSON.stringify(next.food);
+  if (next.t === couple.meal_t && plates === couple.plates && food === couple.food) return [];
   const stmts = [
     db
-      .prepare("UPDATE couples SET meal_t = ?, plates = ?, meals = meals + ? WHERE id = ? AND meal_t = ? AND plates IS ?")
-      .bind(next.t, plates, next.food - couple.meals, couple.id, couple.meal_t, couple.plates),
+      .prepare("UPDATE couples SET meal_t = ?, plates = ?, food = ?, meals = ? WHERE id = ? AND meal_t = ? AND plates IS ? AND food IS ?")
+      .bind(next.t, plates, food, next.food.length, couple.id, couple.meal_t, couple.plates, couple.food),
   ];
   const line = mealEventLine(events);
   if (line) {
@@ -306,7 +311,8 @@ function mealStmts(db: D1Database, couple: CoupleRow, state: HomeState, now: num
   }
   couple.meal_t = next.t;
   couple.plates = plates;
-  couple.meals = next.food;
+  couple.food = food;
+  couple.meals = next.food.length;
   return stmts;
 }
 
@@ -467,7 +473,8 @@ export function homeView(couple: CoupleRow, state: HomeState, now: number, extra
     view.peddler = extra.peddler ?? null;
     view.birthdays = extra.birthdays ?? {};
     view.payments = Boolean(extra.payments);
-    view.meals = couple.meals ?? 0;
+    view.food = readFood(couple.food, couple.meals);
+    view.meals = view.food.length;
     view.fridge = fridgeOf(state.items);
     view.mealTimes = readMealTimes(couple.meal_times);
     if (extra.petalNew) view.petalNew = extra.petalNew;

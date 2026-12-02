@@ -21,6 +21,8 @@ const PERSIST = process.argv[3] ?? ".wrangler-test";
 const ENGINE = process.argv[4] ?? "chromium";
 const d1dir = join(PERSIST, "v3/d1/miniflare-D1DatabaseObject");
 const db = new DatabaseSync(join(d1dir, readdirSync(d1dir).find((f) => f.endsWith(".sqlite") && f !== "metadata.sqlite")));
+// 서버(workerd)가 같은 파일에 쓰는 동안 시험이 고치면 잠겨 있다: 바로 실패하지 않고 풀릴 때까지 기다린다
+db.exec("PRAGMA busy_timeout = 5000");
 // 시험은 같은 주소에서 여러 번 가입한다: 하루 가입 시도 수를 비운다.
 db.prepare("DELETE FROM claims WHERE kind = 'signup'").run();
 
@@ -420,7 +422,8 @@ check("머리 줄에 통화 단추가 없다", (await a.getByRole("button", { na
 
 // ── 돌봄은 단추가 아니라 가구 위 아이콘으로: 냉장고 위 도시락, 식탁 위 밥그릇(차려진 내 끼니), 욕조 위 거품 ──
 {
-  db.prepare("UPDATE couples SET coins = coins + 400, meals = 3, plates = NULL WHERE id = ?").run(homeId);
+  // 냉장고 음식을 하나하나 적기 전처럼(food NULL): 도시락 셋
+  db.prepare("UPDATE couples SET coins = coins + 400, food = NULL, meals = 3, plates = NULL WHERE id = ?").run(homeId);
   const bought = [(await call(yun.cookie, "POST", "/shop/item", { key: "bathtub" })).json.added?.id];
   db.prepare("UPDATE users SET full = 20, clean = 30, mood = 100, care_t = ? WHERE id = ?").run(Date.now(), eun.me.id);
   const c = await open(yun, `/h/${slug}`);
@@ -485,6 +488,49 @@ check("머리 줄에 통화 단추가 없다", (await a.getByRole("button", { na
   });
   check("밥그릇을 누르면 식탁까지 걸어가 내 접시를 먹는다", ate, ate ? undefined : { ...pressed, room: await roomNow() });
   check("먹으면 밥그릇 아이콘이 사라진다", await wait(async () => (await feedPin.count()) === 0, 4000));
+
+  // ── 냉장고를 누르면 그 앞까지 가서 안에 든 음식을 하나하나 본다(src/pages/fridge.tsx) ──
+  const leftAt = Date.now() - 5 * 60_000;
+  db.prepare("UPDATE couples SET food = ?, meals = 2, plates = NULL WHERE id = ?").run(
+    JSON.stringify([
+      { kind: "meal", meal: 1, at: leftAt },
+      { kind: "box", at: leftAt + 60_000 },
+    ]),
+    homeId,
+  );
+  db.prepare("UPDATE users SET full = 50, care_t = ? WHERE id = ?").run(Date.now(), yun.me.id);
+  db.prepare("UPDATE users SET full = 20, care_t = ? WHERE id = ?").run(Date.now(), eun.me.id);
+  await c.reload();
+  await c.locator(".room-view .room-svg").waitFor();
+  const fridgeItem = (await fed()).items.find((i) => i.key === "fridge_mini" && i.place === "room");
+  const fridgeSheet = c.getByRole("dialog", { name: "작은 냉장고" });
+  const tapFridge = async () => {
+    await c.locator(`[data-item="${fridgeItem.id}"]`).first().focus();
+    await c.keyboard.press("Enter");
+  };
+  await tapFridge();
+  check("냉장고를 누르면 걸어가 닿은 뒤에 시트가 뜬다", await visible(fridgeSheet, 15_000));
+  const stand = (await c.locator(`.room-view [data-actor="${yun.me.id}"]`).first().getAttribute("data-cell").catch(() => null))?.split(",").map(Number);
+  check("내 사람은 냉장고에 한 변이 닿은 칸에 서 있다", Boolean(stand) && Math.abs(stand[0] - fridgeItem.x) + Math.abs(stand[1] - fridgeItem.y) === 1, { stand, fridge: [fridgeItem.x, fridgeItem.y] });
+  const foods = fridgeSheet.getByRole("list", { name: "냉장고의 음식" }).getByRole("listitem");
+  const foodText = await foods.allInnerTexts().catch(() => []);
+  check("넣은 차례로 음식 하나하나: 남은 점심(들어온 날), 도시락(산 날)", foodText.length === 2 && foodText[0].includes("남은 점심") && foodText[0].includes("오늘 들어왔어요") && foodText[1].includes("도시락") && foodText[1].includes("오늘 샀어요"), foodText);
+  check("칸 눈금: 4칸 중 2칸이 비어 있다", (await fridgeSheet.innerText()).includes("4칸 중 2칸이 비어 있어요"));
+  check("둘의 배를 말한다(나는 출출해요, 바다는 배고파요)", (await fridgeSheet.innerText()).includes("나는 출출해요, 바다는 배고파요"));
+  check("음식마다 먹기와 상대에게 주기", (await fridgeSheet.getByRole("button", { name: "남은 점심 먹기" }).count()) === 1 && (await fridgeSheet.getByRole("button", { name: "도시락 바다에게 주기" }).count()) === 1);
+  await fridgeSheet.getByRole("button", { name: "남은 점심 바다에게 주기" }).click();
+  const given = await wait(async () => {
+    const h = await fed();
+    return h.members.find((m) => m.id === eun.me.id).full === 100 && h.food.length === 1 && h.food[0].kind === "box";
+  });
+  check("고른 음식(남은 점심)을 상대에게 꺼내 준다", given && (await toastHas(c, "바다에게 남은 점심을 꺼내 줬어요", 5000)));
+  check("꺼내면 시트가 닫힌다", await wait(async () => !(await fridgeSheet.isVisible().catch(() => false)), 4000));
+  await tapFridge();
+  check("다시 열면 도시락 하나", (await visible(fridgeSheet, 15_000)) && (await foods.count()) === 1);
+  await fridgeSheet.getByRole("button", { name: /도시락 사기/ }).click();
+  check("시트에서 도시락을 사면 목록에 더해진다", await wait(async () => (await foods.count()) === 2, 6000));
+  await c.keyboard.press("Escape");
+  check("Esc 로 닫는다", await wait(async () => !(await fridgeSheet.isVisible().catch(() => false)), 3000));
   await c.context().close();
   db.prepare("UPDATE couples SET plates = NULL WHERE id = ?").run(homeId);
   for (const id of bought) if (id) db.prepare("DELETE FROM items WHERE id = ?").run(id);

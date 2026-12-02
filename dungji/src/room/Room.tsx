@@ -70,6 +70,8 @@ interface Props {
   onCare?: (act: CarePinAct) => void;
   /** 밤이 아니어도 불을 켠 장면(현관 그림): 스탠드가 켜지고 불빛 나는 물건 둘레에 빛이 번진다. 방은 어두워지지 않는다. */
   lights?: boolean;
+  /** 문을 열어 안이 보이게 그리는 물건(냉장고 시트가 떠 있는 동안 그 냉장고) */
+  open?: string | null;
   /** 창밖 하늘을 시각의 색 대신 이 칠로(현관 그림의 노을, 문서 안 그라디언트의 url(#…)도 된다) */
   sky?: string;
   /** 창밖 풍경(src/room/views.tsx): 창유리에 하늘 대신 이 풍경을 시각에 맞춰 그린다 */
@@ -225,7 +227,7 @@ function depthSort(list: FloorEntry[]) {
   return out;
 }
 
-export function Room({ home, phase, now, editing, selected, onSelect, onMove, onDirt, onItem, onLift, onBlocked, poofs = [], showNeeds, label, stage, people = {}, onActor, onFloor, mailFlag, onTrace, onPresent, onPeddler, care = [], onCare, lights, sky, view }: Props) {
+export function Room({ home, phase, now, editing, selected, onSelect, onMove, onDirt, onItem, onLift, onBlocked, poofs = [], showNeeds, label, stage, people = {}, onActor, onFloor, mailFlag, onTrace, onPresent, onPeddler, care = [], onCare, lights, sky, view, open }: Props) {
   const uid = useId().replace(/:/g, "");
   const svgRef = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<{ id: string; to: MoveTo; valid: boolean } | null>(null);
@@ -582,7 +584,7 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
       tank: e.item.tank,
       flag: e.item.key === "mailbox" ? Boolean(mailFlag) : undefined,
       engrave: e.item.engrave,
-      on: !ghost && isOn(e.item.key, e.item.on, lit),
+      on: !ghost && (isOn(e.item.key, e.item.on, lit) || e.item.id === open),
       meal: !ghost && e.item.id === mealTable ? mealBits : undefined,
     });
     const sitters = ghost ? undefined : seated.get(e.item.id);

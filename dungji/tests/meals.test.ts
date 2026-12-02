@@ -6,6 +6,7 @@ import {
   DEFAULT_MEALS,
   dinnerOptions,
   fitMealTimes,
+  foodName,
   fridgeOf,
   lunchOptions,
   mealClock,
@@ -13,10 +14,13 @@ import {
   mealTimesError,
   nextMeal,
   nightGap,
+  pickFood,
   PLATE_MS,
   platesNow,
+  readFood,
   readMealTimes,
   settleMeals,
+  type Food,
   type MealTimes,
 } from "../shared/meals";
 import { buildWorld } from "../src/life/spots";
@@ -73,7 +77,8 @@ describe("끼니 시각", () => {
 
 describe("끼니 흘리기", () => {
   const people = ["a", "b"];
-  const start = { t: kst(7), plates: null, food: 0 };
+  const start = { t: kst(7), plates: null, food: [] as Food[] };
+  const boxes = (n: number): Food[] => Array.from({ length: n }, (_, k) => ({ kind: "box", at: kst(7) - k }));
 
   it("끼니 때가 되면 한 사람 한 접시, 한 시간 안에는 식탁에 그대로", () => {
     const { state, events } = settleMeals(start, DEFAULT_MEALS, people, 4, kst(8, 30));
@@ -84,15 +89,16 @@ describe("끼니 흘리기", () => {
   });
 
   it("한 시간 안에 안 먹은 접시는 냉장고로, 냉장고가 꽉 차면 상해서 버린다", () => {
-    const ate = { t: kst(8), plates: { at: kst(8), meal: 0 as const, who: ["b"] }, food: 0 };
+    const ate = { t: kst(8), plates: { at: kst(8), meal: 0 as const, who: ["b"] }, food: [] };
     let r = settleMeals(ate, DEFAULT_MEALS, people, 4, kst(9, 1));
     expect(r.state.plates).toBeNull();
-    expect(r.state.food).toBe(1);
+    expect(r.state.food).toEqual([{ kind: "meal", meal: 0, at: kst(9) }]);
     expect(r.events).toEqual([{ at: kst(9), meal: 0, fridge: 1, spoiled: 0 }]);
     expect(mealEventLine(r.events)).toBe("아침 1접시를 냉장고에 넣었어요");
     // 냉장고에 한 칸만 남았다: 한 접시는 넣고 한 접시는 버린다
-    r = settleMeals({ t: kst(8), plates: { at: kst(8), meal: 0, who: ["a", "b"] }, food: 3 }, DEFAULT_MEALS, people, 4, kst(10));
-    expect(r.state.food).toBe(4);
+    r = settleMeals({ t: kst(8), plates: { at: kst(8), meal: 0, who: ["a", "b"] }, food: boxes(3) }, DEFAULT_MEALS, people, 4, kst(10));
+    expect(r.state.food).toHaveLength(4);
+    expect(r.state.food[3]).toEqual({ kind: "meal", meal: 0, at: kst(9) });
     expect(r.events[0]).toMatchObject({ fridge: 1, spoiled: 1 });
     expect(mealEventLine(r.events)).toMatch(/1접시는 냉장고에 넣고, 1접시는/);
   });
@@ -102,7 +108,8 @@ describe("끼니 흘리기", () => {
     // 2일 아침·점심·저녁, 3일 아침: 3일 아침은 아직 한 시간 안이라 식탁에
     expect(r.state.plates).toEqual({ at: kst(8, 0, 3), meal: 0, who: ["a", "b"] });
     expect(r.events).toHaveLength(3);
-    expect(r.state.food).toBe(4);
+    // 넣은 차례대로: 아침 둘, 점심 둘(저녁은 자리가 없어 상했다)
+    expect(r.state.food.map(foodName)).toEqual(["남은 아침", "남은 아침", "남은 점심", "남은 점심"]);
     expect(r.events.reduce((n, e) => n + e.spoiled, 0)).toBe(2);
     expect(mealEventLine(r.events)).toMatch(/^남은 밥/);
   });
@@ -110,8 +117,36 @@ describe("끼니 흘리기", () => {
   it("식탁이 없으면(사는 사람이 없는 것처럼) 차리지 않는다", () => {
     const r = settleMeals(start, DEFAULT_MEALS, [], 4, kst(13));
     expect(r.state.plates).toBeNull();
-    expect(r.state.food).toBe(0);
+    expect(r.state.food).toEqual([]);
     expect(r.state.t).toBe(kst(12, 30));
+  });
+
+  it("냉장고 음식: 적기 전이면 세어 온 수만큼 도시락, 틀린 것은 버린다", () => {
+    expect(readFood(null, 2)).toEqual([
+      { kind: "box", at: 0 },
+      { kind: "box", at: 0 },
+    ]);
+    expect(readFood(null)).toEqual([]);
+    expect(readFood("[]", 3)).toEqual([]);
+    expect(readFood('[{"kind":"meal","meal":2,"at":5},{"kind":"meal","meal":7,"at":1},{"kind":"cake","at":1},{"kind":"box"},{"kind":"box","at":9,"x":1}]')).toEqual([
+      { kind: "meal", meal: 2, at: 5 },
+      { kind: "box", at: 9 },
+    ]);
+    expect(readFood("not json")).toEqual([]);
+    expect(foodName({ kind: "meal", meal: 1 })).toBe("남은 점심");
+    expect(foodName({ kind: "box" })).toBe("도시락");
+  });
+
+  it("꺼낼 음식: 고른 것, 고르지 않았으면 먼저 넣은 것", () => {
+    const food: Food[] = [
+      { kind: "box", at: 0 },
+      { kind: "meal", meal: 1, at: 10 },
+      { kind: "meal", meal: 1, at: 10 },
+    ];
+    expect(pickFood(food)).toBe(0);
+    expect(pickFood(food, { kind: "meal", meal: 1, at: 10 })).toBe(1);
+    expect(pickFood(food, { kind: "meal", meal: 2, at: 10 })).toBe(-1);
+    expect(pickFood([])).toBe(-1);
   });
 
   it("냉장고 칸은 방에 놓인 냉장고만 센다", () => {

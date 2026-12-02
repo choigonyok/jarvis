@@ -44,7 +44,7 @@ import { UNNAMED } from "../shared/news";
 import { dayKey, fitsFloor, fitsWall, newPlant, type Placed, type TankState } from "../shared/rules";
 import { ESSENTIALS, lastEssentialText } from "../shared/essentials";
 import { boxesOf, closetFits, closetOf, holdsOf, insideOf, isGarment } from "../shared/storage";
-import { fridgeOf, MEAL_BELOW, MEAL_NAMES, platesNow } from "../shared/meals";
+import { foodName, fridgeOf, MEAL_BELOW, MEAL_NAMES, pickFood, platesNow, readFood, type Food } from "../shared/meals";
 import { careOf, getCouple, landing, NO_SPACE, readPlates, tick, type CareRow, type CoupleRow, type ItemRow, type Landing } from "./home";
 import { insideJarvis } from "./auth";
 import type { AppEnv, Env, Helpers } from "./index";
@@ -535,7 +535,7 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
 
   // ── 캐릭터 돌보기 ───────────────────────────────────────────
   //
-  // 둘 중 누구의 캐릭터든 돌본다: 밥(도시락 하나를 쓴다)·씻기기·놀아 주기. 아직 할 때가 아니면 그렇다고 말한다.
+  // 둘 중 누구의 캐릭터든 돌본다: 밥(냉장고의 음식 하나를 꺼낸다)·씻기기·놀아 주기. 아직 할 때가 아니면 그렇다고 말한다.
   // 꽃잎은 주지 않고 패스 점수만 오른다. 상대를 돌보면 상대가 알림으로 안다(나를 돌본 것도 상대에게는 한 줄).
   const CARE: Record<CareAct, { busy: [string, string]; xp: number; self: string; other: (name: string) => string }> = {
     feed: { busy: ["full", "아직 배불러요."], xp: PASS_XP.careFeed, self: "밥을 먹었어요", other: (n) => `${n}에게 밥을 차려 줬어요` },
@@ -555,21 +555,31 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
       const rule = CARE[act];
       const next = applyCare(careOf(who), act, t);
       if (!next) fail(409, rule.busy[0], rule.busy[1]);
-      // 밥은 냉장고에서 하나 꺼낸다(남은 밥이나 도시락). 끼니의 접시는 /meals/eat 으로 자기가 먹는다.
+      // 밥은 냉장고에서 하나 꺼낸다: 고른 음식(냉장고 시트), 고르지 않았으면 먼저 넣은 것. 끼니의 접시는 /meals/eat 으로 자기가 먹는다.
+      let eaten: { left: Food[]; name: string } | null = null;
       if (act === "feed") {
+        const b = await h.body<{ food: Food }>(c);
         await tick(db, couple, t);
-        if (couple.meals <= 0) fail(409, "no_meal", "냉장고에 음식이 없어요. 끼니를 기다리거나 도시락을 사 주세요.");
+        const food = readFood(couple.food, couple.meals);
+        if (!food.length) fail(409, "no_meal", "냉장고에 음식이 없어요. 끼니를 기다리거나 도시락을 사 주세요.");
+        const k = pickFood(food, b.food && typeof b.food === "object" ? b.food : null);
+        if (k < 0) fail(409, "no_food", "그 음식은 벌써 꺼냈어요.");
+        eaten = { left: food.filter((_, i) => i !== k), name: foodName(food[k]) };
       }
-      // 다른 요청이 먼저 돌봤으면(care_t 가 바뀌었으면) 다시 누르게 한다. 냉장고 음식은 CHECK 가 0 아래로 내려가지 않게 막는다.
+      // 다른 요청이 먼저 돌봤으면(care_t 가 바뀌었으면) 다시 누르게 한다. 음식은 돌본 때에만, 그새 냉장고가 바뀌지 않았을 때 꺼낸다.
       const r = await h.write(db, [
         db.prepare("UPDATE users SET full = ?, clean = ?, mood = ?, care_t = ? WHERE id = ? AND care_t = ?").bind(next.full, next.clean, next.mood, t, who.id, who.care_t),
-        ...(act === "feed" ? [db.prepare("UPDATE couples SET meals = meals - 1 WHERE id = ?").bind(couple.id)] : []),
+        ...(eaten
+          ? [db.prepare("UPDATE couples SET food = ?, meals = ? WHERE id = ? AND food IS ? AND changes() > 0").bind(JSON.stringify(eaten.left), eaten.left.length, couple.id, couple.food)]
+          : []),
         h.passXp(db, couple.id, rule.xp, t),
       ]);
       h.mustChange(r[0]);
       const self = who.id === user.id;
+      const name = who.named ? who.name : UNNAMED;
       h.notify(c, couple.id, "home", [{ k: "care", what: act, self }]);
-      return h.respondHome(c, couple.id, [{ delta: 0, reason: self ? rule.self : rule.other(who.named ? who.name : UNNAMED) }]);
+      const reason = eaten ? (self ? `${josa(eaten.name, "을", "를")} 먹었어요` : `${name}에게 ${josa(eaten.name, "을", "를")} 꺼내 줬어요`) : self ? rule.self : rule.other(name);
+      return h.respondHome(c, couple.id, [{ delta: 0, reason }]);
     });
   }
 
@@ -597,19 +607,27 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
   });
 
   // 도시락 사기: 하나씩 꽃잎으로 사서 냉장고에 넣는다(냉장고 칸만큼만). 둥지가 함께 쓴다.
+  // 꽃잎과 냉장고를 한 줄에서 바꾼다: 그새 냉장고가 바뀌었으면(끼니가 들어왔거나 누가 꺼냈으면) 꽃잎도 쓰지 않고 다시 누르게 한다.
   app.post("/meals", async (c) => {
     const { user, couple } = await h.myHome(c);
     const db = c.env.DB;
     const t = h.now();
     const state = await tick(db, couple, t);
     const cap = fridgeOf(state.items);
+    const food = readFood(couple.food, couple.meals);
     if (!cap) fail(409, "no_fridge", "방에 냉장고가 있어야 도시락을 넣어 둬요.");
-    if (couple.meals + MEALS.count > cap) fail(409, "fridge_full", `냉장고가 꽉 찼어요(${cap}칸). 냉장고의 음식을 먼저 먹어 주세요.`);
+    if (food.length + MEALS.count > cap) fail(409, "fridge_full", `냉장고가 꽉 찼어요(${cap}칸). 냉장고의 음식을 먼저 먹어 주세요.`);
     if (couple.coins < MEALS.price) fail(409, "no_coins", `꽃잎이 ${MEALS.price - couple.coins}개 모자라요.`);
-    await h.write(db, [
-      ...h.coinStmts(db, couple.id, -MEALS.price, `${MEALS.name} ${MEALS.count}개`, user.id, t),
-      db.prepare("UPDATE couples SET meals = meals + ? WHERE id = ?").bind(MEALS.count, couple.id),
+    const next: Food[] = [...food, ...Array.from({ length: MEALS.count }, () => ({ kind: "box" as const, at: t }))];
+    const r = await h.write(db, [
+      db
+        .prepare("UPDATE couples SET food = ?, meals = ?, coins = coins - ? WHERE id = ? AND food IS ?")
+        .bind(JSON.stringify(next), next.length, MEALS.price, couple.id, couple.food),
+      db
+        .prepare("INSERT INTO ledger (couple_id, delta, reason, by_id, at) SELECT ?, ?, ?, ?, ? WHERE changes() > 0")
+        .bind(couple.id, -MEALS.price, `${MEALS.name} ${MEALS.count}개`, user.id, t),
     ]);
+    h.mustChange(r[0]);
     h.notify(c, couple.id, "home", [{ k: "buy", name: `${MEALS.name} ${MEALS.count}개` }]);
     return h.respondHome(c, couple.id, [{ delta: -MEALS.price, reason: `${MEALS.name} ${MEALS.count}개` }]);
   });

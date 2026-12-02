@@ -36,9 +36,10 @@ import { boxesOf, canDress, holdsOf, isDressing } from "../../shared/storage";
 import { JoinedSheet, joinedToCelebrate, nextFirst } from "./invite";
 import { Faces, FirstLead, GuideButton, InviteLead, NestSheet, partOfDay, SHEET_TABS, StatChips, subLine, TAB_NAMES, TabNav, TodayCard, TodaySheet, useLastSeen, useWidth, type Tab, type Task } from "./home-parts";
 import { MoreSheet, passReady } from "./more-menu";
-import { CARE_PLACES, CareHint, CareMeters, careNeedy, carePinsOf, carePlace, fridgeNeedy, fridgePlace, mealLine, nextMealText, platesOn, type CarePinAct } from "./care";
+import { CARE_PLACES, CareHint, CareMeters, careNeedy, carePinsOf, carePlace, fridgeNeedy, fridgePlace, nextMealText, platesOn, type CarePinAct } from "./care";
 import { lastEssential, lastEssentialText, MEAL_TABLES } from "../../shared/essentials";
-import { foodOf, MEAL_BELOW, MEAL_NAMES, nextMeal } from "../../shared/meals";
+import { foodOf, MEAL_BELOW, MEAL_NAMES, nextMeal, type Food } from "../../shared/meals";
+import { FridgeSheet } from "./fridge";
 import { HappyLine } from "./happy";
 import { onStarsChanged, starsShown } from "../lib/stars";
 
@@ -46,6 +47,7 @@ type SheetState =
   | null
   | { kind: "shop"; tab?: ShopTab; tankId?: string; view?: ShopView }
   | { kind: "box"; id: string }
+  | { kind: "fridge"; id: string }
   | { kind: "put"; id: string }
   | { kind: "care"; id: string }
   | { kind: "item"; id: string }
@@ -90,8 +92,11 @@ export interface HomeActions {
   tryItem: (key: string) => void;
   /** 벽지·바닥을 바르기 전에 방에 대 본다(방 아래 줄에서 바르거나 그만 본다) */
   previewTheme: (key: string) => void;
-  /** 캐릭터를 돌본다(밥·씻기기·놀기, 나도 상대도): 서버가 받으면 그 몸짓을 한다(상대를 돌보면 내 사람이 곁에 간다, 상대 화면에도) */
-  care: (personId: string, what: CareAct) => Promise<void>;
+  /**
+   * 캐릭터를 돌본다(밥·씻기기·놀기, 나도 상대도): 서버가 받으면 그 몸짓을 한다(상대를 돌보면 내 사람이 곁에 간다, 상대 화면에도).
+   * 밥은 냉장고에서 꺼낸다(body.food 로 고른 음식, 없으면 먼저 넣은 것). 되면 true.
+   */
+  care: (personId: string, what: CareAct, body?: { food: Food }) => Promise<boolean>;
 }
 
 /** 둥지를 읽기 전(마지막 접속 훅이 늘 같은 빈 목록을 받게) */
@@ -388,9 +393,10 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
   const homeRef = useRef(home);
   homeRef.current = home;
   const care = useCallback<HomeActions["care"]>(
-    async (personId, what) => {
-      const r = await act(`/members/${personId}/${what}`);
+    async (personId, what, body) => {
+      const r = await act(`/members/${personId}/${what}`, body);
       if (r) lifeRef.current?.emote(what, personId === me.id ? undefined : personId);
+      return Boolean(r);
     },
     [act, me.id],
   );
@@ -612,18 +618,16 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
       goTo(item, () => setSheet({ kind: "wardrobe" }), true);
       return;
     }
+    // 냉장고: 그 앞에 서서 문을 열고 안에 든 음식(남은 끼니·도시락)을 본다. 시트가 떠 있는 동안 문이 열려 있다(src/pages/fridge.tsx).
+    if (owner && foodOf(item.key) > 0) {
+      goTo(item, () => setSheet({ kind: "fridge", id: item.id }));
+      return;
+    }
     // 켜고 끄는 물건(TV, 스탠드, 레코드, 간식 상자 …, shared/toggles.ts): 내 사람이 그 앞까지 걸어간 뒤에 켜거나 끈다.
-    // 켤 때는 그 물건에 쓰는 자리가 있으면 그 자리로 가서 켠다(TV 보기, 책 읽기). 냉장고는 열면 안에 든 음식을 말한다.
+    // 켤 때는 그 물건에 쓰는 자리가 있으면 그 자리로 가서 켠다(TV 보기, 책 읽기).
     if (owner && toggleOf(item.key)) {
       const next = !isOn(item.key, item.on, phaseOf(now) === "night");
-      goTo(
-        item,
-        () => {
-          toggleItem(item.id, next);
-          if (next && foodOf(item.key) > 0) toast.show(mealLine(homeRef.current ?? home));
-        },
-        next,
-      );
+      goTo(item, () => toggleItem(item.id, next), next);
       return;
     }
     // 창: 창가까지 가서 창밖 날씨를 말한다
@@ -1068,6 +1072,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
                   onPeddler={owner ? () => setSheet({ kind: "peddler" }) : undefined}
                   care={carePins}
                   onCare={(what) => void careAt(what)}
+                  open={sheet?.kind === "fridge" ? sheet.id : null}
                 />
               </RoomZoom>
               {menu &&
@@ -1150,6 +1155,22 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
       {sheet?.kind === "nest" && <NestSheet home={home} visitors={<VisitorsToday home={home} line={visitorsLine} />} onGrow={() => void act("/home/grow")} onMeals={() => void act("/meals")} onClose={() => setSheet(null)} />}
       {sheet?.kind === "shop" && <ShopSheet home={home} actions={actions} initialTab={sheet.tab} initialView={sheet.view} tankId={sheet.tankId} onClose={() => setSheet(null)} />}
       {sheet?.kind === "box" && <BoxSheet home={home} boxId={sheet.id} actions={actions} onClose={() => setSheet(null)} />}
+      {sheet?.kind === "fridge" && (
+        <FridgeSheet
+          home={home}
+          fridgeId={sheet.id}
+          meId={me.id}
+          onEat={async (personId, food) => {
+            // 꺼내면 시트를 닫아 먹는 몸짓(상대면 곁에 가서)을 보인다
+            const ok = await care(personId, "feed", { food });
+            if (ok) setSheet(null);
+            return ok;
+          }}
+          onBuy={() => act("/meals")}
+          onArrange={arrange}
+          onClose={() => setSheet(null)}
+        />
+      )}
       {sheet?.kind === "put" && <PutSheet home={home} itemId={sheet.id} actions={actions} onClose={() => setSheet(null)} />}
       {sheet?.kind === "care" && <CareSheet home={home} itemId={sheet.id} actions={actions} onClose={() => setSheet(null)} />}
       {sheet?.kind === "item" && <ItemSheet home={home} itemId={sheet.id} actions={actions} onClose={() => setSheet(null)} />}

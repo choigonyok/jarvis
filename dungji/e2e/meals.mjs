@@ -2,6 +2,7 @@
 //  - 블라썸을 만들 때 끼니 시각을 정하고(규칙에 안 맞으면 다시), 설정에서 바꾼다
 //  - 끼니 때가 되면 한 사람 한 접시, 내 접시를 먹으면 배가 찬다(배부르면 남긴다), 한 시간이 지나면 냉장고로, 꽉 차면 상한다
 //  - 도시락은 하나씩 사서 냉장고에, 냉장고 칸만큼
+//  - 냉장고 음식은 하나하나(남은 끼니·도시락, 넣은 때) 적고, 고른 것을 꺼낸다. 적기 전의 블라썸은 세어 온 수만큼 도시락
 //  - 필수 가구(식탁·냉장고·침대·수납·옷)의 마지막 하나는 넣어 두지 못한다
 //  - 행복도 = (배부름 + 깨끗함) ÷ 2, 깨끗함 = (몸 + 방 청결도) ÷ 2. 매시간 기록, 날짜별 평균, 오전 10시 꽃잎(둘의 평균의 십의 자리)과 꽃잎 칩의 새 표시
 //
@@ -93,23 +94,55 @@ const old = now - 2 * H;
 sql("UPDATE couples SET plates = ? WHERE id = ?", JSON.stringify({ ...plates, at: old }), homeId);
 r = await api(sky.cookie, "GET", `/homes/${slug}`);
 check("한 시간 안에 안 먹은 접시는 냉장고로 들어간다", r.home.plates === null && r.home.meals === 1, { plates: r.home.plates, meals: r.home.meals });
+check("냉장고 음식 목록에 남은 아침 한 접시(넣은 때 = 차린 지 한 시간)", r.home.food?.length === 1 && r.home.food[0].kind === "meal" && r.home.food[0].meal === 0 && r.home.food[0].at === old + H, r.home.food);
 check("연대기에 한 줄", one("SELECT title FROM chronicle WHERE couple_id = ? AND kind = 'meal' ORDER BY at DESC", homeId)?.title === "아침 1접시를 냉장고에 넣었어요");
 
 // ── 냉장고가 꽉 찼으면 상한다 ──
-sql("UPDATE couples SET meals = 4, plates = ? WHERE id = ?", JSON.stringify({ at: old, meal: 1, who: members }), homeId);
+const four = [r.home.food[0], { kind: "box", at: 0 }, { kind: "box", at: 0 }, { kind: "box", at: 0 }];
+sql("UPDATE couples SET food = ?, meals = 4, plates = ? WHERE id = ?", JSON.stringify(four), JSON.stringify({ at: old, meal: 1, who: members }), homeId);
 r = await api(sky.cookie, "GET", `/homes/${slug}`);
-check("냉장고가 꽉 찼으면 남은 접시는 상해서 버린다", r.home.meals === 4 && r.home.plates === null, { meals: r.home.meals });
+check("냉장고가 꽉 찼으면 남은 접시는 상해서 버린다", r.home.meals === 4 && r.home.food.length === 4 && r.home.plates === null, { meals: r.home.meals, food: r.home.food });
 check("버린 것도 연대기에", Boolean(one("SELECT 1 AS n FROM chronicle WHERE couple_id = ? AND kind = 'meal' AND title = '냉장고가 꽉 차서 점심 2접시가 상했어요'", homeId)));
 
 // ── 도시락: 하나씩 냉장고에 ──
 r = await api(sky.cookie, "POST", "/meals");
 check("냉장고가 꽉 차면 도시락을 사지 못한다", r.status === 409 && r.error === "fridge_full", r);
-sql("UPDATE couples SET meals = 0, coins = 1000 WHERE id = ?", homeId);
+sql("UPDATE couples SET food = '[]', meals = 0, coins = 1000 WHERE id = ?", homeId);
+const bought = Date.now();
 r = await api(sky.cookie, "POST", "/meals");
-check("도시락 하나를 사면 냉장고에 들어간다", r.status === 200 && r.home.meals === 1, r.home?.meals);
+check("도시락 하나를 사면 냉장고에 들어간다(산 때와 함께)", r.status === 200 && r.home.meals === 1 && r.home.food?.[0]?.kind === "box" && Math.abs(r.home.food[0].at - bought) < 10_000, r.home?.food);
+check("도시락 값은 꽃잎 6, 장부에 한 줄", one("SELECT coins FROM couples WHERE id = ?", homeId).coins === 994 && one("SELECT reason FROM ledger WHERE couple_id = ? ORDER BY rowid DESC LIMIT 1", homeId)?.reason === "도시락 1개");
 sql("UPDATE users SET full = 20, care_t = ? WHERE id = ?", Date.now(), sea.me.id);
 r = await api(sky.cookie, "POST", `/members/${sea.me.id}/feed`);
-check("냉장고에서 꺼내 상대에게 밥을 차려 준다", r.status === 200 && r.home.meals === 0 && r.home.members.find((m) => m.id === sea.me.id).full === 100, r);
+check("냉장고에서 꺼내 상대에게 밥을 차려 준다", r.status === 200 && r.home.meals === 0 && r.home.food.length === 0 && r.home.members.find((m) => m.id === sea.me.id).full === 100 && r.rewards?.[0]?.reason === "바다에게 도시락을 꺼내 줬어요", r);
+
+// ── 냉장고 음식 고르기: 고른 것을 꺼내고, 벌써 꺼낸 것은 다시 꺼내지 못한다 ──
+const t0 = Date.now() - 3 * H;
+const stock = [
+  { kind: "box", at: t0 },
+  { kind: "meal", meal: 1, at: t0 + 60_000 },
+  { kind: "meal", meal: 2, at: t0 + 120_000 },
+];
+sql("UPDATE couples SET food = ?, meals = 3 WHERE id = ?", JSON.stringify(stock), homeId);
+sql("UPDATE users SET full = 20, care_t = ? WHERE id = ?", Date.now(), sky.me.id);
+r = await api(sky.cookie, "POST", `/members/${sky.me.id}/feed`, { food: stock[2] });
+check("고른 음식(남은 저녁)을 꺼내 먹는다", r.status === 200 && r.rewards?.[0]?.reason === "남은 저녁을 먹었어요" && r.home.food.length === 2 && !r.home.food.some((f) => f.meal === 2), { status: r.status, rewards: r.rewards, food: r.home?.food });
+sql("UPDATE users SET full = 20, care_t = ? WHERE id = ?", Date.now(), sky.me.id);
+r = await api(sky.cookie, "POST", `/members/${sky.me.id}/feed`, { food: stock[2] });
+check("벌써 꺼낸 음식은 다시 꺼내지 못한다(배는 그대로)", r.status === 409 && r.error === "no_food" && one("SELECT full FROM users WHERE id = ?", sky.me.id).full === 20, r);
+r = await api(sky.cookie, "POST", `/members/${sky.me.id}/feed`);
+check("고르지 않으면 먼저 넣은 것(도시락)을 꺼낸다", r.status === 200 && r.rewards?.[0]?.reason === "도시락을 먹었어요" && r.home.food.length === 1 && r.home.food[0].meal === 1, { rewards: r.rewards, food: r.home?.food });
+check("냉장고 음식 수(meals)도 목록과 함께 준다", one("SELECT meals FROM couples WHERE id = ?", homeId).meals === 1);
+
+// ── 음식을 하나하나 적기 전의 블라썸: 세어 온 수만큼 언제 샀는지 모르는 도시락 ──
+sql("UPDATE couples SET food = NULL, meals = 2 WHERE id = ?", homeId);
+r = await api(sky.cookie, "GET", `/homes/${slug}`);
+check("적기 전의 도시락 둘이 목록으로 보인다(언제 샀는지 모름)", r.home.food?.length === 2 && r.home.food.every((f) => f.kind === "box" && f.at === 0), r.home.food);
+check("처음 읽을 때 목록으로 적어 둔다", JSON.parse(one("SELECT food FROM couples WHERE id = ?", homeId).food ?? "null")?.length === 2);
+
+// ── 냉장고는 켜고 끄지 않는다(누르면 음식 시트를 연다) ──
+const fridgeItem = r.home.items.find((i) => i.key === "fridge_mini" && i.place === "room");
+check("냉장고 켜기는 409", (await api(sky.cookie, "POST", `/items/${fridgeItem.id}/toggle`, { on: true })).error === "no_toggle");
 
 // ── 필수 가구: 마지막 하나는 넣어 두지 못한다 ──
 const item = (key) => r.home.items.find((i) => i.key === key && i.place === "room");

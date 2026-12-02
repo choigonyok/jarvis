@@ -303,7 +303,7 @@ export function WardrobeSheet({ home, me, onClose, onSaved }: { home: HomeView; 
             openSheet: () => undefined,
             arrange: () => undefined,
             putAway: async () => false,
-            care: async () => undefined,
+            care: async () => false,
             reload: async () => {
               onSaved();
               const r = await get<{ wardrobe: Wardrobe }>("/wardrobe").catch(() => null);

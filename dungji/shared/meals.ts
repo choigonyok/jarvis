@@ -1,7 +1,7 @@
 // 하루 세 끼: 둥지를 만들 때 정한 아침·점심·저녁 시각마다 식탁 접시에 한 사람 한 접시씩 밥이 차려진다. 차린 지 한 시간 안에
-// 먹지 않은 접시는 냉장고로 들어가고, 냉장고가 꽉 찼으면 그 접시는 상해서 버린다. 냉장고의 음식(남은 밥과 꽃잎으로 산 도시락)은
-// 배고플 때 꺼내 먹는다. 서버는 읽을 때마다 지금까지 흐른 만큼 끼니를 흘려 적는다(worker/home.ts 의 tick). 화면과 시험도 같은
-// 계산을 쓴다.
+// 먹지 않은 접시는 냉장고로 들어가고, 냉장고가 꽉 찼으면 그 접시는 상해서 버린다. 냉장고의 음식(남은 끼니와 꽃잎으로 산 도시락)은
+// 하나하나 무엇이고 언제 넣었는지 적어 두고(Food), 배고플 때 골라 꺼내 먹는다. 서버는 읽을 때마다 지금까지 흐른 만큼 끼니를 흘려
+// 적는다(worker/home.ts 의 tick). 화면과 시험도 같은 계산을 쓴다.
 
 import { itemDef } from "./catalog";
 
@@ -104,11 +104,18 @@ export interface Plates {
   who: string[];
 }
 
-/** 끼니의 흐름: 어디까지 셌나(t), 식탁의 접시, 냉장고의 음식 수 */
+/** 냉장고의 음식 하나: 남은 끼니(무슨 끼니였나) 또는 꽃잎으로 산 도시락, 넣은 때(음식을 하나하나 적기 전에 산 도시락은 0) */
+export interface Food {
+  kind: "meal" | "box";
+  meal?: Meal;
+  at: number;
+}
+
+/** 끼니의 흐름: 어디까지 셌나(t), 식탁의 접시, 냉장고의 음식(넣은 차례) */
 export interface MealState {
   t: number;
   plates: Plates | null;
-  food: number;
+  food: Food[];
 }
 
 /** 식탁에서 치운 접시: 냉장고로 들어간 수와 상해서 버린 수 */
@@ -126,13 +133,14 @@ export interface MealEvent {
 export function settleMeals(s: MealState, times: MealTimes, people: readonly string[], cap: number, now: number): { state: MealState; events: MealEvent[] } {
   let t = Math.max(s.t, now - LOOK_BACK);
   let plates = s.plates;
-  let food = s.food;
+  const food = [...s.food];
   const events: MealEvent[] = [];
   const clear = (p: Plates) => {
     if (!p.who.length) return;
-    const into = Math.min(Math.max(0, cap - food), p.who.length);
-    food += into;
-    events.push({ at: p.at + PLATE_MS, meal: p.meal, fridge: into, spoiled: p.who.length - into });
+    const into = Math.min(Math.max(0, cap - food.length), p.who.length);
+    const at = p.at + PLATE_MS;
+    for (let k = 0; k < into; k++) food.push({ kind: "meal", meal: p.meal, at });
+    events.push({ at, meal: p.meal, fridge: into, spoiled: p.who.length - into });
   };
   for (let next = nextMeal(times, t); next.at <= now; next = nextMeal(times, next.at)) {
     if (plates) clear(plates);
@@ -158,6 +166,39 @@ export function mealEventLine(events: readonly MealEvent[]) {
   if (into && lost) return `${name} ${into}접시는 냉장고에 넣고, ${lost}접시는 냉장고가 꽉 차서 상했어요`;
   if (into) return `${name} ${into}접시를 냉장고에 넣었어요`;
   return `냉장고가 꽉 차서 ${name} ${lost}접시가 상했어요`;
+}
+
+/**
+ * 적어 둔 냉장고 음식(JSON). 아직 적은 적이 없으면(NULL) 전부터 세어 온 도시락 수(legacy)만큼 언제 샀는지 모르는 도시락으로 본다.
+ * 모양이 틀린 것은 버린다.
+ */
+export function readFood(raw: string | null | undefined, legacy = 0): Food[] {
+  if (raw == null) return Array.from({ length: Math.max(0, legacy) }, () => ({ kind: "box" as const, at: 0 }));
+  try {
+    const list = JSON.parse(raw) as unknown;
+    if (!Array.isArray(list)) return [];
+    return list.flatMap((f): Food[] => {
+      if (!f || typeof f !== "object" || typeof (f as Food).at !== "number") return [];
+      const { kind, meal, at } = f as Food;
+      if (kind === "box") return [{ kind, at }];
+      if (kind === "meal" && (meal === 0 || meal === 1 || meal === 2)) return [{ kind, meal, at }];
+      return [];
+    });
+  } catch {
+    return [];
+  }
+}
+
+/** 음식 이름: 남은 아침·남은 점심·남은 저녁, 도시락 */
+export const foodName = (f: Pick<Food, "kind" | "meal">) => (f.kind === "box" ? "도시락" : `남은 ${MEAL_NAMES[f.meal ?? 0]}`);
+
+/** 같은 음식인가(같은 끼니에 남은 두 접시처럼 똑같은 것은 어느 것을 꺼내도 같다) */
+export const sameFood = (a: Food, b: Food) => a.kind === b.kind && (a.meal ?? null) === (b.meal ?? null) && a.at === b.at;
+
+/** 꺼낼 음식의 자리: 고른 것이 있으면 그것(없어졌으면 -1), 고르지 않았으면 먼저 넣은 것 */
+export function pickFood(food: readonly Food[], want?: Food | null) {
+  if (want) return food.findIndex((f) => sameFood(f, want));
+  return food.length ? 0 : -1;
 }
 
 /** 냉장고가 넣어 두는 음식 수(냉장고가 아니면 0) */

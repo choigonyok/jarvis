@@ -413,8 +413,8 @@ export function ShopSheet({
 
 // ── 수납 가구 ───────────────────────────────────────────────────
 
-/** 수납 가구의 칸: 칸마다 한 줄, 넣은 칸은 채운다 */
-function Slots({ used, holds }: { used: number; holds: number }) {
+/** 수납 가구의 칸: 칸마다 한 줄, 넣은 칸은 채운다(냉장고 시트도 같은 눈금) */
+export function Slots({ used, holds }: { used: number; holds: number }) {
   return (
     <span className="box-slots" role="img" aria-label={`${holds}칸 중 ${used}칸`}>
       {Array.from({ length: holds }, (_, i) => (
