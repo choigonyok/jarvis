@@ -1,6 +1,6 @@
 // 서버가 화면에 돌려주는 모양. 화면과 서버가 같이 읽는다.
 
-import type { PetKind, StarPack } from "./goods";
+import type { FunNow, PetKind, StarPack } from "./goods";
 import type { Look } from "./look";
 import type { Food, MealTimes } from "./meals";
 import type { Act } from "./news";
@@ -212,11 +212,11 @@ export interface Member {
   look: Look;
   /** 마지막으로 둥지에 있었던 때: 들어온 때, 마지막 창을 닫았으면 닫은 때(며칠째 비웠는지 - 캐릭터가 창가에서 기다린다, 잠든 상대가 언제부터 자는지) */
   seenAt: number;
-  /** 배부름·깨끗함·기분(0~100, 답한 때의 값, shared/goods.ts 의 tickCare) */
+  /** 배부름·깨끗함·즐거움(mood)(0~100, 답한 때의 값, shared/goods.ts 의 tickCare) */
   full: number;
   clean: number;
   mood: number;
-  /** 행복도(0~100): 배부름과 깨끗함(몸·방 청결도의 평균)의 평균(shared/goods.ts 의 happyOf, 답한 때의 값) */
+  /** 행복도(0~100): 배부름·깨끗함(몸·방 청결도의 평균)·즐거움의 평균(shared/goods.ts 의 happyOf, 답한 때의 값) */
   happy: number;
 }
 
@@ -327,6 +327,8 @@ export interface HomeView {
   floor: string;
   /** 창밖 풍경: 방의 모든 창문에 보인다(null 이면 하늘만). 연대기·집들이에 남긴 그때의 방에는 없다. */
   outlook?: Outlook | null;
+  /** 즐거움: 그 블라썸에서 TV·음악이 켜진 때(꺼져 있으면 null, shared/goods.ts 의 FUN) */
+  fun?: FunNow;
   members: Member[];
   cleanliness: number;
   dirt: { id: string; x: number; y: number; kind: DirtKind }[];

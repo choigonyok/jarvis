@@ -698,7 +698,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
     const careDetail = (who: Member) => (
       <>
         <span className="mt-2.5 block">
-          <CareMeters who={who} />
+          <CareMeters who={who} fun={home.fun} />
         </span>
         <CareHint who={who} home={home} meId={me.id} />
       </>
@@ -756,7 +756,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
           <>
             <span className="block">{detail}</span>
             <span className="block">{careLine(member)}</span>
-            <HappyLine who={member} roomClean={home.cleanliness} />
+            <HappyLine who={member} roomClean={home.cleanliness} fun={home.fun} />
             {careDetail(member)}
           </>
         ),
@@ -922,12 +922,12 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
   const big = width !== "phone";
   const bottom = bar ?? (big ? null : owner ? invite : visitCard);
   const calm = owner && !editing && !preview;
-  // 방의 돌봄 아이콘(src/pages/care.tsx): 식탁 위 밥그릇(차려진 내 끼니), 냉장고 위 도시락, 욕조 위 거품, 놀 거리 위 공.
+  // 방의 돌봄 아이콘(src/pages/care.tsx): 식탁 위 밥그릇(차려진 내 끼니), 냉장고 위 도시락, 욕조 위 거품.
   // 우리 블라썸에서, 꾸미기·대 보기 밖에서만.
   const carePins = calm ? carePinsOf(home, me.id, now.getTime()) : [];
   /**
    * 돌봄 아이콘을 눌렀다: 내 사람이 그 가구 앞까지 걸어간 뒤에 돌본다. 밥그릇은 차려진 내 끼니를 먹고, 도시락은 냉장고에서 꺼내
-   * 접시 없이 배고픈 사람을 급한 차례로 먹이고, 거품·공은 그 돌봄이 필요한 사람을 다 돌본다.
+   * 접시 없이 배고픈 사람을 급한 차례로 먹이고, 거품은 씻을 사람을 다 씻긴다.
    */
   const careAt = (what: CarePinAct) => {
     const place = what === "fridge" ? fridgePlace(home) : carePlace(home, what);

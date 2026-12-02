@@ -11,7 +11,7 @@ import {
 import { allowance, completeSets, SETS } from "../shared/beauty";
 import { anniversaryGift, anniversaryOn, nextRoom, togetherDays } from "../shared/growth";
 import { lookProblem, pairOther, readLook, wearDef, type Look } from "../shared/look";
-import { HAPPY_PETAL_HOUR, happyOf, occasionOn, onSale, PASS_XP, peddlerStock, seasonKey, winterOf } from "../shared/goods";
+import { funOf, HAPPY_PETAL_HOUR, happyOf, occasionOn, onSale, PASS_XP, peddlerStock, seasonKey, winterOf, type FunNow } from "../shared/goods";
 import { lastEssential, lastEssentialText, MEAL_TABLES } from "../shared/essentials";
 import { DEFAULT_MEALS, foodOf, mealTimesError, type MealTimes } from "../shared/meals";
 import { isOutlook } from "../shared/outlook";
@@ -79,6 +79,8 @@ import {
   loadState,
   NO_SPACE,
   careNow,
+  funNow,
+  syncFun,
   parse,
   placed,
   readEngrave,
@@ -298,16 +300,16 @@ function notify(c: C, coupleId: string, what: "home" | "diary" | "guestbook", ac
   );
 }
 
-/** 둥지의 두 사람: 돌봄 값과 행복도(배부름과 깨끗함 - 몸과 방 청결도 roomClean - 의 평균)를 지금 시각으로 */
-async function members(db: D1Database, coupleId: string, online: string[], roomClean: number): Promise<Member[]> {
+/** 둥지의 두 사람: 돌봄 값과 행복도(배부름·깨끗함 - 몸과 방 청결도 roomClean - ·즐거움의 평균)를 지금 시각으로. fun 은 TV·음악이 켜진 때. */
+async function members(db: D1Database, coupleId: string, online: string[], roomClean: number, fun: FunNow): Promise<Member[]> {
   const rows = await db
     .prepare("SELECT id, name, look, seen_at, full, clean, mood, care_t, created_at FROM users WHERE couple_id = ? ORDER BY created_at")
     .bind(coupleId)
     .all<{ id: string; name: string; look: string | null; seen_at: number } & CareRow>();
   const t = now();
   return rows.results.map((r, i) => {
-    const care = careNow(r, t);
-    return { id: r.id, name: r.name, online: online.includes(r.id), look: readLook(r.look, i, r.id), seenAt: r.seen_at, ...care, happy: happyOf(care.full, care.clean, roomClean) };
+    const care = careNow(r, t, fun);
+    return { id: r.id, name: r.name, online: online.includes(r.id), look: readLook(r.look, i, r.id), seenAt: r.seen_at, ...care, happy: happyOf(care.full, care.clean, roomClean, care.mood) };
   });
 }
 
@@ -445,7 +447,7 @@ async function respondHome(c: C, coupleId: string, rewards: Reward[] = [], added
   const ownerExtras = owner ? { ...(await ownerView(db, couple, user, t)), payments: payMode(c.env, couple.id) !== null } : {};
   const view = homeView(couple, state, t, {
     owner,
-    members: await members(db, couple.id, online, cleanliness(state.dirt.length)),
+    members: await members(db, couple.id, online, cleanliness(state.dirt.length), funNow(couple)),
     visits: { today: visitsToday?.n ?? 0, recent: recent.results },
     helpLeft: owner ? undefined : Math.max(0, LIMIT.helpClean - (mine?.helped ?? 0)),
     traces: (traces.results as unknown as Trace[]).map((r) => ({ ...r, id: `${r.id}-${day}` })),
@@ -1172,6 +1174,8 @@ app.post("/items/:id/store", async (c) => {
   await write(c.env.DB, [
     c.env.DB.prepare("UPDATE items SET place = 'storage', inside = ?, stored_at = ? WHERE id = ?").bind(box.id, item.place === "storage" ? item.stored_at : now(), item.id),
   ]);
+  // 켜 둔 TV·음악을 넣어 두면 즐거움의 켜진 때도 맞춘다
+  if (item.place === "room" && funOf(item.key)) await syncFun(c.env.DB, couple.id, now());
   notify(c, couple.id, "home", [{ k: "decorate" }]);
   return respondHome(c, couple.id, [{ delta: 0, reason: `${josa(itemDef(item.key)!.name, "을", "를")} ${name}에 넣었어요` }]);
 });
@@ -1209,6 +1213,8 @@ app.post("/items/:id/place", async (c) => {
   }
   if (def.kind === "tank") stmts.push(c.env.DB.prepare("UPDATE fish SET t = ? WHERE tank_id = ?").bind(t, item.id));
   await write(c.env.DB, stmts);
+  // 켜 둔 채 넣어 둔 TV·음악을 다시 꺼내 놓으면 즐거움의 켜진 때도 맞춘다
+  if (funOf(item.key)) await syncFun(c.env.DB, couple.id, now());
   notify(c, couple.id, "home", [{ k: "decorate" }]);
   return respondHome(c, couple.id);
 });
@@ -1401,6 +1407,8 @@ app.post("/items/:id/toggle", async (c) => {
   if (!toggleOf(item.key)) fail(409, "no_toggle", "켜고 끄는 물건이 아니에요.");
   if (item.place !== "room") fail(409, "not_room", "방에 놓인 물건만 켜고 꺼요.");
   await c.env.DB.prepare("UPDATE items SET onoff = ? WHERE id = ?").bind(b.on ? 1 : 0, item.id).run();
+  // TV·음악이면 즐거움의 켜진 때를 맞춘다(shared/goods.ts 의 FUN)
+  if (funOf(item.key)) await syncFun(c.env.DB, couple.id, now());
   notify(c, couple.id, "home");
   return respondHome(c, couple.id);
 });

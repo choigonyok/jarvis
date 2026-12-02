@@ -7,7 +7,7 @@ import type { HomeView } from "../../shared/api";
 import { allowance } from "../../shared/beauty";
 import { ITEMS } from "../../shared/catalog";
 import { ESSENTIALS } from "../../shared/essentials";
-import { CARE_EMPTY_HOURS, FEED_BELOW, HAPPY_PETAL_HOUR, MEALS, PLAY_BELOW, WASH_BELOW } from "../../shared/goods";
+import { CARE_EMPTY_HOURS, FEED_BELOW, HAPPY_PETAL_HOUR, MEALS, WASH_BELOW } from "../../shared/goods";
 import { DEFAULT_MEALS, MEAL_NAMES, mealClock, PLATE_MS } from "../../shared/meals";
 import { DIRT_EVERY, DIRT_MAX, REWARD } from "../../shared/rules";
 import { SLEEP_FROM, SLEEP_TO } from "../life/brain";
@@ -49,14 +49,20 @@ export function guideRules(home: Pick<HomeView, "mealTimes">) {
     {
       key: "care",
       icon: "heart",
-      title: "배부름·몸·기분",
-      body: `배부름과 기분은 ${span(CARE_EMPTY_HOURS.full)}, 몸은 ${span(CARE_EMPTY_HOURS.clean)}이면 다 비어요. 접시가 비었는데 배부름이 ${FEED_BELOW} 아래면 냉장고 위 도시락으로 바로 꺼내 먹고, 몸이 ${WASH_BELOW} 아래면 욕조에서 씻고, 기분이 ${PLAY_BELOW} 아래면 놀 수 있어요. 그때가 되면 그 가구 위에 아이콘이 떠요.`,
+      title: "배부름·몸",
+      body: `배부름은 ${span(CARE_EMPTY_HOURS.full)}, 몸은 ${span(CARE_EMPTY_HOURS.clean)}이면 다 비어요. 접시가 비었는데 배부름이 ${FEED_BELOW} 아래면 냉장고 위 도시락으로 바로 꺼내 먹고, 몸이 ${WASH_BELOW} 아래면 욕조에서 씻어요. 그때가 되면 그 가구 위에 아이콘이 떠요.`,
+    },
+    {
+      key: "fun",
+      icon: "music",
+      title: "즐거움",
+      body: "아무것도 켜져 있지 않으면 한 시간에 반 칸씩 줄어요. TV를 켜 두면 30분마다 반 칸씩 오르지만 3시간을 넘기면 3시간 30분부터 30분마다 반 칸씩 내려가요(너무 많이 봐서). 음악(레코드 플레이어·레코드 선반·악기)을 켜 두면 10분마다 한 칸씩 오르지만 30분을 넘기면 40분부터 10분마다 한 칸씩 내려가요(귀가 아파서). 켜 둔 것은 둘 다에게 같아요.",
     },
     {
       key: "happy",
       icon: "happy",
       title: "행복도",
-      body: `배부름과 깨끗함의 평균이에요. 깨끗함은 몸과 방 청결도의 평균이라 씻어도, 방을 치워도 올라요. 먼지는 ${span(DIRT_EVERY / HOUR)}마다 하나씩, ${DIRT_MAX}개까지 쌓여요.`,
+      body: `배부름·깨끗함·즐거움의 평균이에요. 깨끗함은 몸과 방 청결도의 평균이라 씻어도, 방을 치워도 올라요. 먼지는 ${span(DIRT_EVERY / HOUR)}마다 하나씩, ${DIRT_MAX}개까지 쌓여요.`,
     },
     {
       key: "petals",

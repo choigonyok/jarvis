@@ -267,7 +267,7 @@ export function StatChips({
   const fresh = home.petalNew ?? 0;
   return (
     <div className="chips">
-      {owner && mine && <HappyChip who={mine} roomClean={home.cleanliness} />}
+      {owner && mine && <HappyChip who={mine} roomClean={home.cleanliness} fun={home.fun} />}
       {owner && home.coins !== undefined && (
         <button
           type="button"

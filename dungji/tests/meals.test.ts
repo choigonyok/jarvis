@@ -228,11 +228,12 @@ describe("필수 가구", () => {
 });
 
 describe("행복도", () => {
-  it("배부름과 깨끗함(몸과 방 청결도의 평균)의 평균", () => {
+  it("배부름·깨끗함(몸과 방 청결도의 평균)·즐거움의 평균", () => {
     expect(cleanOf(80, 40)).toBe(60);
-    expect(happyOf(100, 100, 100)).toBe(100);
-    expect(happyOf(60, 80, 40)).toBe(60);
-    expect(happyOf(0, 0, 0)).toBe(0);
+    expect(happyOf(100, 100, 100, 100)).toBe(100);
+    expect(happyOf(60, 80, 40, 30)).toBe(50);
+    expect(happyOf(60, 80, 40, 90)).toBe(70);
+    expect(happyOf(0, 0, 0, 0)).toBe(0);
   });
 
   it("오전 10시의 꽃잎은 평균의 십의 자리(0~10개)", () => {

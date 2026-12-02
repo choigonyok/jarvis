@@ -123,57 +123,116 @@ export const petWearDef = (key: string) => PET_WEARS.find((w) => w.key === key);
 
 // ── 캐릭터 돌보기 ───────────────────────────────────────────────
 //
-// 둘의 캐릭터마다 배부름·깨끗함·기분(0~100)이 시간이 지나며 줄고, 밥 먹기·씻기기·놀아 주기로 채운다. 내 캐릭터도
+// 둘의 캐릭터마다 배부름·깨끗함·즐거움(0~100)이 있다. 배부름과 깨끗함은 시간이 지나며 줄고 밥 먹기·씻기기로 채운다. 내 캐릭터도
 // 상대 캐릭터도 돌본다. 밥은 끼니마다 식탁에 차려지는 자기 접시를 먹거나, 냉장고의 음식(남은 밥, 도시락)을 하나씩 꺼내
-// 먹는다. 다 떨어져도 아프거나 떠나지 않는다: 말풍선과 날파리로 보일 뿐이고 한 번 돌보면 풀린다. 값은 마지막으로 잰 값과
-// 그때(t)만 두고, 읽을 때 지금까지 흐른 만큼 계산한다.
+// 먹는다. 즐거움은 방의 TV·음악이 켜져 있는 동안 오르고, 너무 오래 켜 두면 내리고, 아무것도 켜져 있지 않으면 천천히 준다(FUN).
+// 다 떨어져도 아프거나 떠나지 않는다: 말풍선과 날파리로 보일 뿐이고 한 번 돌보면 풀린다. 값은 마지막으로 잰 값과
+// 그때(t)만 두고, 읽을 때 지금까지 흐른 만큼 계산한다. 즐거움의 셈에는 그 블라썸에서 TV·음악이 켜진 때(FunNow)가 든다.
 
 export interface Care {
   full: number;
   clean: number;
+  /** 즐거움(칸 이름은 예전 '기분'의 것) */
   mood: number;
   /** 이 값을 잰 때 */
   t: number;
 }
 
-/** 다 차 있던 것이 다 비기까지 걸리는 시간 */
-export const CARE_EMPTY_HOURS = { full: 24, clean: 72, mood: 24 } as const;
-/** 이 아래로 내려가야 할 수 있다: 배가 덜 찼을 때 밥, 꼬질꼬질할 때 씻기기, 신나 있지 않을 때 놀기 */
+/** 다 차 있던 것이 다 비기까지 걸리는 시간(즐거움은 FUN 으로 따로 센다) */
+export const CARE_EMPTY_HOURS = { full: 24, clean: 72 } as const;
+/** 이 아래로 내려가야 할 수 있다: 배가 덜 찼을 때 밥, 꼬질꼬질할 때 씻기기 */
 export const FEED_BELOW = 70;
 export const WASH_BELOW = 60;
-export const PLAY_BELOW = 80;
-/** 한 번 놀면 오르는 기분(밥과 씻기기는 다 채운다) */
-export const PLAY_GAIN = 40;
-/** 이 아래면 '오늘 돌볼 것'에 놀아 달라는 줄이 선다 */
+/** 이 아래면 즐거움이 모자라다(심심해요): '오늘 돌볼 것'에 TV·음악을 켜 달라는 줄이 선다 */
 export const BORED_BELOW = 50;
+
+const MINUTE = 60_000;
+/**
+ * 즐거움(한 칸 = 20, 칸 눈금은 다섯 칸): 아무것도 켜져 있지 않으면 한 시간에 반 칸씩 준다(고르게). TV 가 켜져 있으면 켠 때부터
+ * 30분마다 반 칸씩 오르다가 3시간을 넘기면 3시간 30분부터 30분마다 반 칸씩 내린다(너무 많이 봐서). 음악이 켜져 있으면 10분마다
+ * 한 칸씩 오르다가 30분을 넘기면 40분부터 10분마다 한 칸씩 내린다(귀가 아파서). 둘 다 켜져 있으면 둘 다 센다. 그 블라썸의
+ * 두 사람 모두에게 같다(물건은 둘이 함께 쓴다).
+ */
+export const FUN = {
+  idlePerHour: 10,
+  tv: { every: 30 * MINUTE, step: 10, ups: 6 },
+  music: { every: 10 * MINUTE, step: 20, ups: 3 },
+} as const;
+/** 켜 두면 TV 보기·음악 듣기로 치는 물건 */
+export const TV_KEYS = ["tv_stand", "wall_tv"];
+export const MUSIC_KEYS = ["record_player", "wall_records", "piano", "keyboard_synth", "guitar_stand", "wall_guitar"];
+export const funOf = (key: string): "tv" | "music" | null => (TV_KEYS.includes(key) ? "tv" : MUSIC_KEYS.includes(key) ? "music" : null);
+
+/** 그 블라썸에서 TV·음악이 켜진 때(꺼져 있으면 null) */
+export interface FunNow {
+  tv: number | null;
+  music: number | null;
+}
+export const NO_FUN: FunNow = { tv: null, music: null };
 
 const careRound = (n: number) => Math.round(Math.max(0, Math.min(100, n)) * 100) / 100;
 
-/** now 까지 흐른 만큼 줄인 값 */
-export function tickCare(s: Care, now: number): Care {
+/** 켠 때 start 인 TV·음악이 (from, to] 사이에 바꾸는 즐거움: [때, 더하거나 빼는 값]. ups 번째까지는 오르고 그 뒤로는 내린다. */
+function funSteps(start: number | null, rule: { every: number; step: number; ups: number }, from: number, to: number): [number, number][] {
+  if (start === null) return [];
+  const k0 = Math.max(0, Math.floor((from - start) / rule.every));
+  const k1 = Math.floor((to - start) / rule.every);
+  const out: [number, number][] = [];
+  for (let k = k0 + 1; k <= k1; k++) out.push([start + k * rule.every, k <= rule.ups ? rule.step : -rule.step]);
+  return out;
+}
+
+/** from 의 즐거움 v 가 to 까지 흐른 값: TV·음악이 바꾸는 때를 차례로 더하며 0~100 안에 둔다(넘친 만큼은 버린다) */
+export function funAt(v: number, from: number, to: number, fun: FunNow): number {
+  if (to <= from) return v;
+  if (fun.tv === null && fun.music === null) return careRound(v - ((to - from) / HOUR) * FUN.idlePerHour);
+  const steps = [...funSteps(fun.tv, FUN.tv, from, to), ...funSteps(fun.music, FUN.music, from, to)].sort((a, b) => a[0] - b[0]);
+  let x = v;
+  for (const [, d] of steps) x = careRound(x + d);
+  return x;
+}
+
+/** now 까지 흐른 만큼 바꾼 값 */
+export function tickCare(s: Care, now: number, fun: FunNow = NO_FUN): Care {
   const hours = Math.max(0, (now - s.t) / HOUR);
   if (hours === 0) return s;
   return {
     full: careRound(s.full - (hours * 100) / CARE_EMPTY_HOURS.full),
     clean: careRound(s.clean - (hours * 100) / CARE_EMPTY_HOURS.clean),
-    mood: careRound(s.mood - (hours * 100) / CARE_EMPTY_HOURS.mood),
+    mood: funAt(s.mood, s.t, now, fun),
     t: now,
   };
 }
 
-export type CareAct = "feed" | "wash" | "play";
+export type CareAct = "feed" | "wash";
 
-/** 돌보고 난 값. 아직 할 때가 아니면 null(배부르다, 깨끗하다, 신나 있다). */
-export function applyCare(s: Care, act: CareAct, now: number): Care | null {
-  const c = tickCare(s, now);
+/** 돌보고 난 값. 아직 할 때가 아니면 null(배부르다, 깨끗하다). */
+export function applyCare(s: Care, act: CareAct, now: number, fun: FunNow = NO_FUN): Care | null {
+  const c = tickCare(s, now, fun);
   if (act === "feed") return c.full < FEED_BELOW ? { ...c, full: 100 } : null;
-  if (act === "wash") return c.clean < WASH_BELOW ? { ...c, clean: 100 } : null;
-  return c.mood < PLAY_BELOW ? { ...c, mood: careRound(c.mood + PLAY_GAIN) } : null;
+  return c.clean < WASH_BELOW ? { ...c, clean: 100 } : null;
 }
 
-/** 지금 해 줄 돌봄: 밥(배가 덜 참), 씻기기(꼬질꼬질), 놀기(심심함). '오늘 돌볼 것'과 등불색 단추가 읽는다. */
+/** 지금 해 줄 돌봄: 밥(배가 덜 참), 씻기기(꼬질꼬질), 즐거움(심심함 - TV·음악을 켠다). '오늘 돌볼 것'과 등불색 단추가 읽는다. */
 export function careNeeds(c: Pick<Care, "full" | "clean" | "mood">) {
   return { hungry: c.full < FEED_BELOW, dirty: c.clean < WASH_BELOW, bored: c.mood < BORED_BELOW };
+}
+
+/** TV·음악이 지금 즐거움을 올리나 내리나(꺼져 있으면 null): 내릴 차례가 오기 전부터 'down'(TV 3시간, 음악 30분이 지나면) */
+export function funTrend(fun: FunNow | undefined, now: number) {
+  const of = (start: number | null | undefined, rule: { every: number; ups: number }) =>
+    start === null || start === undefined ? null : now - start >= rule.every * rule.ups ? ("down" as const) : ("up" as const);
+  return { tv: of(fun?.tv, FUN.tv), music: of(fun?.music, FUN.music) };
+}
+
+/** 즐거움을 말로: 음악·TV 를 너무 오래 켜 두었으면 그것을, 켜져 있으면 무엇을 하는지, 아니면 수치(신나요·심심해요) */
+export function funWord(v: number, fun: FunNow | undefined, now: number) {
+  const t = funTrend(fun, now);
+  if (t.music === "down") return "귀가 아파요";
+  if (t.tv === "down") return "TV를 너무 봤어요";
+  if (t.music === "up") return "음악 듣는 중";
+  if (t.tv === "up") return "TV 보는 중";
+  return careWord("mood", v);
 }
 
 /**
@@ -188,14 +247,14 @@ export function careWord(kind: "full" | "clean" | "mood", v: number) {
 
 // ── 행복도 ───────────────────────────────────────────────────────
 //
-// 캐릭터의 행복도(0~100)는 배부름과 깨끗함의 평균이다. 깨끗함은 몸(욕조에서 씻기면 다시 찬다)과 방의 청결도(먼지)의 평균이라,
+// 캐릭터의 행복도(0~100)는 배부름·깨끗함·즐거움의 평균이다. 깨끗함은 몸(욕조에서 씻기면 다시 찬다)과 방의 청결도(먼지)의 평균이라,
 // 방을 치워도 씻겨도 오른다. 서버가 매시간 적어 두고(worker 의 happy_log), 오전 10시에 둘의 지난 24시간 평균으로 꽃잎을 준다.
 
 /** 깨끗함: 몸 깨끗함과 방 청결도의 평균 */
 export const cleanOf = (body: number, room: number) => (body + room) / 2;
 
-/** 행복도: 배부름과 깨끗함의 평균(반올림) */
-export const happyOf = (full: number, body: number, room: number) => Math.round((full + cleanOf(body, room)) / 2);
+/** 행복도: 배부름·깨끗함·즐거움의 평균(반올림) */
+export const happyOf = (full: number, body: number, room: number, fun: number) => Math.round((full + cleanOf(body, room) + fun) / 3);
 
 /** 깨끗함을 말로: 둘 중 모자란 쪽을 말한다(몸이면 씻을 때, 방이면 치울 때) */
 export function cleanWord(body: number, room: number) {

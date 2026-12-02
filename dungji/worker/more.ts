@@ -45,7 +45,7 @@ import { dayKey, fitsFloor, fitsWall, newPlant, type Placed, type TankState } fr
 import { ESSENTIALS, lastEssentialText, MEAL_TABLES } from "../shared/essentials";
 import { boxesOf, closetFits, closetOf, holdsOf, insideOf, isGarment } from "../shared/storage";
 import { foodName, fridgeOf, pickFood, plateName, platesNow, readFood, readPlates, type Food, type Plate } from "../shared/meals";
-import { careOf, getCouple, landing, NO_SPACE, tick, type CareRow, type CoupleRow, type ItemRow, type Landing } from "./home";
+import { careOf, funNow, getCouple, landing, NO_SPACE, syncFun, tick, type CareRow, type CoupleRow, type ItemRow, type Landing } from "./home";
 import { insideJarvis } from "./auth";
 import type { AppEnv, Env, Helpers } from "./index";
 import { payMode } from "./paymode";
@@ -384,6 +384,8 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
     if (themes.includes(d.wallpaper) && themes.includes(d.floor))
       stmts.push(db.prepare("UPDATE couples SET wallpaper = ?, floor = ? WHERE id = ?").bind(d.wallpaper, d.floor, couple.id));
     if (stmts.length) await h.write(db, stmts);
+    // 방이 바뀌며 켜 둔 TV·음악이 빠지거나 들어오면 즐거움의 켜진 때도 맞춘다
+    await syncFun(db, couple.id, t);
     h.notify(c, couple.id, "home", [{ k: "roomset", name: row.name }]);
     return h.respondHome(c, couple.id, [{ delta: 0, reason: `방을 '${row.name}'에 맞췄어요` }]);
   });
@@ -535,14 +537,14 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
 
   // ── 캐릭터 돌보기 ───────────────────────────────────────────
   //
-  // 둘 중 누구의 캐릭터든 돌본다: 밥(냉장고의 음식 하나를 꺼낸다)·씻기기·놀아 주기. 아직 할 때가 아니면 그렇다고 말한다.
+  // 둘 중 누구의 캐릭터든 돌본다: 밥(냉장고의 음식 하나를 꺼낸다)·씻기기. 아직 할 때가 아니면 그렇다고 말한다. 즐거움은 돌봄이
+  // 아니라 방의 TV·음악을 켜 두는 동안 오른다(shared/goods.ts 의 FUN).
   // 꽃잎은 주지 않고 패스 점수만 오른다. 상대를 돌보면 상대가 알림으로 안다(나를 돌본 것도 상대에게는 한 줄).
   const CARE: Record<CareAct, { busy: [string, string]; xp: number; self: string; other: (name: string) => string }> = {
     feed: { busy: ["full", "아직 배불러요."], xp: PASS_XP.careFeed, self: "밥을 먹었어요", other: (n) => `${n}에게 밥을 차려 줬어요` },
     wash: { busy: ["clean", "아직 깨끗해요."], xp: PASS_XP.careWash, self: "씻었어요", other: (n) => `${josa(n, "을", "를")} 씻겨 줬어요` },
-    play: { busy: ["happy", "지금은 신나 있어요. 조금 있다 놀아 주세요."], xp: PASS_XP.carePlay, self: "신나게 놀았어요", other: (n) => `${josa(n, "과", "와")} 놀아 줬어요` },
   };
-  for (const act of ["feed", "wash", "play"] as const) {
+  for (const act of ["feed", "wash"] as const) {
     app.post(`/members/:id/${act}`, async (c) => {
       const { user, couple } = await h.myHome(c);
       const db = c.env.DB;
@@ -553,7 +555,7 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
       if (!who) fail(404, "no_member", "그 사람은 이 블라썸에 없어요.");
       const t = h.now();
       const rule = CARE[act];
-      const next = applyCare(careOf(who), act, t);
+      const next = applyCare(careOf(who), act, t, funNow(couple));
       if (!next) fail(409, rule.busy[0], rule.busy[1]);
       // 밥은 냉장고에서 하나 꺼낸다: 고른 음식(냉장고 시트), 고르지 않았으면 먼저 넣은 것. 끼니의 접시는 /meals/eat 으로 자기가 먹는다.
       let eaten: { left: Food[]; name: string } | null = null;
@@ -601,7 +603,7 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
       .bind(whoId, couple.id)
       .first<{ id: string; name: string; named: number } & CareRow>();
     if (!who) fail(404, "no_member", "그 사람은 이 블라썸에 없어요.");
-    const care = tickCare(careOf(who), t);
+    const care = tickCare(careOf(who), t, funNow(couple));
     const left = plates.filter((p) => p !== plate);
     // 다른 요청이 먼저 돌봤으면(care_t 가 바뀌었으면) 다시 누르게 한다. 접시는 먹인 때에만, 그새 식탁이 바뀌지 않았을 때 치운다.
     const r = await h.write(db, [

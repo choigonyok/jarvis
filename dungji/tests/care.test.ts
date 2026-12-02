@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { STARTER } from "../shared/catalog";
-import { applyCare, careLine, careNeeds, careWord, MEALS, PLAY_GAIN, tickCare, type Care } from "../shared/goods";
+import { applyCare, careLine, careNeeds, careWord, funAt, funTrend, funWord, MEALS, tickCare, type Care } from "../shared/goods";
 import { phrases } from "../shared/news";
 import type { Placed } from "../shared/rules";
 import { clockWord, spanWord } from "../src/lib/time";
@@ -14,12 +14,13 @@ const T0 = Date.parse("2026-12-01T03:00:00Z");
 const full = (t = T0): Care => ({ full: 100, clean: 100, mood: 100, t });
 
 describe("캐릭터 돌보기", () => {
-  it("배부름·기분은 하루, 깨끗함은 사흘에 다 빈다(0 아래로 가지 않는다)", () => {
+  it("배부름은 하루, 깨끗함은 사흘에 다 빈다. 아무것도 켜져 있지 않으면 즐거움은 한 시간에 반 칸(10)씩(0 아래로 가지 않는다)", () => {
     const c = tickCare(full(), T0 + 12 * HOUR);
     expect(c.full).toBe(50);
-    expect(c.mood).toBe(50);
+    expect(c.mood).toBe(0);
     expect(c.clean).toBeCloseTo(83.33, 2);
     expect(c.t).toBe(T0 + 12 * HOUR);
+    expect(tickCare(full(), T0 + 3 * HOUR).mood).toBe(70);
     const empty = tickCare(full(), T0 + 100 * HOUR);
     expect(empty).toEqual({ full: 0, clean: 0, mood: 0, t: T0 + 100 * HOUR });
     // 시간이 흐르지 않았으면 그대로
@@ -30,16 +31,56 @@ describe("캐릭터 돌보기", () => {
     expect(applyCare(full(), "feed", T0 + HOUR)).toBeNull();
     const fed = applyCare(full(), "feed", T0 + 8 * HOUR)!;
     expect(fed.full).toBe(100);
-    expect(fed.mood).toBeCloseTo(66.67, 2);
+    expect(fed.mood).toBe(20);
     expect(fed.t).toBe(T0 + 8 * HOUR);
   });
 
-  it("씻기기는 꼬질꼬질할 때(60 아래), 놀기는 신나 있지 않을 때(80 아래) 기분을 40 올린다", () => {
+  it("씻기기는 꼬질꼬질할 때(60 아래)", () => {
     expect(applyCare(full(), "wash", T0 + 24 * HOUR)).toBeNull();
     expect(applyCare(full(), "wash", T0 + 30 * HOUR)!.clean).toBe(100);
-    expect(applyCare(full(), "play", T0 + 4 * HOUR)).toBeNull();
-    expect(applyCare(full(), "play", T0 + 6 * HOUR)!.mood).toBe(75 + PLAY_GAIN > 100 ? 100 : 75 + PLAY_GAIN);
-    expect(applyCare({ ...full(), mood: 10 }, "play", T0)!.mood).toBe(10 + PLAY_GAIN);
+  });
+
+  it("TV: 켠 때부터 30분마다 반 칸(10)씩 3시간까지 오르고, 3시간 30분부터 30분마다 반 칸씩 내린다", () => {
+    const MIN = 60_000;
+    const on = { tv: T0, music: null };
+    expect(funAt(0, T0, T0 + 29 * MIN, on)).toBe(0);
+    expect(funAt(0, T0, T0 + 30 * MIN, on)).toBe(10);
+    expect(funAt(0, T0, T0 + 3 * HOUR, on)).toBe(60);
+    // 3시간에서 3시간 29분 사이는 그대로, 3시간 30분부터 내린다
+    expect(funAt(0, T0, T0 + 3 * HOUR + 29 * MIN, on)).toBe(60);
+    expect(funAt(0, T0, T0 + 3.5 * HOUR, on)).toBe(50);
+    expect(funAt(0, T0, T0 + 5 * HOUR, on)).toBe(20);
+    // 켜져 있는 동안은 가만히 있어도 줄지 않는다(아무것도 안 할 때만 준다)
+    expect(funAt(50, T0 + 10 * MIN, T0 + 20 * MIN, on)).toBe(50);
+    // 이미 켜져 있던 TV 를 중간부터 이어 센다: 2시간 40분 → 4시간이면 3시간에 오르고 3시간 30분·4시간에 내린다
+    expect(funAt(40, T0 + 2 * HOUR + 40 * MIN, T0 + 4 * HOUR, on)).toBe(40 + 10 - 10 - 10);
+    // 다 차면 넘친 만큼은 버리고, 내려갈 때는 꽉 찬 데서 내려간다
+    expect(funAt(90, T0, T0 + 4 * HOUR, on)).toBe(100 - 10 - 10);
+  });
+
+  it("음악: 10분마다 한 칸(20)씩 30분까지 오르고, 40분부터 10분마다 한 칸씩 내린다. TV 와 함께 켜면 둘 다 센다", () => {
+    const MIN = 60_000;
+    const on = { tv: null, music: T0 };
+    expect(funAt(0, T0, T0 + 10 * MIN, on)).toBe(20);
+    expect(funAt(0, T0, T0 + 30 * MIN, on)).toBe(60);
+    expect(funAt(0, T0, T0 + 39 * MIN, on)).toBe(60);
+    expect(funAt(0, T0, T0 + 40 * MIN, on)).toBe(40);
+    expect(funAt(0, T0, T0 + 60 * MIN, on)).toBe(0);
+    const both = { tv: T0, music: T0 };
+    expect(funAt(0, T0, T0 + 30 * MIN, both)).toBe(70);
+  });
+
+  it("지금 오르나 내리나와 말: 내릴 차례가 오기 전부터(TV 3시간, 음악 30분) 그만 켜 두라고", () => {
+    const MIN = 60_000;
+    expect(funTrend(undefined, T0)).toEqual({ tv: null, music: null });
+    expect(funTrend({ tv: T0, music: null }, T0 + 2 * HOUR).tv).toBe("up");
+    expect(funTrend({ tv: T0, music: null }, T0 + 3 * HOUR).tv).toBe("down");
+    expect(funTrend({ tv: null, music: T0 }, T0 + 29 * MIN).music).toBe("up");
+    expect(funTrend({ tv: null, music: T0 }, T0 + 30 * MIN).music).toBe("down");
+    expect(funWord(40, { tv: T0, music: null }, T0 + HOUR)).toBe("TV 보는 중");
+    expect(funWord(40, { tv: null, music: T0 }, T0 + 35 * MIN)).toBe("귀가 아파요");
+    expect(funWord(40, { tv: T0, music: null }, T0 + 4 * HOUR)).toBe("TV를 너무 봤어요");
+    expect(funWord(40, { tv: null, music: null }, T0)).toBe("심심해요");
   });
 
   it("바라는 것과 말: 가장 급한 것 하나", () => {
@@ -52,7 +93,7 @@ describe("캐릭터 돌보기", () => {
     expect(careLine({ full: 90, clean: 90, mood: 40 })).toBe("심심해해요");
     expect(careLine({ full: 90, clean: 90, mood: 90 })).toBe("기분 좋아요");
     expect(careLine({ full: 90, clean: 90, mood: 62 })).toBe("잘 지내요");
-    // 판의 말과 '오늘 돌볼 것'의 경계가 같다: 심심하다고 하면 놀아 달라는 줄도 선다
+    // 판의 말과 '오늘 돌볼 것'의 경계가 같다: 심심하다고 하면 TV·음악을 켜 달라는 줄도 선다
     expect(careWord("mood", 62)).toBe("괜찮아요");
     expect(careWord("mood", 49)).toBe("심심해요");
     expect(careWord("full", 30)).toBe("출출해요");

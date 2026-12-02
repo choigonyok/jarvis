@@ -1,5 +1,5 @@
 // 볼 사람·갖고 싶은 것·사는 길·남는 것의 API 시험: 별, 생일, 찜, 시즌 물건, 포장 선물과 꼬리표, 둥지가 가진 것(몸짓·네컷),
-// 각인, 시즌 패스, 방 통째로 저장, 날씨 장수, 함께 키우는 동물, 캐릭터 돌보기(밥·씻기기·놀기, 도시락), 물건 켜고 끄기, 위젯, 주제 집들이(투표·정산).
+// 각인, 시즌 패스, 방 통째로 저장, 날씨 장수, 함께 키우는 동물, 캐릭터 돌보기(밥·씻기기, 도시락), 즐거움(TV·음악), 물건 켜고 끄기, 위젯, 주제 집들이(투표·정산).
 // 별 충전은 결제가 붙기 전이라 로컬 D1 파일에 별을 넣어 시험한다. 날씨·패스 점수·지난주 출품작도 파일을 고쳐 앞당긴다.
 //
 //   node --experimental-sqlite e2e/more.mjs [http://127.0.0.1:8788] [.wrangler-test]
@@ -215,17 +215,17 @@ check("동물 옷을 들여 입히고 이름을 바꾼다", r.status === 200 && 
 await sea.post("/pets", { kind: "dog", name: "콩이" });
 check("셋째는 데려오지 못한다(둘까지)", (await sky.post("/pets", { kind: "cat", name: "셋째" })).status === 409);
 
-// ── 캐릭터 돌보기: 밥(도시락)·씻기기·놀기, 나도 상대도 ──
+// ── 캐릭터 돌보기: 밥(도시락)·씻기기, 나도 상대도 ──
 check("동물에는 돌봄 수치가 없다", !("full" in (await home()).pets[0]));
 const memberOf = (view, id) => view.members.find((m) => m.id === id);
 let mh = await home();
-check("둘의 캐릭터에 배부름·깨끗함·기분이 있다(처음은 다 참), 도시락은 없다", [meSky.id, meSea.id].every((id) => memberOf(mh, id).full === 100 && memberOf(mh, id).clean === 100 && memberOf(mh, id).mood === 100) && mh.meals === 0, { members: mh.members, meals: mh.meals });
+check("둘의 캐릭터에 배부름·깨끗함·즐거움이 있다(처음은 다 참), 도시락은 없다", [meSky.id, meSea.id].every((id) => memberOf(mh, id).full === 100 && memberOf(mh, id).clean === 100 && memberOf(mh, id).mood === 100) && mh.meals === 0, { members: mh.members, meals: mh.meals });
 check("이웃에게는 냉장고 음식(수와 목록)이 가지 않고 돌봄 값은 간다", (await moon.get(`/homes/${slug}`)).home.meals === undefined && (await moon.get(`/homes/${slug}`)).home.food === undefined && typeof memberOf((await moon.get(`/homes/${slug}`)).home, meSky.id).full === "number");
 r = await sky.post(`/members/${meSky.id}/feed`);
 check("아직 배부르면 밥을 먹지 못한다", r.status === 409 && r.error === "full", r);
 sql("UPDATE users SET full = 80, clean = 100, mood = 100, care_t = ? WHERE id = ?", Date.now() - 10 * 3_600_000, meSky.id);
 mh = await home();
-check("열 시간이 지나면 배부름·기분이 줄고 깨끗함은 천천히 준다", memberOf(mh, meSky.id).full >= 37 && memberOf(mh, meSky.id).full <= 39 && memberOf(mh, meSky.id).mood >= 57 && memberOf(mh, meSky.id).mood <= 59 && memberOf(mh, meSky.id).clean >= 85 && memberOf(mh, meSky.id).clean <= 87, memberOf(mh, meSky.id));
+check("열 시간이 지나면 배부름이 줄고 깨끗함은 천천히 주고, 아무것도 켜져 있지 않으면 즐거움은 한 시간에 반 칸(10)씩 준다", memberOf(mh, meSky.id).full >= 37 && memberOf(mh, meSky.id).full <= 39 && memberOf(mh, meSky.id).mood >= 0 && memberOf(mh, meSky.id).mood <= 1 && memberOf(mh, meSky.id).clean >= 85 && memberOf(mh, meSky.id).clean <= 87, memberOf(mh, meSky.id));
 r = await sky.post(`/members/${meSky.id}/feed`);
 check("도시락이 없으면 밥을 먹지 못한다", r.status === 409 && r.error === "no_meal", r);
 const coinsBeforeMeals = one("SELECT coins FROM couples WHERE id = ?", homeId).coins;
@@ -245,12 +245,9 @@ check("깨끗하면 씻지 못한다", (await sea.post(`/members/${meSea.id}/was
 sql("UPDATE users SET clean = 30 WHERE id = ?", meSky.id);
 r = await sea.post(`/members/${meSky.id}/wash`);
 check("상대가 씻겨 주면 깨끗함이 다 찬다", r.status === 200 && memberOf(r.home, meSky.id).clean === 100 && r.rewards?.[0]?.reason === "하늘을 씻겨 줬어요", { sky: r.home && memberOf(r.home, meSky.id), rewards: r.rewards });
-const moodBefore = memberOf(r.home, meSky.id).mood;
-r = await sky.post(`/members/${meSky.id}/play`);
-check("놀면 기분이 40 오른다", r.status === 200 && Math.abs(memberOf(r.home, meSky.id).mood - Math.min(100, moodBefore + 40)) <= 1, { before: moodBefore, after: r.home && memberOf(r.home, meSky.id).mood });
-check("신나 있으면 또 놀지 못한다", (await sky.post(`/members/${meSky.id}/play`)).error === "happy");
-check("이웃은 우리 캐릭터를 돌보지 못한다", (await moon.post(`/members/${meSky.id}/play`)).status === 404);
-check("다른 블라썸 사람은 돌보지 못한다", (await sky.post(`/members/${meMoon.id}/play`)).status === 404);
+check("놀아 주기는 없다(즐거움은 TV·음악으로)", (await sky.post(`/members/${meSky.id}/play`)).status === 404);
+check("이웃은 우리 캐릭터를 돌보지 못한다", (await moon.post(`/members/${meSky.id}/wash`)).status === 404);
+check("다른 블라썸 사람은 돌보지 못한다", (await sky.post(`/members/${meMoon.id}/wash`)).status === 404);
 // 음식을 하나하나 적기 전의 블라썸(food 가 NULL): 세어 온 도시락 수만큼 언제 샀는지 모르는 도시락으로 본다
 sql("UPDATE couples SET food = NULL, meals = 4 WHERE id = ?", homeId);
 r = await sky.post("/meals");
@@ -260,11 +257,11 @@ sql("UPDATE users SET full = 20, care_t = ? WHERE id = ?", Date.now(), meSky.id)
 r = await sky.post(`/members/${meSky.id}/feed`);
 check("도시락이 0 이면 배고파도 밥 먹기는 아무것도 바꾸지 않는다", r.status === 409 && r.error === "no_meal" && one("SELECT full FROM users WHERE id = ?", meSky.id).full === 20, r);
 
-// ── 캐릭터의 행복도: 배부름과 깨끗함(몸과 방 청결도의 평균)의 평균 ──
+// ── 캐릭터의 행복도: 배부름·깨끗함(몸과 방 청결도의 평균)·즐거움의 평균 ──
 mh = await home();
-const happyOf = (m, room) => Math.round((m.full + (m.clean + room) / 2) / 2);
-check("행복도는 배부름과 깨끗함(몸·방 청결도 평균)의 평균", [meSky.id, meSea.id].every((id) => memberOf(mh, id).happy === happyOf(memberOf(mh, id), mh.cleanliness)), {
-  members: mh.members.map((m) => [m.full, m.clean, m.happy]),
+const happyOf = (m, room) => Math.round((m.full + (m.clean + room) / 2 + m.mood) / 3);
+check("행복도는 배부름·깨끗함(몸·방 청결도 평균)·즐거움의 평균", [meSky.id, meSea.id].every((id) => Math.abs(memberOf(mh, id).happy - happyOf(memberOf(mh, id), mh.cleanliness)) <= 1), {
+  members: mh.members.map((m) => [m.full, m.clean, m.mood, m.happy]),
   room: mh.cleanliness,
 });
 const happyBefore = memberOf(mh, meSky.id).happy;
@@ -291,6 +288,48 @@ check("이웃은 우리 물건을 켜지 못한다", (await moon.post(`/items/${
 const stored = await sky.post(`/items/${tvId}/store`);
 r = await sky.post(`/items/${tvId}/toggle`, { on: true });
 check("넣어 둔 물건은 켜지 못한다", stored.status === 200 && r.status === 409 && r.error === "not_room", { stored: stored.status, r });
+
+// ── 즐거움: TV·음악이 켜져 있는 동안(둘 다), 너무 오래면 내린다 ──
+const HOUR = 3_600_000;
+const MIN = 60_000;
+const funOf = () => one("SELECT tv_at, music_at FROM couples WHERE id = ?", homeId);
+r = await sky.post(`/items/${tvId}/place`);
+check("(준비) 넣어 둔 TV 를 다시 꺼내 놓는다", r.status === 200 && itemOf(r.home, tvId).place === "room", r.error);
+sql("UPDATE users SET mood = 40, care_t = ? WHERE couple_id = ?", Date.now(), homeId);
+r = await sky.post(`/items/${tvId}/toggle`, { on: true });
+check("TV 를 켜면 켜진 때가 남고 화면에도 간다", typeof funOf().tv_at === "number" && funOf().music_at === null && typeof r.home.fun?.tv === "number", { db: funOf(), fun: r.home?.fun });
+// 켠 지 1시간 1분이 지난 것으로: 30분마다 반 칸(10)씩 두 번
+sql("UPDATE couples SET tv_at = ? WHERE id = ?", Date.now() - HOUR - MIN, homeId);
+sql("UPDATE users SET mood = 40, care_t = ? WHERE couple_id = ?", Date.now() - HOUR - MIN, homeId);
+mh = await home();
+check("TV 를 1시간 보면 둘 다 즐거움이 반 칸씩 두 번 오른다(40 → 60)", [meSky.id, meSea.id].every((id) => memberOf(mh, id).mood === 60), mh.members.map((m) => m.mood));
+// 켠 지 4시간: 3시간까지 여섯 번 오르고 3시간 30분·4시간에 내린다
+sql("UPDATE couples SET tv_at = ? WHERE id = ?", Date.now() - 4 * HOUR - MIN, homeId);
+sql("UPDATE users SET mood = 0, care_t = ? WHERE couple_id = ?", Date.now() - 4 * HOUR - MIN, homeId);
+mh = await home();
+check("TV 를 4시간 보면 3시간 30분부터 반 칸씩 내린다(0 → 60 → 40)", memberOf(mh, meSky.id).mood === 40, memberOf(mh, meSky.id).mood);
+// 끄면 그때까지 센 값이 적히고, 그 뒤로는 아무것도 안 할 때처럼 준다
+r = await sea.post(`/items/${tvId}/toggle`, { on: false });
+check("TV 를 끄면 그때까지의 즐거움을 적고 켜진 때를 지운다", r.status === 200 && funOf().tv_at === null && r.home.fun?.tv === null && memberOf(r.home, meSky.id).mood === 40 && one("SELECT mood FROM users WHERE id = ?", meSky.id).mood === 40, { db: funOf(), mood: r.home && memberOf(r.home, meSky.id).mood });
+// 음악: 레코드 플레이어를 켜 두면 10분마다 한 칸(20), 30분을 넘기면 40분부터 한 칸씩 내린다
+r = await sky.post("/shop/item", { key: "record_player" });
+const recId = r.added?.id;
+r = await sky.post(`/items/${recId}/toggle`, { on: true });
+check("레코드 플레이어를 켜면 음악이 켜진 때가 남는다", r.status === 200 && typeof funOf().music_at === "number", funOf());
+sql("UPDATE couples SET music_at = ? WHERE id = ?", Date.now() - 30 * MIN - 30_000, homeId);
+sql("UPDATE users SET mood = 10, care_t = ? WHERE couple_id = ?", Date.now() - 30 * MIN - 30_000, homeId);
+mh = await home();
+check("음악을 30분 들으면 한 칸씩 세 번 오른다(10 → 70)", memberOf(mh, meSea.id).mood === 70, memberOf(mh, meSea.id).mood);
+sql("UPDATE couples SET music_at = ? WHERE id = ?", Date.now() - 50 * MIN - 30_000, homeId);
+sql("UPDATE users SET mood = 10, care_t = ? WHERE couple_id = ?", Date.now() - 50 * MIN - 30_000, homeId);
+mh = await home();
+check("50분 들으면 40분부터 한 칸씩 내린다(10 → 70 → 30)", memberOf(mh, meSea.id).mood === 30, memberOf(mh, meSea.id).mood);
+const stash = await sky.post(`/items/${recId}/store`);
+check("켜 둔 채 넣어 두면 음악도 꺼진 것으로 센다", stash.status === 200 && funOf().music_at === null && stash.home.fun?.music === null, funOf());
+r = await sky.post(`/items/${recId}/place`);
+check("켜진 채 다시 꺼내 놓으면 그때부터 다시 센다", r.status === 200 && typeof funOf().music_at === "number" && Date.now() - funOf().music_at < 60_000, funOf());
+await sky.post(`/items/${recId}/toggle`, { on: false });
+check("끄면 다시 아무것도 켜져 있지 않다", funOf().music_at === null && funOf().tv_at === null, funOf());
 
 // ── 위젯 ──
 r = await sky.get("/widget");

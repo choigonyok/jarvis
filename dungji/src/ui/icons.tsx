@@ -2,6 +2,7 @@
 
 import {
   Album,
+  Music,
   Refrigerator,
   Bath,
   Moon,
@@ -189,6 +190,7 @@ const ICONS: Record<string, LucideIcon> = {
   ball: Volleyball,
   moon: Moon,
   fridge: Refrigerator,
+  music: Music,
 };
 
 export function Icon({ name, className = "size-5", title, strong }: { name: string; className?: string; title?: string; strong?: boolean }) {

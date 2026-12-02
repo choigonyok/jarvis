@@ -127,11 +127,11 @@ const homeNow = (await call(yun.cookie, "GET", `/homes/${slug}`)).json.home;
 const happyMine = homeNow.members.find((m) => m.id === yun.me.id).happy;
 check("칩 줄에는 청결도 칩이 없다(행복도의 깨끗함에 든다)", (await a.locator(".chip", { hasText: "청결도" }).count()) === 0);
 const happyChip = a.locator('.chip[title="내 캐릭터 행복도"]');
-check("칩 줄에 내 캐릭터의 행복도(배부름·깨끗함의 평균)", (await visible(happyChip)) && (await happyChip.innerText()).includes(String(happyMine)), [await happyChip.innerText().catch(() => ""), happyMine]);
+check("칩 줄에 내 캐릭터의 행복도(배부름·깨끗함·즐거움의 평균)", (await visible(happyChip)) && (await happyChip.innerText()).includes(String(happyMine)), [await happyChip.innerText().catch(() => ""), happyMine]);
 await happyChip.click();
 const happyPanel = a.getByRole("dialog", { name: "행복도" });
 const panelText = async () => (await happyPanel.innerText()).replace(/\s+/g, " ");
-check("내 행복도를 누르면 배부름과 깨끗함이 보인다", (await visible(happyPanel)) && (await happyPanel.locator(".happy-parts li").count()) === 2 && (await panelText()).includes("배부름") && (await panelText()).includes("깨끗함"));
+check("내 행복도를 누르면 배부름·깨끗함·즐거움이 보인다", (await visible(happyPanel)) && (await happyPanel.locator(".happy-parts li").count()) === 3 && (await panelText()).includes("배부름") && (await panelText()).includes("깨끗함") && (await panelText()).includes("즐거움"));
 const graph = happyPanel.getByRole("region", { name: /날짜별 평균 행복도/ });
 await graph.locator(".happy-bar").first().waitFor({ timeout: 8000 }).catch(() => undefined);
 check("날짜별 평균 그래프: 한 쪽에 이레, 마지막 막대는 오늘", (await graph.locator(".happy-week").last().locator(".happy-bar").count()) === 7 && (await graph.locator(".happy-week").last().locator(".happy-bar").last().innerText()).includes("오늘"));
@@ -455,7 +455,7 @@ check("머리 줄에 통화 단추가 없다", (await a.getByRole("button", { na
   check("냉장고 위에 도시락 아이콘이 뜬다(상대가 배고프고 냉장고에 음식이 있다)", (await fridgePin.count()) === 1 && (await fridgePin.getAttribute("aria-label")).includes("바다에게 밥 차려 주기"), await fridgePin.getAttribute("aria-label").catch(() => null));
   check("차린 끼니가 없으면 식탁 위 밥그릇은 없다", (await feedPin.count()) === 0);
   check("욕조 위에 거품 아이콘이 뜬다(상대가 꼬질꼬질하다)", (await washPin.count()) === 1);
-  check("놀 거리 아이콘은 없다(아무도 심심하지 않다)", (await c.locator('[data-care="play"]').count()) === 0);
+  check("놀 거리 아이콘은 없다(즐거움은 TV·음악을 켜 두는 동안 오른다)", (await c.locator('[data-care="play"]').count()) === 0);
   // 상대에게 초점을 주고 Enter 로 판을 연다. 밤에는 나가 있는 상대가 침대에 드는 순간 사람 노드가 바뀌어(서 있는 몸 →
   // 앉은 사람의 누르는 곳) 초점이 사라질 수 있으니, 판이 안 열렸으면 다시 연다.
   const menu = c.getByRole("dialog", { name: "바다" });

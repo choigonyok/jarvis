@@ -5,7 +5,7 @@
 //  - 도시락은 하나씩 사서 냉장고에, 냉장고 칸만큼
 //  - 냉장고 음식은 하나하나(남은 끼니·도시락, 넣은 때) 적고, 고른 것을 꺼낸다. 적기 전의 블라썸은 세어 온 수만큼 도시락
 //  - 필수 가구(식탁·냉장고·침대·수납·옷)의 마지막 하나는 넣어 두지 못한다
-//  - 행복도 = (배부름 + 깨끗함) ÷ 2, 깨끗함 = (몸 + 방 청결도) ÷ 2. 매시간 기록, 날짜별 평균, 오전 10시 꽃잎(둘의 평균의 십의 자리)과 꽃잎 칩의 새 표시
+//  - 행복도 = (배부름 + 깨끗함 + 즐거움) ÷ 3, 깨끗함 = (몸 + 방 청결도) ÷ 2. 매시간 기록, 날짜별 평균, 오전 10시 꽃잎(둘의 평균의 십의 자리)과 꽃잎 칩의 새 표시
 //
 //   node --experimental-sqlite e2e/meals.mjs [http://127.0.0.1:8788] [.wrangler-test]
 
@@ -198,16 +198,16 @@ const res = await api(sky.cookie, "POST", `/items/${item("table_dining").id}/sto
 check("식탁이 둘이면 하나는 넣어 둔다", res.status === 200 && res.home.items.find((i) => i.key === "table_dining").place === "storage", res);
 check("그럼 남은 원탁은 넣어 두지 못한다", (await api(sky.cookie, "POST", `/items/${roundId}/store`)).error === "essential");
 
-// ── 행복도: 배부름과 깨끗함(몸·방 청결도)의 평균 ──
+// ── 행복도: 배부름·깨끗함(몸·방 청결도)·즐거움의 평균 ──
 sql("DELETE FROM dirt WHERE couple_id = ?", homeId);
-sql("UPDATE users SET full = 60, clean = 80, care_t = ? WHERE id = ?", Date.now(), sky.me.id);
+sql("UPDATE users SET full = 60, clean = 80, mood = 90, care_t = ? WHERE id = ?", Date.now(), sky.me.id);
 r = await api(sky.cookie, "GET", `/homes/${slug}`);
 let me = r.home.members.find((m) => m.id === sky.me.id);
-check("먼지가 없으면 깨끗함 = (몸 80 + 방 100) ÷ 2 = 90, 행복도 = (60 + 90) ÷ 2 = 75", r.home.cleanliness === 100 && me.happy === 75, { clean: r.home.cleanliness, me });
+check("먼지가 없으면 깨끗함 = (몸 80 + 방 100) ÷ 2 = 90, 행복도 = (60 + 90 + 즐거움 90) ÷ 3 = 80", r.home.cleanliness === 100 && me.happy === 80, { clean: r.home.cleanliness, me });
 for (let k = 0; k < 6; k++) sql("INSERT INTO dirt (id, couple_id, x, y, kind, created_at) VALUES (?, ?, ?, 6, 'dust', ?)", `d${k}_${stamp}`, homeId, k, Date.now());
 r = await api(sky.cookie, "GET", `/homes/${slug}`);
 me = r.home.members.find((m) => m.id === sky.me.id);
-check("먼지 여섯 개(청결도 50)면 깨끗함 65, 행복도 63", r.home.cleanliness === 50 && me.happy === 63, { clean: r.home.cleanliness, me });
+check("먼지 여섯 개(청결도 50)면 깨끗함 65, 행복도 72", r.home.cleanliness === 50 && me.happy === 72, { clean: r.home.cleanliness, me });
 r = await api(sky.cookie, "POST", `/homes/${slug}/dirt/d0_${stamp}/clean`);
 check("방을 치우면 행복도가 오른다", r.home.members.find((m) => m.id === sky.me.id).happy > me.happy, r.home.members.map((m) => m.happy));
 
@@ -233,14 +233,14 @@ sql("DELETE FROM happy_log WHERE user_id IN (?, ?)", sky.me.id, sea.me.id);
 sql("DELETE FROM happy_petals WHERE couple_id = ?", homeId);
 // 하늘은 지난 24시간 평균 90, 바다는 70 → 둘의 평균 80 → 8개(이번 시각의 기록은 cron 이 새로 적는다)
 for (let k = 1; k <= 23; k++) sql("INSERT INTO happy_log (user_id, h, happy) VALUES (?, ?, 90), (?, ?, 70)", sky.me.id, hourNow - k, sea.me.id, hourNow - k);
-sql("UPDATE users SET full = 90, clean = 80, care_t = ? WHERE id = ?", Date.now(), sky.me.id);
-sql("UPDATE users SET full = 70, clean = 40, care_t = ? WHERE id = ?", Date.now(), sea.me.id);
+sql("UPDATE users SET full = 90, clean = 80, mood = 90, care_t = ? WHERE id = ?", Date.now(), sky.me.id);
+sql("UPDATE users SET full = 70, clean = 40, mood = 70, care_t = ? WHERE id = ?", Date.now(), sea.me.id);
 sql("DELETE FROM dirt WHERE couple_id = ?", homeId);
 const coins0 = one("SELECT coins FROM couples WHERE id = ?", homeId).coins;
 await fetch(`${BASE}/cdn-cgi/local/scheduled?cron=${encodeURIComponent("0 1 * * *")}`);
 await new Promise((ok) => setTimeout(ok, 1500));
 const logged = one("SELECT happy FROM happy_log WHERE user_id = ? AND h = ?", sky.me.id, hourNow)?.happy;
-check("cron 이 이 시각의 행복도를 적는다(하늘 = (90 + (80 + 100) ÷ 2) ÷ 2 = 90)", logged === 90, logged);
+check("cron 이 이 시각의 행복도를 적는다(하늘 = (90 + (80 + 100) ÷ 2 + 90) ÷ 3 = 90)", logged === 90, logged);
 const grant = one("SELECT petals, avg FROM happy_petals WHERE couple_id = ?", homeId);
 check("둘의 평균 80 → 꽃잎 8개", grant?.petals === 8 && Math.floor(grant.avg) === 80 && one("SELECT coins FROM couples WHERE id = ?", homeId).coins === coins0 + 8, { grant, coins: one("SELECT coins FROM couples WHERE id = ?", homeId).coins - coins0 });
 check("꽃잎 장부에 까닭", /^행복도 꽃잎/.test(one("SELECT reason FROM ledger WHERE couple_id = ? ORDER BY rowid DESC LIMIT 1", homeId)?.reason ?? ""));

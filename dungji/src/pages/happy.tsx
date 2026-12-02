@@ -1,23 +1,24 @@
-// 캐릭터의 행복도(0~100): 배부름과 깨끗함(몸과 방 청결도의 평균)의 평균(shared/goods.ts 의 happyOf). 내 것은 칩 줄의 칩
-// (HappyChip), 상대 것은 상대를 누른 판의 한 줄(HappyLine). 누르면 행복도를 이루는 것(배부름·깨끗함)과 날짜별 평균 그래프
+// 캐릭터의 행복도(0~100): 배부름·깨끗함(몸과 방 청결도의 평균)·즐거움의 평균(shared/goods.ts 의 happyOf). 내 것은 칩 줄의 칩
+// (HappyChip), 상대 것은 상대를 누른 판의 한 줄(HappyLine). 누르면 행복도를 이루는 것(배부름·깨끗함·즐거움)과 날짜별 평균 그래프
 // (HappyGraph - 한 쪽에 이레, 좌우로 넘겨 지난 날들)가 보인다. 서버가 매시간 적어 둔 값의 하루 평균이다(worker/happy.ts).
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
-import type { HappyDay, Member } from "../../shared/api";
-import { careWord, cleanOf, cleanWord, happyOf } from "../../shared/goods";
+import type { HappyDay, HomeView, Member } from "../../shared/api";
+import { careWord, cleanOf, cleanWord, funWord, happyOf } from "../../shared/goods";
 import { get } from "../lib/api";
 import { useDismiss } from "../ui/dismiss";
 import { Icon } from "../ui/icons";
 import { Pips } from "./care";
 
-type Who = Pick<Member, "id" | "name" | "full" | "clean">;
+type Who = Pick<Member, "id" | "name" | "full" | "clean" | "mood">;
+type Fun = HomeView["fun"];
 
 /** 지금 행복도: 칩·줄의 수와 그것을 이루는 줄이 같은 값을 쓰게 화면에서 다시 셈한다(방을 치우면 바로 오른다) */
-export const happyNow = (who: Who, roomClean: number) => happyOf(who.full, who.clean, roomClean);
+export const happyNow = (who: Who, roomClean: number) => happyOf(who.full, who.clean, roomClean, who.mood);
 
-/** 행복도를 이루는 것: 배부름(배가 찰수록 칸이 찬다)과 깨끗함(몸과 방 청결도의 평균). 줄마다 이름, 다섯 칸, 말 */
-function HappyParts({ who, roomClean }: { who: Who; roomClean: number }) {
+/** 행복도를 이루는 것: 배부름(배가 찰수록 칸이 찬다), 깨끗함(몸과 방 청결도의 평균), 즐거움(TV·음악). 줄마다 이름, 다섯 칸, 말 */
+function HappyParts({ who, roomClean, fun }: { who: Who; roomClean: number; fun?: Fun }) {
   const clean = cleanOf(who.clean, roomClean);
   return (
     <ul className="care-meters happy-parts">
@@ -31,12 +32,17 @@ function HappyParts({ who, roomClean }: { who: Who; roomClean: number }) {
         <Pips v={clean} label={`${who.name}의 깨끗함(몸 ${Math.round(who.clean)}, 방 ${roomClean})`} />
         <span className="care-meter-word">{cleanWord(who.clean, roomClean)}</span>
       </li>
+      <li>
+        <span className="care-meter-name">즐거움</span>
+        <Pips v={who.mood} label={`${who.name}의 즐거움`} />
+        <span className="care-meter-word">{funWord(who.mood, fun, Date.now())}</span>
+      </li>
     </ul>
   );
 }
 
 /** 상대를 누른 판의 행복도 줄: 누르면 그 아래에 행복도를 이루는 것과 날짜별 평균이 펼쳐진다 */
-export function HappyLine({ who, roomClean }: { who: Who; roomClean: number }) {
+export function HappyLine({ who, roomClean, fun }: { who: Who; roomClean: number; fun?: Fun }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="happy-box">
@@ -48,7 +54,7 @@ export function HappyLine({ who, roomClean }: { who: Who; roomClean: number }) {
       </button>
       {open && (
         <div className="happy-more">
-          <HappyParts who={who} roomClean={roomClean} />
+          <HappyParts who={who} roomClean={roomClean} fun={fun} />
           <HappyGraph who={who} />
         </div>
       )}
@@ -57,7 +63,7 @@ export function HappyLine({ who, roomClean }: { who: Who; roomClean: number }) {
 }
 
 /** 칩 줄의 내 행복도: 폰·패드는 꽃잎·별 칩처럼 아이콘과 수만, 넓은 화면은 '행복도' 글자도. 누르면 판. */
-export function HappyChip({ who, roomClean }: { who: Who; roomClean: number }) {
+export function HappyChip({ who, roomClean, fun }: { who: Who; roomClean: number; fun?: Fun }) {
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   const happy = happyNow(who, roomClean);
@@ -77,6 +83,7 @@ export function HappyChip({ who, roomClean }: { who: Who; roomClean: number }) {
         <HappyPanel
           who={who}
           roomClean={roomClean}
+          fun={fun}
           anchor={btn.current}
           onClose={(back) => {
             setOpen(false);
@@ -89,7 +96,7 @@ export function HappyChip({ who, roomClean }: { who: Who; roomClean: number }) {
 }
 
 /** 칩 아래에 뜨는 작은 판: 행복도와 그것을 이루는 것, 날짜별 평균. 칩 왼쪽 끝에 맞추고 화면 안에 둔다. */
-function HappyPanel({ who, roomClean, anchor, onClose }: { who: Who; roomClean: number; anchor: HTMLElement | null; onClose: (back: boolean) => void }) {
+function HappyPanel({ who, roomClean, fun, anchor, onClose }: { who: Who; roomClean: number; fun?: Fun; anchor: HTMLElement | null; onClose: (back: boolean) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<CSSProperties | null>(null);
   useLayoutEffect(() => {
@@ -113,7 +120,7 @@ function HappyPanel({ who, roomClean, anchor, onClose }: { who: Who; roomClean: 
         행복도
         <span className="tnum ml-auto text-[17px] font-extrabold">{happyNow(who, roomClean)}</span>
       </p>
-      <HappyParts who={who} roomClean={roomClean} />
+      <HappyParts who={who} roomClean={roomClean} fun={fun} />
       <HappyGraph who={who} />
     </div>,
     document.body,

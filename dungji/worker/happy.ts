@@ -1,4 +1,4 @@
-// 행복도의 기록과 오전 10시의 꽃잎(shared/goods.ts 의 happyOf·happyPetals).
+// 행복도의 기록과 오전 10시의 꽃잎(shared/goods.ts 의 happyOf·happyPetals). 즐거움은 그 블라썸의 TV·음악이 켜진 때로 센다.
 //  - 매시간 정각(cron): 사람마다 그때의 행복도를 happy_log 에 적는다. 방 청결도는 이웃 목록처럼 어림한다(estimateClean:
 //    마지막으로 센 먼지에 그 뒤로 생겼을 먼지를 더한다 - 다음에 방을 열면 생길 먼지와 같다).
 //  - 한국 시각 오전 10시: 둥지마다 둘의 지난 24시간(그 전 스물세 번과 지금) 평균을 내어 십의 자리만큼 꽃잎을 준다. 하루 한 번
@@ -6,9 +6,9 @@
 //  - 날짜별 평균(그래프): 한국 날짜로 그날 적은 행복도의 평균.
 
 import type { HappyDay } from "../shared/api";
-import { happyOf, happyPetals } from "../shared/goods";
+import { happyOf, happyPetals, NO_FUN } from "../shared/goods";
 import { dayKey, HOUR } from "../shared/rules";
-import { careNow, estimateClean, type CareRow } from "./home";
+import { careNow, estimateClean, funNow, type CareRow } from "./home";
 import type { Env } from "./index";
 
 /** 이만큼 들르지 않은 사람은 적지 않는다(떠난 둥지가 기록을 쌓지 않게) */
@@ -22,12 +22,14 @@ export async function logHappy(db: D1Database, at: number) {
   const h = Math.floor(at / HOUR);
   const [people, homes] = await db.batch([
     db.prepare("SELECT id, couple_id, full, clean, mood, care_t, created_at FROM users WHERE couple_id IS NOT NULL AND seen_at > ?").bind(at - ACTIVE_DAYS * DAY),
-    db.prepare("SELECT c.id, c.dirt_slot, (SELECT COUNT(*) FROM dirt d WHERE d.couple_id = c.id) AS spots FROM couples c"),
+    db.prepare("SELECT c.id, c.dirt_slot, c.tv_at, c.music_at, (SELECT COUNT(*) FROM dirt d WHERE d.couple_id = c.id) AS spots FROM couples c"),
   ]);
-  const clean = new Map((homes.results as { id: string; dirt_slot: number; spots: number }[]).map((c) => [c.id, estimateClean(c.spots, c.dirt_slot, at)]));
+  type Home = { id: string; dirt_slot: number; spots: number; tv_at: number | null; music_at: number | null };
+  const byId = new Map((homes.results as Home[]).map((c) => [c.id, { clean: estimateClean(c.spots, c.dirt_slot, at), fun: funNow(c) }]));
   const rows = (people.results as ({ id: string; couple_id: string } & CareRow)[]).map((u) => {
-    const care = careNow(u, at);
-    return { id: u.id, happy: happyOf(care.full, care.clean, clean.get(u.couple_id) ?? 100) };
+    const home = byId.get(u.couple_id);
+    const care = careNow(u, at, home?.fun ?? NO_FUN);
+    return { id: u.id, happy: happyOf(care.full, care.clean, home?.clean ?? 100, care.mood) };
   });
   for (let i = 0; i < rows.length; i += CHUNK)
     await db.batch(rows.slice(i, i + CHUNK).map((r) => db.prepare("INSERT OR REPLACE INTO happy_log (user_id, h, happy) VALUES (?, ?, ?)").bind(r.id, h, r.happy)));

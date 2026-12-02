@@ -1,14 +1,14 @@
-// 둘의 캐릭터 돌보기의 작은 화면 조각: 세 수치(배부름·깨끗함·기분)의 칸 눈금, 돌보는 가구, 어디서 돌보는지 알리는 말.
+// 둘의 캐릭터 돌보기의 작은 화면 조각: 세 수치(배부름·깨끗함·즐거움)의 칸 눈금, 돌보는 가구, 어디서 돌보는지 알리는 말.
 // 돌봄은 단추가 아니라 방의 가구 위에 뜨는 아이콘으로 한다 - 식탁 위 밥그릇(차려진 내 끼니), 냉장고 위 도시락(냉장고의
-// 음식), 욕조 위 거품, 놀 거리(TV·악기) 위 공(src/room/Room.tsx 의 돌봄 아이콘). 아이콘은 그 돌봄이 필요한 사람이 있을 때만
-// 뜨고, 누르면 내 사람이 그 가구 앞까지 걸어가서 돌본다.
+// 음식), 욕조 위 거품(src/room/Room.tsx 의 돌봄 아이콘). 아이콘은 그 돌봄이 필요한 사람이 있을 때만 뜨고, 누르면 내 사람이
+// 그 가구 앞까지 걸어가서 돌본다. 즐거움은 아이콘이 아니라 방의 TV·음악을 켜 두는 동안 오른다(shared/goods.ts 의 FUN).
 
 import type { HomeView, ItemView, Member, PlateView } from "../../shared/api";
-import { careNeeds, careWord, type CareAct } from "../../shared/goods";
+import { careNeeds, careWord, funTrend, funWord, MUSIC_KEYS, TV_KEYS, type CareAct } from "../../shared/goods";
 import { foodOf, MEAL_NAMES, mealClock, nextMeal, plateName, type MealTimes } from "../../shared/meals";
 import { josa } from "../lib/josa";
 
-/** 돌봄 아이콘의 일: 세 돌봄에 냉장고에서 꺼내 먹기(fridge)를 더한다. feed 는 식탁에 차려진 내 접시를 먹는다. */
+/** 돌봄 아이콘의 일: 두 돌봄에 냉장고에서 꺼내 먹기(fridge)를 더한다. feed 는 식탁에 차려진 내 접시를 먹는다. */
 export type CarePinAct = CareAct | "fridge";
 export interface CarePin {
   item: string;
@@ -20,10 +20,9 @@ export interface CarePin {
 export const CARE_PLACES: Record<CareAct, { keys: string[]; place: string }> = {
   feed: { keys: ["table_dining", "table_round", "table_floor"], place: "식탁" },
   wash: { keys: ["bathtub"], place: "욕조" },
-  play: { keys: ["tv_stand", "piano", "keyboard_synth", "guitar_stand", "easel", "punching_bag", "record_player"], place: "TV·악기" },
 };
 /** 아이콘의 이름: 그 위의 그림 */
-const CARE_MARK: Record<CareAct, string> = { feed: "밥그릇", wash: "거품", play: "공" };
+const CARE_MARK: Record<CareAct, string> = { feed: "밥그릇", wash: "거품" };
 
 /** 방에 놓인 냉장고(없으면 null) */
 export const fridgePlace = (home: Pick<HomeView, "items">): ItemView | null => home.items.find((i) => i.place === "room" && foodOf(i.key) > 0) ?? null;
@@ -55,7 +54,7 @@ export function nextMealText(times: MealTimes | undefined, now = Date.now()) {
 
 /**
  * 방에 띄울 돌봄 아이콘들: 식탁 위 밥그릇(접시에 음식이 있으면 늘 - 내 접시면 먹기, 상대 접시뿐이면 상대에게 먹이기), 냉장고 위
- * 도시락(냉장고에 음식이 있고 접시 없이 배고픈 사람이 있을 때), 욕조 위 거품, 놀 거리 위 공(그 돌봄이 필요한 사람이 있을 때).
+ * 도시락(냉장고에 음식이 있고 접시 없이 배고픈 사람이 있을 때), 욕조 위 거품(씻을 사람이 있을 때).
  */
 export function carePinsOf(home: HomeView, meId: string, now = Date.now()): CarePin[] {
   const pins: CarePin[] = [];
@@ -69,11 +68,9 @@ export function carePinsOf(home: HomeView, meId: string, now = Date.now()): Care
   const fridge = fridgePlace(home);
   const hungry = fridgeNeedy(home, now);
   if (fridge && (home.meals ?? 0) > 0 && hungry.length) pins.push({ item: fridge.id, act: "fridge", label: careLabel("feed", hungry, meId, "냉장고 위 도시락") });
-  for (const what of ["wash", "play"] as const) {
-    const needy = careNeedy(home.members, what);
-    const place = needy.length ? carePlace(home, what) : null;
-    if (place) pins.push({ item: place.id, act: what, label: careLabel(what, needy, meId) });
-  }
+  const dirty = careNeedy(home.members, "wash");
+  const tub = dirty.length ? carePlace(home, "wash") : null;
+  if (tub) pins.push({ item: tub.id, act: "wash", label: careLabel("wash", dirty, meId) });
   return pins;
 }
 
@@ -88,8 +85,8 @@ export function carePlace(home: Pick<HomeView, "items">, act: CareAct): ItemView
 
 /** 이 돌봄이 필요한 사람들: 급한 사람부터(수치가 낮은 차례) */
 export function careNeedy(members: Member[], act: CareAct): Member[] {
-  const stat = act === "feed" ? "full" : act === "wash" ? "clean" : "mood";
-  const need = act === "feed" ? "hungry" : act === "wash" ? "dirty" : "bored";
+  const stat = act === "feed" ? "full" : "clean";
+  const need = act === "feed" ? "hungry" : "dirty";
   return members.filter((m) => careNeeds(m)[need]).sort((a, b) => a[stat] - b[stat]);
 }
 
@@ -100,7 +97,6 @@ export function careLabel(act: CareAct, needy: Member[], meId: string, where?: s
   const verb: Record<CareAct, [string, (n: string) => string, string]> = {
     feed: ["밥 먹기", (n) => `${n}에게 밥 차려 주기`, "둘이 밥 먹기"],
     wash: ["씻기", (n) => `${n} 씻겨 주기`, "둘이 씻기"],
-    play: ["놀기", (n) => `${josa(n, "과", "와")} 놀아 주기`, "둘이 놀기"],
   };
   const [self, them, both] = verb[act];
   const what = mine && other ? both : mine ? self : other ? them(other.name) : self;
@@ -109,13 +105,14 @@ export function careLabel(act: CareAct, needy: Member[], meId: string, where?: s
 
 /**
  * 사람 판의 안내: 지금 필요한 돌봄마다 어디를 누르면 되는지(그 가구가 없으면 있어야 한다고). 밥은 식탁에 그 사람 접시가 있으면
- * 식탁 위 밥그릇, 없으면 냉장고(비었으면 다음 끼니를 기다리거나 도시락을 산다).
+ * 식탁 위 밥그릇, 없으면 냉장고(비었으면 다음 끼니를 기다리거나 도시락을 산다). 즐거움은 TV·음악을 너무 오래 켜 두었으면 끄라고,
+ * 모자라면 켜라고(방에 없으면 들이라고).
  */
-export function CareHint({ who, home, meId }: { who: Pick<Member, "id" | "full" | "clean" | "mood">; home: Pick<HomeView, "items" | "plates" | "meals" | "mealTimes">; meId: string }) {
+export function CareHint({ who, home, meId }: { who: Pick<Member, "id" | "full" | "clean" | "mood">; home: Pick<HomeView, "items" | "plates" | "meals" | "mealTimes" | "fun">; meId: string }) {
   const n = careNeeds(who);
   const lines: string[] = [];
-  for (const act of ["feed", "wash", "play"] as const) {
-    if (!n[act === "feed" ? "hungry" : act === "wash" ? "dirty" : "bored"]) continue;
+  for (const act of ["feed", "wash"] as const) {
+    if (!n[act === "feed" ? "hungry" : "dirty"]) continue;
     const { place } = CARE_PLACES[act];
     if (act === "feed") {
       // 그 사람 접시에 음식이 있으면 밥그릇을 누른다(상대 접시면 상대에게 먹인다 - 내 접시가 비었을 때)
@@ -131,6 +128,13 @@ export function CareHint({ who, home, meId }: { who: Pick<Member, "id" | "full" 
     }
     lines.push(carePlace(home, act) ? `${place} 위 ${CARE_MARK[act]}을 눌러요` : `${josa(place, "이", "가")} 있어야 해요(상점 가구 칸)`);
   }
+  const trend = funTrend(home.fun, Date.now());
+  if (trend.music === "down") lines.push("음악을 너무 오래 들었어요. 꺼 주세요");
+  if (trend.tv === "down") lines.push("TV를 너무 오래 봤어요. 꺼 주세요");
+  if (n.bored && !trend.tv && !trend.music) {
+    const has = (keys: string[]) => home.items.some((i) => i.place === "room" && keys.includes(i.key));
+    lines.push(has(TV_KEYS) || has(MUSIC_KEYS) ? "TV나 음악을 켜 주세요" : "TV나 레코드 플레이어가 있어야 해요(상점)");
+  }
   if (!lines.length) return null;
   return (
     <ul className="care-hint">
@@ -145,7 +149,7 @@ export function CareHint({ who, home, meId }: { who: Pick<Member, "id" | "full" 
 const STATS = [
   { key: "full", label: "배부름" },
   { key: "clean", label: "몸" },
-  { key: "mood", label: "기분" },
+  { key: "mood", label: "즐거움" },
 ] as const;
 
 /** 다섯 칸 눈금(수납 가구의 칸과 같은 모양): 20 마다 한 칸, 조금이라도 남았으면 한 칸은 칠한다 */
@@ -160,15 +164,15 @@ export function Pips({ v, label }: { v: number; label: string }) {
   );
 }
 
-/** 세 수치: 줄마다 이름, 칸 눈금, 말(출출해요) */
-export function CareMeters({ who }: { who: Pick<Member, "name" | "full" | "clean" | "mood"> }) {
+/** 세 수치: 줄마다 이름, 칸 눈금, 말(출출해요, 즐거움은 TV 보는 중·귀가 아파요처럼 지금 켜진 것을). fun 은 그 블라썸의 TV·음악이 켜진 때. */
+export function CareMeters({ who, fun }: { who: Pick<Member, "name" | "full" | "clean" | "mood">; fun?: HomeView["fun"] }) {
   return (
     <ul className="care-meters">
       {STATS.map((s) => (
         <li key={s.key}>
           <span className="care-meter-name">{s.label}</span>
           <Pips v={who[s.key]} label={`${who.name}의 ${s.label}`} />
-          <span className="care-meter-word">{careWord(s.key, who[s.key])}</span>
+          <span className="care-meter-word">{s.key === "mood" ? funWord(who.mood, fun, Date.now()) : careWord(s.key, who[s.key])}</span>
         </li>
       ))}
     </ul>

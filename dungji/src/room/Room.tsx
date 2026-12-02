@@ -65,7 +65,7 @@ interface Props {
   onPresent?: (id: string) => void;
   /** 비·눈 오는 날 찾아온 장수(수레)를 눌렀다 */
   onPeddler?: () => void;
-  /** 돌봄 아이콘: 그 돌봄을 하는 가구(item) 위에 뜬다 - 식탁 위 밥그릇, 냉장고 위 도시락, 욕조 위 거품, 놀 거리 위 공(src/pages/care.tsx) */
+  /** 돌봄 아이콘: 그 돌봄을 하는 가구(item) 위에 뜬다 - 식탁 위 밥그릇, 냉장고 위 도시락, 욕조 위 거품(src/pages/care.tsx) */
   care?: { item: string; act: CarePinAct; label: string }[];
   onCare?: (act: CarePinAct) => void;
   /** 밤이 아니어도 불을 켠 장면(현관 그림): 스탠드가 켜지고 불빛 나는 물건 둘레에 빛이 번진다. 방은 어두워지지 않는다. */
@@ -78,7 +78,7 @@ interface Props {
   view?: ViewKind;
 }
 
-/** 돌봄 아이콘의 그림(가운데 0,0, 지름 12쯤): 밥그릇, 거품, 공 */
+/** 돌봄 아이콘의 그림(가운데 0,0, 지름 12쯤): 밥그릇, 거품, 도시락 */
 const CARE_GLYPH: Record<CarePinAct, ReactNode> = {
   feed: (
     <g>
@@ -93,13 +93,6 @@ const CARE_GLYPH: Record<CarePinAct, ReactNode> = {
       <circle cx={2.7} cy={-1.6} r={2.8} />
       <circle cx={3} cy={3.3} r={1.8} />
       <circle cx={-3.4} cy={0.2} r={0.9} fill="#CFE6F4" stroke="none" />
-    </g>
-  ),
-  play: (
-    <g>
-      <circle r={5.8} fill="#FBE7A3" stroke="#C9A033" strokeWidth={0.7} />
-      <path d="M -5.6 -1.2 Q 0 -4.6 5.6 -1.2" fill="none" stroke="#E5486E" strokeWidth={1.5} />
-      <path d="M -4.9 2.9 Q 0 0.2 4.9 2.9" fill="none" stroke="#5BA7D8" strokeWidth={1.5} />
     </g>
   ),
   // 냉장고의 음식: 뚜껑 덮은 도시락

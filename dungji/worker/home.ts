@@ -3,7 +3,7 @@
 import { fishDef, itemDef, plantDef, tankDef, type ItemDef } from "../shared/catalog";
 import type { Engrave, FishItem, HomeView, ItemView, Member, PassView, PeddlerView, PetView, PresentView, Privacy, Trace, Visitor } from "../shared/api";
 import { beauty } from "../shared/beauty";
-import { tickCare, type Care } from "../shared/goods";
+import { funOf, tickCare, type Care, type FunNow } from "../shared/goods";
 import { anniversaryOn, nextAnniversary, togetherDays } from "../shared/growth";
 import { isOutlook } from "../shared/outlook";
 import { placeDef, type Weather } from "../shared/places";
@@ -69,6 +69,9 @@ export interface CoupleRow {
   plates: string | null;
   /** 창밖 풍경(shared/outlook.ts, NULL 이면 하늘만) */
   outlook: string | null;
+  /** 즐거움: TV·음악이 켜진 때(ms, 꺼져 있으면 NULL, shared/goods.ts 의 FunNow) */
+  tv_at: number | null;
+  music_at: number | null;
 }
 
 /** 사람의 돌봄 값이 든 줄(care_t 에 잰 값, 아직 잰 적 없으면 들어온 때부터 센다) */
@@ -82,10 +85,38 @@ export interface CareRow {
 
 export const careOf = (r: CareRow): Care => ({ full: r.full, clean: r.clean, mood: r.mood, t: r.care_t || r.created_at });
 
-/** 답할 때의 돌봄 값: 지금까지 흐른 만큼 줄인 값(정수) */
-export function careNow(r: CareRow, now: number) {
-  const c = tickCare(careOf(r), now);
+/** 그 블라썸의 TV·음악이 켜진 때 */
+export const funNow = (c: Pick<CoupleRow, "tv_at" | "music_at">): FunNow => ({ tv: c.tv_at ?? null, music: c.music_at ?? null });
+
+/** 답할 때의 돌봄 값: 지금까지 흐른 만큼 바꾼 값(정수). fun 은 그 블라썸의 TV·음악이 켜진 때. */
+export function careNow(r: CareRow, now: number, fun: FunNow) {
+  const c = tickCare(careOf(r), now, fun);
   return { full: Math.round(c.full), clean: Math.round(c.clean), mood: Math.round(c.mood) };
+}
+
+/**
+ * TV·음악이 켜진 때를 방의 물건에 맞춘다(켜고 끄기·넣어 두기·팔기·방 바꾸기 뒤에 부른다): 방에 켜진 TV(음악)가 생기면 그때부터,
+ * 다 꺼지면 NULL. 바뀌면 먼저 두 사람의 돌봄 값을 그때까지 옛 상태로 셈해 적는다(즐거움은 켜진 동안의 셈이 다르다).
+ */
+export async function syncFun(db: D1Database, coupleId: string, t: number) {
+  const [home, on] = await db.batch([
+    db.prepare("SELECT tv_at, music_at FROM couples WHERE id = ?").bind(coupleId),
+    db.prepare("SELECT key FROM items WHERE couple_id = ? AND place = 'room' AND onoff = 1").bind(coupleId),
+  ]);
+  const old = (home.results as Pick<CoupleRow, "tv_at" | "music_at">[])[0];
+  if (!old) return;
+  const kinds = new Set((on.results as { key: string }[]).map((r) => funOf(r.key)));
+  const next = { tv: kinds.has("tv") ? (old.tv_at ?? t) : null, music: kinds.has("music") ? (old.music_at ?? t) : null };
+  if (next.tv === (old.tv_at ?? null) && next.music === (old.music_at ?? null)) return;
+  const people = await db.prepare("SELECT id, full, clean, mood, care_t, created_at FROM users WHERE couple_id = ?").bind(coupleId).all<{ id: string } & CareRow>();
+  const was = funNow(old);
+  await db.batch([
+    ...people.results.map((u) => {
+      const c = tickCare(careOf(u), t, was);
+      return db.prepare("UPDATE users SET full = ?, clean = ?, mood = ?, care_t = ? WHERE id = ? AND care_t = ?").bind(c.full, c.clean, c.mood, t, u.id, u.care_t);
+    }),
+    db.prepare("UPDATE couples SET tv_at = ?, music_at = ? WHERE id = ? AND tv_at IS ? AND music_at IS ?").bind(next.tv, next.music, coupleId, old.tv_at ?? null, old.music_at ?? null),
+  ]);
 }
 
 export interface ItemRow {
@@ -437,6 +468,7 @@ export function homeView(couple: CoupleRow, state: HomeState, now: number, extra
     wallpaper: couple.wallpaper,
     floor: couple.floor,
     outlook: isOutlook(couple.outlook) ? couple.outlook : null,
+    fun: funNow(couple),
     members: extra.members,
     cleanliness: cleanliness(state.dirt.length),
     dirt: state.dirt.map((d) => ({ id: d.id, x: d.x, y: d.y, kind: d.kind })),
