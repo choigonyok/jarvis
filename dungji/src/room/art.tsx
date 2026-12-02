@@ -2,7 +2,7 @@
 // 방향에 맞춰 뒤에서 앞으로 줄 세운다. 물건의 등은 y = 0 쪽, 앞은 +y 쪽(왼쪽 아래)이다. 벽 장식은 벽 좌표에 그린다.
 // 새로 더한 물건들의 그림은 src/room/items/ 에 분류마다 있다.
 
-import { windowView } from "./views";
+import { windowPane } from "./views";
 import type { ReactNode } from "react";
 import { fishDef, itemDef } from "../../shared/catalog";
 import type { FishItem } from "../../shared/api";
@@ -744,15 +744,23 @@ export function drawWall(key: string, u: number, ctx: DrawCtx): ReactNode {
   switch (key) {
     case "wall_window": {
       const night = ctx.night;
+      // 창밖 풍경이 있으면 창에 두께를 주고 풍경을 유리 너머(화면에 똑바로)에 둔다(src/room/views.tsx 의 windowPane)
+      if (ctx.view && ctx.phase)
+        return (
+          <g>
+            <rect x={u + 0.12} y={0.62} width={1.76} height={1.36} fill={C.white} />
+            {windowPane(ctx.view, ctx.phase, `${ctx.id}-w${Math.round(u * 10)}`, ctx.wall ?? "right", u + 0.2, 0.7, 1.6, 1.2, (x, y, w, h) => weatherPane(ctx, "w", x, y, w, h))}
+            <rect x={u + 0.04} y={1.98} width={1.92} height={0.08} fill={shade(C.white, -0.12)} />
+            <path d={`M ${u + 0.14} 0.56 L ${u + 0.42} 0.56 Q ${u + 0.38} 1.3 ${u + 0.5} 2.0 L ${u + 0.14} 2.0 Z`} fill={C.egg} opacity={0.95} />
+            <path d={`M ${u + 1.86} 0.56 L ${u + 1.58} 0.56 Q ${u + 1.62} 1.3 ${u + 1.5} 2.0 L ${u + 1.86} 2.0 Z`} fill={C.egg} opacity={0.95} />
+            <rect x={u + 0.06} y={0.52} width={1.88} height={0.05} fill={C.woodDark} />
+          </g>
+        );
       return (
         <g>
           <rect x={u + 0.12} y={0.62} width={1.76} height={1.36} fill={C.white} />
-          {ctx.view && ctx.phase ? (
-            windowView(ctx.view, ctx.phase, `${ctx.id}-w${Math.round(u * 10)}`, u + 0.2, 0.7, 1.6, 1.2)
-          ) : (
-            <rect x={u + 0.2} y={0.7} width={1.6} height={1.2} fill={ctx.sky} />
-          )}
-          {ctx.view ? null : night ? (
+          <rect x={u + 0.2} y={0.7} width={1.6} height={1.2} fill={ctx.sky} />
+          {night ? (
             <>
               <circle cx={u + 1.4} cy={0.98} r={0.13} fill="#F5EBC4" />
               <circle cx={u + 0.5} cy={0.9} r={0.02} fill="#fff" />

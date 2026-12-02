@@ -79,6 +79,9 @@ type Props = {
  * 하늘(부모, position: relative·padding 이 방 둘레 여백) 안에 둔다. 폰처럼 부모 높이가 정해지지 않은 곳에서는
  * 숨은 받침이 방 비율만큼 높이를 잡는다(넓은 화면은 부모가 높이를 정하고 받침은 숨는다).
  */
+/** 창밖 풍경이 창보다 덜 움직이는 몫(창이 틀 가운데에서 떨어진 거리에 곱한다) */
+const PARALLAX = 0.12;
+
 export function RoomZoom({ box, focus, onMove, fill = false, controls, onHold, follow, onCamera, children }: Props) {
   const portRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -603,6 +606,46 @@ export function RoomZoom({ box, focus, onMove, fill = false, controls, onHold, f
       </button>
     </div>
   );
+
+  // 창밖 풍경의 시차: 방을 넘기면 창 너머 풍경(src/room/views.tsx 의 win-parallax)은 창보다 덜 움직인다(먼 곳이라서).
+  // 창이 보이는 틀의 가운데에서 떨어진 만큼(화면 px)의 PARALLAX 몫을 풍경 단위로 바꿔 반대쪽으로 옮긴다(data-mx·my 까지).
+  // 방 그림이 다시 그려지면 새 풍경에도 준다.
+  useEffect(() => {
+    const port = portRef.current;
+    if (!port) return;
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const box = port.getBoundingClientRect();
+      const cx = box.left + box.width / 2;
+      const cy = box.top + box.height / 2;
+      port.querySelectorAll<SVGGElement>(".win-parallax").forEach((el) => {
+        const at = (el.parentNode as SVGGraphicsElement | null)?.getScreenCTM?.();
+        if (!at) return;
+        const scale = Math.hypot(at.a, at.b) || 1;
+        const mx = Number(el.dataset.mx ?? 6);
+        const my = Number(el.dataset.my ?? 6);
+        const dx = Math.max(-mx, Math.min(mx, (-(at.e - cx) * PARALLAX) / scale));
+        const dy = Math.max(-my, Math.min(my, (-(at.f - cy) * PARALLAX) / scale));
+        const move = `translate(${dx.toFixed(2)}px, ${dy.toFixed(2)}px)`;
+        if (el.style.transform !== move) el.style.transform = move;
+      });
+    };
+    const queue = () => {
+      if (!raf) raf = requestAnimationFrame(update);
+    };
+    port.addEventListener("scroll", queue, { passive: true });
+    window.addEventListener("resize", queue);
+    const watch = new MutationObserver(queue);
+    watch.observe(port, { childList: true, subtree: true });
+    queue();
+    return () => {
+      port.removeEventListener("scroll", queue);
+      window.removeEventListener("resize", queue);
+      watch.disconnect();
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
 
   return (
     <>

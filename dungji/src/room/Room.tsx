@@ -864,6 +864,7 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
               {drawWall(i.key, p.x, {
                 ...ctxBase,
                 id: `${uid}-${i.id}`,
+                wall: p.wall === "left" ? "left" : "right",
                 engrave: i.engrave,
                 on: isOn(i.key, i.on, lit),
                 ...(i.key === "wall_photo"

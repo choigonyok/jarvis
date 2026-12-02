@@ -44,6 +44,8 @@ export interface DrawCtx {
   /** 창밖 풍경(src/room/views.tsx)과 그 시각: 있으면 창유리에 하늘 대신 풍경을 그린다 */
   view?: ViewKind;
   phase?: Phase;
+  /** 벽 장식이 걸린 벽(창밖 풍경을 화면에 똑바로 세울 때 벽의 기울기 방향) */
+  wall?: "left" | "right";
   /** 창밖 날씨(둥지의 동네를 정했을 때) */
   weather?: Sky;
   /** 우편함: 새 방명록이나 선물이 와 있다 */

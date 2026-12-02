@@ -6,6 +6,7 @@
 
 import type { ReactNode } from "react";
 import type { Phase } from "../lib/time";
+import { TH, TW, UH } from "./iso";
 
 export type ViewKind = "river" | "city" | "paddy" | "mountain" | "beach" | "road";
 
@@ -174,7 +175,34 @@ function windowsGrid(
       if (p.night) fill = r() < litShare ? (r() < 0.8 ? "#FFD68A" : "#FFF3D6") : "#1A2140";
       else if (r() < 0.12) fill = mix(dayGlass, "#FFFFFF", 0.35);
       out.push(<rect key={`${key}-${i}-${j}`} x={wx} y={wy} width={cw} height={ch} fill={fill} />);
+      if (!p.night && ch >= 2.4) out.push(<rect key={`${key}-${i}-${j}-sh`} x={wx} y={wy} width={cw} height={ch * 0.3} fill="#1B2430" opacity={0.22} />);
     }
+  return out;
+}
+
+// ── 원근: 눈높이(eye)의 가운데 소실점(VP)으로 모이는 옆면과, 눈보다 낮은 지붕 ─────────────
+
+const VP = 200;
+
+/**
+ * 네모난 건물(정면 x..x+w, top..bottom)의 옆면과 지붕. 소실점의 왼쪽에 선 건물은 오른쪽 옆면이, 오른쪽에 선 건물은 왼쪽 옆면이
+ * 보이고, 지붕은 눈보다 낮을 때만 보인다. deep 은 건물의 깊이(소실점까지 가는 몫, 0~1), 옆면은 빛을 덜 받아 어둡다.
+ */
+function block(key: string, x: number, top: number, w: number, bottom: number, eye: number, deep: number, sideFill: string, roofFill: string): ReactNode[] {
+  const out: ReactNode[] = [];
+  const cx = x + w / 2;
+  const toward = (px: number, py: number): [number, number] => [px + (VP - px) * deep, py + (eye - py) * deep];
+  if (top > eye + 1) {
+    const [ax, ay] = toward(x, top);
+    const [bx, by] = toward(x + w, top);
+    out.push(<path key={`${key}-roof`} d={`M ${x} ${top} L ${x + w} ${top} L ${bx} ${by} L ${ax} ${ay} Z`} fill={roofFill} />);
+  }
+  if (Math.abs(cx - VP) > w * 0.25) {
+    const sx = cx < VP ? x + w : x;
+    const [tx, ty] = toward(sx, top);
+    const [bx, by] = toward(sx, bottom);
+    out.push(<path key={`${key}-side`} d={`M ${sx} ${top} L ${tx} ${ty} L ${bx} ${by} L ${sx} ${bottom} Z`} fill={sideFill} />);
+  }
   return out;
 }
 
@@ -257,6 +285,7 @@ function river(id: string, p: Pal): ReactNode[] {
   }
   els.push(<rect key="deck" x={0} y={deckY} width={W} height={4.5} fill={deck} />);
   els.push(<rect key="deck-sh" x={0} y={deckY + 4.5} width={W} height={1.4} fill={t("#8E8A84", 0.15)} />);
+  els.push(<rect key="deck-water-sh" x={0} y={deckY + 6} width={W} height={7} fill="#0E2238" opacity={0.18} />);
   for (let i = 0; i < 22; i++) {
     const cx = r() * W;
     const lane = r() < 0.5 ? deckY + 0.6 : deckY + 2.4;
@@ -288,6 +317,7 @@ function river(id: string, p: Pal): ReactNode[] {
   }
   for (let x = 6; x < W; x += 15 + r() * 8) {
     const s = 5 + r() * 3;
+    if (!p.night) els.push(<ellipse key={`trs${x.toFixed(1)}`} cx={x + s * 0.7} cy={266 + s * 0.5} rx={s * 1.1} ry={s * 0.4} fill="#1E3A1A" opacity={0.22} />);
     els.push(<circle key={`tr${x.toFixed(1)}`} cx={x} cy={264} r={s} fill={t("#5E9A55")} />);
     els.push(<circle key={`trh${x.toFixed(1)}`} cx={x - s * 0.3} cy={264 - s * 0.3} r={s * 0.55} fill={t("#7DB66B")} />);
   }
@@ -301,8 +331,9 @@ function tower(key: string, r: () => number, p: Pal, t: (c: string, d?: number) 
   const out: ReactNode[] = [];
   const glass = t(mix(glassBase, p.sky[1], p.night ? 0 : 0.25), depth);
   const side = t(mix(glassBase, "#2D3A4A", 0.3), depth);
+  // 뒤의 건물이 앞 건물의 옆면에 가리게: 옆면·지붕을 먼저, 정면을 위에
+  out.push(...block(key, x, top, w, H, CITY_EYE, depth > 0.2 ? 0.05 : 0.09, side, t(mix(glassBase, "#FFFFFF", 0.35), depth)));
   out.push(<rect key={`${key}-b`} x={x} y={top} width={w} height={H - top} fill={glass} />);
-  out.push(<rect key={`${key}-s`} x={x + w * 0.68} y={top} width={w * 0.32} height={H - top} fill={side} opacity={0.55} />);
   if (crown === "slant") out.push(<path key={`${key}-c`} d={`M ${x} ${top} L ${x + w} ${top - w * 0.35} L ${x + w} ${top} Z`} fill={glass} />);
   if (crown === "step") out.push(<rect key={`${key}-c`} x={x + w * 0.2} y={top - 12} width={w * 0.6} height={12} fill={glass} />);
   if (crown === "spire") {
@@ -321,6 +352,9 @@ function tower(key: string, r: () => number, p: Pal, t: (c: string, d?: number) 
   }
   return out;
 }
+
+/** 고층 빌딩 뷰의 눈높이: 이보다 낮은 건물은 지붕이 보인다 */
+const CITY_EYE = 150;
 
 function city(id: string, p: Pal): ReactNode[] {
   const r = rng(23);
@@ -351,6 +385,7 @@ function city(id: string, p: Pal): ReactNode[] {
     [300, 120, 34, "#D2C7B6"],
   ];
   backs.forEach(([bx, top, w, c], i) => {
+    els.push(...block(`bk${i}`, bx, top, w, H, CITY_EYE, 0.05, t(mix(c, "#3A3A44", 0.3), 0.55), t(mix(c, "#FFFFFF", 0.3), 0.55)));
     els.push(<rect key={`bk${i}`} x={bx} y={top} width={w} height={H - top} fill={t(c, 0.55)} />);
     els.push(...windowsGrid(`bkw${i}`, r, p, bx + 2, top + 3, w - 4, H - top - 3, 2.4, 2.6, 1.8, t("#7E8E9E", 0.55), 0.45));
   });
@@ -367,6 +402,7 @@ function city(id: string, p: Pal): ReactNode[] {
     [0, 230, 190, 40, "#D9CFC0"],
     [1, 116, 214, 36, "#CDBFAE"],
   ] as const) {
+    els.push(...block(`stn${i}`, bx, top, w, H, CITY_EYE, 0.08, t(mix(c, "#3A3A44", 0.32), 0.25), t(mix(c, "#FFFFFF", 0.3), 0.25)));
     els.push(<rect key={`stn${i}`} x={bx} y={top} width={w} height={H - top} fill={t(c, 0.25)} />);
     els.push(<rect key={`stnc${i}`} x={bx - 1} y={top - 2} width={w + 2} height={3} fill={t("#A99C8A", 0.25)} />);
     els.push(...windowsGrid(`stnw${i}`, r, p, bx + 2, top + 4, w - 4, H - top - 4, 3, 4, 2.6, t("#6D8193", 0.25), 0.55));
@@ -497,6 +533,8 @@ function paddy(id: string, p: Pal): ReactNode[] {
     els.push(<rect key={`hw${i}`} x={x} y={y - 7} width={w} height={8} fill={t("#F1ECE2", 0.35)} />);
     if (p.night && r() < 0.6) els.push(<rect key={`hl${i}`} x={x + w * 0.3} y={y - 5} width={3} height={2.6} fill="#FFD68A" />);
     const rc = t(roofs[i % roofs.length], 0.35);
+    els.push(<rect key={`hs${i}`} x={x} y={y - 7} width={w} height={2.2} fill="#2A2620" opacity={0.25} />);
+    els.push(<rect key={`hsd${i}`} x={x + w - 3} y={y - 7} width={3} height={8} fill="#2A2620" opacity={0.14} />);
     els.push(<path key={`hr${i}`} d={`M ${x - 3} ${y - 6} Q ${x + w / 2} ${y - 9} ${x + w + 3} ${y - 6} L ${x + w - 1} ${y - 12} L ${x + 1} ${y - 12} Z`} fill={rc} />);
   }
   for (let i = 0; i < 3; i++) {
@@ -557,6 +595,16 @@ function mountain(id: string, p: Pal): ReactNode[] {
   const r = rng(67);
   const t = toner(p);
   const els = sky(id, p, 190, r);
+  const fromLeft = !p.sun || p.sun.x < W / 2;
+  els.push(
+    <defs key="slope-defs">
+      <linearGradient id={`${id}-slope`} x1={fromLeft ? "0" : "1"} y1="0" x2={fromLeft ? "1" : "0"} y2="0.35">
+        <stop offset="0" stopColor="#FFFFFF" stopOpacity={p.night ? 0.03 : 0.16} />
+        <stop offset="0.5" stopColor="#FFFFFF" stopOpacity="0" />
+        <stop offset="1" stopColor="#0E1A14" stopOpacity={p.night ? 0.1 : 0.2} />
+      </linearGradient>
+    </defs>,
+  );
   const layers: [number, number, string, number, [number, number][]][] = [
     [88, 18, "#A3B7CA", 0.95, [[250, 50]]],
     [118, 20, "#8DA9B5", 0.75, [[110, 30]]],
@@ -566,6 +614,7 @@ function mountain(id: string, p: Pal): ReactNode[] {
   layers.forEach(([y0, amp, c, depth, peaks], i) => {
     const g = ridge(r, y0, amp, 14, H, peaks);
     els.push(<path key={`ml${i}`} d={g.d} fill={t(c, depth)} />);
+    els.push(<path key={`mls${i}`} d={g.d} fill={`url(#${id}-slope)`} />);
     // 큰 산의 화강암 봉우리와 골
     if (i === 0) {
       const top = ridgeAt(g.pts, 250);
@@ -686,17 +735,21 @@ function road(id: string, p: Pal): ReactNode[] {
     els.push(<rect key={`sf${i}`} x={x + 4} y={170} width={w - 8} height={34} fill={p.night ? "#FFE1A8" : t("#9FBCCB")} opacity={p.night ? 0.9 : 1} />);
     els.push(<rect key={`sfd${i}`} x={x + w * 0.62} y={176} width={10} height={28} fill={p.night ? "#F4C77E" : t("#7FA2B5")} />);
     const aw = t(signs[(i + 3) % 6]);
+    els.push(<rect key={`aws-sh${i}`} x={x + 4} y={173} width={w - 8} height={7} fill="#1B1F26" opacity={p.night ? 0.08 : 0.22} />);
     els.push(<path key={`aw${i}`} d={`M ${x + 2} 165 L ${x + w - 2} 165 L ${x + w + 2} 173 L ${x - 2} 173 Z`} fill={aw} />);
     for (let s = x + 2; s < x + w - 2; s += 8) els.push(<path key={`aws${i}-${s}`} d={`M ${s} 165 L ${s + 4} 165 L ${s + 4.6} 173 L ${s + 0.6} 173 Z`} fill="#FFFFFF" opacity={0.55} />);
   });
   // 건너편 보도·정류장·가로수·전봇대
   els.push(<rect key="sw" x={0} y={204} width={W} height={12} fill={t("#CBC2B3")} />);
+  els.push(<rect key="curb" x={0} y={214} width={W} height={2} fill={t("#E2DCD1")} />);
+  els.push(<rect key="curb-sh" x={0} y={216} width={W} height={3} fill="#15181D" opacity={0.25} />);
   for (let x = 0; x < W; x += 9) els.push(<rect key={`swl${x}`} x={x} y={204} width={0.5} height={12} fill={t("#B4AB9C")} />);
   els.push(<rect key="stop" x={236} y={176} width={44} height={2.4} fill={t("#4A5563")} />);
   els.push(<rect key="stopg" x={238} y={178} width={40} height={24} fill="#DDEFF7" opacity={0.35} />);
   els.push(<rect key="stopp" x={236} y={178} width={1.6} height={28} fill={t("#4A5563")} />);
   els.push(<rect key="stopp2" x={278} y={178} width={1.6} height={28} fill={t("#4A5563")} />);
   for (const tx of [40, 190, 350]) {
+    if (!p.night) els.push(<ellipse key={`tsh${tx}`} cx={tx + 8} cy={212} rx={16} ry={2.6} fill="#1B1F26" opacity={0.2} />);
     els.push(<rect key={`tt${tx}`} x={tx - 1.6} y={174} width={3.2} height={36} fill={t("#7B5B45")} />);
     els.push(<circle key={`tc${tx}`} cx={tx} cy={164} r={15} fill={t("#6FA35C")} />);
     els.push(<circle key={`tc2${tx}`} cx={tx - 6} cy={158} r={9} fill={t("#8CBF6E")} />);
@@ -721,6 +774,7 @@ function road(id: string, p: Pal): ReactNode[] {
   // 차와 버스
   els.push(
     <g key="bus">
+      <ellipse cx={256} cy={247} rx={50} ry={3} fill="#111418" opacity={0.3} />
       <rect x={210} y={222} width={92} height={22} rx={3} fill={t("#3FA35C")} />
       <rect x={210} y={238} width={92} height={4} fill={t("#2E7E46")} />
       {[0, 1, 2, 3, 4, 5].map((k) => (
@@ -731,6 +785,13 @@ function road(id: string, p: Pal): ReactNode[] {
       {p.night && <rect x={300} y={232} width={2} height={3} fill="#FFF3C4" />}
     </g>,
   );
+  for (const [cx2, cy2, len] of [
+    [110, 242, 36],
+    [330, 242, 34],
+    [40, 274, 40],
+    [250, 274, 38],
+  ] as const)
+    els.push(<ellipse key={`csh${cx2}`} cx={cx2 + len / 2} cy={cy2 + 2.6} rx={len * 0.56} ry={2.4} fill="#111418" opacity={0.3} />);
   els.push(car("c1", 110, 242, 36, "#F4F4F2", p, t, true));
   els.push(car("c2", 330, 242, 34, "#3B4250", p, t, true));
   els.push(car("c3", 40, 274, 40, "#C9473F", p, t, false));
@@ -749,20 +810,96 @@ function road(id: string, p: Pal): ReactNode[] {
 
 const DRAW: Record<ViewKind, (id: string, p: Pal) => ReactNode[]> = { river, city, paddy, mountain, beach, road };
 
-/** 풍경 하나: (x, y) 에서 w × h 로(유리 크기), 그 밖은 자른다 */
-export function windowView(kind: ViewKind, phase: Phase, id: string, x: number, y: number, w: number, h: number): ReactNode {
+/** 풍경의 맨 아래 땅 색(유리가 풍경보다 아래까지 보일 때 이어 칠한다) */
+const GROUND: Record<ViewKind, string> = { river: "#7F858E", city: "#5F646D", beach: "#C8C2B8", paddy: "#5E9A45", mountain: "#7FAE5E", road: "#D6CDBF" };
+
+/** 창의 두께(벽 단위): 유리는 벽 안쪽으로 이만큼 들어가 있다 */
+const DEPTH = 0.14;
+/** 풍경 판을 유리보다 이만큼 크게 둔다: 방을 끌 때 풍경이 덜 움직여(시차) 가장자리가 드러나지 않게 */
+const OVERSCAN = 1.5;
+
+/**
+ * 창 하나(벽 좌표의 유리 자리 x, y, w, h): 창의 두께(안쪽 옆면·창턱), 유리 너머의 풍경, 유리 안쪽 그늘과 반사, 창살.
+ * 벽 그림은 벽의 기울기(src/room/iso.tsx 의 벽 틀)를 따라 비스듬히 그려지지만, 풍경은 그 기울기를 되돌려 화면에 똑바로 선다:
+ * 창 너머 먼 곳은 벽과 함께 기울지 않는다. 벽 안쪽으로 들어간 방향은 오른쪽 벽이면 (+d, −d), 왼쪽 벽이면 (−d, −d)(벽 좌표)라
+ * 오른쪽 벽은 왼쪽 옆면이, 왼쪽 벽은 오른쪽 옆면이, 둘 다 아래 창턱이 보인다. 풍경은 `win-parallax` 묶음에 들어 방을 끌면
+ * 덜 따라온다(src/room/zoom.tsx). data-mx·my 는 풍경을 옮길 수 있는 만큼(화면 단위). weather 는 유리 위에 덧그릴 날씨(벽 좌표).
+ */
+export function windowPane(
+  kind: ViewKind,
+  phase: Phase,
+  id: string,
+  side: "left" | "right",
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  weather?: (x: number, y: number, w: number, h: number) => ReactNode,
+): ReactNode {
   const p = { ...PAL[phase] };
-  const clip = `${id}-view-clip`;
+  const t = toner(p);
+  const d = DEPTH;
+  const right = side === "right";
+  // 유리(창 안쪽 면): 오른쪽 벽은 오른쪽·위로, 왼쪽 벽은 왼쪽·위로 물러난 자리와 창 구멍이 겹치는 곳
+  const gx = right ? x + d : x;
+  const gw = w - d;
+  const gh = h - d;
+  const clip = `${id}-pane`;
+  // 벽 틀: u → (TW/2, ±TH/2), w → (0, UH). 그 기울기를 되돌리면 안쪽은 화면 픽셀 단위로 똑바르다
+  const a = TW / 2;
+  const b = right ? TH / 2 : -TH / 2;
+  const dd = UH;
+  const cu = gx + gw / 2;
+  const cw = y + gh / 2;
+  const unskew = `matrix(${1 / a},${-b / (a * dd)},0,${1 / dd},${cu},${cw})`;
+  const screenW = gw * a;
+  const sw = screenW * OVERSCAN;
+  const sh = sw * 0.75;
+  const ext = gh * dd + gw * Math.abs(b) + 20;
+  const frame = "#F4F2EE";
+  const jamb = mix(frame, "#8C8478", 0.32);
+  const sill = mix(frame, "#B8AFA2", 0.18);
+  // 안쪽 옆면(벽 두께)과 창턱
+  const jambPts = right
+    ? `${x},${y} ${x + d},${y} ${x + d},${y + h - d} ${x},${y + h}`
+    : `${x + w},${y} ${x + w - d},${y} ${x + w - d},${y + h - d} ${x + w},${y + h}`;
+  const sillPts = right ? `${x},${y + h} ${x + d},${y + h - d} ${x + w},${y + h - d} ${x + w},${y + h}` : `${x},${y + h} ${x},${y + h - d} ${x + w - d},${y + h - d} ${x + w},${y + h}`;
   return (
     <g>
       <defs>
         <clipPath id={clip}>
-          <rect x={x} y={y} width={w} height={h} />
+          <rect x={gx} y={y} width={gw} height={gh} />
         </clipPath>
+        <linearGradient id={`${id}-shade-top`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#1E1A16" stopOpacity="0.32" />
+          <stop offset="1" stopColor="#1E1A16" stopOpacity="0" />
+        </linearGradient>
+        <linearGradient id={`${id}-shade-side`} x1={right ? "0" : "1"} y1="0" x2={right ? "1" : "0"} y2="0">
+          <stop offset="0" stopColor="#1E1A16" stopOpacity="0.22" />
+          <stop offset="1" stopColor="#1E1A16" stopOpacity="0" />
+        </linearGradient>
       </defs>
       <g clipPath={`url(#${clip})`}>
-        <g transform={`translate(${x} ${y}) scale(${w / W} ${h / H})`}>{DRAW[kind](`${id}-${kind}`, p)}</g>
+        <g transform={unskew}>
+          <g className="win-parallax" data-mx={((sw - screenW) / 2).toFixed(2)} data-my={10}>
+            <rect x={-sw / 2} y={-sh / 2 - ext} width={sw} height={ext + 1} fill={p.sky[0]} />
+            <rect x={-sw / 2} y={sh / 2 - 1} width={sw} height={ext} fill={t(GROUND[kind])} />
+            <g transform={`translate(${-sw / 2} ${-sh / 2}) scale(${sw / W})`}>{DRAW[kind](`${id}-${kind}`, p)}</g>
+          </g>
+        </g>
+        {weather?.(gx, y, gw, gh)}
+        {/* 유리 안쪽 그늘: 위 창틀 아래, 옆면 곁 */}
+        <rect x={gx} y={y} width={gw} height={0.16} fill={`url(#${id}-shade-top)`} />
+        <rect x={right ? gx : gx + gw - 0.14} y={y} width={0.14} height={gh} fill={`url(#${id}-shade-side)`} />
+        {/* 유리에 비친 빛 두 줄 */}
+        <path d={`M ${gx + gw * 0.18} ${y + gh} L ${gx + gw * 0.42} ${y} L ${gx + gw * 0.52} ${y} L ${gx + gw * 0.28} ${y + gh} Z`} fill="#FFFFFF" opacity={p.night ? 0.05 : 0.13} />
+        <path d={`M ${gx + gw * 0.6} ${y + gh} L ${gx + gw * 0.78} ${y} L ${gx + gw * 0.82} ${y} L ${gx + gw * 0.64} ${y + gh} Z`} fill="#FFFFFF" opacity={p.night ? 0.04 : 0.1} />
       </g>
+      {/* 창살(유리와 같은 깊이) */}
+      <rect x={gx + gw / 2 - 0.02} y={y} width={0.04} height={gh} fill={frame} />
+      <rect x={gx} y={y + gh / 2 - 0.02} width={gw} height={0.04} fill={frame} />
+      <polygon points={jambPts} fill={jamb} />
+      <polygon points={sillPts} fill={sill} />
     </g>
   );
 }
