@@ -42,10 +42,7 @@ const k = (kind: ToggleKind): ToggleDef => ({ kind });
 export const TOGGLES: Record<string, ToggleDef> = {
   // 거실·식탁·책상
   table_low: k("set"),
-  table_dining: k("set"),
-  table_round: k("set"),
   table_coffee: k("set"),
-  table_floor: k("set"),
   island_bar: k("set"),
   chess_table: k("set"),
   warm_table: k("steam"),

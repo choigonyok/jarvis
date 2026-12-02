@@ -78,7 +78,8 @@ async function open(user, path, size = { width: 390, height: 844 }) {
   return page;
 }
 const visible = (loc, ms = 6000) => loc.waitFor({ state: "visible", timeout: ms }).then(() => true, () => false);
-const toastHas = (page, text) => page.locator(".toast", { hasText: text }).first().waitFor({ timeout: 5000 }).then(() => true, () => false);
+/** 토스트를 기다린다. 물건·먼지는 내 사람이 걸어가 닿은 뒤에 하니 그만큼 넉넉히(칸을 따라 걷는다) */
+const toastHas = (page, text, ms = 12_000) => page.locator(".toast", { hasText: text }).first().waitFor({ timeout: ms }).then(() => true, () => false);
 /** 먼지 수(가려진 먼지의 표시는 한 번만 센다) */
 const dirtCount = (page) => page.evaluate(() => new Set([...document.querySelectorAll("[data-dirt]")].map((e) => e.getAttribute("data-dirt"))).size);
 /** 사람이 실제로 누를 수 있는 먼지 하나를 누른다(그 자리의 맨 위 그림이 먼지인 것). */
@@ -119,21 +120,42 @@ check("먼지를 누르면 꽃잎 +3", await toastHas(a, "청소"));
 await a.waitForTimeout(300);
 check("먼지가 두 개로", (await dirtCount(a)) === 2, await dirtCount(a));
 
-// ── 행복도: 내 것은 칩 줄에 늘, 상대 것은 상대를 누른 판에 ──
-const happyChip = a.locator(".chip", { hasText: "행복도 100" });
-check("칩 줄에 내 캐릭터의 행복도", await visible(happyChip));
+// ── 행복도: 내 것은 칩 줄에 늘, 상대 것은 상대를 누른 판에. 배부름과 깨끗함(몸·방 청결도)의 평균 ──
+const homeNow = (await call(yun.cookie, "GET", `/homes/${slug}`)).json.home;
+const happyMine = homeNow.members.find((m) => m.id === yun.me.id).happy;
+check("칩 줄에는 청결도 칩이 없다(행복도의 깨끗함에 든다)", (await a.locator(".chip", { hasText: "청결도" }).count()) === 0);
+const happyChip = a.locator('.chip[title="내 캐릭터 행복도"]');
+check("칩 줄에 내 캐릭터의 행복도(배부름·깨끗함의 평균)", (await visible(happyChip)) && (await happyChip.innerText()).includes(String(happyMine)), [await happyChip.innerText().catch(() => ""), happyMine]);
 await happyChip.click();
 const happyPanel = a.getByRole("dialog", { name: "행복도" });
-check("내 행복도를 누르면 배부름이 보인다(지금은 그것 하나)", (await visible(happyPanel)) && (await happyPanel.locator(".happy-parts li").count()) === 1 && (await happyPanel.innerText()).includes("배부름") && (await happyPanel.innerText()).includes("배불러요"));
+const panelText = async () => (await happyPanel.innerText()).replace(/\s+/g, " ");
+check("내 행복도를 누르면 배부름과 깨끗함이 보인다", (await visible(happyPanel)) && (await happyPanel.locator(".happy-parts li").count()) === 2 && (await panelText()).includes("배부름") && (await panelText()).includes("깨끗함"));
+const graph = happyPanel.getByRole("region", { name: /날짜별 평균 행복도/ });
+await graph.locator(".happy-bar").first().waitFor({ timeout: 8000 }).catch(() => undefined);
+check("날짜별 평균 그래프: 한 쪽에 이레, 마지막 막대는 오늘", (await graph.locator(".happy-week").last().locator(".happy-bar").count()) === 7 && (await graph.locator(".happy-week").last().locator(".happy-bar").last().innerText()).includes("오늘"));
 await a.keyboard.press("Escape");
 check("Esc 로 닫으면 초점이 행복도 칩으로", !(await happyPanel.isVisible()) && (await a.evaluate(() => document.activeElement?.getAttribute("title"))) === "내 캐릭터 행복도");
-await a.locator(`.room-view [data-actor="${eun.me.id}"]`).first().focus();
-await a.keyboard.press("Enter");
 const partnerMenu = a.getByRole("dialog", { name: "바다" });
+for (let k = 0; k < 3 && !(await partnerMenu.isVisible().catch(() => false)); k++) {
+  await a.locator(`.room-view [data-actor="${eun.me.id}"]`).first().focus();
+  await a.keyboard.press("Enter");
+  await visible(partnerMenu, 3000);
+}
 const partnerHappy = partnerMenu.locator(".happy-line");
-check("상대를 누르면 그 판에 상대의 행복도", (await visible(partnerMenu)) && (await partnerHappy.innerText()).replace(/\s+/g, " ").includes("행복도 100"));
-await partnerHappy.click();
-check("상대의 행복도를 누르면 배부름이 펼쳐진다", (await partnerHappy.getAttribute("aria-expanded")) === "true" && (await partnerMenu.locator(".happy-box .happy-parts").innerText()).includes("배부름"));
+const happyTheirs = homeNow.members.find((m) => m.id === eun.me.id).happy;
+check("상대를 누르면 그 판에 상대의 행복도", (await visible(partnerMenu)) && (await partnerHappy.innerText()).replace(/\s+/g, " ").includes(`행복도 ${happyTheirs}`), await partnerHappy.innerText().catch(() => ""));
+// 판은 창이 스크롤되면 닫힌다(앞에서 먼지를 찾느라 넘긴 화면을 누를 때 사파리가 넘기면): 닫혔으면 다시 열고 누른다
+for (let k = 0; k < 3; k++) {
+  if (!(await partnerMenu.isVisible().catch(() => false))) {
+    await a.evaluate(() => scrollTo(0, 0));
+    await a.locator(`.room-view [data-actor="${eun.me.id}"]`).first().focus();
+    await a.keyboard.press("Enter");
+    await visible(partnerMenu, 3000);
+  }
+  await partnerHappy.click({ timeout: 4000 }).catch(() => undefined);
+  if ((await partnerHappy.getAttribute("aria-expanded").catch(() => null)) === "true") break;
+}
+check("상대의 행복도를 누르면 배부름·깨끗함과 날짜별 평균이 펼쳐진다", (await partnerHappy.getAttribute("aria-expanded")) === "true" && (await partnerMenu.locator(".happy-box .happy-parts").innerText()).includes("깨끗함") && (await partnerMenu.locator(".happy-graph").count()) === 1);
 await a.keyboard.press("Escape");
 
 // ── 상점에서 사면 방에 놓이고 바로 고른 채 꾸미기 ──
@@ -245,7 +267,8 @@ const dresser = (await call(yun.cookie, "GET", `/homes/${slug}`)).json.home.item
 await a.locator(`[data-item="${dresser.id}"]`).focus();
 await a.keyboard.press("Enter");
 const box = a.getByRole("dialog", { name: "서랍장" });
-check("서랍장을 누르면 안에 든 물건과 칸", (await visible(box)) && (await visible(box.getByRole("img", { name: "8칸 중 1칸" }))));
+// 시트는 내 사람이 서랍장 앞까지 걸어간 뒤에 열린다
+check("서랍장을 누르면 걸어가서 안에 든 물건과 칸", (await visible(box, 15_000)) && (await visible(box.getByRole("img", { name: "8칸 중 1칸" }))));
 await box.getByRole("button", { name: "방에 두기" }).click();
 check("꺼내면 바로 꾸미기", await visible(a.getByRole("button", { name: "다 꾸몄어요" })));
 await a.getByRole("button", { name: "다 꾸몄어요" }).click();
@@ -253,7 +276,7 @@ await a.getByRole("button", { name: "다 꾸몄어요" }).click();
 // ── 꾸미기 밖에서 길게 누르면 들어 올려 옮기고, 꾸미기 중엔 고르지 않은 물건도 처음 누른 채로 끈다 ──
 const taken = (items, ignore) => {
   const set = new Set();
-  const size = { bed_wood: [2, 2], table_low: [1, 1], lamp_floor: [1, 1], plant_tulip: [1, 1] };
+  const size = { bed_wood: [2, 2], table_low: [1, 1], lamp_floor: [1, 1], plant_tulip: [1, 1], dresser: [2, 1], coat_rack: [1, 1], table_dining: [2, 1], fridge_mini: [1, 1] };
   for (const i of items) {
     if (i.place !== "room" || i.wall || i.id === ignore || !size[i.key]) continue;
     const [w, d] = i.turn % 2 ? [...size[i.key]].reverse() : size[i.key];
@@ -307,18 +330,33 @@ check(
 );
 await a.getByRole("button", { name: "다 꾸몄어요" }).click();
 
-// ── 가구를 누르면 켜고 끈다: 낮은 탁자는 찻잔을 차린다(shared/toggles.ts) ──
+// ── 가구를 누르면 내 사람이 그 앞까지 걸어간 뒤에 켜고 끈다: 낮은 탁자는 찻잔을 차린다(shared/toggles.ts) ──
 await a.waitForTimeout(500);
 const tableEl = a.locator(`[data-item="${table.id}"]`);
 const tableOn = async () => (await call(yun.cookie, "GET", `/homes/${slug}`)).json.home.items.find((i) => i.id === table.id)?.on;
+/** 걸어가 닿을 때까지(최대 ms) 기다리며 다시 본다 */
+const until = async (fn, ms = 9000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await a.waitForTimeout(250)) if (await fn()) return true;
+  return false;
+};
+/** 내 사람이 선 칸(사람 노드의 data-cell) */
+const mePos = async () => {
+  const cell = await a.locator(`.room-view [data-actor="${yun.me.id}"]`).first().getAttribute("data-cell").catch(() => null);
+  if (!cell) return null;
+  const [x, y] = cell.split(",").map(Number);
+  return { x: x + 0.5, y: y + 0.5 };
+};
+const before = await tableOn();
 await tableEl.focus();
 await a.keyboard.press("Enter");
-await a.waitForTimeout(700);
-check("가구를 누르면 켜진다(낮은 탁자에 찻잔, 시트 없이)", (await tableOn()) === 1 && (await tableEl.getAttribute("aria-label")).includes("켜짐") && !(await a.getByRole("dialog", { name: "낮은 탁자" }).isVisible().catch(() => false)));
+await a.waitForTimeout(250);
+check("가구를 누르면 바로 켜지지 않고 내 사람이 걸어간다", (await tableOn()) === before);
+check("걸어가 닿으면 켜진다(낮은 탁자에 찻잔, 시트 없이)", (await until(async () => (await tableOn()) === 1)) && (await tableEl.getAttribute("aria-label")).includes("켜짐") && !(await a.getByRole("dialog", { name: "낮은 탁자" }).isVisible().catch(() => false)));
+const at = await mePos();
+check("내 사람은 탁자에 한 변이 닿은 칸에 서 있다", Boolean(at) && Math.abs(at.x - (table.x + 0.5)) + Math.abs(at.y - (table.y + 0.5)) <= 1.05, { at, table: [table.x, table.y] });
 await tableEl.focus();
 await a.keyboard.press("Enter");
-await a.waitForTimeout(700);
-check("다시 누르면 꺼진다", (await tableOn()) === 0 && !(await tableEl.getAttribute("aria-label")).includes("켜짐"));
+check("다시 누르면 꺼진다", (await until(async () => (await tableOn()) === 0)) && !(await tableEl.getAttribute("aria-label")).includes("켜짐"));
 
 // ── 화분 물 주기 ──
 const tulip = state.items.find((i) => i.key === "plant_tulip");
@@ -342,8 +380,9 @@ const b = await open(eun, `/h/${slug}`);
 await b.waitForTimeout(800);
 check("상대 화면에도 같은 방(먼지 둘)", (await dirtCount(b)) === 2, await dirtCount(b));
 await tapDirt(b);
+await toastHas(b, "청소");
 await a.getByRole("button", { name: "우리 방" }).first().click();
-await a.waitForTimeout(1500);
+await until(async () => (await dirtCount(a)) === 1, 5000);
 check("상대가 치우면 내 화면에서도 사라진다(새로 고침 없이)", (await dirtCount(a)) === 1, await dirtCount(a));
 
 // ── 이웃이 놀러 와서 청소를 돕고 방명록을 남긴다 ──
@@ -379,18 +418,32 @@ await a.locator("h1", { hasText: `숲속 둥지 ${tag}` }).waitFor();
 
 check("머리 줄에 통화 단추가 없다", (await a.getByRole("button", { name: /통화/ }).count()) === 0);
 
-// ── 돌봄은 단추가 아니라 가구 위 아이콘으로: 식탁 위 밥그릇, 욕조 위 거품 ──
+// ── 돌봄은 단추가 아니라 가구 위 아이콘으로: 냉장고 위 도시락, 식탁 위 밥그릇(차려진 내 끼니), 욕조 위 거품 ──
 {
-  db.prepare("UPDATE couples SET coins = coins + 400, meals = 5 WHERE id = ?").run(homeId);
-  const bought = [];
-  for (const key of ["table_dining", "bathtub"]) bought.push((await call(yun.cookie, "POST", "/shop/item", { key })).json.added?.id);
+  db.prepare("UPDATE couples SET coins = coins + 400, meals = 3, plates = NULL WHERE id = ?").run(homeId);
+  const bought = [(await call(yun.cookie, "POST", "/shop/item", { key: "bathtub" })).json.added?.id];
   db.prepare("UPDATE users SET full = 20, clean = 30, mood = 100, care_t = ? WHERE id = ?").run(Date.now(), eun.me.id);
   const c = await open(yun, `/h/${slug}`);
   await c.locator(".room-view .room-svg").waitFor();
   await c.waitForTimeout(800);
+  const fridgePin = c.locator('[data-care="fridge"]');
   const feedPin = c.locator('[data-care="feed"]');
   const washPin = c.locator('[data-care="wash"]');
-  check("식탁 위에 밥그릇 아이콘이 뜬다(상대가 배고프다)", (await feedPin.count()) === 1 && (await feedPin.getAttribute("aria-label")).includes("바다에게 밥 차려 주기"), await feedPin.getAttribute("aria-label").catch(() => null));
+  const wait = async (fn, ms = 15_000) => {
+    for (const end = Date.now() + ms; Date.now() < end; await c.waitForTimeout(250)) if (await fn()) return true;
+    return false;
+  };
+  /** 아이콘에 초점을 주고 Enter: 곧 뜬 알림(갈 길이 없다 등)과 내 사람의 칸을 남겨 실패할 때 보여 준다 */
+  const press = async (pin) => {
+    const from = await c.locator(`.room-view [data-actor="${yun.me.id}"]`).first().getAttribute("data-cell").catch(() => null);
+    await pin.focus();
+    await c.keyboard.press("Enter");
+    await c.waitForTimeout(600);
+    return { from, toasts: await c.locator(".toast").allInnerTexts().catch(() => []) };
+  };
+  const roomNow = async () => (await call(yun.cookie, "GET", `/homes/${slug}`)).json.home.items.filter((i) => i.place === "room").map((i) => [i.key, i.x, i.y, i.turn]);
+  check("냉장고 위에 도시락 아이콘이 뜬다(상대가 배고프고 냉장고에 음식이 있다)", (await fridgePin.count()) === 1 && (await fridgePin.getAttribute("aria-label")).includes("바다에게 밥 차려 주기"), await fridgePin.getAttribute("aria-label").catch(() => null));
+  check("차린 끼니가 없으면 식탁 위 밥그릇은 없다", (await feedPin.count()) === 0);
   check("욕조 위에 거품 아이콘이 뜬다(상대가 꼬질꼬질하다)", (await washPin.count()) === 1);
   check("놀 거리 아이콘은 없다(아무도 심심하지 않다)", (await c.locator('[data-care="play"]').count()) === 0);
   // 상대에게 초점을 주고 Enter 로 판을 연다. 밤에는 나가 있는 상대가 침대에 드는 순간 사람 노드가 바뀌어(서 있는 몸 →
@@ -403,19 +456,37 @@ check("머리 줄에 통화 단추가 없다", (await a.getByRole("button", { na
   }
   check("상대에게 초점을 주고 Enter 를 누르면 사람 판이 뜬다", await menu.isVisible());
   check("사람 판에 돌봄 단추가 없다", (await menu.getByRole("button", { name: /밥 차려 주기|씻겨 주기|놀아 주기|밥 먹기/ }).count()) === 0);
-  check("사람 판이 어디를 누르면 되는지 말한다", (await menu.locator(".care-hint").innerText({ timeout: 5000 }).catch(() => "")).includes("식탁 위 밥그릇을 눌러요"));
+  check("사람 판이 어디를 누르면 되는지 말한다", (await menu.locator(".care-hint").innerText({ timeout: 5000 }).catch(() => "")).includes("냉장고 위 도시락을 눌러요"));
   await c.keyboard.press("Escape");
-  await feedPin.focus();
-  await c.keyboard.press("Enter");
-  await c.waitForTimeout(1200);
-  let sea = (await call(yun.cookie, "GET", `/homes/${slug}`)).json.home;
-  check("밥그릇을 누르면 상대에게 밥을 차려 준다(도시락 하나)", sea.members.find((m) => m.id === eun.me.id).full === 100 && sea.meals === 4, { full: sea.members.find((m) => m.id === eun.me.id).full, meals: sea.meals });
-  check("다 먹으면 밥그릇 아이콘이 사라진다", (await feedPin.count()) === 0);
-  await washPin.click({ force: true });
-  await c.waitForTimeout(1200);
-  sea = (await call(yun.cookie, "GET", `/homes/${slug}`)).json.home;
-  check("거품을 누르면 상대를 씻겨 준다", sea.members.find((m) => m.id === eun.me.id).clean === 100);
+  const fed = () => call(yun.cookie, "GET", `/homes/${slug}`).then((r) => r.json.home);
+  let pressed = await press(fridgePin);
+  const fridgeDone = await wait(async () => {
+    const h = await fed();
+    return h.members.find((m) => m.id === eun.me.id).full === 100 && h.meals === 2;
+  });
+  check("도시락을 누르면 냉장고까지 걸어가 상대에게 밥을 차려 준다(냉장고 음식 하나)", fridgeDone, fridgeDone ? undefined : { ...pressed, room: await roomNow() });
+  check("다 먹으면 도시락 아이콘이 사라진다", await wait(async () => (await fridgePin.count()) === 0, 4000));
+  pressed = await press(washPin);
+  const washed = await wait(async () => (await fed()).members.find((m) => m.id === eun.me.id).clean === 100);
+  check("거품을 누르면 욕조까지 가서 상대를 씻겨 준다", washed, washed ? undefined : { ...pressed, room: await roomNow() });
+
+  // 끼니: 식탁에 차려진 내 접시(한 시간 안) → 식탁 위 밥그릇 → 가서 먹는다
+  const servedAt = Date.now() - 60_000;
+  db.prepare("UPDATE couples SET plates = ? WHERE id = ?").run(JSON.stringify({ at: servedAt, meal: 1, who: [yun.me.id, eun.me.id] }), homeId);
+  db.prepare("UPDATE users SET full = 50, care_t = ? WHERE id = ?").run(Date.now(), yun.me.id);
+  await c.reload();
+  await c.locator(".room-view .room-svg").waitFor();
+  check("내 접시가 차려져 있으면 식탁 위에 밥그릇 아이콘", await visible(feedPin, 5000) && (await feedPin.getAttribute("aria-label")).includes("점심 먹기"));
+  check("식탁 접시 둘에 밥이 차려져 있다", (await c.locator('[data-item] path[d*="a 4.6 2.6"]').count()) >= 2);
+  pressed = await press(feedPin);
+  const ate = await wait(async () => {
+    const h = await fed();
+    return h.members.find((m) => m.id === yun.me.id).full === 100 && h.plates?.who.length === 1;
+  });
+  check("밥그릇을 누르면 식탁까지 걸어가 내 접시를 먹는다", ate, ate ? undefined : { ...pressed, room: await roomNow() });
+  check("먹으면 밥그릇 아이콘이 사라진다", await wait(async () => (await feedPin.count()) === 0, 4000));
   await c.context().close();
+  db.prepare("UPDATE couples SET plates = NULL WHERE id = ?").run(homeId);
   for (const id of bought) if (id) db.prepare("DELETE FROM items WHERE id = ?").run(id);
 }
 

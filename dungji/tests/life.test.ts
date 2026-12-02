@@ -9,7 +9,7 @@ import type { Placed } from "../shared/rules";
 import { add, due, SOON } from "../worker/tell";
 import { Brain, SLOT } from "../src/life/brain";
 import { along, lengthOf, route } from "../src/life/path";
-import { buildWorld } from "../src/life/spots";
+import { approachCells, buildWorld } from "../src/life/spots";
 import { headAt } from "../src/life/lie";
 import { drawnLie } from "../src/room/drawn";
 import { proj } from "../src/room/iso";
@@ -307,5 +307,84 @@ describe("스스로 지내기", () => {
     const brain = new Brain("home4", world, [...who, { id: "guest", guest: true, waiting: false }], new Set());
     const n0 = Math.floor(Date.parse("2026-11-29T16:00:00Z") / SLOT);
     for (let n = n0; n < n0 + 100; n++) expect(brain.mind("guest", n)?.act).not.toBe("sleep");
+  });
+});
+
+describe("바닥 칸을 따라서만 걷기", () => {
+  const world = buildWorld(7, starter());
+  const axis = (pts: { x: number; y: number }[]) => pts.slice(1).every((p, i) => Math.abs(p.x - pts[i].x) < 1e-9 || Math.abs(p.y - pts[i].y) < 1e-9);
+
+  it("길의 마디는 칸의 두 축 방향뿐(대각선으로 가로지르지 않는다)", () => {
+    for (const [from, to] of [
+      [
+        { x: 4.5, y: 0.5 },
+        { x: 2.5, y: 4.5 },
+      ],
+      [
+        { x: 5.5, y: 6.5 },
+        { x: 3.5, y: 1.5 },
+      ],
+      [
+        { x: 3.2, y: 3.7 },
+        { x: 6.5, y: 5.5 },
+      ],
+    ]) {
+      const path = route(world, from, to)!;
+      expect(path).not.toBeNull();
+      expect(axis(path), JSON.stringify(path)).toBe(true);
+      expect(path[0]).toEqual(from);
+      expect(path[path.length - 1]).toEqual(to);
+    }
+  });
+
+  it("칸 밖의 점(물건 앞 자리)도 마지막 칸에서 ㄱ자로 들어간다", () => {
+    const fridge = world.spots.find((s) => s.key === "fridge_mini")!;
+    expect(fridge).toBeTruthy();
+    const path = route(world, { x: 3.5, y: 4.5 }, fridge.at)!;
+    expect(axis(path)).toBe(true);
+    expect(path[path.length - 1]).toEqual(fridge.at);
+  });
+
+  it("옮긴 가구에 갇힌 사람은 가구를 가장 적게 넘어 빠져나오고, 갇히지 않았으면 막힌 곳으로는 길이 없다", () => {
+    // (6,1) 칸: 위는 냉장고(6,0), 왼쪽은 화분(5,1), 아래는 식탁(5,2)~(6,2)
+    const pocket = buildWorld(7, [
+      { id: "f", key: "fridge_mini", x: 6, y: 0, turn: 0, wall: null },
+      { id: "p", key: "plant_tulip", x: 5, y: 1, turn: 0, wall: null },
+      { id: "t", key: "table_dining", x: 5, y: 2, turn: 0, wall: null },
+    ]);
+    const out = route(pocket, { x: 6.5, y: 1.5 }, { x: 1.5, y: 5.5 })!;
+    expect(out).not.toBeNull();
+    expect(axis(out)).toBe(true);
+    // 넘은 가구 칸은 하나뿐
+    let blocked = 0;
+    for (let d = 0.05; d < lengthOf(out); d += 0.1) {
+      const { p } = along(out, d);
+      if (!pocket.walkable(Math.floor(p.x), Math.floor(p.y))) blocked++;
+    }
+    expect(blocked).toBeLessThanOrEqual(10);
+    // 밖에서 그 갇힌 칸으로는 길이 없다(가구를 넘어 들어가지 않는다)
+    expect(route(pocket, { x: 1.5, y: 5.5 }, { x: 6.5, y: 1.5 })).toBeNull();
+  });
+
+  it("같은 길이면 덜 꺾는 길(계단처럼 지그재그로 가지 않는다)", () => {
+    const empty = buildWorld(7, []);
+    const path = route(empty, { x: 0.5, y: 0.5 }, { x: 4.5, y: 4.5 })!;
+    // 한 번만 꺾는다: 시작, 꺾는 곳, 끝
+    expect(path).toHaveLength(3);
+  });
+
+  it("물건 앞 칸: 한 변이 닿은 빈 칸, 앞쪽 칸은 front", () => {
+    const w = buildWorld(7, [{ id: "t", key: "table_dining", x: 2, y: 2, turn: 0, wall: null }]);
+    const cells = approachCells(w, "t");
+    expect(cells.length).toBe(6);
+    const front = cells.filter((c) => c.front);
+    expect(front.map((c) => c.at)).toEqual([
+      { x: 2.5, y: 3.5 },
+      { x: 3.5, y: 3.5 },
+    ]);
+    // 앞쪽 칸에서는 물건(−y 쪽)을 본다
+    expect(front[0].face).toBeCloseTo(-Math.PI / 2);
+    const wall = buildWorld(7, [{ id: "c", key: "wall_clock", x: 4, y: 0, turn: 0, wall: "right" }]);
+    expect(approachCells(wall, "c")[0]).toMatchObject({ at: { x: 4.5, y: 0.5 }, front: true });
   });
 });

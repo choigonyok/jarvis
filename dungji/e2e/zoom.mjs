@@ -241,8 +241,12 @@ for (const [name, size, touch] of [
     await shot(page, `${name}-panned`);
     // 꾸미기에서 물건을 끌어 틀 가장자리에 대고 있으면 방이 그쪽으로 넘어가고, 놓으면 틀 밖이던 칸으로 옮겨진다
     // 앞 크기에서 옮긴 화분을 처음 자리(오른쪽 5,0)로
-    const t0 = (await call(sky.cookie, "GET", `/homes/${slug}`)).json.home.items.find((i) => i.key === "plant_tulip");
+    const before = (await call(sky.cookie, "GET", `/homes/${slug}`)).json.home.items;
+    const t0 = before.find((i) => i.key === "plant_tulip");
     await call(sky.cookie, "POST", `/items/${t0.id}/move`, { x: 5, y: 0, turn: 0, wall: null });
+    // 처음 방의 작은 냉장고(6,0)는 화분 바로 앞에 서서 화분을 덮는다: 비켜 둔다
+    const fridge = before.find((i) => i.key === "fridge_mini");
+    if (fridge && fridge.x === 6 && fridge.y === 0) await call(sky.cookie, "POST", `/items/${fridge.id}/move`, { x: 6, y: 4, turn: 0, wall: null });
     await page.reload();
     await page.locator(".room-view .room-svg").waitFor();
     await page.waitForTimeout(600);
@@ -261,8 +265,19 @@ for (const [name, size, touch] of [
       return r.left + parseFloat(getComputedStyle(port.parentElement).paddingLeft);
     });
     const sx0 = (await state(page)).sl;
-    const gx = tb.x + tb.width / 2;
-    const gy = tb.y + tb.height * 0.75;
+    // 화분이 맨 위인 점을 잡는다(옆의 냉장고 그림이 화분 아래쪽 일부를 덮는다)
+    const grab = await el.evaluate((e, id) => {
+      const r = e.getBoundingClientRect();
+      for (let fy = 0.75; fy > 0.2; fy -= 0.05)
+        for (let fx = 0.5; fx > 0.1; fx -= 0.05) {
+          const x = r.left + r.width * fx;
+          const y = r.top + r.height * fy;
+          if (document.elementFromPoint(x, y)?.closest("[data-item]")?.getAttribute("data-item") === id) return { x, y };
+        }
+      return { x: r.left + r.width / 2, y: r.top + r.height * 0.75 };
+    }, tulip.id);
+    const gx = grab.x;
+    const gy = grab.y;
     await page.mouse.move(gx, gy);
     await page.mouse.down();
     for (let k = 1; k <= 10; k++) await page.mouse.move(gx + (pad + 4 - gx) * (k / 10), gy);
@@ -272,7 +287,14 @@ for (const [name, size, touch] of [
     await page.waitForTimeout(700);
     const moved = (await call(sky.cookie, "GET", `/homes/${slug}`)).json.home.items.find((i) => i.id === tulip.id);
     check(`${name}: 물건을 끌어 가장자리에 대면 방이 넘어간다`, sx1 < sx0 - 100, { sx0, sx1 });
-    check(`${name}: 놓으면 틀 밖이던 왼쪽 칸으로 옮겨진다`, moved.x - moved.y < tulip.x - tulip.y - 4, { from: [tulip.x, tulip.y], to: [moved.x, moved.y] });
+    const roomAfter = (await call(sky.cookie, "GET", `/homes/${slug}`)).json.home.items;
+    check(`${name}: 놓으면 틀 밖이던 왼쪽 칸으로 옮겨진다`, moved.x - moved.y < tulip.x - tulip.y - 4, {
+      from: [tulip.x, tulip.y],
+      to: [moved.x, moved.y],
+      grab: [Math.round(gx), Math.round(gy), Math.round(pad)],
+      changed: roomAfter.filter((i) => { const b = items.find((x) => x.id === i.id); return b && (b.x !== i.x || b.y !== i.y); }).map((i) => [i.key, i.x, i.y]),
+      room: roomAfter.filter((i) => i.place === "room" && !i.wall).map((i) => [i.key, i.x, i.y, i.turn]),
+    });
     await visBtn(page, "다 꾸몄어요").click();
     await page.waitForTimeout(300);
   } else {

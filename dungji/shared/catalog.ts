@@ -39,6 +39,8 @@ export interface ItemDef {
   holds?: number;
   /** 옷 가구: 방에 놓여 있으면 이만큼 옷을 걸어 둔다(둘의 옷을 함께 센다, shared/storage.ts) */
   hangs?: number;
+  /** 냉장고: 방에 놓여 있으면 이만큼 음식(남은 밥, 도시락)을 넣어 둔다(shared/meals.ts) */
+  food?: number;
 }
 
 /** 바닥 물건의 상점 칸: 가구, 주방·가전, 조명, 장식·취미 */
@@ -86,7 +88,7 @@ export const ITEMS: ItemDef[] = [
   { key: "shelf_book", name: "책장", kind: "floor", price: 120, w: 1, d: 1, h: 2.2, blurb: "같이 읽은 책이 꽂힌 책장" },
   { key: "lamp_floor", name: "스탠드", kind: "floor", group: "light", glow: true, price: 80, w: 1, d: 1, h: 1.8, blurb: "밤이 되면 불이 켜진다" },
   { key: "desk", name: "책상", kind: "floor", price: 160, w: 2, d: 1, h: 1.2, blurb: "노트북이 올라간 책상" },
-  { key: "fridge_mini", name: "작은 냉장고", kind: "floor", group: "kitchen", price: 140, w: 1, d: 1, h: 1.42, blurb: "야식 보관용" },
+  { key: "fridge_mini", name: "작은 냉장고", kind: "floor", group: "kitchen", price: 140, w: 1, d: 1, h: 1.42, food: 4, blurb: "남은 밥과 도시락 보관용" },
   { key: "record_player", name: "레코드 플레이어", kind: "floor", group: "hobby", price: 130, w: 1, d: 1, h: 0.7, blurb: "판이 천천히 돈다" },
   { key: "tv_stand", name: "TV 장", kind: "floor", group: "kitchen", price: 200, w: 2, d: 1, h: 1.45, blurb: "주말 밤의 단골 자리" },
   { key: "wardrobe", name: "옷장", kind: "floor", price: 220, w: 1, d: 2, h: 2.4, hangs: 12, blurb: "둘의 옷이 반반" },
@@ -143,7 +145,7 @@ export const ITEMS: ItemDef[] = [
   { key: "island_bar", name: "바 테이블", kind: "floor", price: 190, w: 2, d: 1, h: 1.05, blurb: "높은 의자에 나란히" },
   { key: "swing_chair", name: "달걀 그네 의자", kind: "floor", price: 260, w: 1, d: 1, h: 1.9, blurb: "매달려 흔들흔들" },
   // 주방·가전
-  { key: "fridge_big", name: "양문 냉장고", kind: "floor", group: "kitchen", price: 280, w: 2, d: 1, h: 1.9, blurb: "야식은 오른쪽 문에" },
+  { key: "fridge_big", name: "양문 냉장고", kind: "floor", group: "kitchen", price: 280, w: 2, d: 1, h: 1.9, food: 8, blurb: "야식은 오른쪽 문에" },
   { key: "kitchen_counter", name: "주방 조리대", kind: "floor", group: "kitchen", price: 160, w: 2, d: 1, h: 0.95, blurb: "도마와 양념통" },
   { key: "stove", name: "가스레인지", kind: "floor", group: "kitchen", price: 120, w: 1, d: 1, h: 0.95, blurb: "라면 끓는 소리" },
   { key: "sink", name: "개수대", kind: "floor", group: "kitchen", price: 120, w: 1, d: 1, h: 0.95, blurb: "설거지는 가위바위보로" },
@@ -307,4 +309,7 @@ export const STARTER: { key: string; x: number; y: number; turn?: number; wall?:
   // 넣어 두기와 옷 갈아입기는 이 둘로 한다(서랍장 8칸, 옷걸이가 있어야 옷을 갈아입는다)
   { key: "dresser", x: 2, y: 0 },
   { key: "coat_rack", x: 0, y: 3 },
+  // 끼니마다 식탁에 밥을 차리고, 남은 밥은 냉장고에 넣는다(shared/meals.ts)
+  { key: "table_dining", x: 5, y: 2 },
+  { key: "fridge_mini", x: 6, y: 0 },
 ];

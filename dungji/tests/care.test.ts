@@ -60,9 +60,9 @@ describe("캐릭터 돌보기", () => {
     expect(careWord("mood", 29)).toBe("시무룩해요");
   });
 
-  it("도시락은 다섯 개씩, 한도는 그 배수", () => {
-    expect(MEALS.count).toBe(5);
-    expect(MEALS.max % MEALS.count).toBe(0);
+  it("도시락은 하나씩 사서 냉장고에 넣는다(한도는 냉장고 칸)", () => {
+    expect(MEALS.count).toBe(1);
+    expect(MEALS.price).toBeGreaterThan(0);
   });
 
   it("상대에게 알리는 말: 나를 돌봤으면 한 일, 상대를 돌봤으면 해 준 일", () => {

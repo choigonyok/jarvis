@@ -181,7 +181,9 @@ r = await sky.post("/rooms/sets", { name: "겨울 방" });
 check("지금 방을 저장한다", r.status === 200 && r.sets[0].name === "겨울 방" && r.sets[0].room.items.length > 3, r);
 const setId = r.sets[0].id;
 const bed = (await home()).items.find((i) => i.key === "bed_wood");
-await sky.post(`/items/${bed.id}/store`);
+check("방의 하나뿐인 침대는 넣어 두지 못한다(필수 가구)", (await sky.post(`/items/${bed.id}/store`)).error === "essential");
+// 침대를 치운 옛 방처럼(필수 가구 전): 저장한 방으로 바꾸면 돌아오는지 본다
+sql("UPDATE items SET place = 'storage', stored_at = ?, inside = NULL WHERE id = ?", Date.now(), bed.id);
 check("(준비) 침대를 넣어 두기", (await home()).items.find((i) => i.id === bed.id).place === "storage");
 r = await sky.post(`/rooms/sets/${setId}/apply`);
 const bedBack = r.home?.items.find((i) => i.id === bed.id);
@@ -228,15 +230,16 @@ r = await sky.post(`/members/${meSky.id}/feed`);
 check("도시락이 없으면 밥을 먹지 못한다", r.status === 409 && r.error === "no_meal", r);
 const coinsBeforeMeals = one("SELECT coins FROM couples WHERE id = ?", homeId).coins;
 r = await sky.post("/meals");
-check("도시락 다섯 개를 산다(꽃잎 30)", r.status === 200 && r.home.meals === 5 && one("SELECT coins FROM couples WHERE id = ?", homeId).coins === coinsBeforeMeals - 30, { status: r.status, meals: r.home?.meals });
-check("꽃잎 장부에 도시락이 남는다", one("SELECT delta, reason FROM ledger WHERE couple_id = ? ORDER BY rowid DESC LIMIT 1", homeId)?.reason === "도시락 5개");
+check("도시락 하나를 사서 냉장고에 넣는다(꽃잎 6)", r.status === 200 && r.home.meals === 1 && r.home.fridge === 4 && one("SELECT coins FROM couples WHERE id = ?", homeId).coins === coinsBeforeMeals - 6, { status: r.status, meals: r.home?.meals, fridge: r.home?.fridge });
+check("꽃잎 장부에 도시락이 남는다", one("SELECT delta, reason FROM ledger WHERE couple_id = ? ORDER BY rowid DESC LIMIT 1", homeId)?.reason === "도시락 1개");
+for (let k = 0; k < 2; k++) await sky.post("/meals");
 const xpBeforeCare = one("SELECT xp FROM passes WHERE couple_id = ? AND season = ?", homeId, season)?.xp ?? 0;
 r = await sky.post(`/members/${meSky.id}/feed`);
-check("내가 밥을 먹으면 배가 다 차고 도시락이 하나 준다", r.status === 200 && memberOf(r.home, meSky.id).full === 100 && r.home.meals === 4 && r.rewards?.[0]?.reason === "밥을 먹었어요", { me: r.home && memberOf(r.home, meSky.id), meals: r.home?.meals, rewards: r.rewards });
-check("돌보면 패스 점수가 오르고(밥 2) 꽃잎은 그대로", one("SELECT xp FROM passes WHERE couple_id = ? AND season = ?", homeId, season).xp === xpBeforeCare + 2 && one("SELECT coins FROM couples WHERE id = ?", homeId).coins === coinsBeforeMeals - 30);
+check("냉장고에서 꺼내 먹으면 배가 다 차고 냉장고 음식이 하나 준다", r.status === 200 && memberOf(r.home, meSky.id).full === 100 && r.home.meals === 2 && r.rewards?.[0]?.reason === "밥을 먹었어요", { me: r.home && memberOf(r.home, meSky.id), meals: r.home?.meals, rewards: r.rewards });
+check("돌보면 패스 점수가 오르고(밥 2) 꽃잎은 그대로", one("SELECT xp FROM passes WHERE couple_id = ? AND season = ?", homeId, season).xp === xpBeforeCare + 2 && one("SELECT coins FROM couples WHERE id = ?", homeId).coins === coinsBeforeMeals - 18);
 sql("UPDATE users SET full = 20, care_t = ? WHERE id = ?", Date.now(), meSea.id);
 r = await sky.post(`/members/${meSea.id}/feed`);
-check("상대에게 밥을 차려 준다(상대 배가 차고 도시락이 준다)", r.status === 200 && memberOf(r.home, meSea.id).full === 100 && r.home.meals === 3 && r.rewards?.[0]?.reason === "바다에게 밥을 차려 줬어요", { sea: r.home && memberOf(r.home, meSea.id), rewards: r.rewards });
+check("상대에게 밥을 차려 준다(상대 배가 차고 냉장고 음식이 준다)", r.status === 200 && memberOf(r.home, meSea.id).full === 100 && r.home.meals === 1 && r.rewards?.[0]?.reason === "바다에게 밥을 차려 줬어요", { sea: r.home && memberOf(r.home, meSea.id), rewards: r.rewards });
 check("상대도 그것을 본다", memberOf(await home(sea), meSea.id).full === 100);
 check("깨끗하면 씻지 못한다", (await sea.post(`/members/${meSea.id}/wash`)).error === "clean");
 sql("UPDATE users SET clean = 30 WHERE id = ?", meSky.id);
@@ -248,18 +251,25 @@ check("놀면 기분이 40 오른다", r.status === 200 && Math.abs(memberOf(r.h
 check("신나 있으면 또 놀지 못한다", (await sky.post(`/members/${meSky.id}/play`)).error === "happy");
 check("이웃은 우리 캐릭터를 돌보지 못한다", (await moon.post(`/members/${meSky.id}/play`)).status === 404);
 check("다른 블라썸 사람은 돌보지 못한다", (await sky.post(`/members/${meMoon.id}/play`)).status === 404);
-sql("UPDATE couples SET meals = 48 WHERE id = ?", homeId);
+sql("UPDATE couples SET meals = 4 WHERE id = ?", homeId);
 r = await sky.post("/meals");
-check("도시락은 50개까지만 둔다", r.status === 409 && r.error === "too_much", r);
+check("냉장고가 꽉 차면 도시락을 사지 못한다(작은 냉장고 4칸)", r.status === 409 && r.error === "fridge_full", r);
 sql("UPDATE couples SET meals = 0 WHERE id = ?", homeId);
 sql("UPDATE users SET full = 20, care_t = ? WHERE id = ?", Date.now(), meSky.id);
 r = await sky.post(`/members/${meSky.id}/feed`);
 check("도시락이 0 이면 배고파도 밥 먹기는 아무것도 바꾸지 않는다", r.status === 409 && r.error === "no_meal" && one("SELECT full FROM users WHERE id = ?", meSky.id).full === 20, r);
 
-// ── 캐릭터의 행복도: 처음 100, 지금은 아무것도 바꾸지 않는다(돌봄을 해도 그대로) ──
+// ── 캐릭터의 행복도: 배부름과 깨끗함(몸과 방 청결도의 평균)의 평균 ──
 mh = await home();
-check("둘의 캐릭터에 행복도가 있다(처음 100)", [meSky.id, meSea.id].every((id) => memberOf(mh, id).happy === 100), mh.members.map((m) => m.happy));
-check("밥·씻기·놀기를 해도 행복도는 그대로", one("SELECT happy FROM users WHERE id = ?", meSky.id).happy === 100 && memberOf(await home(sea), meSky.id).happy === 100);
+const happyOf = (m, room) => Math.round((m.full + (m.clean + room) / 2) / 2);
+check("행복도는 배부름과 깨끗함(몸·방 청결도 평균)의 평균", [meSky.id, meSea.id].every((id) => memberOf(mh, id).happy === happyOf(memberOf(mh, id), mh.cleanliness)), {
+  members: mh.members.map((m) => [m.full, m.clean, m.happy]),
+  room: mh.cleanliness,
+});
+const happyBefore = memberOf(mh, meSky.id).happy;
+sql("UPDATE couples SET meals = 3 WHERE id = ?", homeId);
+r = await sky.post(`/members/${meSky.id}/feed`);
+check("밥을 먹으면 행복도가 오른다", r.status === 200 && memberOf(r.home, meSky.id).happy > happyBefore, { before: happyBefore, after: r.home && memberOf(r.home, meSky.id).happy });
 sql("UPDATE couples SET meals = 3 WHERE id = ?", homeId);
 
 // ── 물건 켜고 끄기(TV·스탠드·레코드 …) ──

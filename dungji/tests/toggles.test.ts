@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { ITEMS } from "../shared/catalog";
+import { MEAL_TABLES } from "../shared/essentials";
 import { holdsOf, isDressing } from "../shared/storage";
 import { isOn, toggleOf, TOGGLES } from "../shared/toggles";
 
-/** 누르면 하는 일이 따로 있는 물건: 앉기·눕기, 우편함, 사진 액자, 창밖 보기 */
+/** 누르면 하는 일이 따로 있는 물건: 앉기·눕기, 우편함, 사진 액자, 창밖 보기, 끼니를 차리는 식탁(가서 내 접시를 먹는다) */
 const SEATS = ["bed_wood", "bed_single", "bed_bunk", "futon", "sofa_two", "sofa_corner", "armchair", "beanbag", "rocking_chair", "stool", "bench", "gaming_chair", "swing_chair", "chair_wood", "cushion"];
-const OWN_ACTION = ["mailbox", "wall_photo", "wall_window", "wall_round_window"];
+const OWN_ACTION = ["mailbox", "wall_photo", "wall_window", "wall_round_window", ...MEAL_TABLES];
 
 describe("누르면 켜고 끄는 물건", () => {
   it("표의 물건은 모두 상점 목록에 있다", () => {

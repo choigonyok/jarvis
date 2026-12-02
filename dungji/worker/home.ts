@@ -6,6 +6,8 @@ import { beauty } from "../shared/beauty";
 import { tickCare, type Care } from "../shared/goods";
 import { anniversaryOn, nextAnniversary, togetherDays } from "../shared/growth";
 import { placeDef, type Weather } from "../shared/places";
+import { MEAL_TABLES } from "../shared/essentials";
+import { fridgeOf, mealEventLine, PLATE_MS, platesNow, readMealTimes, settleMeals, type Plates } from "../shared/meals";
 import { boxesOf, roomiest } from "../shared/storage";
 import {
   cleanliness,
@@ -27,6 +29,7 @@ import {
   type PlantState,
   type TankState,
 } from "../shared/rules";
+import { newId } from "./util";
 
 export interface CoupleRow {
   id: string;
@@ -53,8 +56,14 @@ export interface CoupleRow {
   place: string | null;
   /** 마지막으로 받아 온 날씨(JSON, shared/places.ts 의 Weather) */
   weather: string | null;
-  /** 남은 도시락(캐릭터 밥) */
+  /** 냉장고의 음식 수(남은 밥과 꽃잎으로 산 도시락, shared/meals.ts) */
   meals: number;
+  /** 아침·점심·저녁을 차리는 시각(JSON, NULL 이면 기본 시각) */
+  meal_times: string | null;
+  /** 끼니를 어디까지 셌나(0 이면 처음 읽는 때부터) */
+  meal_t: number;
+  /** 식탁에 차려 둔 접시(JSON Plates) */
+  plates: string | null;
 }
 
 /** 사람의 돌봄 값이 든 줄(care_t 에 잰 값, 아직 잰 적 없으면 들어온 때부터 센다) */
@@ -126,6 +135,8 @@ export interface HomeState {
   items: ItemRow[];
   fish: FishRow[];
   dirt: DirtRow[];
+  /** 둥지에 사는 사람들(들어온 차례): 끼니마다 이 사람들의 접시를 차린다 */
+  people: string[];
 }
 
 export async function getCouple(db: D1Database, by: { id?: string; slug?: string }) {
@@ -134,15 +145,17 @@ export async function getCouple(db: D1Database, by: { id?: string; slug?: string
 }
 
 export async function loadState(db: D1Database, coupleId: string): Promise<HomeState> {
-  const [items, fish, dirt] = await db.batch([
+  const [items, fish, dirt, people] = await db.batch([
     db.prepare("SELECT * FROM items WHERE couple_id = ? ORDER BY created_at").bind(coupleId),
     db.prepare("SELECT * FROM fish WHERE couple_id = ? ORDER BY created_at").bind(coupleId),
     db.prepare("SELECT * FROM dirt WHERE couple_id = ? ORDER BY created_at").bind(coupleId),
+    db.prepare("SELECT id FROM users WHERE couple_id = ? ORDER BY created_at").bind(coupleId),
   ]);
   return {
     items: items.results as unknown as ItemRow[],
     fish: fish.results as unknown as FishRow[],
     dirt: dirt.results as unknown as DirtRow[],
+    people: (people.results as { id: string }[]).map((r) => r.id),
   };
 }
 
@@ -245,8 +258,59 @@ export async function tick(db: D1Database, couple: CoupleRow, now: number): Prom
     }
   }
 
+  stmts.push(...mealStmts(db, couple, state, now));
+
   if (stmts.length) await db.batch(stmts);
   return state;
+}
+
+/** 식탁에 차려 둔 접시(JSON) */
+export function readPlates(raw: string | null): Plates | null {
+  if (!raw) return null;
+  try {
+    const p = JSON.parse(raw) as Plates;
+    return typeof p.at === "number" && Array.isArray(p.who) ? p : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 끼니를 now 까지 흘리는 쓰기(shared/meals.ts 의 settleMeals): 차릴 때가 된 끼니마다 사는 사람 수만큼 접시를 놓고(방에 식탁이
+ * 없으면 차리지 않는다), 한 시간이 지난 접시는 냉장고로 넣거나 버린다. 치운 것은 연대기 한 줄로 남긴다.
+ * 다른 요청이 먼저 흘렸으면(meal_t 나 접시가 바뀌었으면) 그쪽을 남긴다.
+ */
+function mealStmts(db: D1Database, couple: CoupleRow, state: HomeState, now: number): D1PreparedStatement[] {
+  const from = couple.meal_t || now;
+  const table = state.items.some((i) => i.place === "room" && MEAL_TABLES.includes(i.key));
+  const before = readPlates(couple.plates);
+  const { state: next, events } = settleMeals({ t: from, plates: before, food: couple.meals }, readMealTimes(couple.meal_times), table ? state.people : [], fridgeOf(state.items), now);
+  const plates = next.plates ? JSON.stringify(next.plates) : null;
+  if (next.t === couple.meal_t && plates === couple.plates && next.food === couple.meals) return [];
+  const stmts = [
+    db
+      .prepare("UPDATE couples SET meal_t = ?, plates = ?, meals = meals + ? WHERE id = ? AND meal_t = ? AND plates IS ?")
+      .bind(next.t, plates, next.food - couple.meals, couple.id, couple.meal_t, couple.plates),
+  ];
+  const line = mealEventLine(events);
+  if (line) {
+    const at = events[events.length - 1].at;
+    stmts.push(
+      db
+        .prepare("INSERT INTO chronicle (id, couple_id, kind, title, room, at) SELECT ?, ?, 'meal', ?, NULL, ? WHERE changes() > 0")
+        .bind(newId(), couple.id, line, at),
+    );
+  }
+  couple.meal_t = next.t;
+  couple.plates = plates;
+  couple.meals = next.food;
+  return stmts;
+}
+
+/** 지금 식탁에 남은 접시(화면에 보낼 모양) */
+export function platesView(couple: CoupleRow, now: number): HomeView["plates"] {
+  const p = platesNow(readPlates(couple.plates), now);
+  return p ? { at: p.at, until: p.at + PLATE_MS, meal: p.meal, who: p.who } : null;
 }
 
 export const fishState = (f: FishRow): FishState => ({
@@ -332,6 +396,8 @@ export interface ViewExtras {
   birthdays?: Record<string, string | null>;
   payments?: boolean;
   firsts?: HomeView["firsts"];
+  /** 내가 꽃잎 내역을 본 뒤로 행복도로 받은 꽃잎 */
+  petalNew?: number;
 }
 
 /** 저장해 둔 날씨: 동네가 바뀌었으면 버린다. */
@@ -381,6 +447,7 @@ export function homeView(couple: CoupleRow, state: HomeState, now: number, extra
     owner: extra.owner,
     presents: extra.presents,
     pets: extra.pets,
+    plates: platesView(couple, now),
   };
   if (extra.owner) {
     view.coins = couple.coins;
@@ -397,6 +464,9 @@ export function homeView(couple: CoupleRow, state: HomeState, now: number, extra
     view.birthdays = extra.birthdays ?? {};
     view.payments = Boolean(extra.payments);
     view.meals = couple.meals ?? 0;
+    view.fridge = fridgeOf(state.items);
+    view.mealTimes = readMealTimes(couple.meal_times);
+    if (extra.petalNew) view.petalNew = extra.petalNew;
     if (extra.firsts) view.firsts = extra.firsts;
   } else {
     view.helpLeft = extra.helpLeft ?? 0;

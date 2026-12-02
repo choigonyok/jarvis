@@ -181,8 +181,9 @@ const floorPoint = (page, far = true) =>
   });
   check("상대 머리 위에 이름표가 있다", Boolean(pill), pill);
   if (pill) {
-    check("이름표 폭은 글자 폭 + 양옆 6px", Math.abs(pill.w - (pill.tw + 12)) < 0.6, pill);
-    check("이름표 높이 17", pill.h === 17, pill);
+    // 이름표는 글자·알약·여백을 한 비율(0.8)로 줄였다(src/life/Actor.tsx 의 TAG_SCALE): 여백 6px → 4.8px, 높이 17 → 13.6
+    check("이름표 폭은 글자 폭 + 양옆 4.8px(여백 비례는 그대로)", Math.abs(pill.w - (pill.tw + 9.6)) < 0.6, pill);
+    check("이름표 높이 13.6(17의 0.8배)", Math.abs(pill.h - 13.6) < 0.01, pill);
   }
 
   // 카메라: 처음은 자유

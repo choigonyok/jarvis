@@ -145,7 +145,10 @@ export class HomeLive extends DurableObject<Env> {
         const to = p.to as Plan["to"] | undefined;
         const toOk = to && ("item" in to ? typeof to.item === "string" && to.item.length <= 40 && num(to.spot, 0, 7) : num(to.x, 0, 13) && num(to.y, 0, 13));
         if (!Array.isArray(p.from) || !num(p.from[0], -1, 13) || !num(p.from[1], -1, 13) || !toOk) return;
-        const plan: Plan = { who: me.userId, from: [p.from[0], p.from[1]], to: to!, at: t, until: t + Math.min(PLAN_MAX, Math.max(0, Number(p.until ?? 0) - Number(p.at ?? t)) || 60_000) };
+        // 받은 그대로 넘기지 않고 아는 칸만 옮긴다(물건 앞에 선 뒤 보는 쪽 face 는 있을 때만)
+        const clean: Plan["to"] =
+          "item" in to! ? { item: to.item, spot: to.spot } : { x: to!.x, y: to!.y, ...(num((to as { face?: unknown }).face, -7, 7) ? { face: (to as { face: number }).face } : {}) };
+        const plan: Plan = { who: me.userId, from: [p.from[0], p.from[1]], to: clean, at: t, until: t + Math.min(PLAN_MAX, Math.max(0, Number(p.until ?? 0) - Number(p.at ?? t)) || 60_000) };
         ws.serializeAttachment({ ...me, said: t, plan } satisfies Attachment);
         out = { type: "plan", plan };
       } else {

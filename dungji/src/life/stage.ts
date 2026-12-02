@@ -71,6 +71,8 @@ interface Leg {
   act: string;
   /** 걷기를 마친 방향 */
   lastDir: number;
+  /** 닿은 뒤 볼 쪽(물건 앞에 섰을 때 그 물건 쪽). 없으면 보는 사람 쪽으로 돌아선다 */
+  faceTo?: number;
 }
 
 interface Shown {
@@ -208,7 +210,7 @@ export class Stage {
    * 이 창의 사람에게 시킨다: 바닥의 점 to 로 가거나, 물건의 자리(spot)로 가서 그 일을 한다. 보낼 계획을 돌려준다
    * (갈 수 없으면 null).
    */
-  command(id: string, to: { x: number; y: number } | Spot, holdMs = 90_000): Plan | null {
+  command(id: string, to: { x: number; y: number; face?: number } | Spot, holdMs = 90_000): Plan | null {
     const a = this.actors.get(id);
     if (!a) return null;
     const t = this.now();
@@ -221,7 +223,10 @@ export class Stage {
     const plan: Plan = {
       who: id,
       from: [Math.round(here.x * 100) / 100, Math.round(here.y * 100) / 100],
-      to: "item" in to ? { item: to.item, spot: to.index } : { x: Math.round(to.x * 100) / 100, y: Math.round(to.y * 100) / 100 },
+      to:
+        "item" in to
+          ? { item: to.item, spot: to.index }
+          : { x: Math.round(to.x * 100) / 100, y: Math.round(to.y * 100) / 100, ...(to.face !== undefined ? { face: Math.round(to.face * 1000) / 1000 } : {}) },
       at: t,
       until: t + (("item" in to && to.act === "sleep") ? 10 * 60_000 : holdMs),
     };
@@ -233,6 +238,11 @@ export class Stage {
   positionOf(id: string, t = this.now()): Pt | null {
     const v = this.views.get(id) ?? this.compute(id, t);
     return v ? { x: v.x, y: v.y } : null;
+  }
+
+  /** 그 사람에게 손으로 시킨 마지막 계획의 때(시킨 것이 바뀌었나 볼 때) */
+  planAt(id: string): number | null {
+    return this.actors.get(id)?.plan?.at ?? null;
   }
 
   /** 지금 구간에서 걸어가 닿는 때(서버 시각) */
@@ -261,7 +271,7 @@ export class Stage {
   }
 
   /** 걷기를 시작할 점: 앉아 있으면 일어선 자리 */
-  private walkStart(id: string, t: number): Pt {
+  walkStart(id: string, t = this.now()): Pt {
     const seat = this.seatOf(id);
     if (seat) return seat.from;
     return this.positionOf(id, t) ?? { x: 0.5, y: 0.5 };
@@ -377,7 +387,9 @@ export class Stage {
       mind = spot ? { spot, cell: null, act: spot.act } : { spot: null, cell: from, act: "idle" };
     } else mind = { spot: null, cell: { x: plan.to.x, y: plan.to.y }, act: "idle" };
     void a;
-    return this.build(`plan:${plan.at}`, plan.at, end, { spot: fromSpot, stand: fromSpot ? fromSpot.at : from }, mind);
+    const leg = this.build(`plan:${plan.at}`, plan.at, end, { spot: fromSpot, stand: fromSpot ? fromSpot.at : from }, mind);
+    if (!("item" in plan.to) && typeof plan.to.face === "number" && !leg.spot) leg.faceTo = plan.to.face;
+    return leg;
   }
 
   // ── 그 순간의 모습 ──
@@ -432,9 +444,14 @@ export class Stage {
       since = t - leg.arrive;
     } else {
       ({ x, y } = leg.stand);
-      // 멈춰 서면 천천히 보는 사람 쪽으로 돌아선다(눈이 마주친다). 멀어지며(등을 보이며) 걷다 멈추면 그 쪽을 그대로 본다.
-      const k = ease((t - leg.arrive - 600) / 900);
-      face = awayFromViewer(leg.lastDir) ? leg.lastDir : leg.lastDir + turnTo(leg.lastDir, FRONT) * k;
+      if (leg.faceTo !== undefined) {
+        // 물건 앞에 섰다: 그 물건 쪽으로 돌아선다
+        face = leg.lastDir + turnTo(leg.lastDir, leg.faceTo) * ease((t - leg.arrive) / 300);
+      } else {
+        // 멈춰 서면 천천히 보는 사람 쪽으로 돌아선다(눈이 마주친다). 멀어지며(등을 보이며) 걷다 멈추면 그 쪽을 그대로 본다.
+        const k = ease((t - leg.arrive - 600) / 900);
+        face = awayFromViewer(leg.lastDir) ? leg.lastDir : leg.lastDir + turnTo(leg.lastDir, FRONT) * k;
+      }
       pose = leg.act === "wait" ? "wait" : leg.act === "nap" ? "sleep" : "stand";
       since = t - leg.arrive;
     }
@@ -598,9 +615,10 @@ export class Stage {
 
   /** 걸어 나갈 방향: 시작한 사람·때로 정한 차례대로 여덟 방향을 보고, 그 길(나란히 걷는 옆자리까지)이 비어 있는 첫 방향 */
   private motionDir(from: Pt, em: Shown, dist: number, side: number): number | null {
-    const first = hash(`${em.from}:${em.at}`) % 8;
-    for (let k = 0; k < 8; k++) {
-      const ang = (((first + k) % 8) * Math.PI) / 4;
+    // 바닥 칸을 따라서만 걷는다: 칸의 네 축 가운데 하나로
+    const first = hash(`${em.from}:${em.at}`) % 4;
+    for (let k = 0; k < 4; k++) {
+      const ang = (((first + k) % 4) * Math.PI) / 2;
       const [ux, uy] = [Math.cos(ang), Math.sin(ang)];
       let ok = true;
       for (let s = 0; s <= dist + 0.01 && ok; s += 0.25)

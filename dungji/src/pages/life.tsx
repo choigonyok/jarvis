@@ -132,14 +132,19 @@ export function NestPanel({ home, onGrow, onMeals }: { home: HomeView; onGrow: (
   const rows: { key: string; icon: string; text: string; sub?: string; progress?: number; action?: { label: string; run: () => void; disabled?: boolean } }[] = [
     { key: "beauty", icon: "sparkle", text: `예쁨 ${home.beauty}점 · 내일 용돈 꽃잎 ${allowance(home.beauty)}개`, sub: "물건 가짓수, 벽 장식, 싱싱한 화분, 다 모은 세트로 올라가요" },
   ];
-  // 둘의 밥: 남은 도시락과 몇 개 사기(꽃잎). 한도까지 찼거나 꽃잎이 모자라면 단추가 흐리다.
+  // 냉장고: 남은 밥과 도시락, 도시락 사기(꽃잎). 냉장고가 꽉 찼거나 꽃잎이 모자라면 단추가 흐리다.
+  const fridge = home.fridge ?? 0;
   if (onMeals)
     rows.push({
       key: "meals",
       icon: "bowl",
       text: mealLine(home),
-      sub: meals + MEALS.count > MEALS.max ? `${MEALS.max}개까지 둘 수 있어요` : `둘의 밥이에요. 밥 한 번에 하나씩, ${MEALS.count}개씩 사요`,
-      action: { label: `${MEALS.price}`, run: onMeals, disabled: meals + MEALS.count > MEALS.max || coins < MEALS.price },
+      sub: !fridge
+        ? "방에 냉장고가 있어야 도시락을 넣어 둬요"
+        : meals + MEALS.count > fridge
+          ? `냉장고가 꽉 찼어요(${fridge}칸)`
+          : `끼니를 놓쳤을 때 꺼내 먹어요. ${MEALS.name}은 하나씩 사서 냉장고에 넣어요`,
+      action: { label: `${MEALS.price}`, run: onMeals, disabled: !fridge || meals + MEALS.count > fridge || coins < MEALS.price },
     });
   if (step) {
     // 날이 모자라면 언제 넓힐 수 있는지와 남은 날, 날이 찼으면 꽃잎만 보면 된다

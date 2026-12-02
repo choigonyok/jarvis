@@ -253,8 +253,8 @@ for (const [label, viewport] of [
   check(`${label}: 안내 판이 단추 아래, 화면 안에`, gd && gd.y >= gb.y + gb.height && gd.x >= 0 && gd.x + gd.width <= viewport.width, gd);
   await page.keyboard.press("Escape");
   const chips = await page.locator(".chips > .chip").evaluateAll((els) => els.map((e) => (e.getAttribute("aria-label") || e.textContent || "").replace(/\s+/g, " ").trim()));
-  check(`${label}: 칩은 행복도·청결도·꽃잎 차례`, /행복도/.test(chips[0]) && /청결도/.test(chips[1]) && /꽃잎/.test(chips[2]), chips);
-  check(`${label}: 청결도는 % 없이 수`, !/%/.test(chips[1]) && /100/.test(chips[1]), chips[1]);
+  check(`${label}: 칩은 행복도·꽃잎 차례(청결도는 행복도의 깨끗함에 든다)`, /행복도/.test(chips[0]) && /꽃잎/.test(chips[1]) && !chips.some((c) => /청결도/.test(c)), chips);
+  check(`${label}: 행복도는 % 없이 수`, !/%/.test(chips[0]) && /\d+/.test(chips[0]), chips[0]);
   check(`${label}: 설정은 톱니바퀴`, (await page.locator(".home-gear svg.lucide-settings").count()) === 1);
   const centered = await page.evaluate(() => {
     const port = document.querySelector(".room-view");

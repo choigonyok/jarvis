@@ -9,7 +9,7 @@ import type { Emote, Guest, HomeView, LiveMessage, Me, Member, Plan } from "../.
 import { FEED_BELOW, WASH_BELOW } from "../../shared/goods";
 import { useLive } from "../lib/live";
 import { DEFAULT_LOOKS, DEFAULT_OUTFITS } from "../../shared/look";
-import { buildWorld, type Spot } from "./spots";
+import { approachCells, buildWorld, type Spot } from "./spots";
 import { CARE_EMOTES, EMOTE_MS, Stage, type ActorSpec } from "./stage";
 import type { CareCond } from "./char";
 import { route, lengthOf } from "./path";
@@ -94,10 +94,15 @@ export interface Life {
   people: Record<string, { label: string; tag?: string }>;
   /** 지금 방에 있는 이 창의 사람(우리 둥지면 나, 이웃 둥지면 손님인 나) */
   mine: string | null;
-  /** 바닥의 점으로 */
-  walk: (x: number, y: number) => boolean;
+  /** 바닥의 점이 든 칸 가운데로(then 이 있으면 닿은 뒤에 한다) */
+  walk: (x: number, y: number, then?: () => void) => boolean;
   /** 물건의 빈자리로 가서 그 일을(자리가 없으면 false) */
   use: (itemId: string) => Spot | null;
+  /**
+   * 물건 앞까지 걸어가서, 닿으면 then(켜고 끄기, 돌보기, 시트 열기). use 면 그 물건에 쓰는 빈자리가 있을 때 그 자리로 간다.
+   * 이미 앞에 있으면 바로 한다. 그 사이에 다른 곳을 누르면(계획이 바뀌면) then 은 하지 않는다. 갈 수 없으면 false.
+   */
+  go: (itemId: string, then?: () => void, use?: boolean) => boolean;
   /** 몸짓: to 가 있으면 그 사람에게 다가가서 */
   emote: (e: Emote, to?: string) => void;
   /** 놀러 온 이웃들(우리 둥지) 또는 함께 놀러 와 있는 사람들(이웃 둥지) */
@@ -203,19 +208,43 @@ export function useLife(home: HomeView | null, me: Me): Life | null {
     return true;
   }, [send]);
 
-  const walk = useCallback(
-    (x: number, y: number) => {
-      if (!stage || !mine) return false;
-      const cx = Math.min(stage.world.size - 0.25, Math.max(0.25, x));
-      const cy = Math.min(stage.world.size - 0.25, Math.max(0.25, y));
-      if (!stage.world.walkable(Math.floor(cx), Math.floor(cy))) return false;
-      return sendPlan(stage.command(mine, { x: cx, y: cy }));
+  // 걸어가는 중인 물건 일(닿으면 한다): 새로 시키면(바닥, 다른 물건) 앞의 것은 버린다
+  const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(pending.current), []);
+
+  /** 시킨 계획이 그대로이면 닿은 뒤에 then */
+  const after = useCallback(
+    (plan: Plan, then?: () => void) => {
+      if (!stage || !mine || !then) return;
+      const arrive = stage.arrivalOf(mine) ?? stage.now();
+      pending.current = setTimeout(() => {
+        if (stage.planAt(mine) === plan.at) then();
+      }, Math.max(0, arrive - stage.now()) + 150);
     },
-    [stage, mine, sendPlan],
+    [stage, mine],
+  );
+
+  const walk = useCallback(
+    (x: number, y: number, then?: () => void) => {
+      clearTimeout(pending.current);
+      if (!stage || !mine) return false;
+      // 바닥 칸(마름모)의 가운데로: 걷는 길도 칸을 따라서만 간다(src/life/path.ts)
+      const n = stage.world.size;
+      const gx = Math.min(n - 1, Math.max(0, Math.floor(x)));
+      const gy = Math.min(n - 1, Math.max(0, Math.floor(y)));
+      if (!stage.world.walkable(gx, gy)) return false;
+      const plan = stage.command(mine, { x: gx + 0.5, y: gy + 0.5 });
+      if (!plan) return false;
+      sendPlan(plan);
+      after(plan, then);
+      return true;
+    },
+    [stage, mine, sendPlan, after],
   );
 
   const use = useCallback(
     (itemId: string) => {
+      clearTimeout(pending.current);
       if (!stage || !mine) return null;
       const guest = !owner;
       const spots = stage.world.spots.filter((s) => s.item === itemId && (!guest || !["sleep", "dress", "water", "cook", "snack"].includes(s.act)));
@@ -227,6 +256,42 @@ export function useLife(home: HomeView | null, me: Me): Life | null {
       return sendPlan(stage.command(mine, spot)) ? spot : null;
     },
     [stage, mine, owner, sendPlan],
+  );
+
+  const go = useCallback(
+    (itemId: string, then?: () => void, useSpot = false) => {
+      clearTimeout(pending.current);
+      if (!stage || !mine) {
+        then?.();
+        return true;
+      }
+      let plan: Plan | null = null;
+      if (useSpot) {
+        const seat = stage.seatOf(mine);
+        if (seat && seat.item === itemId) {
+          then?.();
+          return true;
+        }
+        const spots = stage.world.spots.filter((s) => s.item === itemId && (owner || !["sleep", "dress", "water", "cook", "snack"].includes(s.act)));
+        const spot = spots.find((s) => stage.free(s, mine));
+        if (spot) plan = stage.command(mine, spot);
+      }
+      if (!plan) {
+        // 물건에 한 변이 닿은 빈 칸 가운데 앞쪽 칸을 먼저, 그 가운데 가장 가까운 곳
+        const start = stage.walkStart(mine);
+        const best = approachCells(stage.world, itemId)
+          .map((c) => ({ c, path: route(stage.world, start, c.at) }))
+          .filter((x): x is { c: (typeof x)["c"]; path: NonNullable<(typeof x)["path"]> } => x.path !== null)
+          .sort((a, b) => Number(b.c.front) - Number(a.c.front) || lengthOf(a.path) - lengthOf(b.path))[0];
+        if (!best) return false;
+        plan = stage.command(mine, { x: best.c.at.x, y: best.c.at.y, face: best.c.face });
+      }
+      if (!plan) return false;
+      sendPlan(plan);
+      after(plan, then);
+      return true;
+    },
+    [stage, mine, owner, sendPlan, after],
   );
 
   const emote = useCallback(
@@ -250,9 +315,9 @@ export function useLife(home: HomeView | null, me: Me): Life | null {
           const guess = walkMs(here, first) ?? 0;
           const there = stage.futureOf(to, now + guess + 450) ?? first;
           if (Math.hypot(there.x - here.x, there.y - here.y) > 0.8) {
-            // 상대 둘레의 여덟 방향 가운데 걸을 수 있고 나에게 가까운 곳
-            const around = Array.from({ length: 8 }, (_, k) => {
-              const ang = (k * Math.PI) / 4;
+            // 상대 둘레의 네 방향(바닥 칸의 축) 가운데 걸을 수 있고 나에게 가까운 곳
+            const around = Array.from({ length: 4 }, (_, k) => {
+              const ang = (k * Math.PI) / 2;
               return { x: there.x + Math.cos(ang) * 0.62, y: there.y + Math.sin(ang) * 0.62 };
             })
               .filter((p) => p.x > 0.2 && p.y > 0.2 && p.x < stage.world.size - 0.2 && p.y < stage.world.size - 0.2 && stage.world.walkable(Math.floor(p.x), Math.floor(p.y)))
@@ -297,7 +362,7 @@ export function useLife(home: HomeView | null, me: Me): Life | null {
   const leftAt = useCallback((id: string) => leftRef.current.get(id) ?? null, []);
 
   if (!stage) return null;
-  return { stage, people, mine, walk, use, emote, guests, online, leftAt };
+  return { stage, people, mine, walk, use, go, emote, guests, online, leftAt };
 }
 
 export { EMOTE_MS };

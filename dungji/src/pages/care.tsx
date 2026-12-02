@@ -1,10 +1,20 @@
 // 둘의 캐릭터 돌보기의 작은 화면 조각: 세 수치(배부름·깨끗함·기분)의 칸 눈금, 돌보는 가구, 어디서 돌보는지 알리는 말.
-// 돌봄은 단추가 아니라 방의 가구 위에 뜨는 아이콘으로 한다 - 식탁 위 밥그릇, 욕조 위 거품, 놀 거리(TV·악기) 위 공
-// (src/room/Room.tsx 의 돌봄 아이콘). 아이콘은 그 돌봄이 필요한 사람이 있을 때만 뜨고, 누르면 필요한 사람을 다 돌본다.
+// 돌봄은 단추가 아니라 방의 가구 위에 뜨는 아이콘으로 한다 - 식탁 위 밥그릇(차려진 내 끼니), 냉장고 위 도시락(냉장고의
+// 음식), 욕조 위 거품, 놀 거리(TV·악기) 위 공(src/room/Room.tsx 의 돌봄 아이콘). 아이콘은 그 돌봄이 필요한 사람이 있을 때만
+// 뜨고, 누르면 내 사람이 그 가구 앞까지 걸어가서 돌본다.
 
 import type { HomeView, ItemView, Member } from "../../shared/api";
-import { careNeeds, careWord, MEALS, type CareAct } from "../../shared/goods";
+import { careNeeds, careWord, type CareAct } from "../../shared/goods";
+import { foodOf, MEAL_BELOW, MEAL_NAMES, mealClock, nextMeal, type MealTimes } from "../../shared/meals";
 import { josa } from "../lib/josa";
+
+/** 돌봄 아이콘의 일: 세 돌봄에 냉장고에서 꺼내 먹기(fridge)를 더한다. feed 는 식탁에 차려진 내 접시를 먹는다. */
+export type CarePinAct = CareAct | "fridge";
+export interface CarePin {
+  item: string;
+  act: CarePinAct;
+  label: string;
+}
 
 /** 돌봄마다 그 일을 하는 가구(앞의 것부터 방에 있는 것 위에 아이콘이 뜬다)와 말에 쓰는 이름 */
 export const CARE_PLACES: Record<CareAct, { keys: string[]; place: string }> = {
@@ -14,6 +24,46 @@ export const CARE_PLACES: Record<CareAct, { keys: string[]; place: string }> = {
 };
 /** 아이콘의 이름: 그 위의 그림 */
 const CARE_MARK: Record<CareAct, string> = { feed: "밥그릇", wash: "거품", play: "공" };
+
+/** 방에 놓인 냉장고(없으면 null) */
+export const fridgePlace = (home: Pick<HomeView, "items">): ItemView | null => home.items.find((i) => i.place === "room" && foodOf(i.key) > 0) ?? null;
+
+/** 지금 식탁에 남은 접시(치울 때가 지났으면 없다) */
+export const platesOn = (home: Pick<HomeView, "plates">, now = Date.now()) => (home.plates && now < home.plates.until && home.plates.who.length ? home.plates : null);
+
+/** 냉장고에서 꺼내 먹일 사람: 배고픈데 식탁에 자기 접시가 없는 사람(급한 차례) */
+export const fridgeNeedy = (home: Pick<HomeView, "members" | "plates">, now = Date.now()) => {
+  const p = platesOn(home, now);
+  return careNeedy(home.members, "feed").filter((m) => !p?.who.includes(m.id));
+};
+
+/** 다음 끼니 한 줄: '점심 오후 12시 30분' */
+export function nextMealText(times: MealTimes | undefined, now = Date.now()) {
+  if (!times) return null;
+  const n = nextMeal(times, now);
+  return `${MEAL_NAMES[n.meal]} ${mealClock(times[n.meal])}`;
+}
+
+/**
+ * 방에 띄울 돌봄 아이콘들: 식탁 위 밥그릇(차려진 내 접시가 있고 배가 덜 찼을 때), 냉장고 위 도시락(냉장고에 음식이 있고 접시 없이
+ * 배고픈 사람이 있을 때), 욕조 위 거품, 놀 거리 위 공(그 돌봄이 필요한 사람이 있을 때).
+ */
+export function carePinsOf(home: HomeView, meId: string, now = Date.now()): CarePin[] {
+  const pins: CarePin[] = [];
+  const me = home.members.find((m) => m.id === meId);
+  const table = carePlace(home, "feed");
+  const plates = platesOn(home, now);
+  if (table && me && plates?.who.includes(meId) && me.full < MEAL_BELOW) pins.push({ item: table.id, act: "feed", label: `식탁 위 밥그릇: ${MEAL_NAMES[plates.meal]} 먹기` });
+  const fridge = fridgePlace(home);
+  const hungry = fridgeNeedy(home, now);
+  if (fridge && (home.meals ?? 0) > 0 && hungry.length) pins.push({ item: fridge.id, act: "fridge", label: careLabel("feed", hungry, meId, "냉장고 위 도시락") });
+  for (const what of ["wash", "play"] as const) {
+    const needy = careNeedy(home.members, what);
+    const place = needy.length ? carePlace(home, what) : null;
+    if (place) pins.push({ item: place.id, act: what, label: careLabel(what, needy, meId) });
+  }
+  return pins;
+}
 
 /** 이 돌봄을 하는 가구 중 방에 놓인 것(없으면 null) */
 export function carePlace(home: Pick<HomeView, "items">, act: CareAct): ItemView | null {
@@ -31,8 +81,8 @@ export function careNeedy(members: Member[], act: CareAct): Member[] {
   return members.filter((m) => careNeeds(m)[need]).sort((a, b) => a[stat] - b[stat]);
 }
 
-/** 아이콘의 화면 읽기 이름: 나만이면 '밥 먹기', 상대만이면 '바다에게 밥 차려 주기', 둘이면 '둘이 밥 먹기' */
-export function careLabel(act: CareAct, needy: Member[], meId: string) {
+/** 아이콘의 화면 읽기 이름: 나만이면 '밥 먹기', 상대만이면 '바다에게 밥 차려 주기', 둘이면 '둘이 밥 먹기'. where 는 '식탁 위 밥그릇' 자리 */
+export function careLabel(act: CareAct, needy: Member[], meId: string, where?: string) {
   const mine = needy.some((m) => m.id === meId);
   const other = needy.find((m) => m.id !== meId);
   const verb: Record<CareAct, [string, (n: string) => string, string]> = {
@@ -42,16 +92,31 @@ export function careLabel(act: CareAct, needy: Member[], meId: string) {
   };
   const [self, them, both] = verb[act];
   const what = mine && other ? both : mine ? self : other ? them(other.name) : self;
-  return `${CARE_PLACES[act].place} 위 ${CARE_MARK[act]}: ${what}`;
+  return `${where ?? `${CARE_PLACES[act].place} 위 ${CARE_MARK[act]}`}: ${what}`;
 }
 
-/** 사람 판의 안내: 지금 필요한 돌봄마다 어디를 누르면 되는지(그 가구가 없으면 있어야 한다고) */
-export function CareHint({ who, home }: { who: Pick<Member, "full" | "clean" | "mood">; home: Pick<HomeView, "items"> }) {
+/**
+ * 사람 판의 안내: 지금 필요한 돌봄마다 어디를 누르면 되는지(그 가구가 없으면 있어야 한다고). 밥은 식탁에 그 사람 접시가 있으면
+ * 식탁, 없으면 냉장고(비었으면 다음 끼니를 기다리거나 도시락을 산다).
+ */
+export function CareHint({ who, home, meId }: { who: Pick<Member, "id" | "full" | "clean" | "mood">; home: Pick<HomeView, "items" | "plates" | "meals" | "mealTimes">; meId: string }) {
   const n = careNeeds(who);
   const lines: string[] = [];
   for (const act of ["feed", "wash", "play"] as const) {
     if (!n[act === "feed" ? "hungry" : act === "wash" ? "dirty" : "bored"]) continue;
     const { place } = CARE_PLACES[act];
+    if (act === "feed") {
+      const plate = platesOn(home)?.who.includes(who.id);
+      // 접시는 그 사람이 먹는다: 내 접시면 밥그릇을 누르고, 상대 접시면 차려져 있다고만
+      if (plate && carePlace(home, "feed")) lines.push(who.id === meId ? "식탁 위 밥그릇을 눌러요" : "식탁에 밥이 차려져 있어요");
+      else if (!fridgePlace(home)) lines.push("냉장고가 있어야 해요(상점 주방 칸)");
+      else if ((home.meals ?? 0) > 0) lines.push("냉장고 위 도시락을 눌러요");
+      else {
+        const next = nextMealText(home.mealTimes);
+        lines.push(next ? `냉장고가 비었어요. 다음 끼니는 ${next}` : "냉장고가 비었어요");
+      }
+      continue;
+    }
     lines.push(carePlace(home, act) ? `${place} 위 ${CARE_MARK[act]}을 눌러요` : `${josa(place, "이", "가")} 있어야 해요(상점 가구 칸)`);
   }
   if (!lines.length) return null;
@@ -64,9 +129,10 @@ export function CareHint({ who, home }: { who: Pick<Member, "full" | "clean" | "
   );
 }
 
+/** 돌봄 눈금: 깨끗함은 행복도에서는 몸과 방 청결도의 평균이라, 여기의 씻기 눈금은 '몸'이라 부른다 */
 const STATS = [
   { key: "full", label: "배부름" },
-  { key: "clean", label: "깨끗함" },
+  { key: "clean", label: "몸" },
   { key: "mood", label: "기분" },
 ] as const;
 
@@ -97,5 +163,5 @@ export function CareMeters({ who }: { who: Pick<Member, "name" | "full" | "clean
   );
 }
 
-/** 남은 도시락 한 줄: '도시락 3개 남았어요' 또는 '도시락이 없어요' */
-export const mealLine = (home: HomeView) => ((home.meals ?? 0) > 0 ? `${MEALS.name} ${home.meals}개 남았어요` : `${MEALS.name}이 없어요`);
+/** 냉장고 한 줄: 들어 있는 음식(남은 밥과 도시락)과 칸 */
+export const mealLine = (home: HomeView) => ((home.meals ?? 0) > 0 ? `냉장고에 음식 ${home.meals}개${home.fridge ? `(${home.fridge}칸)` : ""}` : "냉장고가 비어 있어요");

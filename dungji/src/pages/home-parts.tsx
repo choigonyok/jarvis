@@ -249,7 +249,10 @@ export function GuideButton({ onDecorate }: { onDecorate: () => void }) {
   );
 }
 
-/** 방 위 왼쪽의 칩 줄: 내 캐릭터의 행복도, 청결도, 꽃잎(내역), 별(상점의 별), 오늘의 기념일, 날씨 장수 */
+/**
+ * 방 위 왼쪽의 칩 줄: 내 캐릭터의 행복도(방 청결도는 그 안의 깨끗함에 든다), 꽃잎(내역 - 행복도로 받은 꽃잎이 있으면 새 표시),
+ * 별(상점의 별), 오늘의 기념일, 날씨 장수
+ */
 export function StatChips({
   home,
   owner,
@@ -268,24 +271,23 @@ export function StatChips({
   onStars: () => void;
   onPeddler?: () => void;
 }) {
-  const clean = home.cleanliness;
-  const word = clean >= 85 ? "반짝반짝" : clean >= 60 ? "괜찮아요" : clean >= 35 ? "먼지가 보여요" : "치울 때가 됐어요";
+  const fresh = home.petalNew ?? 0;
   return (
     <div className="chips">
-      {owner && mine && <HappyChip who={mine} />}
-      <span className="chip" title={home.dirt.length ? `${word}, 먼지 ${home.dirt.length}개` : word}>
-        <Icon name="sparkle" className={`size-4${clean < 60 ? " text-clean" : ""}`} />
-        <span className="tnum">
-          <span className="sr-only">청결도 </span>
-          <span className="hidden lg:inline" aria-hidden>
-            청결도{" "}
-          </span>
-          {clean}
-        </span>
-      </span>
+      {owner && mine && <HappyChip who={mine} roomClean={home.cleanliness} />}
       {owner && home.coins !== undefined && (
-        <button type="button" className="chip is-feather focus-ring" onClick={onLedger} aria-label={`꽃잎 ${home.coins}개, 내역 보기`}>
+        <button
+          type="button"
+          className="chip is-feather focus-ring"
+          onClick={onLedger}
+          aria-label={`꽃잎 ${home.coins}개${fresh ? `, 행복도로 새로 받은 꽃잎 ${fresh}개` : ""}, 내역 보기`}
+        >
           <Petals n={home.coins} />
+          {fresh > 0 && (
+            <span className="chip-new tnum" aria-hidden>
+              +{fresh}
+            </span>
+          )}
         </button>
       )}
       {owner && home.stars !== undefined && starsOn && (

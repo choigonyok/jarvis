@@ -11,7 +11,9 @@ import {
 import { allowance, completeSets, SETS } from "../shared/beauty";
 import { anniversaryGift, anniversaryOn, nextRoom, togetherDays } from "../shared/growth";
 import { lookProblem, pairOther, readLook, wearDef, type Look } from "../shared/look";
-import { occasionOn, onSale, PASS_XP, peddlerStock, seasonKey, winterOf } from "../shared/goods";
+import { HAPPY_PETAL_HOUR, happyOf, occasionOn, onSale, PASS_XP, peddlerStock, seasonKey, winterOf } from "../shared/goods";
+import { lastEssential, lastEssentialText, MEAL_TABLES } from "../shared/essentials";
+import { DEFAULT_MEALS, foodOf, mealTimesError, type MealTimes } from "../shared/meals";
 import { placeDef, skyOf, WEATHER_EVERY, type Weather } from "../shared/places";
 import {
   MOODS,
@@ -35,6 +37,7 @@ import {
   type Visitor,
 } from "../shared/api";
 import {
+  cleanliness,
   dayKey,
   dirtSlot,
   HOUR,
@@ -85,6 +88,7 @@ import {
   type ItemRow,
 } from "./home";
 import { boxesOf, canDress, closetFits, closetOf, hangsOf, holdsOf, insideOf, isDressing, isGarment, roomiest, type Closet } from "../shared/storage";
+import { happyDays, happyPetalsDue, logHappy } from "./happy";
 import { mountMore, starStmts, tellWishes, settleContests } from "./more";
 import { mountPay } from "./pay";
 import { payMode } from "./paymode";
@@ -293,13 +297,17 @@ function notify(c: C, coupleId: string, what: "home" | "diary" | "guestbook", ac
   );
 }
 
-async function members(db: D1Database, coupleId: string, online: string[]): Promise<Member[]> {
+/** 둥지의 두 사람: 돌봄 값과 행복도(배부름과 깨끗함 - 몸과 방 청결도 roomClean - 의 평균)를 지금 시각으로 */
+async function members(db: D1Database, coupleId: string, online: string[], roomClean: number): Promise<Member[]> {
   const rows = await db
-    .prepare("SELECT id, name, look, seen_at, full, clean, mood, care_t, created_at, happy FROM users WHERE couple_id = ? ORDER BY created_at")
+    .prepare("SELECT id, name, look, seen_at, full, clean, mood, care_t, created_at FROM users WHERE couple_id = ? ORDER BY created_at")
     .bind(coupleId)
-    .all<{ id: string; name: string; look: string | null; seen_at: number; happy: number } & CareRow>();
+    .all<{ id: string; name: string; look: string | null; seen_at: number } & CareRow>();
   const t = now();
-  return rows.results.map((r, i) => ({ id: r.id, name: r.name, online: online.includes(r.id), look: readLook(r.look, i, r.id), seenAt: r.seen_at, ...careNow(r, t), happy: r.happy }));
+  return rows.results.map((r, i) => {
+    const care = careNow(r, t);
+    return { id: r.id, name: r.name, online: online.includes(r.id), look: readLook(r.look, i, r.id), seenAt: r.seen_at, ...care, happy: happyOf(care.full, care.clean, roomClean) };
+  });
 }
 
 /** 그 사람이 둥지에 들어온 차례(처음 모습을 고르는 데 쓴다) */
@@ -330,12 +338,14 @@ async function firstsOf(db: D1Database, couple: CoupleRow, t: number): Promise<H
 
 /** 주인에게만 보내는 것: 보는 사람의 별, 둥지가 가진 것, 이달의 패스, 오늘의 날씨 장수, 둘의 생일, 첫 주 안내 */
 async function ownerView(db: D1Database, couple: CoupleRow, user: UserRow, t: number) {
-  const [[st, un, ps, bd], firsts] = await Promise.all([
+  const [[st, un, ps, bd, pn], firsts] = await Promise.all([
     db.batch([
       db.prepare("SELECT stars FROM users WHERE id = ?").bind(user.id),
       db.prepare("SELECT key FROM unlocks WHERE couple_id = ?").bind(couple.id),
       db.prepare("SELECT xp, premium_by, claimed FROM passes WHERE couple_id = ? AND season = ?").bind(couple.id, seasonKey(t)),
       db.prepare("SELECT id, birthday FROM users WHERE couple_id = ?").bind(couple.id),
+      // 꽃잎 칩의 새 표시: 내가 꽃잎 내역을 본 뒤로 행복도로 받은 꽃잎
+      db.prepare("SELECT COALESCE(SUM(petals), 0) AS n FROM happy_petals WHERE couple_id = ? AND at > (SELECT ledger_seen FROM users WHERE id = ?)").bind(couple.id, user.id),
     ]),
     firstsOf(db, couple, t),
   ]);
@@ -353,6 +363,7 @@ async function ownerView(db: D1Database, couple: CoupleRow, user: UserRow, t: nu
     pass,
     peddler: await peddlerOf(db, couple, t),
     birthdays: Object.fromEntries((bd.results as { id: string; birthday: string | null }[]).map((r) => [r.id, r.birthday])),
+    petalNew: (pn.results[0] as { n: number } | undefined)?.n ?? 0,
     ...(firsts ? { firsts } : {}),
   };
 }
@@ -433,7 +444,7 @@ async function respondHome(c: C, coupleId: string, rewards: Reward[] = [], added
   const ownerExtras = owner ? { ...(await ownerView(db, couple, user, t)), payments: payMode(c.env, couple.id) !== null } : {};
   const view = homeView(couple, state, t, {
     owner,
-    members: await members(db, couple.id, online),
+    members: await members(db, couple.id, online, cleanliness(state.dirt.length)),
     visits: { today: visitsToday?.n ?? 0, recent: recent.results },
     helpLeft: owner ? undefined : Math.max(0, LIMIT.helpClean - (mine?.helped ?? 0)),
     traces: (traces.results as unknown as Trace[]).map((r) => ({ ...r, id: `${r.id}-${day}` })),
@@ -483,14 +494,25 @@ function mustChange(result: D1Result | undefined) {
 
 // ── 로그인 ──────────────────────────────────────────────────────
 
-/** 새 둥지 한 채(처음 꽃잎, 먼지 시계, 초대 코드). 그 다음에 사람과 처음 물건을 넣는다. */
-function newHome(db: D1Database, coupleId: string, name: string, t: number) {
+/**
+ * 새 둥지 한 채(처음 꽃잎, 먼지 시계, 초대 코드, 끼니 시각 - 정하지 않았으면 기본 시각). 그 다음에 사람과 처음 물건을 넣는다.
+ * 처음 물건(STARTER)에 처음 가구가 다 들어 있어 kit 은 마지막 판(KIT_LEVEL)이다.
+ */
+function newHome(db: D1Database, coupleId: string, name: string, t: number, meals: MealTimes = DEFAULT_MEALS) {
   return db
     .prepare(
-      `INSERT INTO couples (id, slug, name, coins, dirt_slot, invite_code, active_at, created_at, kit)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+      `INSERT INTO couples (id, slug, name, coins, dirt_slot, invite_code, active_at, created_at, kit, meal_times, meal_t)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .bind(coupleId, newId(8), name, START_COINS, dirtSlot(t), inviteCode(), t, t);
+    .bind(coupleId, newId(8), name, START_COINS, dirtSlot(t), inviteCode(), t, t, KIT_LEVEL, JSON.stringify(meals), t);
+}
+
+/** 가입할 때 고른 끼니 시각(보내지 않았으면 기본 시각, 규칙에 맞지 않으면 다시 고르게 한다) */
+function mealTimesOf(raw: unknown): MealTimes {
+  if (raw === undefined || raw === null) return DEFAULT_MEALS;
+  const bad = mealTimesError(raw);
+  if (bad) fail(400, "bad_meals", bad);
+  return raw as MealTimes;
 }
 
 /** 처음 둥지에 놓여 있는 물건들(그리고 연대기의 첫 줄, 도감의 첫 물건들) */
@@ -522,7 +544,7 @@ function starterRows(db: D1Database, coupleId: string, t: number) {
 async function memberStmts(
   db: D1Database,
   who: { userId: string; login: string; passHash: string; salt: string },
-  b: Partial<{ name: string; mode: "create" | "join"; homeName: string; invite: string }>,
+  b: Partial<{ name: string; mode: "create" | "join"; homeName: string; invite: string; meals: MealTimes }>,
   t: number,
 ) {
   const name = text(b.name, "이름", 1, 10);
@@ -547,8 +569,9 @@ async function memberStmts(
     };
   }
   const homeName = text(b.homeName, "블라썸 이름", 1, 16);
+  const meals = mealTimesOf(b.meals);
   coupleId = newId();
-  return { coupleId, joined: false, stmts: [newHome(db, coupleId, homeName, t), insertUser(), ...starterItems(db, coupleId, t)] };
+  return { coupleId, joined: false, stmts: [newHome(db, coupleId, homeName, t, meals), insertUser(), ...starterItems(db, coupleId, t)] };
 }
 
 /** 한 주소에서 하루 스무 번까지만 가입을 시도한다(초대 코드 맞히기, 계정 찍어내기 막기). */
@@ -568,7 +591,7 @@ function passwordAuth(c: C) {
 
 app.post("/auth/signup", async (c) => {
   passwordAuth(c);
-  const b = await body<{ login: string; name: string; pw: string; mode: "create" | "join"; homeName: string; invite: string }>(c);
+  const b = await body<{ login: string; name: string; pw: string; mode: "create" | "join"; homeName: string; invite: string; meals: MealTimes }>(c);
   const db = c.env.DB;
   await guardSignup(c);
   const login = String(b.login ?? "").trim().toLowerCase();
@@ -816,47 +839,92 @@ async function isNeighbor(db: D1Database, hostId: string, guestId: string) {
 }
 
 /** 그날 처음 들어온 주인에게: 하루 용돈(예쁨), 기념일 선물, 새로 다 모은 세트 */
-/** 처음 가구: 넣어 두기는 수납 가구로, 옷 갈아입기는 옷걸이로 한다(shared/storage.ts) */
-const KIT = ["dresser", "coat_rack"] as const;
+/**
+ * 처음 가구의 판. 1: 서랍장·옷걸이 스탠드(넣어 두기는 수납 가구로, 옷 갈아입기는 옷걸이로, shared/storage.ts).
+ * 2: 식탁·작은 냉장고(끼니마다 식탁에 밥을 차리고 남은 밥은 냉장고에, shared/meals.ts). 새 둥지는 처음 물건(STARTER)으로 다 받는다.
+ */
+const KIT_LEVEL = 2;
+const KITS: { level: number; keys: string[]; line: string; tell: string }[] = [
+  {
+    level: 1,
+    keys: ["dresser", "coat_rack"],
+    line: "서랍장과 옷걸이 스탠드가 들어왔어요",
+    tell: "서랍장과 옷걸이 스탠드를 들였어요. 서랍장에 물건을 넣어 두고, 옷걸이에서 옷을 갈아입어요",
+  },
+  {
+    level: 2,
+    keys: ["table_dining", "fridge_mini"],
+    line: "식탁과 작은 냉장고가 들어왔어요",
+    tell: "식탁과 작은 냉장고를 들였어요. 끼니마다 식탁에 밥이 차려지고, 남은 밥은 냉장고에 들어가요",
+  },
+];
 
 /**
- * 처음 가구를 아직 받지 않은 블라썸(수납 가구 전에 만든 블라썸)에 서랍장과 옷걸이 스탠드를 방의 빈자리에 놓아 준다.
- * 어느 수납 가구에도 들지 않은 넣어 둔 물건은 그 서랍장에 담는다(칸보다 많아도 그대로 두고, 칸이 날 때까지 더 넣지만 못한다).
- * 방에 빈자리가 없으면 그 가구도 넣어 둔 물건이 된다. 한 블라썸에 한 번(couples.kit).
+ * 처음 가구를 아직 받지 않은 블라썸(그 가구가 생기기 전에 만든 블라썸)에 모자란 판의 가구를 방의 빈자리에 놓아 준다.
+ * 1판: 어느 수납 가구에도 들지 않은 넣어 둔 물건은 그 서랍장에 담는다(칸보다 많아도 그대로 두고, 칸이 날 때까지 더 넣지만 못한다).
+ * 2판: 방에 같은 종류(식탁, 냉장고)가 이미 있으면 들이지 않고, 넣어 둔 것이 있으면 그것을 방에 꺼내 놓는다.
+ * 방에 빈자리가 없으면 그 가구는 넣어 둔 물건이 된다. 한 블라썸에 판마다 한 번(couples.kit).
  */
 async function ensureKit(c: C, couple: CoupleRow, t: number): Promise<Reward[]> {
-  if (couple.kit) return [];
+  if (couple.kit >= KIT_LEVEL) return [];
   const db = c.env.DB;
-  const mine = await db.prepare("UPDATE couples SET kit = 1 WHERE id = ? AND kit = 0").bind(couple.id).run();
+  const from = couple.kit;
+  const mine = await db.prepare("UPDATE couples SET kit = ? WHERE id = ? AND kit = ?").bind(KIT_LEVEL, couple.id, from).run();
   if (!mine.meta.changes) return [];
   try {
     const state = await tick(db, couple, t);
     const room = placed(state.items);
     const stmts: D1PreparedStatement[] = [];
-    let dresser: string | null = null;
-    for (const key of KIT) {
-      const def = itemDef(key)!;
-      const spot = findSpot(room, couple.size, def);
-      const id = newId();
-      if (spot) room.push({ id, key, ...spot });
-      if (key === "dresser" && spot) dresser = id;
-      stmts.push(
-        db
-          .prepare(
-            `INSERT INTO items (id, couple_id, key, place, x, y, flip, wall, stored_at, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          )
-          .bind(id, couple.id, key, spot ? "room" : "storage", spot?.x ?? 0, spot?.y ?? 0, spot?.turn ?? 0, spot?.wall ?? null, spot ? null : t, t),
-        db.prepare("INSERT OR IGNORE INTO collected (couple_id, key, at) VALUES (?, ?, ?)").bind(couple.id, key, t),
-      );
+    const told: Reward[] = [];
+    for (const kit of KITS) {
+      if (kit.level <= from) continue;
+      let dresser: string | null = null;
+      let added = false;
+      for (const key of kit.keys) {
+        const def = itemDef(key)!;
+        // 2판은 같은 종류(식탁끼리, 냉장고끼리)가 방에 있으면 들이지 않는다
+        const kind = (k: string) => (MEAL_TABLES.includes(key) ? MEAL_TABLES.includes(k) : foodOf(key) > 0 ? foodOf(k) > 0 : k === key);
+        if (kit.level === 2 && room.some((p) => kind(p.key))) continue;
+        // 2판: 넣어 둔 같은 종류가 있으면 새로 들이지 않고 그것을 방에 꺼내 놓는다(자리가 없으면 그대로 둔다)
+        const stored = kit.level === 2 ? state.items.find((i) => i.place === "storage" && kind(i.key)) : undefined;
+        if (stored) {
+          const at = findSpot(room, couple.size, itemDef(stored.key)!);
+          if (!at) continue;
+          room.push({ id: stored.id, key: stored.key, ...at });
+          stmts.push(db.prepare("UPDATE items SET place = 'room', x = ?, y = ?, flip = ?, wall = ?, stored_at = NULL, inside = NULL WHERE id = ?").bind(at.x, at.y, at.turn, at.wall, stored.id));
+          added = true;
+          continue;
+        }
+        const spot = findSpot(room, couple.size, def);
+        const id = newId();
+        if (spot) room.push({ id, key, ...spot });
+        if (key === "dresser" && spot) dresser = id;
+        // 방에 자리가 없으면 넣어 둔 물건으로(빈 칸이 가장 많은 수납 가구에)
+        const box = spot ? null : roomiest(state.items);
+        stmts.push(
+          db
+            .prepare(
+              `INSERT INTO items (id, couple_id, key, place, x, y, flip, wall, stored_at, inside, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            )
+            .bind(id, couple.id, key, spot ? "room" : "storage", spot?.x ?? 0, spot?.y ?? 0, spot?.turn ?? 0, spot?.wall ?? null, spot ? null : t, box?.id ?? null, t),
+          db.prepare("INSERT OR IGNORE INTO collected (couple_id, key, at) VALUES (?, ?, ?)").bind(couple.id, key, t),
+        );
+        added = true;
+      }
+      if (dresser) stmts.push(db.prepare("UPDATE items SET inside = ? WHERE couple_id = ? AND place = 'storage' AND inside IS NULL").bind(dresser, couple.id));
+      if (added) {
+        stmts.push(chronicleStmt(db, couple.id, "home", kit.line, null, t));
+        told.push({ delta: 0, reason: kit.tell });
+      }
     }
-    if (dresser) stmts.push(db.prepare("UPDATE items SET inside = ? WHERE couple_id = ? AND place = 'storage' AND inside IS NULL").bind(dresser, couple.id));
-    stmts.push(chronicleStmt(db, couple.id, "home", "서랍장과 옷걸이 스탠드가 들어왔어요", null, t));
-    await write(db, stmts);
-    notify(c, couple.id, "home", [{ k: "decorate" }]);
-    return [{ delta: 0, reason: "서랍장과 옷걸이 스탠드를 들였어요. 서랍장에 물건을 넣어 두고, 옷걸이에서 옷을 갈아입어요" }];
+    if (stmts.length) {
+      await write(db, stmts);
+      notify(c, couple.id, "home", [{ k: "decorate" }]);
+    }
+    return told;
   } catch (err) {
-    await db.prepare("UPDATE couples SET kit = 0 WHERE id = ?").bind(couple.id).run();
+    await db.prepare("UPDATE couples SET kit = ? WHERE id = ?").bind(from, couple.id).run();
     throw err;
   }
 }
@@ -995,15 +1063,43 @@ app.post("/home/invite", async (c) => {
   return respondHome(c, couple.id);
 });
 
-app.get("/ledger", async (c) => {
+/** 날짜별 평균 행복도(그래프): 둥지의 두 사람만. to(한국 날짜, 없으면 오늘)까지 days 일(7~63) */
+app.get("/members/:id/happy", async (c) => {
   const { couple } = await myHome(c);
-  const rows = await c.env.DB.prepare(
-    `SELECT l.delta, l.reason, u.name AS by, l.at FROM ledger l LEFT JOIN users u ON u.id = l.by_id
-     WHERE l.couple_id = ? ORDER BY l.at DESC, l.id DESC LIMIT 40`,
-  )
-    .bind(couple.id)
-    .all<LedgerRow>();
-  return c.json({ rows: rows.results });
+  const who = await c.env.DB.prepare("SELECT id FROM users WHERE id = ? AND couple_id = ?").bind(c.req.param("id"), couple.id).first<{ id: string }>();
+  if (!who) fail(404, "no_member", "그 사람은 이 블라썸에 없어요.");
+  const today = dayKey(now());
+  const asked = c.req.query("to") ?? today;
+  const to = isDay(asked) && asked <= today ? asked : today;
+  const days = Math.max(7, Math.min(63, Number(c.req.query("days")) || 28));
+  return c.json({ days: await happyDays(c.env.DB, who.id, to, days) });
+});
+
+/** 끼니 시각 바꾸기(shared/meals.ts 의 규칙). 이미 차린 접시는 그대로 두고 다음 끼니부터 새 시각으로 차린다. */
+app.put("/home/meals", async (c) => {
+  const { couple } = await myHome(c);
+  const b = await body<{ times: MealTimes }>(c);
+  const bad = mealTimesError(b.times);
+  if (bad) fail(400, "bad_meals", bad);
+  await c.env.DB.prepare("UPDATE couples SET meal_times = ? WHERE id = ?").bind(JSON.stringify(b.times), couple.id).run();
+  notify(c, couple.id, "home");
+  return respondHome(c, couple.id, [{ delta: 0, reason: "끼니 시각을 바꿨어요" }]);
+});
+
+app.get("/ledger", async (c) => {
+  const { user, couple } = await myHome(c);
+  const db = c.env.DB;
+  const [rows] = await db.batch([
+    db
+      .prepare(
+        `SELECT l.delta, l.reason, u.name AS by, l.at FROM ledger l LEFT JOIN users u ON u.id = l.by_id
+         WHERE l.couple_id = ? ORDER BY l.at DESC, l.id DESC LIMIT 40`,
+      )
+      .bind(couple.id),
+    // 내역을 봤다: 꽃잎 칩의 새 표시(행복도 꽃잎)를 지운다
+    db.prepare("UPDATE users SET ledger_seen = ? WHERE id = ?").bind(now(), user.id),
+  ]);
+  return c.json({ rows: rows.results as unknown as LedgerRow[] });
 });
 
 // ── 방 꾸미기·넣어 두기 ──────────────────────────────────────────
@@ -1048,6 +1144,9 @@ app.post("/items/:id/move", async (c) => {
 app.post("/items/:id/store", async (c) => {
   const { couple, state, item } = await myItem(c, c.req.param("id"));
   const b = await body<{ into: string }>(c);
+  // 필수 가구(식탁·냉장고·침대·수납 가구·옷 가구)는 그 종류의 마지막 하나를 방에서 뺄 수 없다(shared/essentials.ts)
+  const last = lastEssential(state.items, item.id);
+  if (last) fail(409, "essential", lastEssentialText(last));
   const boxes = boxesOf(state.items);
   if (!boxes.length) fail(409, "no_box", "방에 수납 가구가 없어요. 서랍장 같은 수납 가구를 들이면 넣어 둘 수 있어요.");
   const box = b.into ? boxes.find((x) => x.id === String(b.into)) : roomiest(state.items, item.id);
@@ -2368,15 +2467,29 @@ export default {
     if (url.pathname === "/api" || url.pathname.startsWith("/api/")) return app.fetch(request, env, ctx);
     return env.ASSETS.fetch(request);
   },
-  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
+  /**
+   * 매시간 정각(wrangler.jsonc 의 crons): 행복도를 적고, 한국 시각 오전 10시에는 행복도 꽃잎을 준다(worker/happy.ts).
+   * 하루 한 번 하는 일(기념일·찜 알림, 집들이 정산, 오래된 기록 정리)은 한국 시각 오전 9시(UTC 0시)에.
+   * 로컬 시험은 /cdn-cgi/local/scheduled 의 cron 으로 고른다: "0 0 * * *" 는 하루 한 번 하는 일, "0 1 * * *" 는 꽃잎.
+   */
+  async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
     const t = Date.now();
-    // 차례로: 하나가 실패해도 다음 일은 한다
-    const jobs: [string, () => Promise<unknown>][] = [
-      ["기념일 알림", () => tellAnniversaries(env, t)],
-      ["찜 알림", () => tellWishes(env, t)],
-      ["집들이 정산", () => settleContests(env, t, H)],
-      ["오래된 기록 정리", () => sweep(env.DB, t)],
-    ];
+    const at = event.scheduledTime || t;
+    const hour = new Date(at + 9 * HOUR).getUTCHours();
+    // 매시간 작업이면 시각으로 고르고, 시험이 부른 다른 cron 이면 그 cron 의 일만
+    const hourly = event.cron === "0 * * * *";
+    const daily = hourly ? hour === 9 : event.cron === "0 0 * * *";
+    const petals = hourly ? hour === HAPPY_PETAL_HOUR : event.cron === "0 1 * * *";
+    // 차례로: 하나가 실패해도 다음 일은 한다(꽃잎은 그 시각의 행복도를 적은 뒤에)
+    const jobs: [string, () => Promise<unknown>][] = [["행복도 기록", () => logHappy(env.DB, at)]];
+    if (petals) jobs.push(["행복도 꽃잎", () => happyPetalsDue(env, at)]);
+    if (daily)
+      jobs.push(
+        ["기념일 알림", () => tellAnniversaries(env, t)],
+        ["찜 알림", () => tellWishes(env, t)],
+        ["집들이 정산", () => settleContests(env, t, H)],
+        ["오래된 기록 정리", () => sweep(env.DB, t)],
+      );
     ctx.waitUntil(
       (async () => {
         for (const [name, job] of jobs)

@@ -123,9 +123,10 @@ export const petWearDef = (key: string) => PET_WEARS.find((w) => w.key === key);
 
 // ── 캐릭터 돌보기 ───────────────────────────────────────────────
 //
-// 둘의 캐릭터마다 배부름·깨끗함·기분(0~100)이 시간이 지나며 줄고, 밥 먹이기·씻기기·놀아 주기로 채운다. 내 캐릭터도
-// 상대 캐릭터도 돌본다. 밥은 둥지가 꽃잎으로 산 도시락을 하나씩 쓴다. 다 떨어져도 아프거나 떠나지 않는다: 말풍선과
-// 날파리로 보일 뿐이고 한 번 돌보면 풀린다. 값은 마지막으로 잰 값과 그때(t)만 두고, 읽을 때 지금까지 흐른 만큼 계산한다.
+// 둘의 캐릭터마다 배부름·깨끗함·기분(0~100)이 시간이 지나며 줄고, 밥 먹기·씻기기·놀아 주기로 채운다. 내 캐릭터도
+// 상대 캐릭터도 돌본다. 밥은 끼니마다 식탁에 차려지는 자기 접시를 먹거나, 냉장고의 음식(남은 밥, 도시락)을 하나씩 꺼내
+// 먹는다. 다 떨어져도 아프거나 떠나지 않는다: 말풍선과 날파리로 보일 뿐이고 한 번 돌보면 풀린다. 값은 마지막으로 잰 값과
+// 그때(t)만 두고, 읽을 때 지금까지 흐른 만큼 계산한다.
 
 export interface Care {
   full: number;
@@ -185,6 +186,34 @@ export function careWord(kind: "full" | "clean" | "mood", v: number) {
   return v >= 70 ? "신나요" : v >= BORED_BELOW ? "괜찮아요" : v >= 30 ? "심심해요" : "시무룩해요";
 }
 
+// ── 행복도 ───────────────────────────────────────────────────────
+//
+// 캐릭터의 행복도(0~100)는 배부름과 깨끗함의 평균이다. 깨끗함은 몸(욕조에서 씻기면 다시 찬다)과 방의 청결도(먼지)의 평균이라,
+// 방을 치워도 씻겨도 오른다. 서버가 매시간 적어 두고(worker 의 happy_log), 오전 10시에 둘의 지난 24시간 평균으로 꽃잎을 준다.
+
+/** 깨끗함: 몸 깨끗함과 방 청결도의 평균 */
+export const cleanOf = (body: number, room: number) => (body + room) / 2;
+
+/** 행복도: 배부름과 깨끗함의 평균(반올림) */
+export const happyOf = (full: number, body: number, room: number) => Math.round((full + cleanOf(body, room)) / 2);
+
+/** 깨끗함을 말로: 둘 중 모자란 쪽을 말한다(몸이면 씻을 때, 방이면 치울 때) */
+export function cleanWord(body: number, room: number) {
+  const v = cleanOf(body, room);
+  if (v >= WASH_BELOW && body >= WASH_BELOW && room >= WASH_BELOW) return "깨끗해요";
+  if (body <= room) return body < 25 ? "씻고 싶어요" : "꼬질꼬질해요";
+  return room < 35 ? "방을 치울 때예요" : "방에 먼지가 보여요";
+}
+
+/** 꽃잎을 주는 시각(한국 시각 오전 10시) */
+export const HAPPY_PETAL_HOUR = 10;
+
+/** 오전 10시의 꽃잎: 둘의 지난 24시간 평균 행복도의 십의 자리(0~10개, 소수점은 버린다) */
+export function happyPetals(avg: number) {
+  const v = Math.round(avg * 100) / 100;
+  return Math.max(0, Math.min(10, Math.floor(v / 10)));
+}
+
 /** 캐릭터의 지금 모습 한 줄: 가장 급한 것 하나(없으면 기분이 좋다고) */
 export function careLine(c: Pick<Care, "full" | "clean" | "mood">) {
   const n = careNeeds(c);
@@ -196,8 +225,8 @@ export function careLine(c: Pick<Care, "full" | "clean" | "mood">) {
   return c.mood >= 70 ? "기분 좋아요" : "잘 지내요";
 }
 
-/** 도시락: 둥지가 꽃잎으로 몇 개씩 사서 밥 먹일 때 하나씩 쓴다. 너무 쌓이지 않게 개수에 한도가 있다. */
-export const MEALS = { name: "도시락", count: 5, price: 30, max: 50 } as const;
+/** 도시락: 꽃잎으로 하나씩 사서 냉장고에 넣어 두고, 배고플 때 꺼내 먹는다(냉장고 칸만큼만 둔다, shared/meals.ts). */
+export const MEALS = { name: "도시락", count: 1, price: 6 } as const;
 
 // ── 시즌 ────────────────────────────────────────────────────────
 

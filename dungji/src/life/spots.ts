@@ -376,6 +376,46 @@ export function buildWorld(size: number, items: Placed[]): World {
   return { size, items, spots, owner, walkable };
 }
 
+/** 물건 앞에 서는 칸 하나: 칸 가운데, 그 물건을 보는 쪽, 물건의 앞쪽 칸인가 */
+export interface Approach {
+  at: Pt;
+  face: number;
+  front: boolean;
+}
+
+/**
+ * 물건 앞에 설 수 있는 칸들(물건을 누르면 내 사람이 여기까지 걸어간 뒤에 켜고 끄거나 돌본다): 바닥 물건은 물건에 한 변이
+ * 닿은 빈 칸들(앞쪽 칸은 front), 벽 장식은 그 장식 앞의 바닥 칸들. 어느 칸이 가까운지는 부르는 쪽이 길을 재서 고른다.
+ */
+export function approachCells(world: World, itemId: string): Approach[] {
+  const p = world.items.find((i) => i.id === itemId);
+  const def = p ? itemDef(p.key) : undefined;
+  if (!p || !def) return [];
+  const n = world.size;
+  const out: Approach[] = [];
+  if (def.kind === "wall") {
+    // 오른쪽 벽(y = 0)은 x 를 따라, 왼쪽 벽(x = 0)은 먼 끝(y = n)에서 안쪽으로(buildWorld 의 벽 자리와 같은 좌표)
+    for (let i = 0; i < def.w; i++) {
+      const c = p.wall === "left" ? { x: 0, y: n - p.x - 1 - i } : { x: p.x + i, y: 0 };
+      if (world.walkable(c.x, c.y)) out.push({ at: { x: c.x + 0.5, y: c.y + 0.5 }, face: p.wall === "left" ? Math.PI : -Math.PI / 2, front: true });
+    }
+    return out;
+  }
+  const { w, d } = footprint(def, p.turn);
+  const [fx, fy] = turnDir(asTurn(p.turn), 0, 1);
+  for (let x = p.x - 1; x <= p.x + w; x++)
+    for (let y = p.y - 1; y <= p.y + d; y++) {
+      const inX = x >= p.x && x < p.x + w;
+      const inY = y >= p.y && y < p.y + d;
+      // 물건 칸이나 모서리 칸은 아니다: 한 변이 물건에 닿은 칸만
+      if (inX === inY || !world.walkable(x, y)) continue;
+      const face = !inX ? (x < p.x ? 0 : Math.PI) : y < p.y ? Math.PI / 2 : -Math.PI / 2;
+      const front = (fx > 0.5 && x === p.x + w) || (fx < -0.5 && x === p.x - 1) || (fy > 0.5 && y === p.y + d) || (fy < -0.5 && y === p.y - 1);
+      out.push({ at: { x: x + 0.5, y: y + 0.5 }, face, front });
+    }
+  return out;
+}
+
 /** 자리에 앉거나 누운 사람의 모형 상자(그 물건 그림을 나눌 때) */
 export function occupantBounds(s: Spot): Bounds {
   const [x, y] = s.model.at;

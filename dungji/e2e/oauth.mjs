@@ -449,9 +449,19 @@ check(
   (await visible(b.getByRole("alert").filter({ hasText: "내 이름을 적어 주세요." }))) && (await nameBox.evaluate((el) => el === document.activeElement)),
 );
 await nameBox.fill("냇물");
+// 끼니 시각(shared/meals.ts): 아침·점심·저녁을 고르고, 점심은 아침 4~7시간 뒤에서만, 저녁→아침은 남은 시간으로 알린다
+const meals = b.getByRole("group", { name: "끼니 시각" });
+check("새 블라썸을 만들 때 끼니 시각을 고른다(처음은 오전 8시·오후 12시 30분·오후 6시 30분)", (await visible(meals)) && (await meals.getByLabel("아침").inputValue()) === "480" && (await meals.getByLabel("점심").inputValue()) === "750" && (await meals.getByLabel("저녁").inputValue()) === "1110");
+await meals.getByLabel("아침").selectOption("420");
+const lunchOpts = await meals.getByLabel("점심").locator("option").evaluateAll((os) => os.map((o) => Number(o.value)));
+check("점심은 아침 4~7시간 뒤에서만 고른다", lunchOpts[0] === 660 && lunchOpts[lunchOpts.length - 1] === 840 && lunchOpts.length === 7, lunchOpts);
+await meals.getByLabel("점심").selectOption("720");
+await meals.getByLabel("저녁").selectOption("1140");
+check("저녁부터 다음 아침까지를 알린다(12시간)", (await meals.innerText()).includes("저녁부터 다음 아침까지는 12시간이에요"));
 await b.getByRole("button", { name: "블라썸 만들기" }).click();
 await b.waitForURL(/\/h\//, { timeout: 15000 });
 check("네이버로 지은 둥지로 들어간다", await visible(b.getByRole("heading", { name: `냇물 둥지 ${tag}` })));
+check("고른 끼니 시각으로 지었다", db.prepare("SELECT meal_times FROM couples WHERE name = ?").get(`냇물 둥지 ${tag}`)?.meal_times === "[420,720,1140]");
 await b.getByRole("button", { name: "블라썸 설정" }).click();
 const set = b.getByRole("dialog", { name: "블라썸 설정" });
 check("설정 아래: 네이버로 들어왔어요, 네이버 이어짐, 끊기는 없다", (await visible(set.getByText("네이버로 들어왔어요"))) && (await visible(set.getByText("네이버 이어짐"))) && (await set.getByRole("button", { name: "끊기" }).count()) === 0);

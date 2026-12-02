@@ -36,7 +36,8 @@
   // 같은 계정의 Worker 끼리만 닿는 바인딩이라 공개 주소가 없다(edge/src/index.ts). 게이트웨이를 먼저 배포한다.
   "services": [{ "binding": "JARVIS", "service": "jarvis-be", "entrypoint": "Nest" }],
   // 아침 9시(한국 시각): 오늘·내일이 기념일인 둥지의 둘에게 알림(worker/index.ts 의 tellAnniversaries), 사흘 남은 생일·기념일의 찜 알림
-  "triggers": { "crons": ["0 0 * * *"] },
+  // 매시간 정각: 행복도 기록, 오전 10시(한국)에는 행복도 꽃잎, 오전 9시(UTC 0시)에는 하루 한 번 하는 일(worker/index.ts 의 scheduled)
+  "triggers": { "crons": ["0 * * * *"] },
   "observability": { "enabled": true },
   // 네이버·Google 로그인이 돌려보내는 주소: 앱에 적은 Callback URL(Google 은 승인된 리디렉션 URI)과 글자까지 같아야 한다.
   // 다른 주소에서 시작해도 여기로 옮겨 시작한다(worker/oauth.ts).

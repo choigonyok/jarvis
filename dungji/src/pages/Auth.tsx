@@ -6,6 +6,7 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent, type InputHTMLAttributes, type ReactNode, type Ref } from "react";
 import type { Me } from "../../shared/api";
+import { DEFAULT_MEALS, type MealTimes } from "../../shared/meals";
 import { isProvider, PROVIDER_TEXT, type Provider } from "../../shared/oauth";
 import { ApiError, del, get, post } from "../lib/api";
 import { inAppBrowser, inAppName, kakaoOutside, type InApp } from "../lib/inapp";
@@ -15,6 +16,7 @@ import { useToast } from "../lib/toast";
 import { Logo } from "../ui/logo";
 import { ProviderMark } from "../ui/oauth-marks";
 import { EntryScene } from "./entry-scene";
+import { MealTimesField } from "./meals";
 
 /** 처음 보는 계정이 돌아왔을 때 판의 제목 */
 const HI: Record<Provider, string> = { naver: "네이버로 확인했어요", google: "Google 계정으로 확인했어요" };
@@ -602,6 +604,7 @@ function OauthSignupForm({
   const [how, setHow] = useState<"create" | "join" | "have" | null>(invited ? "join" : null);
   const [name, setName] = useState(nickname);
   const [homeName, setHomeName] = useState("");
+  const [meals, setMeals] = useState<MealTimes>(DEFAULT_MEALS);
   const [code, setCode] = useState(invited);
   const [lookup, retry] = useInvite(how === "join" ? code : "");
   const [busy, setBusy] = useState(false);
@@ -642,7 +645,7 @@ function OauthSignupForm({
     setError(null);
     setBusy(true);
     try {
-      const r = await post<{ me: Me }>("/auth/pending/signup", { name, mode: how, homeName, invite: code });
+      const r = await post<{ me: Me }>("/auth/pending/signup", { name, mode: how, homeName, invite: code, ...(how === "create" ? { meals } : {}) });
       history.replaceState(null, "", `/h/${r.me.home}`);
       onDone(r.me);
     } catch (err) {
@@ -732,20 +735,23 @@ function OauthSignupForm({
             )}
           </fieldset>
           {how === "create" ? (
-            <TextField
-              key="homeName"
-              label="블라썸 이름"
-              hint="이웃에게 보이는 이름이에요. 나중에 바꿀 수 있어요."
-              value={homeName}
-              onChange={(e) => {
-                setHomeName(e.target.value);
-                edited("homeName");
-              }}
-              maxLength={16}
-              placeholder="예: 햇살 드는 방"
-              required
-              {...bind("homeName")}
-            />
+            <>
+              <TextField
+                key="homeName"
+                label="블라썸 이름"
+                hint="이웃에게 보이는 이름이에요. 나중에 바꿀 수 있어요."
+                value={homeName}
+                onChange={(e) => {
+                  setHomeName(e.target.value);
+                  edited("homeName");
+                }}
+                maxLength={16}
+                placeholder="예: 햇살 드는 방"
+                required
+                {...bind("homeName")}
+              />
+              <MealTimesField look="entry" legend="끼니 시각" hint="이 시각마다 식탁에 둘의 밥이 차려져요. 한 시간 안에 안 먹으면 냉장고로 들어가요." value={meals} onChange={setMeals} />
+            </>
           ) : (
             how === "join" && (
               <InviteCodeField

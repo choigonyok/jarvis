@@ -269,7 +269,7 @@ export function mountOauth(app: Hono<AppEnv>, H: Helpers) {
     const t = PROVIDER_TEXT[p.p];
     if (await ownerOf(db, p.p, p.s)) fail(409, "oauth_taken", `이 ${t.name} 계정은 이미 블라썸 계정에 이어져 있어요. '${t.start}'로 들어와 주세요.`);
     await H.guardSignup(c);
-    const b = await H.body<{ name: string; mode: "create" | "join"; homeName: string; invite: string }>(c);
+    const b = await H.body<{ name: string; mode: "create" | "join"; homeName: string; invite: string; meals: [number, number, number] }>(c);
     const now = H.now();
     const userId = newId();
     const salt = newId(16);

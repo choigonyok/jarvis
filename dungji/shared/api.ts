@@ -2,6 +2,7 @@
 
 import type { PetKind, StarPack } from "./goods";
 import type { Look } from "./look";
+import type { Meal, MealTimes } from "./meals";
 import type { Act } from "./news";
 import type { Sky } from "./places";
 import type { DirtKind, PlantView } from "./rules";
@@ -214,8 +215,14 @@ export interface Member {
   full: number;
   clean: number;
   mood: number;
-  /** 행복도(0~100, migrations/0009_happy.sql). 지금은 바뀌지 않는다 - 바뀌는 기준은 나중에 정한다. */
+  /** 행복도(0~100): 배부름과 깨끗함(몸·방 청결도의 평균)의 평균(shared/goods.ts 의 happyOf, 답한 때의 값) */
   happy: number;
+}
+
+/** 날짜별 평균 행복도(한국 날짜, 그날 매시간 적은 행복도의 평균). 적은 것이 없는 날은 null */
+export interface HappyDay {
+  day: string;
+  avg: number | null;
 }
 
 /** 누가 놀러 올 수 있나: 누구나, 우리가 놀러 간 둥지(이웃)만, 우리만 */
@@ -342,8 +349,16 @@ export interface HomeView {
   presents: PresentView[];
   /** 함께 키우는 동물 */
   pets: PetView[];
-  /** 주인에게만: 남은 도시락(캐릭터 밥) */
+  /** 주인에게만: 냉장고의 음식 수(남은 밥과 꽃잎으로 산 도시락, shared/meals.ts) */
   meals?: number;
+  /** 주인에게만: 방에 놓인 냉장고들의 칸(음식을 이만큼 넣어 둔다) */
+  fridge?: number;
+  /** 주인에게만: 아침·점심·저녁을 차리는 시각(한국 시각 자정부터 분) */
+  mealTimes?: MealTimes;
+  /** 식탁에 차려 둔 접시: 차린 때, 치우는 때(차린 지 한 시간), 무슨 끼니, 아직 먹지 않은 사람. 차린 것이 없으면 null */
+  plates?: { at: number; until: number; meal: Meal; who: string[] } | null;
+  /** 주인에게만: 내가 꽃잎 내역을 본 뒤로 행복도로 받은 꽃잎(꽃잎 칩의 새 표시) */
+  petalNew?: number;
   /** 주인에게만: 보는 사람의 별, 둥지가 가진 것(몸짓·네컷·동물 옷), 이달의 패스, 오늘의 날씨 장수, 둘의 생일 */
   stars?: number;
   unlocks?: string[];
@@ -503,7 +518,8 @@ export interface Guest {
 export interface Plan {
   who: string;
   from: [number, number];
-  to: { x: number; y: number } | { item: string; spot: number };
+  /** 바닥의 점(face 가 있으면 닿은 뒤 그쪽을 본다 - 물건 앞에 섰을 때 물건 쪽) 또는 물건의 자리 */
+  to: { x: number; y: number; face?: number } | { item: string; spot: number };
   at: number;
   until: number;
 }

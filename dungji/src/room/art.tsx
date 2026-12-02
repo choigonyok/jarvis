@@ -56,11 +56,11 @@ const tableLow: Build = (a, { on }) => {
   orange(0.62, 0.55, false);
 };
 
-const tableDining: Build = (a, { on }) => {
+const tableDining: Build = (a, { meal = 0 }) => {
   a.shadow();
   legs(a, 0.1, 0.1, 1.83, 0.83, 0.72, C.woodDark);
   a.box({ x: 0.04, y: 0.04, z: 0.72, w: 1.92, d: 0.92, h: 0.06, c: C.woodLight });
-  for (const gx of [0.55, 1.45])
+  [0.55, 1.45].forEach((gx, k) =>
     a.dot(
       gx,
       0.5,
@@ -68,8 +68,8 @@ const tableDining: Build = (a, { on }) => {
       (x, y) => (
         <>
           <ellipse cx={x} cy={y} rx={9} ry={4.5} fill={C.white} stroke="#C9C6BE" strokeWidth={0.6} />
-          {/* 차린 밥상: 접시 위 밥공기와 반찬, 김 */}
-          {on && (
+          {/* 끼니: 그 사람 접시 위 밥공기와 반찬, 김(먹으면 빈 접시) */}
+          {(meal & (1 << k)) !== 0 && (
             <>
               <path d={`M ${x - 4.6} ${y - 1.4} a 4.6 2.6 0 0 0 9.2 0 Z`} fill="#F6F1E6" stroke="#C9C6BE" strokeWidth={0.5} />
               <ellipse cx={x} cy={y - 1.6} rx={4} ry={1.5} fill="#FFFFFF" />
@@ -81,7 +81,8 @@ const tableDining: Build = (a, { on }) => {
         </>
       ),
       0.18,
-    );
+    ),
+  );
 };
 
 const chair: Build = (a) => {

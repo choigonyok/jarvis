@@ -2106,18 +2106,21 @@ button.chip::after {
 .chip.is-feather {
   color: var(--feather);
 }
-.chip-meter {
-  width: 40px;
-  height: 4px;
-  overflow: hidden;
-  border-radius: 2px;
-  background: var(--glass-raised);
-}
-/* 좁은 폰은 청결 막대를 접는다(청결 % 는 그대로): 청결·꽃잎·별·행복도 네 칩이 한 줄에 들게 */
-@media (width < 26rem) {
-  .chips .chip-meter {
-    display: none;
-  }
+/* 꽃잎 칩의 새 표시: 행복도로 받은 꽃잎(오전 10시)을 내역을 열기 전까지. 알림처럼 빨간 알약을 수 바로 뒤에(칩 줄은 가로로
+   넘기는 칸이라 칩 밖으로 내밀면 잘린다) */
+.chip-new {
+  min-width: 20px;
+  height: 18px;
+  margin-left: -2px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--badge);
+  color: var(--badge-ink);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 18px;
+  text-align: center;
+  animation: pop 0.3s ease-out;
 }
 .chip-meter > span {
   display: block;
@@ -2390,13 +2393,127 @@ button.chip::after {
 .happy-box > .happy-parts {
   padding: 0 12px 10px;
 }
-/* 칩 아래의 판: 행복도와 그것을 이루는 것 */
+.happy-more {
+  padding: 0 12px 12px;
+}
+/* 칩 아래의 판: 행복도와 그것을 이루는 것, 날짜별 평균 */
 .happy-panel {
   animation: pop 0.22s ease-out;
   transform-origin: left top;
 }
 .happy-panel > .happy-parts {
   margin-top: 12px;
+}
+/* 날짜별 평균 행복도(src/pages/happy.tsx 의 HappyGraph): 한 쪽에 이레, 좌우로 넘긴다. 막대는 잉크색 한 가지(등불색은 누를
+   것에만), 고른 날만 진하다. 0 바닥에서 자라고 끝만 4px 둥글다. */
+.happy-graph {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--edge-soft);
+}
+.happy-graph.is-loading {
+  height: 150px;
+}
+.happy-graph-note {
+  margin-top: 12px;
+  font-size: 12.5px;
+  color: var(--dim);
+}
+.happy-graph-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.happy-range {
+  flex: 1;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--foreground);
+}
+.happy-turn {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  color: var(--dim);
+}
+.happy-turn:disabled {
+  opacity: 0.35;
+}
+@media (hover: hover) {
+  .happy-turn:not(:disabled):hover {
+    color: var(--foreground);
+  }
+}
+.happy-readout {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-height: 20px;
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--dim);
+}
+.happy-readout > b {
+  margin-left: auto;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--foreground);
+}
+.happy-pages {
+  display: flex;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.happy-pages::-webkit-scrollbar {
+  display: none;
+}
+.happy-week {
+  display: grid;
+  flex: 0 0 100%;
+  grid-template-columns: repeat(7, 1fr);
+  scroll-snap-align: start;
+  /* 50·100 의 가는 줄과 0 바닥 */
+  background:
+    linear-gradient(var(--edge-soft), var(--edge-soft)) 0 8px / 100% 1px no-repeat,
+    linear-gradient(var(--edge-soft), var(--edge-soft)) 0 calc(8px + 36px) / 100% 1px no-repeat,
+    linear-gradient(var(--edge), var(--edge)) 0 calc(8px + 72px) / 100% 1px no-repeat;
+}
+.happy-bar {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: 100%;
+  padding-top: 8px;
+  border-radius: 8px;
+}
+.happy-bar-track {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 72px;
+}
+.happy-bar-fill {
+  width: 14px;
+  border-radius: 4px 4px 0 0;
+  background: color-mix(in oklab, var(--foreground) 32%, transparent);
+  transition: background-color 0.15s ease;
+}
+.happy-bar.is-on .happy-bar-fill {
+  background: var(--foreground);
+}
+.happy-bar-day {
+  font-size: 11px;
+  color: var(--dim);
+}
+.happy-bar.is-on .happy-bar-day {
+  font-weight: 700;
+  color: var(--foreground);
 }
 /* 넣을 수납 가구 고르기: 가구 그림, 이름, 칸 */
 .box-pick {
@@ -2602,8 +2719,8 @@ button.chip::after {
 .actor-tag-pill {
   fill: var(--glass);
   stroke: var(--edge);
-  stroke-width: 0.8;
-  filter: drop-shadow(0 3px 5px rgb(59 44 37 / 18%));
+  stroke-width: 0.64;
+  filter: drop-shadow(0 2.4px 4px rgb(59 44 37 / 18%));
 }
 .actor-tag-name {
   fill: var(--foreground);
@@ -3599,4 +3716,35 @@ button.chip::after {
   .fx-pulse {
     animation: none;
   }
+}
+
+/* 끼니 시각 고르기(src/pages/meals.tsx): 끼니마다 한 줄 - 이름과 시각 고르기 */
+.meal-times {
+  min-width: 0;
+}
+.meal-times-rows {
+  display: grid;
+  gap: 8px;
+}
+.meal-times-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.meal-times-name {
+  width: 2.5em;
+  flex: none;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.meal-times-select {
+  flex: 1;
+  min-width: 0;
+}
+.meal-times.is-entry .meal-times-hint {
+  margin: -2px 0 10px;
+}
+.meal-times.is-entry > p:last-child {
+  margin-top: 8px;
 }

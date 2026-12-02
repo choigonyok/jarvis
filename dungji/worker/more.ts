@@ -32,6 +32,7 @@ import {
   STAR_PACKS,
   tagLine,
   themeOf,
+  tickCare,
   VOTE_FEATHERS,
   VOTE_PAID_PER_DAY,
   weekKey,
@@ -40,9 +41,11 @@ import {
 import { anniversaryOn, nextAnniversary, togetherDays } from "../shared/growth";
 import { charArt, readLook, wearDef } from "../shared/look";
 import { UNNAMED } from "../shared/news";
-import { dayKey, newPlant, type TankState } from "../shared/rules";
+import { dayKey, fitsFloor, fitsWall, newPlant, type Placed, type TankState } from "../shared/rules";
+import { ESSENTIALS, lastEssentialText } from "../shared/essentials";
 import { boxesOf, closetFits, closetOf, holdsOf, insideOf, isGarment } from "../shared/storage";
-import { careOf, getCouple, landing, NO_SPACE, tick, type CareRow, type CoupleRow, type ItemRow, type Landing } from "./home";
+import { fridgeOf, MEAL_BELOW, MEAL_NAMES, platesNow } from "../shared/meals";
+import { careOf, getCouple, landing, NO_SPACE, readPlates, tick, type CareRow, type CoupleRow, type ItemRow, type Landing } from "./home";
 import { insideJarvis } from "./auth";
 import type { AppEnv, Env, Helpers } from "./index";
 import { payMode } from "./paymode";
@@ -338,7 +341,21 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
     const d = JSON.parse(row.data) as SetData;
     const t = h.now();
     const state = await tick(db, couple, t);
-    const want = new Map(d.items.map((i) => [i.id, i]));
+    const want = new Map(d.items.filter((i) => state.items.some((x) => x.id === i.id)).map((i) => [i.id, i]));
+    // 필수 가구(shared/essentials.ts): 저장한 방에 그 종류가 없으면 지금 방의 것을 그 자리에 그대로 둔다. 저장한 방의 물건과
+    // 겹치면 맞추지 못한다(그 종류가 방에서 빠지니).
+    const setRoom: Placed[] = [...want.values()].map((i) => ({ id: i.id, key: i.key, x: i.x, y: i.y, turn: i.turn, wall: i.wall }));
+    for (const e of ESSENTIALS) {
+      if (setRoom.some((p) => e.is(p.key))) continue;
+      const cur = state.items.find((i) => i.place === "room" && e.is(i.key));
+      if (!cur) continue;
+      const def = itemDef(cur.key)!;
+      const fits = cur.wall ? fitsWall(setRoom, couple.size, def, cur.wall, cur.x) : fitsFloor(setRoom, couple.size, def, cur.x, cur.y, cur.flip);
+      if (!fits) fail(409, "essential", `'${row.name}'에는 ${josa(e.name, "이", "가")} 없고, 지금 ${e.name} 자리에 다른 물건이 와요. ${lastEssentialText(e)}`);
+      const keep = { id: cur.id, key: cur.key, x: cur.x, y: cur.y, turn: cur.flip, wall: cur.wall };
+      setRoom.push(keep);
+      want.set(cur.id, keep);
+    }
     const themes = JSON.parse(couple.themes) as string[];
     const stmts: D1PreparedStatement[] = [];
     // 바뀐 방에 남는 수납 가구와 그 빈 칸(안에 든 물건 중 방으로 나오는 것은 칸을 비운다)
@@ -538,8 +555,12 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
       const rule = CARE[act];
       const next = applyCare(careOf(who), act, t);
       if (!next) fail(409, rule.busy[0], rule.busy[1]);
-      if (act === "feed" && couple.meals <= 0) fail(409, "no_meal", "도시락이 없어요. 도시락을 사 주세요.");
-      // 다른 요청이 먼저 돌봤으면(care_t 가 바뀌었으면) 다시 누르게 한다. 도시락은 CHECK 가 0 아래로 내려가지 않게 막는다.
+      // 밥은 냉장고에서 하나 꺼낸다(남은 밥이나 도시락). 끼니의 접시는 /meals/eat 으로 자기가 먹는다.
+      if (act === "feed") {
+        await tick(db, couple, t);
+        if (couple.meals <= 0) fail(409, "no_meal", "냉장고에 음식이 없어요. 끼니를 기다리거나 도시락을 사 주세요.");
+      }
+      // 다른 요청이 먼저 돌봤으면(care_t 가 바뀌었으면) 다시 누르게 한다. 냉장고 음식은 CHECK 가 0 아래로 내려가지 않게 막는다.
       const r = await h.write(db, [
         db.prepare("UPDATE users SET full = ?, clean = ?, mood = ?, care_t = ? WHERE id = ? AND care_t = ?").bind(next.full, next.clean, next.mood, t, who.id, who.care_t),
         ...(act === "feed" ? [db.prepare("UPDATE couples SET meals = meals - 1 WHERE id = ?").bind(couple.id)] : []),
@@ -552,13 +573,39 @@ export function mountMore(app: Hono<AppEnv>, h: Helpers) {
     });
   }
 
-  // 도시락 사기: 몇 개씩 꽃잎으로. 둥지가 함께 쓴다.
+  // 끼니 먹기: 식탁에 차려진 내 접시를 먹는다(배가 다 찼으면 남겨 둔다 - 한 시간이 지나면 냉장고로 간다, shared/meals.ts).
+  app.post("/meals/eat", async (c) => {
+    const { user, couple } = await h.myHome(c);
+    const db = c.env.DB;
+    const t = h.now();
+    await tick(db, couple, t);
+    const plates = platesNow(readPlates(couple.plates), t);
+    if (!plates) fail(409, "no_plate", "지금은 차려진 밥이 없어요. 다음 끼니에 차려져요.");
+    if (!plates.who.includes(user.id)) fail(409, "eaten", "내 접시는 이미 먹었어요.");
+    const me = await db.prepare("SELECT full, clean, mood, care_t, created_at FROM users WHERE id = ?").bind(user.id).first<CareRow>();
+    const care = tickCare(careOf(me!), t);
+    if (care.full >= MEAL_BELOW) fail(409, "full", "아직 배불러요. 접시는 한 시간 동안 식탁에 있다가 냉장고로 들어가요.");
+    const left = JSON.stringify({ ...plates, who: plates.who.filter((id) => id !== user.id) });
+    const r = await h.write(db, [
+      db.prepare("UPDATE couples SET plates = ? WHERE id = ? AND plates = ?").bind(left, couple.id, couple.plates),
+      db.prepare("UPDATE users SET full = 100, clean = ?, mood = ?, care_t = ? WHERE id = ? AND care_t = ?").bind(care.clean, care.mood, t, user.id, me!.care_t),
+      h.passXp(db, couple.id, PASS_XP.careFeed, t),
+    ]);
+    h.mustChange(r[0]);
+    h.notify(c, couple.id, "home", [{ k: "care", what: "feed", self: true }]);
+    return h.respondHome(c, couple.id, [{ delta: 0, reason: `${MEAL_NAMES[plates.meal]}을 먹었어요` }]);
+  });
+
+  // 도시락 사기: 하나씩 꽃잎으로 사서 냉장고에 넣는다(냉장고 칸만큼만). 둥지가 함께 쓴다.
   app.post("/meals", async (c) => {
     const { user, couple } = await h.myHome(c);
     const db = c.env.DB;
-    if (couple.meals + MEALS.count > MEALS.max) fail(409, "too_much", `도시락은 ${MEALS.max}개까지 둘 수 있어요. 지금 ${couple.meals}개 있어요.`);
-    if (couple.coins < MEALS.price) fail(409, "no_coins", `꽃잎이 ${MEALS.price - couple.coins}개 모자라요.`);
     const t = h.now();
+    const state = await tick(db, couple, t);
+    const cap = fridgeOf(state.items);
+    if (!cap) fail(409, "no_fridge", "방에 냉장고가 있어야 도시락을 넣어 둬요.");
+    if (couple.meals + MEALS.count > cap) fail(409, "fridge_full", `냉장고가 꽉 찼어요(${cap}칸). 냉장고의 음식을 먼저 먹어 주세요.`);
+    if (couple.coins < MEALS.price) fail(409, "no_coins", `꽃잎이 ${MEALS.price - couple.coins}개 모자라요.`);
     await h.write(db, [
       ...h.coinStmts(db, couple.id, -MEALS.price, `${MEALS.name} ${MEALS.count}개`, user.id, t),
       db.prepare("UPDATE couples SET meals = meals + ? WHERE id = ?").bind(MEALS.count, couple.id),

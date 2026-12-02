@@ -83,7 +83,7 @@ check("색은 옷이 아니라 다 차도 산다", r.status === 200 && r.wardrob
 r = await buy("hat_crown", "partner");
 check("다 차면 상대에게도 옷을 선물하지 못한다", r.status === 409 && r.error === "no_closet", r);
 r = await sky.post("/items/" + one("SELECT id FROM items WHERE couple_id = ? AND key = 'coat_rack'", homeId).id + "/store", {});
-check("옷이 걸린 옷걸이 스탠드는 넣어 두지 못한다", r.status === 409 && r.error === "closet_in_use", r);
+check("방의 하나뿐인 옷 가구(옷걸이 스탠드)는 넣어 두지 못한다(필수 가구)", r.status === 409 && r.error === "essential", r);
 
 // ── 행거를 들이면 8벌 더 ──
 r = await sky.post("/shop/item", { key: "hanger_rack" });

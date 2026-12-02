@@ -36,7 +36,9 @@ import { boxesOf, canDress, holdsOf, isDressing } from "../../shared/storage";
 import { JoinedSheet, joinedToCelebrate, nextFirst } from "./invite";
 import { Faces, FirstLead, GuideButton, InviteLead, NestSheet, partOfDay, SHEET_TABS, StatChips, subLine, TAB_NAMES, TabNav, TodayCard, TodaySheet, useLastSeen, useWidth, type Tab, type Task } from "./home-parts";
 import { MoreSheet, passReady } from "./more-menu";
-import { CARE_PLACES, careLabel, CareHint, CareMeters, careNeedy, carePlace } from "./care";
+import { CARE_PLACES, CareHint, CareMeters, careNeedy, carePinsOf, carePlace, fridgeNeedy, fridgePlace, mealLine, nextMealText, platesOn, type CarePinAct } from "./care";
+import { lastEssential, lastEssentialText, MEAL_TABLES } from "../../shared/essentials";
+import { foodOf, MEAL_BELOW, MEAL_NAMES, nextMeal } from "../../shared/meals";
 import { HappyLine } from "./happy";
 import { onStarsChanged, starsShown } from "../lib/stars";
 
@@ -204,6 +206,17 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
     return () => clearInterval(t);
   }, []);
 
+  // 끼니(shared/meals.ts): 차릴 때와 접시를 치울 때(차린 지 한 시간) 다시 읽는다 - 서버는 읽을 때 끼니를 흘린다
+  const mealTimes = home?.mealTimes;
+  const platesUntil = home?.plates?.until;
+  useEffect(() => {
+    if (!mealTimes) return;
+    const t = Date.now();
+    const at = Math.min(nextMeal(mealTimes, t).at, platesUntil && platesUntil > t ? platesUntil : Infinity);
+    const timer = setTimeout(() => void load(), Math.min(at - t + 2_000, 2 ** 31 - 1));
+    return () => clearTimeout(timer);
+  }, [mealTimes, platesUntil, load]);
+
   // 상대가 바꾼 것은 바로 다시 읽고, 무엇을 했는지 한 줄로 띄운다(우리 둥지만 실시간 통로가 있다).
   // 보고 있는 동안 한 일은 이것으로 알고, 상대의 jarvis 알림으로는 가지 않는다(worker/live.ts).
   useEffect(() => {
@@ -321,6 +334,12 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
 
   const putAway = useCallback(
     async (itemId: string): Promise<boolean | "pick"> => {
+      // 필수 가구의 마지막 하나는 방에 남는다(shared/essentials.ts)
+      const last = home ? lastEssential(home.items, itemId) : null;
+      if (last) {
+        toast.show(lastEssentialText(last));
+        return false;
+      }
       const boxes = home ? boxesOf(home.items).filter((b) => b.id !== itemId) : [];
       if (!boxes.length) {
         toast.show("방에 수납 가구가 없어요. 서랍장 같은 수납 가구를 들이면 넣어 둘 수 있어요");
@@ -365,6 +384,9 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
 
   const lifeRef = useRef(life);
   lifeRef.current = life;
+  // 걸어간 뒤에 하는 일(돌봄)이 그때의 둥지를 읽게
+  const homeRef = useRef(home);
+  homeRef.current = home;
   const care = useCallback<HomeActions["care"]>(
     async (personId, what) => {
       const r = await act(`/members/${personId}/${what}`);
@@ -503,66 +525,117 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
       return;
     }
     const spot = home.dirt.find((d) => d.id === id);
-    if (spot) {
-      life?.walk(spot.x + 0.5, spot.y + 0.5);
+    if (!spot) return;
+    const slug = home.slug;
+    // 내 사람이 그 칸까지 걸어간 뒤에 치운다(갈 수 없는 칸이면 바로)
+    const sweep = () => {
       const key = `${id}-${Date.now()}`;
       setPoofs((p) => [...p, { key, x: spot.x, y: spot.y }]);
       setTimeout(() => setPoofs((p) => p.filter((x) => x.key !== key)), 700);
-      setHome({ ...home, dirt: home.dirt.filter((d) => d.id !== id) });
+      setHome((h) => h && { ...h, dirt: h.dirt.filter((d) => d.id !== id) });
+      void act(`/homes/${encodeURIComponent(slug)}/dirt/${id}/clean`);
+    };
+    if (!life?.walk(spot.x + 0.5, spot.y + 0.5, sweep)) sweep();
+  }
+
+  /** 내 사람이 그 물건 앞까지 걸어간 뒤에 한다(use 면 그 물건에 쓰는 빈자리로). 갈 길이 없으면 알린다. */
+  function goTo(item: ItemView, then: () => void, use = false) {
+    if (!life) return then();
+    if (!life.go(item.id, then, use)) toast.show(`${josa(itemDef(item.key)?.name ?? "물건", "이", "가")} 있는 곳까지 갈 길이 없어요`);
+  }
+
+  /** 식탁에 차려진 내 접시를 먹는다(먹는 몸짓) */
+  async function eatPlate() {
+    const r = await act("/meals/eat");
+    if (r) lifeRef.current?.emote("feed");
+  }
+
+  /** 식탁에 닿았다: 내 접시가 차려져 있고 배가 덜 찼으면 먹고, 아니면 지금 식탁이 어떤지 말한다 */
+  function atTable() {
+    const h = homeRef.current ?? home;
+    if (!h) return;
+    const plates = platesOn(h);
+    const mine = h.members.find((m) => m.id === me.id);
+    if (plates?.who.includes(me.id)) {
+      if (mine && mine.full >= MEAL_BELOW) toast.show(`아직 배불러요. ${MEAL_NAMES[plates.meal]}은 한 시간 동안 식탁에 있다가 냉장고로 들어가요`);
+      else void eatPlate();
+      return;
     }
-    await act(`/homes/${encodeURIComponent(home.slug)}/dirt/${id}/clean`);
+    const next = nextMealText(h.mealTimes);
+    toast.show(plates ? `내 ${MEAL_NAMES[plates.meal]}은 이미 먹었어요${next ? `. 다음 끼니는 ${next}` : ""}` : next ? `다음 끼니는 ${next}에 차려져요` : "식탁이에요");
+  }
+
+  /** 켜고 끄기(shared/toggles.ts): 바로 그림을 바꾸고 서버에 적는다. 다른 일을 서버에 쓰는 중이면 기다린다. */
+  function toggleItem(id: string, next: boolean) {
+    if (busy.current) return;
+    setHome((h) => h && { ...h, items: h.items.map((i) => (i.id === id ? { ...i, on: next ? 1 : 0 } : i)) });
+    void act(`/items/${id}/toggle`, { on: next }).then((r) => {
+      if (!r) void load();
+    });
   }
 
   function tapItem(item: ItemView) {
     const def = itemDef(item.key);
     if (!def || !home) return;
-    // 우편함: 선물이 와 있으면 선물함, 아니면 방명록
+    // 우편함: 선물이 와 있으면 선물함, 아니면 방명록(앞까지 걸어간 뒤에)
     if (item.key === "mailbox") {
-      life?.use(item.id);
-      if (owner && (home.gifts ?? 0) > 0) setSheet({ kind: "shop", view: "gifts" });
-      else if (owner) setNView("guestbook");
-      else setTab("guestbook");
+      goTo(
+        item,
+        () => {
+          if (owner && (home.gifts ?? 0) > 0) setSheet({ kind: "shop", view: "gifts" });
+          else if (owner) setNView("guestbook");
+          else setTab("guestbook");
+        },
+        true,
+      );
       return;
     }
     if (item.key === "wall_photo" && owner) {
-      life?.use(item.id);
-      setSheet({ kind: "photo", id: item.id });
+      goTo(item, () => setSheet({ kind: "photo", id: item.id }), true);
       return;
     }
     if (owner && (def.kind === "plant" || def.kind === "tank")) {
-      life?.use(item.id);
-      setSheet({ kind: "care", id: item.id });
+      goTo(item, () => setSheet({ kind: "care", id: item.id }), true);
       return;
     }
-    // 수납 가구: 그 안에 넣어 둔 물건. 옷장·옷걸이: 옷 갈아입기. 내 사람이 그 앞으로 간다.
+    // 끼니를 차리는 식탁: 내 접시가 있으면 가서 먹는다(shared/meals.ts)
+    if (owner && MEAL_TABLES.includes(item.key)) {
+      goTo(item, atTable);
+      return;
+    }
+    // 수납 가구: 그 안에 넣어 둔 물건. 옷장·옷걸이: 옷 갈아입기. 내 사람이 그 앞까지 간 뒤에 연다.
     if (owner && holdsOf(item.key) > 0) {
-      life?.use(item.id);
-      setSheet({ kind: "box", id: item.id });
+      goTo(item, () => setSheet({ kind: "box", id: item.id }), true);
       return;
     }
     if (owner && isDressing(item.key)) {
-      life?.use(item.id);
-      setSheet({ kind: "wardrobe" });
+      goTo(item, () => setSheet({ kind: "wardrobe" }), true);
       return;
     }
-    // 켜고 끄는 물건(TV, 스탠드, 레코드, 간식 상자 …, shared/toggles.ts): 누르면 바로 켜지거나 꺼지고 서버에 적는다.
-    // 켜면 그 물건에 쓰는 자리가 있을 때 내 사람이 쓰러 간다(TV 보기, 책 읽기). 다른 일을 서버에 쓰는 중이면 기다린다.
+    // 켜고 끄는 물건(TV, 스탠드, 레코드, 간식 상자 …, shared/toggles.ts): 내 사람이 그 앞까지 걸어간 뒤에 켜거나 끈다.
+    // 켤 때는 그 물건에 쓰는 자리가 있으면 그 자리로 가서 켠다(TV 보기, 책 읽기). 냉장고는 열면 안에 든 음식을 말한다.
     if (owner && toggleOf(item.key)) {
-      if (busy.current) return;
       const next = !isOn(item.key, item.on, phaseOf(now) === "night");
-      setHome((h) => h && { ...h, items: h.items.map((i) => (i.id === item.id ? { ...i, on: next ? 1 : 0 } : i)) });
-      void act(`/items/${item.id}/toggle`, { on: next }).then((r) => {
-        if (!r) void load();
-      });
-      if (next) life?.use(item.id);
+      goTo(
+        item,
+        () => {
+          toggleItem(item.id, next);
+          if (next && foodOf(item.key) > 0) toast.show(mealLine(homeRef.current ?? home));
+        },
+        next,
+      );
       return;
     }
-    // 사람이 쓸 수 있는 물건(앉기, 눕기, 창밖 보기…)이면 내 사람이 그리로 간다. 이웃 방이면 그 물건의 카드도 띄운다.
+    // 창: 창가까지 가서 창밖 날씨를 말한다
+    if (item.key.includes("window") && home.weather && life?.stage.world.spots.some((s) => s.item === item.id)) {
+      const w = home.weather;
+      goTo(item, () => toast.show(`${w.place} ${w.temp}° ${SKY_NAME[w.sky]}`), true);
+      return;
+    }
+    // 사람이 쓸 수 있는 물건(앉기, 눕기…)이면 내 사람이 그리로 간다. 이웃 방이면 그 물건의 카드도 띄운다.
     const spot = life?.use(item.id);
     if (spot) {
-      if (spot.act === "look" && item.key.includes("window") && home.weather)
-        toast.show(`${home.weather.place} ${home.weather.temp}° ${SKY_NAME[home.weather.sky]}`);
-      else if (!owner) inspectItem(item);
+      if (!owner) inspectItem(item);
       return;
     }
     if (owner) {
@@ -636,7 +709,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
         <span className="mt-2.5 block">
           <CareMeters who={who} />
         </span>
-        <CareHint who={who} home={home} />
+        <CareHint who={who} home={home} meId={me.id} />
       </>
     );
     if (mine) {
@@ -692,7 +765,7 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
           <>
             <span className="block">{detail}</span>
             <span className="block">{careLine(member)}</span>
-            <HappyLine who={member} />
+            <HappyLine who={member} roomClean={home.cleanliness} />
             {careDetail(member)}
           </>
         ),
@@ -861,22 +934,26 @@ export function HomePage({ slug, me, onMe }: { slug: string; me: Me; onMe: (m: M
   const big = width !== "phone";
   const bottom = bar ?? (big ? null : owner ? today : visitCard);
   const calm = owner && !editing && !preview;
-  // 방의 돌봄 아이콘(src/pages/care.tsx): 필요한 사람이 있는 돌봄마다, 그 돌봄을 하는 가구 위에. 우리 블라썸에서, 꾸미기·대 보기 밖에서만.
-  const carePins = calm
-    ? (["feed", "wash", "play"] as const).flatMap((what) => {
-        const needy = careNeedy(home.members, what);
-        const place = needy.length ? carePlace(home, what) : null;
-        return place ? [{ item: place.id, act: what, label: careLabel(what, needy, me.id) }] : [];
-      })
-    : [];
-  /** 돌봄 아이콘을 눌렀다: 그 돌봄이 필요한 사람을 급한 차례로 다 돌본다. 밥은 도시락이 없으면 '우리 블라썸'의 도시락 줄로. */
-  const careAt = async (what: CareAct) => {
-    if (what === "feed" && (home.meals ?? 0) === 0) {
-      toast.show(`${MEALS.name}이 없어요. ‘우리 블라썸’에서 사 주세요`);
-      setSheet({ kind: "nest" });
-      return;
-    }
-    for (const m of careNeedy(home.members, what)) await care(m.id, what);
+  // 방의 돌봄 아이콘(src/pages/care.tsx): 식탁 위 밥그릇(차려진 내 끼니), 냉장고 위 도시락, 욕조 위 거품, 놀 거리 위 공.
+  // 우리 블라썸에서, 꾸미기·대 보기 밖에서만.
+  const carePins = calm ? carePinsOf(home, me.id, now.getTime()) : [];
+  /**
+   * 돌봄 아이콘을 눌렀다: 내 사람이 그 가구 앞까지 걸어간 뒤에 돌본다. 밥그릇은 차려진 내 끼니를 먹고, 도시락은 냉장고에서 꺼내
+   * 접시 없이 배고픈 사람을 급한 차례로 먹이고, 거품·공은 그 돌봄이 필요한 사람을 다 돌본다.
+   */
+  const careAt = (what: CarePinAct) => {
+    const place = what === "fridge" ? fridgePlace(home) : carePlace(home, what);
+    if (!place) return;
+    const run = async () => {
+      const h = homeRef.current ?? home;
+      if (what === "feed") return void eatPlate();
+      if (what === "fridge") {
+        for (const m of fridgeNeedy(h)) await care(m.id, "feed");
+        return;
+      }
+      for (const m of careNeedy(h.members, what)) await care(m.id, what);
+    };
+    goTo(place, () => void run());
   };
 
   return (
@@ -1313,19 +1390,31 @@ function careTasks({ home, meId, wroteToday, actions, onDiary, onRoom }: { home:
     }
   }
   // 둘의 캐릭터: 나는 '배고파요', 상대는 '바다가 배고파해요'. 돌봄은 방의 가구 위 아이콘으로 하니(src/pages/care.tsx), 단추는
-  // 그 가구가 있는 방으로 데려가고(시트를 닫는다), 가구가 없으면 상점의 가구 칸을 연다. 밥은 도시락이 없으면 '도시락 사기'.
+  // 그 가구가 있는 방으로 데려가고(시트를 닫는다), 가구가 없으면 상점을 연다. 밥은 식탁에 내 끼니가 차려져 있으면 그 줄 하나,
+  // 접시 없이 배고프면 냉장고로(냉장고가 비었으면 '도시락 사기').
   const meals = home.meals ?? 0;
   const goTo = (what: CareAct): Task["action"] => {
     const { place } = CARE_PLACES[what];
     if (!carePlace(home, what)) return { label: `${place} 사기`, run: () => actions.openSheet({ kind: "shop", tab: "furniture" }) };
-    if (what === "feed" && meals === 0) return { label: `${MEALS.name} 사기`, run: () => void actions.act("/meals") };
     return { label: josa(place, "으로", "로"), run: onRoom };
   };
+  const toFridge = (): Task["action"] => {
+    if (!fridgePlace(home)) return { label: "냉장고 사기", run: () => actions.openSheet({ kind: "shop", tab: "kitchen" }) };
+    if (meals === 0) return { label: `${MEALS.name} 사기`, run: () => void actions.act("/meals") };
+    return { label: "냉장고로", run: onRoom };
+  };
+  const plates = platesOn(home);
+  const mine = home.members.find((m) => m.id === meId);
+  if (plates?.who.includes(meId) && mine && mine.full < MEAL_BELOW) {
+    const left = Math.max(1, Math.ceil((plates.until - Date.now()) / 60_000));
+    tasks.push({ key: "meal", icon: "bowl", text: `${MEAL_NAMES[plates.meal]}이 차려져 있어요. ${left}분 안에 먹어요`, action: { label: "식탁으로", run: onRoom } });
+  }
   for (const m of home.members) {
     const n = careNeeds(m);
     const self = m.id === meId;
     const who = josa(m.name, "이", "가");
-    if (n.hungry) tasks.push({ key: `cf-${m.id}`, icon: "bowl", text: self ? (m.full < 30 ? "배고파요" : "출출해요") : m.full < 30 ? `${who} 배고파해요` : `${who} 출출해해요`, action: goTo("feed") });
+    if (n.hungry && !plates?.who.includes(m.id))
+      tasks.push({ key: `cf-${m.id}`, icon: "bowl", text: self ? (m.full < 30 ? "배고파요" : "출출해요") : m.full < 30 ? `${who} 배고파해요` : `${who} 출출해해요`, action: toFridge() });
     if (n.dirty) tasks.push({ key: `cw-${m.id}`, icon: "bath", text: self ? "꼬질꼬질해요" : `${who} 꼬질꼬질해요`, action: goTo("wash") });
     if (n.bored) tasks.push({ key: `cp-${m.id}`, icon: "ball", text: self ? "심심해요" : `${who} 심심해해요`, action: goTo("play") });
   }

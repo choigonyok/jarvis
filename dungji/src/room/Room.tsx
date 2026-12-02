@@ -5,7 +5,8 @@
 import { Fragment, memo, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import { itemDef } from "../../shared/catalog";
 import type { HomeView, ItemView } from "../../shared/api";
-import type { CareAct } from "../../shared/goods";
+import { MEAL_TABLES } from "../../shared/essentials";
+import type { CarePinAct } from "../pages/care";
 import { fitsFloor, fitsWall, footprint, hiddenItems, nextTurn, occluded, type Placed } from "../../shared/rules";
 import { drawDirt, drawItem, drawItemSplit, drawWall, type DrawCtx } from "./art";
 import { isOn, toggleOf } from "../../shared/toggles";
@@ -63,9 +64,9 @@ interface Props {
   onPresent?: (id: string) => void;
   /** 비·눈 오는 날 찾아온 장수(수레)를 눌렀다 */
   onPeddler?: () => void;
-  /** 돌봄 아이콘: 그 돌봄을 하는 가구(item) 위에 뜬다 - 식탁 위 밥그릇, 욕조 위 거품, 놀 거리 위 공(src/pages/care.tsx) */
-  care?: { item: string; act: CareAct; label: string }[];
-  onCare?: (act: CareAct) => void;
+  /** 돌봄 아이콘: 그 돌봄을 하는 가구(item) 위에 뜬다 - 식탁 위 밥그릇, 냉장고 위 도시락, 욕조 위 거품, 놀 거리 위 공(src/pages/care.tsx) */
+  care?: { item: string; act: CarePinAct; label: string }[];
+  onCare?: (act: CarePinAct) => void;
   /** 밤이 아니어도 불을 켠 장면(현관 그림): 스탠드가 켜지고 불빛 나는 물건 둘레에 빛이 번진다. 방은 어두워지지 않는다. */
   lights?: boolean;
   /** 창밖 하늘을 시각의 색 대신 이 칠로(현관 그림의 노을, 문서 안 그라디언트의 url(#…)도 된다) */
@@ -73,7 +74,7 @@ interface Props {
 }
 
 /** 돌봄 아이콘의 그림(가운데 0,0, 지름 12쯤): 밥그릇, 거품, 공 */
-const CARE_GLYPH: Record<CareAct, ReactNode> = {
+const CARE_GLYPH: Record<CarePinAct, ReactNode> = {
   feed: (
     <g>
       <path d="M -5 -0.6 Q -4.4 -5.6 0 -5.6 Q 4.4 -5.6 5 -0.6 Z" fill="#FFFFFF" stroke="#D8CDBF" strokeWidth={0.6} />
@@ -94,6 +95,14 @@ const CARE_GLYPH: Record<CareAct, ReactNode> = {
       <circle r={5.8} fill="#FBE7A3" stroke="#C9A033" strokeWidth={0.7} />
       <path d="M -5.6 -1.2 Q 0 -4.6 5.6 -1.2" fill="none" stroke="#E5486E" strokeWidth={1.5} />
       <path d="M -4.9 2.9 Q 0 0.2 4.9 2.9" fill="none" stroke="#5BA7D8" strokeWidth={1.5} />
+    </g>
+  ),
+  // 냉장고의 음식: 뚜껑 덮은 도시락
+  fridge: (
+    <g>
+      <rect x={-6} y={-2.4} width={12} height={7.4} rx={1.6} fill="#FBE3C0" stroke="#C98A4B" strokeWidth={0.7} />
+      <rect x={-6.6} y={-5} width={13.2} height={3.2} rx={1.3} fill="#E58A6B" stroke="#B65E43" strokeWidth={0.7} />
+      <path d="M -1.2 -5 V 5" stroke="#F6D3A8" strokeWidth={1.1} />
     </g>
   ),
 };
@@ -174,7 +183,7 @@ const FloorArt = memo(function FloorArt({ itemKey, turn, ctx }: { itemKey: strin
 function useCtxCache() {
   const cache = useRef(new Map<string, { sig: string; ctx: DrawCtx }>());
   return useCallback((key: string, ctx: DrawCtx) => {
-    const sig = JSON.stringify([ctx.night, ctx.lit, ctx.sky, ctx.plant, ctx.tank, ctx.weather, ctx.flag, ctx.photo, ctx.blur, ctx.party, ctx.id, ctx.engrave, ctx.on]);
+    const sig = JSON.stringify([ctx.night, ctx.lit, ctx.sky, ctx.plant, ctx.tank, ctx.weather, ctx.flag, ctx.photo, ctx.blur, ctx.party, ctx.id, ctx.engrave, ctx.on, ctx.meal]);
     const had = cache.current.get(key);
     if (had && had.sig === sig) return had.ctx;
     cache.current.set(key, { sig, ctx });
@@ -234,6 +243,10 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
   const fl = FLOORS[home.floor] ?? FLOORS.floor_wood;
 
   const room = useMemo(() => home.items.filter((i) => i.place === "room"), [home.items]);
+  // 끼니를 차린 식탁(돌봄의 밥그릇과 같은 식탁, src/pages/care.tsx 의 carePlace)과 밥이 있는 접시들
+  const plates = home.plates && now.getTime() < home.plates.until ? home.plates : null;
+  const mealTable = plates ? MEAL_TABLES.map((k) => room.find((i) => i.key === k)).find(Boolean)?.id : undefined;
+  const mealBits = plates ? home.members.slice(0, 2).reduce((b, m, k) => b | (plates.who.includes(m.id) ? 1 << k : 0), 0) : 0;
   const placedList: Placed[] = useMemo(
     () => room.map((i) => ({ id: i.id, key: i.key, x: i.x, y: i.y, turn: i.turn, wall: i.wall })),
     [room],
@@ -567,6 +580,7 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
       flag: e.item.key === "mailbox" ? Boolean(mailFlag) : undefined,
       engrave: e.item.engrave,
       on: !ghost && isOn(e.item.key, e.item.on, lit),
+      meal: !ghost && e.item.id === mealTable ? mealBits : undefined,
     });
     const sitters = ghost ? undefined : seated.get(e.item.id);
     const rug = Boolean(def?.under) && !editing && Boolean(onFloor);
@@ -695,7 +709,7 @@ export function Room({ home, phase, now, editing, selected, onSelect, onMove, on
   };
 
   /** 돌봄 아이콘 하나: 가구 위에 뜬 흰 동그라미(등불색 테두리 - 누를 것)와 그 그림. 누르면 그 돌봄이 필요한 사람을 다 돌본다. */
-  const carePin = (p: { item: string; act: CareAct; label: string }): ReactNode => {
+  const carePin = (p: { item: string; act: CarePinAct; label: string }): ReactNode => {
     if (editing) return null;
     const e = floorItems.find((f) => f.item.id === p.item);
     const def = e && itemDef(e.item.key);
